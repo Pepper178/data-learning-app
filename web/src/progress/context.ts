@@ -1,9 +1,19 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useSyncExternalStore } from 'react'
 
-import { noopProgress, type Progress } from './progress'
+import { contentCatalog } from '../content/catalog'
+import type { Progress } from './progress'
+import type { ProgressState } from './state'
+import { ProgressStore } from './store'
 
-export const ProgressContext = createContext<Progress>(noopProgress)
+// Without a provider (tests, isolated renders) progress lives in memory.
+export const ProgressContext = createContext<Progress>(new ProgressStore(contentCatalog, undefined))
 
 export function useProgress(): Progress {
   return useContext(ProgressContext)
+}
+
+/** The current progress state; re-renders when it changes. */
+export function useProgressState(): ProgressState {
+  const progress = useProgress()
+  return useSyncExternalStore(progress.subscribe, progress.getState, progress.getState)
 }
