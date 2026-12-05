@@ -2,6 +2,7 @@ import { parse, stringify } from 'yaml'
 
 import componentYaml from '../../../content/de/de6-spark/component.yaml?raw'
 import lessonYaml from '../../../content/de/de6-spark/lessons/05-data-skew.yaml?raw'
+import { visualIds as registryIds } from '../visuals/registry'
 import type { Lesson, Question } from './schema'
 import { validateContent, type ContentError, type ValidationResult } from './validate'
 
@@ -9,9 +10,7 @@ const COMPONENT = 'de/de6-spark/component.yaml'
 const LESSON = 'de/de6-spark/lessons/05-data-skew.yaml'
 const LESSON_FILE = `content/${LESSON}`
 
-const visualIds = new Set(
-  Object.keys(import.meta.glob('../visuals/*.tsx')).map((p) => p.replace(/^.*\/(.+)\.tsx$/, '$1')),
-)
+const visualIds = new Set<string>(registryIds)
 
 // Loosely typed copies so tests can break them in ways the types forbid.
 type Loose = Record<string, unknown> & Lesson
@@ -242,23 +241,23 @@ describe('content guide § 8 failure rules', () => {
     expect(result.errors).toEqual([])
   })
 
-  test('a visual id has no file in web/src/visuals/', () => {
+  test('a visual id is not in the registry', () => {
     const result = runLesson((l) => {
       ;(l.steps[7] as Record<string, unknown>).visual = 'no-such-visual'
     })
     expectError(result, {
       field: 'steps[7].visual',
-      message: 'visual "no-such-visual" has no file web/src/visuals/no-such-visual.tsx',
+      message: 'visual "no-such-visual" is not in web/src/visuals/registry.ts',
     })
   })
 
-  test('a diagram id has no file in web/src/visuals/', () => {
+  test('a diagram id is not in the registry', () => {
     const result = runLesson((l) => {
       learnAt(l, 0).diagram = 'no-such-diagram'
     })
     expectError(result, {
       field: 'steps[0].diagram',
-      message: expect.stringContaining('has no file'),
+      message: expect.stringContaining('is not in'),
     })
   })
 

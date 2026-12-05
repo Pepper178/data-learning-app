@@ -44,7 +44,7 @@ export interface ValidationResult {
 export interface ValidateInput {
   /** Map of path relative to content/ → file text. Only .yaml files. */
   files: Record<string, string>
-  /** Ids that have a file in web/src/visuals/ (`<id>.tsx`). */
+  /** Ids registered in web/src/visuals/registry.ts. */
   visualIds: ReadonlySet<string>
   /** Prefix used in error messages; defaults to "content/". */
   root?: string
@@ -200,19 +200,13 @@ function checkLesson(lesson: Lesson, file: string, visualIds: ReadonlySet<string
           )
         }
         if (step.diagram && !visualIds.has(step.diagram)) {
-          add(
-            `${at}.diagram`,
-            `diagram "${step.diagram}" has no file web/src/visuals/${step.diagram}.tsx`,
-          )
+          add(`${at}.diagram`, `diagram "${step.diagram}" is not in web/src/visuals/registry.ts`)
         }
         break
       }
       case 'see': {
         if (!visualIds.has(step.visual)) {
-          add(
-            `${at}.visual`,
-            `visual "${step.visual}" has no file web/src/visuals/${step.visual}.tsx`,
-          )
+          add(`${at}.visual`, `visual "${step.visual}" is not in web/src/visuals/registry.ts`)
         }
         break
       }

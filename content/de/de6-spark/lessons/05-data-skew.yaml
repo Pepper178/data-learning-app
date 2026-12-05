@@ -264,9 +264,9 @@ steps:
   - part: see
     title: Watch a shuffle happen
     body: >-
-      Sum orders by country. Spark first sums inside each partition, so only small partial
-      results cross the network. Then each reduce task finishes the keys it owns.
-    visual: spark-shuffle-sim
+      Count orders per country. Each map task first counts its own rows, so only small partial
+      counts cross the network. Then each reduce task adds up the countries it owns.
+    visual: spark-shuffle
 
   - part: see
     title: Make skew, then let AQE split it

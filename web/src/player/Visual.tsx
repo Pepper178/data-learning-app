@@ -1,11 +1,10 @@
 import { lazy, Suspense, type ComponentType } from 'react'
 
-// One file per visual id in src/visuals/ (content-check enforces that every id has one).
+import { loaders } from '../visuals/loaders'
+
 // Lazy components are created once, at module load, so each visual is its own chunk.
 const visuals: Record<string, ComponentType> = Object.fromEntries(
-  Object.entries(import.meta.glob<{ default: ComponentType }>('../visuals/*.tsx')).map(
-    ([path, loader]) => [path.replace(/^.*\/(.+)\.tsx$/, '$1'), lazy(loader)],
-  ),
+  Object.entries(loaders).map(([id, load]) => [id, lazy(load)]),
 )
 
 export function Visual({ id }: { id: string }) {

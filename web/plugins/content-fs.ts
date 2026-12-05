@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 import { validateContent, type ValidationResult } from '../src/content/validate.ts'
+import { visualIds } from '../src/visuals/registry.ts'
 
 const here = import.meta.dirname
 export const REPO_ROOT = join(here, '..', '..')
@@ -17,14 +18,9 @@ function walk(dir: string): string[] {
   })
 }
 
-/** Ids with a component file: web/src/visuals/<id>.tsx */
-export function readVisualIds(dir = VISUALS_DIR): Set<string> {
-  if (!existsSync(dir)) return new Set()
-  return new Set(
-    readdirSync(dir)
-      .filter((f) => /^[a-z0-9]+(-[a-z0-9]+)*\.tsx$/.test(f))
-      .map((f) => f.replace(/\.tsx$/, '')),
-  )
+/** Ids registered in web/src/visuals/registry.ts. */
+export function readVisualIds(): Set<string> {
+  return new Set(visualIds)
 }
 
 export function readContentFiles(dir = CONTENT_DIR): Record<string, string> {
