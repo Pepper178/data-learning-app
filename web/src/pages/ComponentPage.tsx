@@ -37,7 +37,7 @@ export function ComponentPage() {
                 {l.title}
                 <span className="visually-hidden">, not started</span>
               </span>
-              <span className="tag">Planned</span>
+              <span className="tag">{l.available ? `${l.minutes} min` : 'Planned'}</span>
             </Link>
           </li>
         ))}
