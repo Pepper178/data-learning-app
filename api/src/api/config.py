@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     rate_limit_user: int = Field(default=120, ge=1)
     #: How far in the future a client timestamp may be before it is clamped to now.
     clock_skew_seconds: int = Field(default=300, ge=0)
+    #: Keycloak realm issuer as the browser sees it, e.g. https://learn.example.org/auth/realms/learn
+    oidc_issuer: str = ""
+    #: Where the API fetches the realm keys (internal URL), e.g.
+    #: http://keycloak:8080/auth/realms/learn/protocol/openid-connect/certs
+    oidc_jwks_url: str = ""
+    oidc_audience: str = "api"
+    oidc_client_id: str = "web"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 

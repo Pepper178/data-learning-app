@@ -1,7 +1,7 @@
 """Who is calling. ``current_user`` is the only way a handler gets a user.
 
-Task 06 ships the dependency with a verifier that rejects every token; task 07
-plugs in Keycloak JWT verification. No endpoint takes a user id from the request.
+Tokens are Keycloak access tokens (api.oidc). Without OIDC settings every token
+is rejected. No endpoint takes a user id from the request.
 """
 
 import hashlib
@@ -46,9 +46,10 @@ def reject_all(token: str) -> Claims:
     raise InvalidTokenError("sign-in is not configured")
 
 
-def get_token_verifier() -> TokenVerifier:
-    """Replaced in task 07 by the Keycloak JWT verifier."""
-    return reject_all
+def get_token_verifier(request: Request) -> TokenVerifier:
+    """The app's verifier: Keycloak JWTs when OIDC is configured, else reject all."""
+    verifier: TokenVerifier = request.app.state.verifier
+    return verifier
 
 
 def get_user_limiter(request: Request) -> RateLimiter:
