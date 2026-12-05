@@ -37,6 +37,6 @@ stack keeps running. Manage it with
 `make -C deploy <target> ENV_FILE=.env.e2e`, using `dev-up`, `dev-down`, `logs` or
 `test-user TEST_USER=me TEST_PASS=...`.
 
-Google and GitHub sign-in need OAuth apps. Put their client ids and secrets in
+GitHub sign-in needs a GitHub OAuth app. Put its client id and secret in
 `deploy/.env` (see `deploy/.env.example`). Without them, the login page offers
 only the password form, which is used for local test users.

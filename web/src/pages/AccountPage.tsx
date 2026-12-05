@@ -45,8 +45,8 @@ function SignInSection({ auth }: { auth: Auth }) {
   return (
     <>
       <p className="page__lead">
-        Your progress is saved in this browser. Sign in with Google or GitHub to keep it in your
-        account and use it on any device. Signing in is optional: every lesson works without it.
+        Your progress is saved in this browser. Sign in with GitHub to keep it in your account and
+        use it on any device. Signing in is optional: every lesson works without it.
       </p>
       <div className="actions">
         <button type="button" className="btn btn--solid" onClick={auth.signIn}>
