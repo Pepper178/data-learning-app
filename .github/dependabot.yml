@@ -17,6 +17,5 @@ updates:
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directory: /deploy/postgres
+    directories: [/deploy/postgres, /deploy/keycloak, /deploy/caddy, /api]
     schedule: { interval: weekly }
-  # More docker directories (api, caddy, ...) are added in task 08.
