@@ -60,7 +60,7 @@ export function SyllabusPage({ syllabus }: { syllabus: SyllabusId }) {
               {resume.lesson.title}
             </h2>
             <p className="muted">
-              {resume.component.code} {resume.component.title} · lesson {resume.lesson.number} of{' '}
+              {resume.component.title} · lesson {resume.lesson.number} of{' '}
               {resume.component.lessonCount}
             </p>
           </div>
@@ -78,14 +78,14 @@ export function SyllabusPage({ syllabus }: { syllabus: SyllabusId }) {
             <div>
               <p className="continue__label">Start here</p>
               <h2 id="continue-title" className="continue__title">
-                {first.code} {first.title}
+                {first.title}
               </h2>
               <p className="muted">
                 {firstLesson.title} of {first.lessonCount}
               </p>
             </div>
             <Link className="btn btn--solid" to={`/c/${first.id}`}>
-              {`Start ${first.code}`}
+              {`Start with ${first.title}`}
             </Link>
           </section>
         )
@@ -111,7 +111,6 @@ function ComponentNode({ component: c }: { component: ComponentInfo }) {
           <MasteryRing percent={mastered} size={52} decorative />
         </span>
         <span className="path__text">
-          <span className="path__code">{c.code}</span>
           <span className="path__title">{c.title}</span>
           <span className="path__meta">
             {c.lessonCount} lessons

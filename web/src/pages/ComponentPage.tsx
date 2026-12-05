@@ -37,13 +37,11 @@ function ComponentView({ component }: { component: ComponentInfo }) {
 
   return (
     <>
-      <PageTitle>{`${component.code} ${component.title}`}</PageTitle>
+      <PageTitle>{`${component.title}`}</PageTitle>
       <Link className="crumb" to={syllabus.path}>
         {syllabus.title}
       </Link>
-      <h1 className="page__title">
-        {component.code} {component.title}
-      </h1>
+      <h1 className="page__title">{component.title}</h1>
       <div className="component-head">
         <MasteryRing percent={mastered} size={52} />
         <p className="page__lead">

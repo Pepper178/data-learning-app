@@ -566,13 +566,6 @@ button {
   display: block;
 }
 
-.path__code {
-  color: var(--soft);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
 .path__title {
   font-size: 18px;
   font-weight: 700;

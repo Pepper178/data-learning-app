@@ -132,7 +132,7 @@ function ReviewQuestion({
     <LoadedQuestion
       questionId={questionId}
       componentId={component.id}
-      label={`${component.code} ${component.title}`}
+      label={`${component.title}`}
       promise={promise}
       onAnswered={onAnswered}
     />

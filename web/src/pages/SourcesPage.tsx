@@ -22,9 +22,7 @@ export function SourcesPage() {
           <tbody>
             {components.map((c) => (
               <tr key={c.id}>
-                <td>
-                  {c.code} {c.title}
-                </td>
+                <td>{c.title}</td>
                 <td>
                   <a href={c.source.url} rel="noopener noreferrer" target="_blank">
                     {c.source.title}

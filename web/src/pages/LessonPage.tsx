@@ -11,14 +11,14 @@ export function LessonPage() {
   const found = findLesson(lessonId)
   if (!found) return <NotFoundPage />
   const { component, lesson } = found
-  const title = `${lesson.title} · ${component.code} ${component.title}`
+  const title = `${lesson.title} · ${component.title}`
 
   if (!lesson.available) {
     return (
       <>
         <PageTitle>{title}</PageTitle>
         <Link className="crumb" to={`/c/${component.id}`}>
-          {component.code} {component.title}
+          {component.title}
         </Link>
         <h1 className="page__title">{lesson.title}</h1>
         <p className="page__lead">This lesson is being written.</p>

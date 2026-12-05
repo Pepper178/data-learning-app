@@ -27,9 +27,9 @@ export function ComponentPartPage({ part }: { part: ComponentPart }) {
 
   return (
     <div className={`part part--${part}`}>
-      <PageTitle>{`${title} · ${component.code} ${component.title}`}</PageTitle>
+      <PageTitle>{`${title} · ${component.title}`}</PageTitle>
       <Link className="crumb" to={`/c/${component.id}`}>
-        {component.code} {component.title}
+        {component.title}
       </Link>
       <h1 className="page__title">{title}</h1>
       {promise ? (

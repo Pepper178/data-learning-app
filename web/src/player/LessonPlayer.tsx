@@ -138,7 +138,7 @@ function Player({ component, lesson, number, lessonCount }: PlayerProps) {
     <div className="player">
       <header className="player__head">
         <Link className="crumb" to={`/c/${component.id}`}>
-          {component.code} {component.title}
+          {component.title}
         </Link>
         <h1 className="player__title">{lesson.title}</h1>
         <p className="player__meta">
