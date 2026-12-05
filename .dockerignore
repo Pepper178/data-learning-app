@@ -1,0 +1,15 @@
+# Build context for the Caddy image (repo root): only what the web build needs.
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!.npmrc
+!content/**
+!web/**
+!deploy/caddy/Caddyfile
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+**/*.pdf
+**/*.epub
