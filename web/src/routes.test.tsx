@@ -49,13 +49,13 @@ test.each([
   expect(heading()).toHaveTextContent('Page not found')
 })
 
-test('syllabus page lists components in order and offers a Continue card', async () => {
+test('syllabus page lists components in order and offers a Start card', async () => {
   await renderAt('/ops')
   const nodes = screen.getAllByRole('listitem')
   expect(nodes).toHaveLength(8)
   expect(nodes[0]).toHaveTextContent('OP1')
   expect(nodes[7]).toHaveTextContent('OP8')
-  expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/c/op1-linux')
+  expect(screen.getByRole('link', { name: /^Start/ })).toHaveAttribute('href', '/c/op1-linux')
 })
 
 test('the active syllabus tab is marked as the current page', async () => {

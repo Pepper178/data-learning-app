@@ -2,11 +2,12 @@ import { Link, NavLink } from 'react-router'
 
 import { PRODUCT_NAME } from '../config'
 import { syllabi } from '../content/syllabus'
+import { useDueQuestions } from '../progress/hooks'
 import { useTheme } from '../theme'
 
 export function AppBar() {
   const { theme, toggle } = useTheme()
-  const reviewDue = 0
+  const reviewDue = useDueQuestions().length
 
   return (
     <header className="bar">
@@ -24,7 +25,7 @@ export function AppBar() {
         <div className="bar__actions">
           <Link className="bar__action" to="/review">
             Review
-            <span className="badge">
+            <span className={`badge${reviewDue > 0 ? ' badge--due' : ''}`}>
               <span className="visually-hidden">, </span>
               {reviewDue}
               <span className="visually-hidden"> due</span>
