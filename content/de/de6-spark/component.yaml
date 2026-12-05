@@ -1,0 +1,10 @@
+id: de6-spark
+title: Spark
+order: 6
+source: learning-spark-2e
+summary: >-
+  How Spark splits work into partitions, tasks and stages, why shuffles and skew decide run
+  time, and how to tune jobs that are slow for those reasons.
+# The full outline (8 lessons) is written in task 12 and approved before writing starts.
+lessons:
+  - de6-spark/05-data-skew

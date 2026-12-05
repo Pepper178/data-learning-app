@@ -20,7 +20,8 @@ test.each([
   ['/c/op2-git/exam', 'Exam'],
   ['/c/op2-git/lab', 'Self-lab'],
   ['/c/op2-git/cheatsheet', 'Cheat sheet'],
-  ['/l/de6-spark/05-lesson', 'Lesson 5'],
+  ['/l/de6-spark/05-data-skew', 'Data skew'],
+  ['/l/de6-spark/04-lesson', 'Lesson 4'],
   ['/review', 'Review'],
   ['/account', 'Account'],
   ['/privacy', 'Privacy'],
@@ -31,13 +32,17 @@ test.each([
   expect(heading()).toHaveTextContent(title)
 })
 
-test.each(['/does-not-exist', '/c/de99-nope', '/c/nope/exam', '/l/de1-postgres/99-x', '/l/'])(
-  '%s renders the 404 page',
-  (path) => {
-    renderAt(path)
-    expect(heading()).toHaveTextContent('Page not found')
-  },
-)
+test.each([
+  '/does-not-exist',
+  '/c/de99-nope',
+  '/c/nope/exam',
+  '/l/de1-postgres/99-x',
+  '/l/de6-spark/05-lesson',
+  '/l/',
+])('%s renders the 404 page', (path) => {
+  renderAt(path)
+  expect(heading()).toHaveTextContent('Page not found')
+})
 
 test('syllabus page lists components in order and offers a Continue card', () => {
   renderAt('/ops')

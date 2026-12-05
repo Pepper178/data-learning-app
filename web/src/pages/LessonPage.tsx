@@ -17,7 +17,11 @@ export function LessonPage() {
         {component.code} {component.title}
       </Link>
       <h1 className="page__title">{lesson.title}</h1>
-      <p className="page__lead">This lesson is being written.</p>
+      <p className="page__lead">
+        {lesson.available
+          ? `About ${lesson.minutes} minutes · Checked against ${component.source.title}. The lesson player arrives soon.`
+          : 'This lesson is being written.'}
+      </p>
     </>
   )
 }

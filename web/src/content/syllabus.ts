@@ -1,5 +1,8 @@
-// Typed fixture of both syllabi. Task 02 replaces this with data loaded from
-// content/*/*/component.yaml; the shape here is what the pages consume.
+// Syllabus structure: titles, lesson counts and sources for all 19 components.
+// Until task 12 writes each component's outline in content/<syllabus>/<id>/component.yaml,
+// this fixture is the source of truth; lessons that already exist in content/ (loaded
+// through virtual:content) replace their numbered placeholder.
+import { contentIndex, type ContentLessonSummary } from 'virtual:content'
 
 export type SyllabusId = 'de' | 'ops'
 
@@ -14,6 +17,9 @@ export interface LessonInfo {
   id: string
   number: number
   title: string
+  /** Present once the lesson exists in content/. */
+  minutes?: number
+  available: boolean
 }
 
 export interface ComponentInfo {
@@ -313,12 +319,28 @@ export function findComponent(id: string | undefined): ComponentInfo | undefined
   return components.find((c) => c.id === id)
 }
 
-/** Placeholder lessons until task 02 loads real lesson titles from YAML. */
+function lessonNumber(lessonId: string): number {
+  return Number(/\/(\d{2})-/.exec(lessonId)?.[1] ?? 0)
+}
+
+/** Lessons of a component in order: real ones from content/, placeholders for the rest. */
 export function lessonsOf(component: ComponentInfo): LessonInfo[] {
+  const written = new Map<number, ContentLessonSummary>()
+  for (const l of contentIndex.find((c) => c.id === component.id)?.lessons ?? []) {
+    written.set(lessonNumber(l.id), l)
+  }
   return Array.from({ length: component.lessonCount }, (_, i) => {
     const number = i + 1
+    const real = written.get(number)
+    if (real)
+      return { id: real.id, number, title: real.title, minutes: real.minutes, available: true }
     const nn = String(number).padStart(2, '0')
-    return { id: `${component.id}/${nn}-lesson`, number, title: `Lesson ${number}` }
+    return {
+      id: `${component.id}/${nn}-lesson`,
+      number,
+      title: `Lesson ${number}`,
+      available: false,
+    }
   })
 }
 
