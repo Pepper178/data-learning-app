@@ -1,12 +1,15 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 
 import { routes } from './routes'
 
-function renderAt(path: string) {
+// Awaited act() lets React 19 finish rendering components that suspend on lazy content.
+async function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
-  render(<RouterProvider router={router} />)
+  await act(async () => {
+    render(<RouterProvider router={router} />)
+  })
   return router
 }
 
@@ -27,9 +30,11 @@ test.each([
   ['/privacy', 'Privacy'],
   ['/terms', 'Terms'],
   ['/sources', 'Sources'],
-])('%s renders "%s"', (path, title) => {
-  renderAt(path)
-  expect(heading()).toHaveTextContent(title)
+])('%s renders "%s"', async (path, title) => {
+  await renderAt(path)
+  expect(await screen.findByRole('heading', { level: 1 }, { timeout: 5000 })).toHaveTextContent(
+    title,
+  )
 })
 
 test.each([
@@ -39,13 +44,13 @@ test.each([
   '/l/de1-postgres/99-x',
   '/l/de6-spark/05-lesson',
   '/l/',
-])('%s renders the 404 page', (path) => {
-  renderAt(path)
+])('%s renders the 404 page', async (path) => {
+  await renderAt(path)
   expect(heading()).toHaveTextContent('Page not found')
 })
 
-test('syllabus page lists components in order and offers a Continue card', () => {
-  renderAt('/ops')
+test('syllabus page lists components in order and offers a Continue card', async () => {
+  await renderAt('/ops')
   const nodes = screen.getAllByRole('listitem')
   expect(nodes).toHaveLength(8)
   expect(nodes[0]).toHaveTextContent('OP1')
@@ -53,20 +58,20 @@ test('syllabus page lists components in order and offers a Continue card', () =>
   expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/c/op1-linux')
 })
 
-test('the active syllabus tab is marked as the current page', () => {
-  renderAt('/de')
+test('the active syllabus tab is marked as the current page', async () => {
+  await renderAt('/de')
   const tabs = screen.getByRole('navigation', { name: 'Syllabi' })
   expect(tabs.querySelector('[aria-current="page"]')).toHaveTextContent('Data Engineering')
 })
 
-test('the sign-in button is inert until auth exists', () => {
-  renderAt('/')
+test('the sign-in button is inert until auth exists', async () => {
+  await renderAt('/')
   expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
 })
 
 test('the theme toggle applies and remembers dark mode', async () => {
   localStorage.clear()
-  renderAt('/')
+  await renderAt('/')
   const toggle = screen.getByRole('button', { name: 'Dark mode' })
   expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await userEvent.click(toggle)
