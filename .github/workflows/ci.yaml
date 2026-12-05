@@ -86,7 +86,7 @@ jobs:
           CI: 'true'
       - name: stack logs on failure
         if: ${{ failure() }}
-        run: docker compose --env-file deploy/.env.e2e -f deploy/compose.yaml logs --tail 200
+        run: docker compose --env-file deploy/.env.e2e -f deploy/compose.yaml -f deploy/compose.dev.yaml logs --tail 200
       - name: upload report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -150,10 +150,15 @@ jobs:
       - name: Trivy image scan (high+, fixable)
         run: |
           set -euo pipefail
-          for dir in deploy/postgres deploy/keycloak deploy/caddy api; do
-            tag="learn-$(basename "$dir"):ci"
-            echo "::group::$dir"
-            docker build -q -t "$tag" "$dir"
+          # name:context:dockerfile (Caddy builds from the repo root, with the web app).
+          for spec in postgres:deploy/postgres:deploy/postgres/Dockerfile \
+            keycloak:deploy/keycloak:deploy/keycloak/Dockerfile \
+            caddy:.:deploy/caddy/Dockerfile api:api:api/Dockerfile \
+            cloudflared:deploy/cloudflared:deploy/cloudflared/Dockerfile; do
+            IFS=: read -r name context file <<< "$spec"
+            tag="learn-$name:ci"
+            echo "::group::$name"
+            docker build -q -t "$tag" -f "$file" "$context"
             trivy image --severity HIGH,CRITICAL --ignore-unfixed \
               --ignorefile security/.trivyignore --exit-code 1 "$tag"
             echo "::endgroup::"
@@ -164,3 +169,39 @@ jobs:
           uvx "semgrep==${SEMGREP_VERSION}" scan
           --config p/default --config p/owasp-top-ten
           --error --severity ERROR --metrics off
+
+  publish:
+    # On main, after every check passed: push the images to GHCR, tagged by commit SHA.
+    # The VM deploys them with `make update` (deploy/update.sh).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [web, e2e, e2e-auth, api, security]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push (tag = commit SHA)
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          source="https://github.com/${GITHUB_REPOSITORY}"
+          for spec in postgres:deploy/postgres:deploy/postgres/Dockerfile \
+            keycloak:deploy/keycloak:deploy/keycloak/Dockerfile \
+            caddy:.:deploy/caddy/Dockerfile api:api:api/Dockerfile \
+            cloudflared:deploy/cloudflared:deploy/cloudflared/Dockerfile; do
+            IFS=: read -r name context file <<< "$spec"
+            image="$registry/learn-$name:$GITHUB_SHA"
+            echo "::group::$image"
+            docker build -t "$image" -f "$file" \
+              --label "org.opencontainers.image.source=$source" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" "$context"
+            docker push "$image"
+            echo "::endgroup::"
+          done
