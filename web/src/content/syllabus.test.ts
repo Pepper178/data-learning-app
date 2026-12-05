@@ -1,0 +1,56 @@
+import { components, componentsOf, findLesson, lessonsOf } from './syllabus'
+
+// The fixed list from CLAUDE.md § Names.
+const EXPECTED_IDS = [
+  'de1-postgres',
+  'de2-modeling',
+  'de3-mongodb',
+  'de4-file-formats',
+  'de5-duckdb',
+  'de6-spark',
+  'de7-trino',
+  'de8-table-formats',
+  'de9-airflow',
+  'de10-streaming',
+  'de11-distributed',
+  'op1-linux',
+  'op2-git',
+  'op3-containers',
+  'op4-kubernetes',
+  'op5-gitops',
+  'op6-observability',
+  'op7-security',
+  'op8-dataops',
+]
+
+test('has exactly the 19 component ids, in syllabus order', () => {
+  expect(components.map((c) => c.id)).toEqual(EXPECTED_IDS)
+  expect(componentsOf('de')).toHaveLength(11)
+  expect(componentsOf('ops')).toHaveLength(8)
+})
+
+test('component codes match their ids', () => {
+  for (const c of components) {
+    expect(c.id.startsWith(c.code.toLowerCase() + '-')).toBe(true)
+  }
+})
+
+test('lesson ids follow <componentId>/<nn>-<slug>', () => {
+  for (const c of components) {
+    const lessons = lessonsOf(c)
+    expect(lessons).toHaveLength(c.lessonCount)
+    for (const l of lessons) expect(l.id).toMatch(new RegExp(`^${c.id}/\\d{2}-[a-z0-9-]+$`))
+  }
+})
+
+test('findLesson resolves known ids and rejects unknown ones', () => {
+  expect(findLesson('de1-postgres/01-lesson')?.component.id).toBe('de1-postgres')
+  expect(findLesson('de1-postgres/99-lesson')).toBeUndefined()
+  expect(findLesson('nope/01-lesson')).toBeUndefined()
+  expect(findLesson(undefined)).toBeUndefined()
+})
+
+test('no source links to a hosted PDF copy except the open-access paper', () => {
+  const pdfs = components.filter((c) => c.source.url.endsWith('.pdf')).map((c) => c.id)
+  expect(pdfs).toEqual(['de4-file-formats'])
+})
