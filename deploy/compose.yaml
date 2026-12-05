@@ -58,8 +58,6 @@ services:
       # Read by realm-learn.json placeholders on first import.
       PUBLIC_URL: ${PUBLIC_URL}
       DEV_URL: ${DEV_URL:-http://localhost:8080}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-unset}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-unset}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-unset}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-unset}
     read_only: true
@@ -82,7 +80,7 @@ services:
       timeout: 5s
       retries: 20
       start_period: 60s
-    # egress: Keycloak calls Google and GitHub to finish a sign-in.
+    # egress: Keycloak calls GitHub to finish a sign-in.
     networks: [internal, egress]
 
   api-migrate:

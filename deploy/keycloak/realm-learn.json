@@ -104,23 +104,6 @@
   ],
   "identityProviders": [
     {
-      "alias": "google",
-      "displayName": "Google",
-      "providerId": "google",
-      "enabled": true,
-      "trustEmail": true,
-      "storeToken": false,
-      "addReadTokenRoleOnCreate": false,
-      "firstBrokerLoginFlowAlias": "first broker login",
-      "config": {
-        "clientId": "${GOOGLE_CLIENT_ID}",
-        "clientSecret": "${GOOGLE_CLIENT_SECRET}",
-        "defaultScope": "openid profile email",
-        "syncMode": "IMPORT",
-        "guiOrder": "1"
-      }
-    },
-    {
       "alias": "github",
       "displayName": "GitHub",
       "providerId": "github",
