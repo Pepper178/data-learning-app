@@ -16,21 +16,23 @@ steps:
     check:
       level: 1
       type: single
-      prompt: A DataFrame has 8 partitions and the cluster has 4 cores. How does Spark scan it?
+      prompt: >-
+        You're sizing a nightly Spark job on a cluster with 4 cores. It reads `orders` as 8
+        partitions. How does Spark run the scan?
       hint: Count partitions first, then cores.
       options:
-        - text: 8 tasks, run in two waves of 4
+        - text: 8 tasks, in two waves of 4
           correct: true
-          why: One task per partition. Each core runs one task at a time by default, so 4 run, then the next 4.
-        - text: 4 tasks, one per core
+          why: One task per partition, and each core runs one task at a time by default, so 4 run, then the next 4.
+        - text: 4 tasks, one on each core
           correct: false
-          why: Tasks follow partitions, not cores. Two partitions are never merged into one task by the scan.
-        - text: 8 tasks, all at the same moment
+          why: Tasks follow partitions, not cores. The scan never merges two partitions into one task.
+        - text: 8 tasks, all at the same time
           correct: false
           why: Only 4 cores exist, and each runs one task at a time by default.
-        - text: 1 task per executor
+        - text: One task for each executor
           correct: false
-          why: An executor can run as many tasks at once as it has cores.
+          why: An executor runs as many tasks at once as it has cores, one per partition.
 
   - part: learn
     title: Wide transformations shuffle data and start a new stage
@@ -47,16 +49,18 @@ steps:
     check:
       level: 2
       type: multi
-      prompt: Which of these trigger a shuffle?
-      hint: Does the operation need rows from other partitions?
+      prompt: >-
+        You're reviewing a teammate's job on `orders` to count its stages. Which of these steps
+        add a shuffle?
+      hint: Does the step need rows from other partitions?
       options:
         - text: '`groupBy("country").count()`'
           correct: true
           why: Rows for one country must meet in one task, so partial counts are shuffled by key.
-        - text: A sort-merge join of two large tables
+        - text: Sort-merge join of 2 big tables
           correct: true
           why: Both sides are shuffled so that matching keys land in the same task.
-        - text: '`distinct()`'
+        - text: '`distinct()` on the orders table'
           correct: true
           why: Duplicates can sit in different partitions, so rows are shuffled by their value.
         - text: '`filter(col("amount") > 50)`'
@@ -83,20 +87,20 @@ steps:
       level: 2
       type: single
       prompt: >-
-        A stage has 200 tasks. 199 finish in about 5 seconds and one takes 9 minutes. How long
-        does the stage take?
+        You're on call. One stage of the nightly `orders` job has 200 tasks: 199 finish in about
+        5 seconds and one runs for 9 minutes. How long does the stage take?
       hint: What does the next stage wait for?
       options:
-        - text: About 9 minutes
+        - text: About 9 minutes, the slowest task
           correct: true
-          why: The next stage can only start when every task of this one is done, so the straggler decides.
-        - text: About 5 seconds
+          why: The next stage starts only when every task of this one is done, so the straggler decides.
+        - text: About 5 seconds, the typical task
           correct: false
-          why: That's the typical task, but the stage waits for the slowest one.
-        - text: About 8 seconds, the average
+          why: Most tasks are done by then, but the stage still waits for the slowest one.
+        - text: About 8 seconds, the average task
           correct: false
           why: Stage time isn't an average. The longest task sets it.
-        - text: About 17 minutes, 200 × 5 seconds
+        - text: About 17 minutes, all tasks added
           correct: false
           why: Tasks run in parallel on many cores, not one after another.
 
@@ -119,20 +123,20 @@ steps:
       level: 2
       type: single
       prompt: >-
-        One `customer_id` holds 40% of all orders. Does raising `spark.sql.shuffle.partitions`
-        from 200 to 2,000 fix the slow join?
+        One reseller account holds 40% of all `orders`. To speed up the join on `customer_id`, a
+        teammate raises `spark.sql.shuffle.partitions` from 200 to 2,000. Does it help?
       hint: Can `hash(key)` send one key to two places?
       options:
-        - text: 'No: every row with that key still lands in one partition'
+        - text: 'No: that key still hashes to one partition'
           correct: true
-          why: More partitions spread different keys more thinly, but one key can never be split by hashing alone.
-        - text: 'Yes: more partitions means less data per partition'
+          why: More partitions spread different keys more thinly, but hashing can never split one key.
+        - text: 'Yes: each partition gets 10× less data'
           correct: false
           why: That holds only for evenly spread keys. The hot key still goes to a single partition.
-        - text: Yes, but only when AQE is off
+        - text: Yes, but only if AQE is turned off first
           correct: false
           why: The setting doesn't change how one key hashes, with or without AQE.
-        - text: Yes, because each partition gets its own executor
+        - text: 'Yes: each partition gets its own executor'
           correct: false
           why: Partitions map to tasks, and the hot one is still a single task.
 
@@ -156,19 +160,21 @@ steps:
     check:
       level: 2
       type: multi
-      prompt: Which signals point to data skew?
+      prompt: >-
+        The nightly `clickstream` job got slow. You open the slowest stage in the Spark UI.
+        Which readings point to data skew?
       hint: Compare the slowest task with the typical one.
       options:
-        - text: Max task duration far above the median
+        - text: Max task time far above the median
           correct: true
-          why: 'This is the classic sign: most tasks are quick and a few are very slow.'
-        - text: Max shuffle read size far above the median
+          why: 'The classic sign: most tasks are quick and a few are very slow.'
+        - text: Max shuffle read far above the median
           correct: true
           why: The slow task reads far more bytes, so the cause is uneven data, not a slow machine.
-        - text: One task spilling to disk while the others don't
+        - text: One task spills to disk, the rest don't
           correct: true
           why: Only the overloaded partition runs out of memory and spills.
-        - text: Every task equally slow
+        - text: All tasks take about equally long
           correct: false
           why: Evenly slow tasks point to too few resources or heavy work per row, not to skew.
 
@@ -201,8 +207,8 @@ steps:
       level: 2
       type: single
       prompt: >-
-        A 2 TB orders table, skewed on `product_id`, joins a 5 MB products table. What fixes it
-        best?
+        A nightly job joins the 2 TB `orders` table, skewed on `product_id`, to the 5 MB
+        `products` table. As the data engineer, which fix do you try first?
       hint: Which fix removes the shuffle of the big table?
       options:
         - text: Broadcast the products table
@@ -210,15 +216,15 @@ steps:
           why: >-
             At 5 MB it fits easily on every executor, so orders is never shuffled and the skew has
             nowhere to form. Below the 10 MB default threshold Spark usually chooses this itself.
-        - text: Salt `product_id` with 50 buckets
+        - text: Salt product_id with 50 buckets
           correct: false
           why: >-
             It would work, but it adds code and copies the small side 50 times when a broadcast
             removes the shuffle entirely.
-        - text: Give executors more memory
+        - text: Give every executor more memory
           correct: false
           why: The hot task gets room to finish, but it's still one task doing most of the work.
-        - text: Repartition orders by `product_id` first
+        - text: Repartition orders by product_id
           correct: false
           why: That is the same hash-by-key shuffle, so the hot product still lands in one partition.
 
@@ -245,21 +251,23 @@ steps:
     check:
       level: 2
       type: single
-      prompt: With N = 8 salt buckets, what happens to the small customers table?
+      prompt: >-
+        You salt the `orders` join with `customers` using N = 8 salt buckets. What happens to the
+        `customers` side of the join?
       hint: Each salted order still needs its customer.
       options:
-        - text: It grows 8 times, one copy per salt value
+        - text: 'It grows 8×: one copy per salt value'
           correct: true
           why: Every salted order row must find its customer, so each customer appears once per salt.
-        - text: It stays the same size
+        - text: It stays the same size as before
           correct: false
           why: Without copies, a row with salt 5 would find no match and drop out of the join.
-        - text: It shrinks, because the rows are spread over 8 partitions
+        - text: 'It shrinks: rows spread over 8 parts'
           correct: false
           why: Spreading doesn't remove rows. The copies make the table bigger.
-        - text: It's broadcast automatically
+        - text: It switches to a broadcast join
           correct: false
-          why: Salting doesn't change the join strategy. That still depends on size.
+          why: Salting doesn't change the join strategy. That still depends on the table's size.
 
   - part: see
     title: Watch a shuffle happen
@@ -280,108 +288,117 @@ steps:
       - level: 3
         type: single
         prompt: >-
-          A left join keeps all 3 TB of events, joined to users on `user_id`. 30% of events have
-          a null `user_id`. What's the best first fix?
+          You're the data engineer for the analytics team. A left join keeps all 3 TB of
+          `clickstream` events and adds user details on `user_id`. 30% of events come from
+          logged-out visitors, so their `user_id` is null. One task runs for 2 hours. What's the
+          best first fix?
         hint: Can a null key ever match?
         options:
-          - text: Split off the null rows, join only the rest, then union the nulls back
+          - text: Join only non-null rows, then union the nulls back
             correct: true
             why: >-
               All null keys hash to one partition. They can never match a user, so they don't
               need the join at all.
-          - text: Raise shuffle partitions to 4,000
+          - text: Raise shuffle partitions from 200 to 4,000 first
             correct: false
             why: Every null still hashes to the same single partition.
-          - text: Broadcast the events table
+          - text: Broadcast the 3 TB events table to every executor
             correct: false
             why: Events is the huge side. Broadcasting 3 TB to every executor isn't possible.
-          - text: Cache the users table
+          - text: Cache the users table before running the join
             correct: false
             why: Caching saves a re-read, but the null-key partition stays just as large.
 
       - level: 4
         type: multi
         prompt: >-
-          `groupBy("country").agg(sum("amount"))` is fast even though 70% of rows are VN, but
-          `groupBy("country").agg(collect_list("order_id"))` is very slow. Why?
+          Two daily reports read the same `orders` data, where 70% of rows have country VN.
+          `groupBy("country").agg(sum("amount"))` takes 1 minute, but
+          `groupBy("country").agg(collect_list("order_id"))` takes 40 minutes. Why?
         hint: What crosses the network in each case?
         options:
-          - text: The sum is pre-aggregated in each partition, so only a few partial sums are shuffled
+          - text: Sums are combined per partition before the shuffle
             correct: true
             why: Map-side partial aggregation shrinks VN's data to one number per partition before the shuffle.
-          - text: '`collect_list` must bring every VN `order_id` to one task'
+          - text: collect_list ships every VN order_id to one task
             correct: true
             why: A list can't be shrunk the way a sum can, so the hot key's full volume lands on one task.
-          - text: "`sum()` doesn't trigger a shuffle"
+          - text: sum() runs without any shuffle in this query
             correct: false
             why: It still shuffles, but only the small partial results.
-          - text: '`collect_list` disables AQE'
+          - text: collect_list turns off adaptive query execution
             correct: false
             why: AQE isn't the cause. The volume per key is.
 
       - level: 4
         type: single
         prompt: >-
-          After salting a 40 GB customers table with N = 50, the join got slower. What is the
-          most likely cause?
+          To fix a skewed join, a teammate salted it with N = 50 buckets. The small side is the
+          40 GB `customers` table. The job now runs slower than before. What's the most likely
+          cause?
         hint: Multiply it out.
         options:
-          - text: The small side grew to about 2 TB, 50 copies of 40 GB
+          - text: 'customers grew to about 2 TB: 50 copies'
             correct: true
             why: >-
               Salting copies the small side N times. With a big small side and a large N, the
               copies cost more than the skew did.
-          - text: Salting doesn't work in Spark 3
+          - text: Salting stopped working in Spark 3.x
             correct: false
             why: It works in any version. It's just plain columns and a join.
-          - text: 50 isn't a power of two
+          - text: Hash partitioning needs a power-of-two N
             correct: false
-            why: Hash partitioning doesn't need power-of-two counts.
-          - text: Random salts break the join keys
+            why: Hash partitioning works with any partition count.
+          - text: Random salts break some join keys apart
             correct: false
             why: The join uses key plus salt, and each salt has a matching copy, so no rows are lost.
 
       - level: 5
         type: single
         prompt: >-
-          A daily join on `merchant_id` still has one 40-minute task with AQE on. The merchants
-          table is 300 GB. What should you try next?
+          You're on call. The daily `payments` join with `merchants` still has one 40-minute task
+          with AQE on. `merchants` is 300 GB, and 3 merchants hold most of the payments. What do
+          you try next?
         hint: Which fix targets the hot keys without copying 300 GB many times?
         options:
-          - text: Salt only the few hot `merchant_id`s and leave the rest unsalted
+          - text: Salt only the 3 hot merchant_id values
             correct: true
             why: Salting just the hot keys spreads them out while keeping the extra copies small.
-          - text: Raise the broadcast threshold above 300 GB
+          - text: Raise the broadcast threshold to 300 GB
             correct: false
-            why: A 300 GB copy on every executor and the driver would run out of memory.
-          - text: Add more executors
+            why: A 300 GB copy on the driver and every executor would run out of memory.
+          - text: Add executors so the hot task gets help
             correct: false
-            why: The hot key still sits in one task on one core.
-          - text: Turn AQE off
+            why: The hot key still sits in one task on one core, however many executors you add.
+          - text: Turn AQE off so it stops changing plans
             correct: false
             why: That removes the help you already have and fixes nothing.
 
       - level: 5
         type: multi
-        prompt: Which statements about the fixes are true?
+        prompt: >-
+          Your team is writing a runbook for skewed Spark jobs. Which statements belong in it?
         hint: Think about memory, copies and scope.
         options:
-          - text: A broadcast join needs the small table in memory on the driver and every executor
+          - text: 'Broadcast: small table must fit on driver and executors'
             correct: true
             why: The driver collects the table and sends a copy to every executor.
           - text: Salting with N buckets copies the small side N times
             correct: true
             why: That's the price of letting every salted row find its match.
-          - text: AQE's skew-join splitting doesn't help a skewed `groupBy` aggregation
+          - text: AQE skew-join splitting won't fix a skewed groupBy
             correct: true
             why: >-
               The skew-join optimization splits skewed partitions of a join. A hot key in an
               aggregation still lands in one task, so salting or pre-aggregation is the fix there.
-          - text: Fixing the source key is always the quickest fix
+          - text: Fixing keys at the source is the quickest fix
             correct: false
             why: >-
               It's the most durable fix, but usually the slowest to roll out, since upstream
               owners and jobs must change.
+          - text: More shuffle partitions will split a hot key
+            correct: false
+            why: Hashing sends every row of one key to the same partition, whatever the count.
 
   - part: recap
     cards:
