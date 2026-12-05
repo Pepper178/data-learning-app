@@ -1,6 +1,6 @@
 {
   "realm": "learn",
-  "displayName": "Data Learning App",
+  "displayName": "Pepper Learn",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,
@@ -64,7 +64,7 @@
   "clients": [
     {
       "clientId": "web",
-      "name": "Data Learning App",
+      "name": "Pepper Learn",
       "enabled": true,
       "publicClient": true,
       "protocol": "openid-connect",
