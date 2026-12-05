@@ -640,6 +640,15 @@ button {
 }
 
 /* ---------- Tables ---------- */
+.sources {
+  margin-top: 32px;
+}
+
+.sources__title {
+  margin-bottom: 12px;
+  font-size: 22px;
+}
+
 .table-wrap {
   overflow-x: auto;
 }

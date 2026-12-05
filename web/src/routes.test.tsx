@@ -81,3 +81,15 @@ test('the theme toggle applies and remembers dark mode', async () => {
   expect(document.documentElement.dataset.theme).toBe('dark')
   expect(localStorage.getItem('theme')).toBe('dark')
 })
+
+test('sources are grouped by syllabus', async () => {
+  await renderAt('/sources')
+  const [de, ops] = screen.getAllByRole('table')
+  expect(screen.getByRole('region', { name: 'Data Engineering' })).toContainElement(de ?? null)
+  expect(screen.getByRole('region', { name: 'DataOps' })).toContainElement(ops ?? null)
+  const tables = [de, ops]
+  expect(tables[0]).toHaveTextContent('Spark')
+  expect(tables[0]).not.toHaveTextContent('Linux')
+  expect(tables[1]).toHaveTextContent('Linux')
+  expect(tables[1]).not.toHaveTextContent('Spark')
+})

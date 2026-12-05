@@ -1,5 +1,5 @@
 import { PageTitle } from '../components/PageTitle'
-import { components } from '../content/syllabus'
+import { componentsOf, syllabi, type SyllabusInfo } from '../content/syllabus'
 
 export function SourcesPage() {
   return (
@@ -10,6 +10,20 @@ export function SourcesPage() {
         Every lesson is written in our own words and checked against one free source per component,
         plus the official docs for the tool version it uses. Each source links to its official page.
       </p>
+      {syllabi.map((s) => (
+        <SyllabusSources key={s.id} syllabus={s} />
+      ))}
+    </>
+  )
+}
+
+function SyllabusSources({ syllabus }: { syllabus: SyllabusInfo }) {
+  const headingId = `sources-${syllabus.id}`
+  return (
+    <section className="sources" aria-labelledby={headingId}>
+      <h2 id={headingId} className="sources__title">
+        {syllabus.title}
+      </h2>
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -20,7 +34,7 @@ export function SourcesPage() {
             </tr>
           </thead>
           <tbody>
-            {components.map((c) => (
+            {componentsOf(syllabus.id).map((c) => (
               <tr key={c.id}>
                 <td>{c.title}</td>
                 <td>
@@ -35,6 +49,6 @@ export function SourcesPage() {
           </tbody>
         </table>
       </div>
-    </>
+    </section>
   )
 }
