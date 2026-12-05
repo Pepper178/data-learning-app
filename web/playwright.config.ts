@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test'
 const PORT = 4173
 // The visuals gallery (/dev/visuals) exists only in the dev server.
 const DEV_PORT = 5174
+// The full stack (Caddy, Keycloak, API) for the sign-in tests: scripts/e2e-auth.sh.
+const STACK_URL = process.env.STACK_URL ?? 'http://localhost:8080'
 
 export default defineConfig({
   testDir: './e2e',
@@ -17,7 +19,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: /gallery\.spec\.ts$/,
+      testIgnore: /(gallery|auth)\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
@@ -25,19 +27,27 @@ export default defineConfig({
       testMatch: /gallery\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${DEV_PORT}` },
     },
-  ],
-  webServer: [
     {
-      command: `pnpm build && pnpm preview --port ${PORT} --strictPort`,
-      url: `http://localhost:${PORT}`,
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
-    {
-      command: `pnpm dev --port ${DEV_PORT} --strictPort`,
-      url: `http://localhost:${DEV_PORT}/dev/visuals`,
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
+      name: 'auth',
+      testMatch: /auth\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'], baseURL: STACK_URL },
     },
   ],
+  // scripts/e2e-auth.sh tests a running stack and needs no local servers.
+  webServer: process.env.AUTH_E2E
+    ? []
+    : [
+        {
+          command: `pnpm build && pnpm preview --port ${PORT} --strictPort`,
+          url: `http://localhost:${PORT}`,
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+        },
+        {
+          command: `pnpm dev --port ${DEV_PORT} --strictPort`,
+          url: `http://localhost:${DEV_PORT}/dev/visuals`,
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+        },
+      ],
 })
