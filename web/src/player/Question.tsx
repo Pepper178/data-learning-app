@@ -15,16 +15,35 @@ interface QuestionProps {
   onChecked?: (result: QuestionResult) => void
   /** Offer "Try again" after checking (off in review, where one answer counts). */
   allowRetry?: boolean
+  /** The learner's saved answer: the question opens already checked with it. */
+  previous?: readonly number[] | undefined
 }
 
 function isCorrect(question: QuestionData, selected: ReadonlySet<number>): boolean {
   return question.options.every((o, i) => o.correct === selected.has(i))
 }
 
-export function Question({ question, label, onChecked, allowRetry = true }: QuestionProps) {
+export function Question({
+  question,
+  label,
+  onChecked,
+  allowRetry = true,
+  previous,
+}: QuestionProps) {
   const uid = useId()
-  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
-  const [checked, setChecked] = useState(false)
+  const saved = previous && previous.length > 0 ? previous : undefined
+  const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set(saved))
+  const [checked, setChecked] = useState(saved !== undefined)
+  // A saved answer can arrive after the first render (signed in: the account's copy
+  // loads from the server). Show it, unless the learner already started answering.
+  const [seenSaved, setSeenSaved] = useState(saved !== undefined)
+  if (saved && !seenSaved) {
+    setSeenSaved(true)
+    if (!checked && selected.size === 0) {
+      setSelected(new Set(saved))
+      setChecked(true)
+    }
+  }
   const [error, setError] = useState('')
   const [showHint, setShowHint] = useState(false)
   const resultRef = useRef<HTMLParagraphElement>(null)

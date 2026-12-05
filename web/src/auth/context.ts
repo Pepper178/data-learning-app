@@ -21,6 +21,8 @@ export interface Auth {
   importOffer: boolean
   /** Set once after the account was deleted, for the confirmation message. */
   deleted: boolean
+  /** Why the last sign-in could not start, if it failed. */
+  signInError?: string
   signIn(): void
   signOut(): Promise<void>
   /** Delete the server data, then ask Keycloak to delete the sign-in. */

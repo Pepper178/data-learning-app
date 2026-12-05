@@ -57,6 +57,7 @@ export function AuthProvider({ local, catalog, children }: Props) {
   const [account, setAccount] = useState<Account | undefined>()
   const [checking, setChecking] = useState(wasSignedIn)
   const [importOffer, setImportOffer] = useState(false)
+  const [signInError, setSignInError] = useState<string | undefined>()
   const [deleted] = useState(() => {
     const s = storage('sessionStorage')
     const flag = s?.getItem(DELETED_KEY) === '1'
@@ -126,9 +127,20 @@ export function AuthProvider({ local, catalog, children }: Props) {
       remote,
       importOffer,
       deleted,
+      ...(signInError ? { signInError } : {}),
       signIn: () => {
+        // PKCE needs the browser's Web Crypto, which exists only on HTTPS and localhost.
+        if (!window.isSecureContext) {
+          setSignInError(
+            'Sign-in needs a secure connection. Open this site over HTTPS (or as localhost) to sign in. Lessons work here without signing in.',
+          )
+          return
+        }
+        setSignInError(undefined)
         const { pathname, search } = window.location
-        void userManager().then((um) => um.signinRedirect({ state: pathname + search }))
+        userManager()
+          .then((um) => um.signinRedirect({ state: pathname + search }))
+          .catch(() => setSignInError('Sign-in could not start. Try again in a moment.'))
       },
       signOut: async () => {
         remote?.stop()
@@ -166,7 +178,7 @@ export function AuthProvider({ local, catalog, children }: Props) {
         setImportOffer(false)
       },
     }),
-    [account, checking, api, remote, importOffer, deleted, local, sub],
+    [account, checking, api, remote, importOffer, deleted, signInError, local, sub],
   )
 
   return (
