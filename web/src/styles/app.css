@@ -245,6 +245,22 @@ button {
   gap: 8px;
 }
 
+/* Icon-only button; the label stays for screen readers. */
+.bar__action--icon {
+  width: 44px;
+  justify-content: center;
+  padding: 0;
+}
+
+.bar__action--icon .bar__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .bar__icon {
   width: 20px;
   height: 20px;
@@ -687,22 +703,6 @@ button {
   .bar__tabs a,
   .bar__action {
     padding: 0 10px;
-  }
-
-  /* Icon only on phones; the label stays for screen readers. */
-  .bar__action--icon {
-    width: 44px;
-    justify-content: center;
-    padding: 0;
-  }
-
-  .bar__action--icon .bar__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 
