@@ -1,0 +1,126 @@
+"""Who is calling. ``current_user`` is the only way a handler gets a user.
+
+Task 06 ships the dependency with a verifier that rejects every token; task 07
+plugs in Keycloak JWT verification. No endpoint takes a user id from the request.
+"""
+
+import hashlib
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Annotated, Protocol
+
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from api.clock import get_now
+from api.db import get_session
+from api.limits import RateLimiter
+from api.models import DeletedSubject, User
+
+#: Tombstones outlive any access token (Keycloak tokens live minutes).
+TOMBSTONE_TTL = timedelta(days=2)
+
+
+@dataclass(frozen=True)
+class Claims:
+    """The verified token claims the API uses."""
+
+    sub: str
+    name: str | None = None
+    email: str | None = None
+    issued_at: datetime | None = None
+
+
+class InvalidTokenError(Exception):
+    pass
+
+
+class TokenVerifier(Protocol):
+    def __call__(self, token: str) -> Claims: ...
+
+
+def reject_all(token: str) -> Claims:
+    raise InvalidTokenError("sign-in is not configured")
+
+
+def get_token_verifier() -> TokenVerifier:
+    """Replaced in task 07 by the Keycloak JWT verifier."""
+    return reject_all
+
+
+def get_user_limiter(request: Request) -> RateLimiter:
+    limiter: RateLimiter = request.app.state.user_limiter
+    return limiter
+
+
+_bearer = HTTPBearer(auto_error=False)
+_UNAUTHORIZED = HTTPException(
+    status_code=status.HTTP_401_UNAUTHORIZED,
+    detail="Not signed in",
+    headers={"WWW-Authenticate": "Bearer"},
+)
+
+
+def current_claims(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    verify: Annotated[TokenVerifier, Depends(get_token_verifier)],
+) -> Claims:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise _UNAUTHORIZED
+    try:
+        claims = verify(credentials.credentials)
+    except InvalidTokenError:
+        raise _UNAUTHORIZED from None
+    if not claims.sub or len(claims.sub) > 255:
+        raise _UNAUTHORIZED
+    return claims
+
+
+def sub_hash(sub: str) -> str:
+    return hashlib.sha256(sub.encode()).hexdigest()
+
+
+def current_user(
+    claims: Annotated[Claims, Depends(current_claims)],
+    session: Annotated[Session, Depends(get_session)],
+    now: Annotated[datetime, Depends(get_now)],
+    limiter: Annotated[RateLimiter, Depends(get_user_limiter)],
+) -> User:
+    """The caller's row, created on first use. Rate-limited per user."""
+    wait = limiter.hit(f"user:{sub_hash(claims.sub)}")
+    if wait is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests",
+            headers={"Retry-After": str(wait)},
+        )
+
+    tombstone = session.get(DeletedSubject, sub_hash(claims.sub))
+    if tombstone is not None:
+        if now - tombstone.deleted_at > TOMBSTONE_TTL:
+            session.execute(
+                delete(DeletedSubject).where(DeletedSubject.sub_hash == tombstone.sub_hash)
+            )
+        elif claims.issued_at is None or claims.issued_at <= tombstone.deleted_at:
+            # A token from before the account was deleted must not bring it back.
+            raise _UNAUTHORIZED
+
+    name = claims.name[:200] if claims.name else None
+    email = claims.email[:320] if claims.email else None
+    session.execute(
+        insert(User)
+        .values(kc_sub=claims.sub, display_name=name, email=email)
+        .on_conflict_do_nothing(index_elements=[User.kc_sub])
+    )
+    user = session.scalars(select(User).where(User.kc_sub == claims.sub)).one()
+    if (user.display_name, user.email) != (name, email):
+        user.display_name, user.email = name, email
+    return user
+
+
+CurrentUser = Annotated[User, Depends(current_user)]
+DbSession = Annotated[Session, Depends(get_session)]
+Now = Annotated[datetime, Depends(get_now)]
