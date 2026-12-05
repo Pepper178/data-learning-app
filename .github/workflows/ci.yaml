@@ -119,6 +119,12 @@ jobs:
         run: >
           trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL
           --ignorefile security/.trivyignore --exit-code 1 .
+      - name: Trivy image scan (high+, fixable)
+        run: |
+          set -euo pipefail
+          docker build -q -t learn-postgres:ci deploy/postgres
+          trivy image --severity HIGH,CRITICAL --ignore-unfixed \
+            --ignorefile security/.trivyignore --exit-code 1 learn-postgres:ci
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Semgrep (default + OWASP Top 10)
         run: >
