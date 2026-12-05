@@ -1,7 +1,6 @@
 import { Suspense } from 'react'
 import { Link, useParams } from 'react-router'
 
-import { PageTitle } from '../components/PageTitle'
 import { findLesson } from '../content/syllabus'
 import { LessonPlayer } from '../player/LessonPlayer'
 import { NotFoundPage } from './NotFoundPage'
@@ -11,12 +10,9 @@ export function LessonPage() {
   const found = findLesson(lessonId)
   if (!found) return <NotFoundPage />
   const { component, lesson } = found
-  const title = `${lesson.title} · ${component.title}`
-
   if (!lesson.available) {
     return (
       <>
-        <PageTitle>{title}</PageTitle>
         <Link className="crumb" to={`/c/${component.id}`}>
           {component.title}
         </Link>
@@ -27,16 +23,13 @@ export function LessonPage() {
   }
 
   return (
-    <>
-      <PageTitle>{title}</PageTitle>
-      <Suspense fallback={<p className="muted">Loading lesson…</p>}>
-        <LessonPlayer
-          key={lesson.id}
-          component={component}
-          lesson={lesson}
-          lessonCount={component.lessonCount}
-        />
-      </Suspense>
-    </>
+    <Suspense fallback={<p className="muted">Loading lesson…</p>}>
+      <LessonPlayer
+        key={lesson.id}
+        component={component}
+        lesson={lesson}
+        lessonCount={component.lessonCount}
+      />
+    </Suspense>
   )
 }

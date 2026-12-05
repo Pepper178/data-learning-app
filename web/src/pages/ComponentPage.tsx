@@ -5,7 +5,6 @@ import { componentBundle } from '../content/bundle'
 
 import { LessonRing } from '../components/LessonStatus'
 import { MasteryRing } from '../components/MasteryRing'
-import { PageTitle } from '../components/PageTitle'
 import {
   findComponent,
   getSyllabus,
@@ -37,7 +36,6 @@ function ComponentView({ component }: { component: ComponentInfo }) {
 
   return (
     <>
-      <PageTitle>{`${component.title}`}</PageTitle>
       <Link className="crumb" to={syllabus.path}>
         {syllabus.title}
       </Link>

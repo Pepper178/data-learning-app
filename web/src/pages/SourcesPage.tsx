@@ -1,10 +1,8 @@
-import { PageTitle } from '../components/PageTitle'
 import { componentsOf, syllabi, type SyllabusInfo } from '../content/syllabus'
 
 export function SourcesPage() {
   return (
     <>
-      <PageTitle>Sources</PageTitle>
       <h1 className="page__title">Sources</h1>
       <p className="page__lead">
         Every lesson is written in our own words and checked against one free source per component,
