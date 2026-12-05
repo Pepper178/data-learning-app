@@ -1,4 +1,7 @@
+import { useEffect } from 'react'
 import { Link } from 'react-router'
+
+import { componentBundle } from '../content/bundle'
 
 import { MasteryRing } from '../components/MasteryRing'
 import { PageTitle } from '../components/PageTitle'
@@ -36,6 +39,12 @@ export function SyllabusPage({ syllabus }: { syllabus: SyllabusId }) {
   const resume = lastOpenLesson(state, syllabus)
   const first = list[0]
   const firstLesson = first ? lessonsOf(first)[0] : undefined
+  const resumeComponent = resume?.component.id
+
+  // "Continue" opens a lesson directly: fetch its content ahead of the click.
+  useEffect(() => {
+    if (resumeComponent) void componentBundle(resumeComponent)
+  }, [resumeComponent])
 
   return (
     <>
