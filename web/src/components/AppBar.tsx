@@ -1,5 +1,6 @@
 import { Link, NavLink } from 'react-router'
 
+import { useAuth } from '../auth/context'
 import { PRODUCT_NAME } from '../config'
 import { syllabi } from '../content/syllabus'
 import { useDueQuestions } from '../progress/hooks'
@@ -8,6 +9,7 @@ import { useTheme } from '../theme'
 export function AppBar() {
   const { theme, toggle } = useTheme()
   const reviewDue = useDueQuestions().length
+  const { status, signIn } = useAuth()
 
   return (
     <header className="bar">
@@ -39,14 +41,20 @@ export function AppBar() {
           >
             Dark mode
           </button>
-          <button
-            type="button"
-            className="bar__action"
-            disabled
-            title="Sign-in is coming soon. Your progress is saved in this browser."
-          >
-            Sign in
-          </button>
+          {status === 'signed-in' ? (
+            <Link className="bar__action" to="/account">
+              Account
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="bar__action"
+              disabled={status === 'checking'}
+              onClick={signIn}
+            >
+              Sign in
+            </button>
+          )}
         </div>
       </div>
     </header>

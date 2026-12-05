@@ -64,9 +64,9 @@ test('the active syllabus tab is marked as the current page', async () => {
   expect(tabs.querySelector('[aria-current="page"]')).toHaveTextContent('Data Engineering')
 })
 
-test('the sign-in button is inert until auth exists', async () => {
+test('the app bar offers sign-in to anonymous learners', async () => {
   await renderAt('/')
-  expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
 })
 
 test('the theme toggle applies and remembers dark mode', async () => {

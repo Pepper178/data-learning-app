@@ -1,0 +1,91 @@
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+
+import { seriousViolations } from '../test/axe'
+import { routes } from '../routes'
+import { AuthContext, type Auth } from './context'
+
+function auth(overrides: Partial<Auth> = {}): Auth {
+  return {
+    status: 'signed-in',
+    account: { sub: 's1', name: 'Ada Learner', email: 'ada@example.test' },
+    importOffer: false,
+    deleted: false,
+    signIn: vi.fn(),
+    signOut: vi.fn(() => Promise.resolve()),
+    deleteAccount: vi.fn(() => Promise.resolve(true)),
+    keepLocalProgress: vi.fn(() => Promise.resolve(true)),
+    declineLocalProgress: vi.fn(),
+    ...overrides,
+  }
+}
+
+async function renderAt(path: string, value: Auth) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  let container!: HTMLElement
+  await act(async () => {
+    container = render(
+      <AuthContext value={value}>
+        <RouterProvider router={router} />
+      </AuthContext>,
+    ).container
+  })
+  return container
+}
+
+test('signed in: the app bar links to the account, which names the learner', async () => {
+  const value = auth()
+  await renderAt('/account', value)
+  expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull()
+  const bar = screen.getByRole('banner')
+  expect(within(bar).getByRole('link', { name: 'Account' })).toBeInTheDocument()
+  expect(screen.getByText(/Signed in as/)).toHaveTextContent('Ada Learner (ada@example.test)')
+  await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  expect(value.signOut).toHaveBeenCalledOnce()
+})
+
+test('deleting the account asks for confirmation first', async () => {
+  const value = auth()
+  await renderAt('/account', value)
+  await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
+  expect(value.deleteAccount).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Yes, delete everything' }))
+  expect(value.deleteAccount).toHaveBeenCalledOnce()
+})
+
+test('a failed deletion says nothing was removed', async () => {
+  const value = auth({ deleteAccount: vi.fn(() => Promise.resolve(false)) })
+  await renderAt('/account', value)
+  await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Yes, delete everything' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was removed')
+})
+
+test('the first sign-in offers to keep this browser’s progress, once per choice', async () => {
+  const value = auth({ importOffer: true })
+  const container = await renderAt('/', value)
+  const offer = screen.getByRole('region', { name: 'Keep the progress from this browser?' })
+  expect(offer).toBeInTheDocument()
+  expect(await seriousViolations(container)).toEqual([])
+  await userEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+  expect(value.keepLocalProgress).toHaveBeenCalledOnce()
+  await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(value.declineLocalProgress).toHaveBeenCalledOnce()
+})
+
+test('anonymous account page explains sign-in is optional', async () => {
+  const value = auth({ status: 'anonymous', account: undefined })
+  await renderAt('/account', value)
+  expect(screen.getByText(/Signing in is optional/)).toBeInTheDocument()
+  await userEvent.click(screen.getAllByRole('button', { name: 'Sign in' })[1] as HTMLElement)
+  expect(value.signIn).toHaveBeenCalledOnce()
+})
+
+test('after deletion a notice confirms it on whatever page opens', async () => {
+  await renderAt('/', auth({ status: 'anonymous', account: undefined, deleted: true }))
+  const notices = screen.getAllByRole('status').map((n) => n.textContent)
+  expect(notices.some((t) => t?.startsWith('Your account was deleted.'))).toBe(true)
+})
