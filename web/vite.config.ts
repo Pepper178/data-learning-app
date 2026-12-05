@@ -14,5 +14,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test-setup.ts'],
+    // A fixed zone away from UTC, so local-day rules (streaks, review dates) are tested.
+    env: { TZ: 'Asia/Ho_Chi_Minh' },
   },
 })

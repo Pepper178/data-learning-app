@@ -1,0 +1,179 @@
+// A progress store over a pluggable place to keep one string. LocalProgress keeps it
+// in localStorage; when storage is blocked it keeps it in memory for this tab.
+import type { Catalog } from './catalog'
+import type { AnswerEvent, ExamAttempt, ImportResult, Progress, StorageStatus } from './progress'
+import {
+  applyAnswer,
+  applyExamAttempt,
+  applyLessonComplete,
+  applyPosition,
+  emptyState,
+  mergeStates,
+  parseState,
+  type ProgressState,
+} from './state'
+
+export const STORAGE_KEY = 'dla.progress'
+/** Where an unreadable value is moved so it is not lost outright. */
+export const CORRUPT_KEY = 'dla.progress.unreadable'
+/** Largest import file accepted, in characters. */
+export const MAX_IMPORT = 2_000_000
+const EXPORT_KIND = 'data-learning-app/progress'
+
+export interface Persistence {
+  read(): string | null
+  write(value: string): void
+  /** Keep an unreadable value aside; failure is fine. */
+  quarantine(value: string): void
+  /** Called with the new raw value when another tab changes it. */
+  watch?(onChange: (value: string | null) => void): void
+}
+
+/** localStorage, or undefined when the browser blocks it (private modes, policies). */
+export function localStoragePersistence(): Persistence | undefined {
+  let storage: Storage
+  try {
+    storage = window.localStorage
+    const probe = `${STORAGE_KEY}.probe`
+    storage.setItem(probe, '1')
+    storage.removeItem(probe)
+  } catch {
+    return undefined
+  }
+  return {
+    read: () => storage.getItem(STORAGE_KEY),
+    write: (value) => storage.setItem(STORAGE_KEY, value),
+    quarantine: (value) => {
+      try {
+        storage.setItem(CORRUPT_KEY, value)
+      } catch {
+        // Nothing more to do: the value is dropped.
+      }
+    },
+    watch: (onChange) =>
+      window.addEventListener('storage', (e) => {
+        if (e.key === STORAGE_KEY) onChange(e.newValue)
+      }),
+  }
+}
+
+function decode(raw: string): ProgressState | undefined {
+  try {
+    return parseState(JSON.parse(raw))
+  } catch {
+    return undefined
+  }
+}
+
+export class ProgressStore implements Progress {
+  private state: ProgressState
+  private status: StorageStatus
+  private readonly listeners = new Set<() => void>()
+  private readonly catalog: Catalog
+  private readonly persistence: Persistence | undefined
+  private readonly now: () => Date
+
+  constructor(
+    catalog: Catalog,
+    persistence: Persistence | undefined,
+    now: () => Date = () => new Date(),
+  ) {
+    this.catalog = catalog
+    this.persistence = persistence
+    this.now = now
+    this.status = persistence ? 'ok' : 'unavailable'
+    this.state = emptyState()
+    if (!persistence) return
+    persistence.watch?.((value) => {
+      const next = value === null ? emptyState() : decode(value)
+      if (next) this.replace(next, false)
+    })
+    let raw: string | null
+    try {
+      raw = persistence.read()
+    } catch {
+      this.status = 'unavailable'
+      return
+    }
+    if (raw === null) return
+    const parsed = decode(raw)
+    if (parsed) this.state = parsed
+    else {
+      persistence.quarantine(raw)
+      this.status = 'reset'
+      this.save()
+    }
+  }
+
+  getState = (): ProgressState => this.state
+  getStatus = (): StorageStatus => this.status
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  recordAnswer(event: AnswerEvent): void {
+    this.replace(applyAnswer(this.state, event, this.catalog))
+  }
+
+  recordPosition(lessonId: string, step: number, steps: number): void {
+    this.replace(applyPosition(this.state, lessonId, step, steps, this.now()))
+  }
+
+  recordLessonComplete(lessonId: string): void {
+    this.replace(applyLessonComplete(this.state, lessonId, this.now()))
+  }
+
+  recordExamAttempt(attempt: ExamAttempt): void {
+    this.replace(applyExamAttempt(this.state, attempt))
+  }
+
+  exportData(): string {
+    return JSON.stringify(
+      { kind: EXPORT_KIND, exportedAt: this.now().toISOString(), progress: this.state },
+      null,
+      2,
+    )
+  }
+
+  importData(json: string): ImportResult {
+    if (json.length > MAX_IMPORT) return { ok: false, error: 'The file is too large.' }
+    let data: unknown
+    try {
+      data = JSON.parse(json)
+    } catch {
+      return { ok: false, error: 'The file is not valid JSON.' }
+    }
+    const doc = data as { kind?: unknown; progress?: unknown } | null
+    if (!doc || typeof doc !== 'object' || doc.kind !== EXPORT_KIND) {
+      return { ok: false, error: 'The file is not a progress export from this app.' }
+    }
+    const incoming = parseState(doc.progress)
+    if (!incoming) return { ok: false, error: 'The file’s progress data is not valid.' }
+    this.replace(mergeStates(this.state, incoming))
+    return { ok: true }
+  }
+
+  private replace(next: ProgressState, persist = true): void {
+    if (next === this.state) return
+    this.state = next
+    if (persist) this.save()
+    for (const l of this.listeners) l()
+  }
+
+  private save(): void {
+    if (!this.persistence || this.status === 'unavailable') return
+    try {
+      this.persistence.write(JSON.stringify(this.state))
+    } catch {
+      // Quota exceeded or storage revoked: keep going in memory.
+      this.status = 'unavailable'
+    }
+  }
+}
+
+/** The store the app uses: localStorage when it works, memory otherwise. */
+export function createLocalProgress(catalog: Catalog): ProgressStore {
+  return new ProgressStore(catalog, localStoragePersistence())
+}
