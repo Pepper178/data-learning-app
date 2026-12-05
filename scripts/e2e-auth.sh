@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# End-to-end sign-in tests against the full local stack (Caddy, Keycloak, API,
+# Postgres) on http://localhost:8080:
+#   1. builds the web app and starts the stack (deploy/.env.e2e, created with random
+#      local passwords on first run),
+#   2. checks that Keycloak's admin paths are unreachable through the edge network
+#      (where Cloudflare Tunnel traffic arrives),
+#   3. creates a password test user and runs the Playwright `auth` project.
+#   scripts/e2e-auth.sh [--down] [playwright args...]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+ENV_FILE=deploy/.env.e2e
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f deploy/compose.yaml -f deploy/compose.dev.yaml)
+down=false
+if [ "${1:-}" = --down ]; then down=true; shift; fi
+
+if [ ! -f "$ENV_FILE" ]; then
+  rnd() { openssl rand -hex 16; }
+  cat > "$ENV_FILE" <<ENV
+# Local end-to-end stack only (scripts/e2e-auth.sh). Not for the VM.
+DOMAIN=localhost
+PUBLIC_URL=http://localhost:8080
+DEV_URL=http://localhost:8080
+ADMIN_URL=http://127.0.0.1:8080
+POSTGRES_PASSWORD=$(rnd)
+APP_DB_PASSWORD=$(rnd)
+KEYCLOAK_DB_PASSWORD=$(rnd)
+KEYCLOAK_ADMIN_USER=admin
+KEYCLOAK_ADMIN_PASSWORD=$(rnd)
+ENV
+fi
+
+pnpm --filter web build >/dev/null
+"${COMPOSE[@]}" up -d --build --wait
+if $down; then trap '"${COMPOSE[@]}" down -v' EXIT; fi
+
+echo "== Keycloak admin through the edge network (expect 404)"
+edge_net=$(docker inspect learn-caddy-1 --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' |
+  tr ' ' '\n' | grep '_edge$')
+fail=0
+for path in /auth/admin/ /auth/admin/master/console/ /auth/admin/realms/learn/users \
+  /auth/realms/master/protocol/openid-connect/token /auth/metrics /auth/health/ready; do
+  code=$(docker run --rm --network "$edge_net" curlimages/curl:8.17.0 \
+    -s -o /dev/null -w '%{http_code}' "http://caddy:8080$path")
+  echo "$path -> $code"
+  case $code in 403 | 404) ;; *) fail=1 ;; esac
+done
+if [ $fail -ne 0 ]; then echo "STOP: a Keycloak admin path is reachable from the edge" >&2; exit 1; fi
+
+pass=$(openssl rand -hex 12)
+make -s -C deploy test-user ENV_FILE=.env.e2e TEST_USER=e2e TEST_PASS="$pass" 2>/dev/null
+
+# A fresh account per run: remove the API user left by an earlier run.
+"${COMPOSE[@]}" exec -T postgres psql -q -U postgres -d app \
+  -c "DELETE FROM users WHERE email = 'e2e@example.test'" >/dev/null
+
+PW_VERSION=$(node -p "require('./web/node_modules/@playwright/test/package.json').version")
+docker run --rm --network host --ipc host \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -e AUTH_E2E=1 -e E2E_USER=e2e -e E2E_PASS="$pass" \
+  -v "$PWD:/work" -w /work/web \
+  "mcr.microsoft.com/playwright:v${PW_VERSION}-noble" \
+  node node_modules/@playwright/test/cli.js test --project auth "$@"
