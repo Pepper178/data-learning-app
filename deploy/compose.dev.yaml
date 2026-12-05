@@ -1,0 +1,10 @@
+# Local development: `docker compose -f compose.yaml -f compose.dev.yaml up -d`.
+# Postgres is reachable from this machine only, for `uv run alembic` and the API.
+services:
+  postgres:
+    ports:
+      - 127.0.0.1:5432:5432
+    networks: [internal, devhost]
+
+networks:
+  devhost: {}

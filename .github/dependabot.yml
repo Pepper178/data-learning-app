@@ -16,4 +16,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
-  # docker and docker-compose updaters are added in task 08, when deploy/ has images.
+  - package-ecosystem: docker
+    directory: /deploy/postgres
+    schedule: { interval: weekly }
+  # More docker directories (api, caddy, ...) are added in task 08.
