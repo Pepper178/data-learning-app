@@ -1,6 +1,6 @@
 # data-learning-app
 
-A free, open theory-learning web app for data engineering and DataOps on an on-prem,
+A free, open theory-learning web app for DE and DataOps on an on-prem,
 open-source stack.
 
 - `web/`: React + TypeScript + Vite app
