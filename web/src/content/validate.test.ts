@@ -1,0 +1,398 @@
+import { parse, stringify } from 'yaml'
+
+import componentYaml from '../../../content/de/de6-spark/component.yaml?raw'
+import lessonYaml from '../../../content/de/de6-spark/lessons/05-data-skew.yaml?raw'
+import type { Lesson, Question } from './schema'
+import { validateContent, type ContentError, type ValidationResult } from './validate'
+
+const COMPONENT = 'de/de6-spark/component.yaml'
+const LESSON = 'de/de6-spark/lessons/05-data-skew.yaml'
+const LESSON_FILE = `content/${LESSON}`
+
+const visualIds = new Set(
+  Object.keys(import.meta.glob('../visuals/*.tsx')).map((p) => p.replace(/^.*\/(.+)\.tsx$/, '$1')),
+)
+
+// Loosely typed copies so tests can break them in ways the types forbid.
+type Loose = Record<string, unknown> & Lesson
+const lesson = (): Loose => parse(lessonYaml) as Loose
+const component = (): Record<string, unknown> => parse(componentYaml) as Record<string, unknown>
+
+function run(files: Record<string, unknown>): ValidationResult {
+  const text = Object.fromEntries(
+    Object.entries(files).map(([path, value]) => [
+      path,
+      typeof value === 'string' ? value : stringify(value),
+    ]),
+  )
+  return validateContent({ files: text, visualIds })
+}
+
+function runLesson(mutate: (l: Loose) => void): ValidationResult {
+  const l = lesson()
+  mutate(l)
+  return run({ [COMPONENT]: componentYaml, [LESSON]: l })
+}
+
+function expectError(result: ValidationResult, expected: Partial<ContentError>) {
+  expect(result.errors).toContainEqual(expect.objectContaining(expected))
+}
+
+function question(level: number, overrides: Partial<Question> = {}): Question {
+  return {
+    level,
+    type: 'single',
+    prompt: `A level ${level} question?`,
+    hint: 'A hint.',
+    options: [
+      { text: 'Right', correct: true, why: 'Because.' },
+      { text: 'Wrong', correct: false, why: 'Because not.' },
+      { text: 'Also wrong', correct: false, why: 'Because not either.' },
+    ],
+    ...overrides,
+  }
+}
+
+const learnAt = (l: Loose, i: number) =>
+  l.steps[i] as Extract<Lesson['steps'][number], { part: 'learn' }>
+const checkStep = (l: Loose) =>
+  l.steps.find((s) => s.part === 'check') as Extract<Lesson['steps'][number], { part: 'check' }>
+const recapStep = (l: Loose) =>
+  l.steps.find((s) => s.part === 'recap') as Extract<Lesson['steps'][number], { part: 'recap' }>
+
+describe('the reference lesson', () => {
+  test('passes every rule', () => {
+    const result = run({ [COMPONENT]: componentYaml, [LESSON]: lessonYaml })
+    expect(result.errors).toEqual([])
+    expect(result.components).toHaveLength(1)
+    expect(result.components[0]?.lessons.map((l) => l.id)).toEqual(['de6-spark/05-data-skew'])
+  })
+})
+
+describe('content guide § 8 failure rules', () => {
+  test('a required field is missing', () => {
+    const result = runLesson((l) => {
+      delete (l as Record<string, unknown>).title
+    })
+    expectError(result, { file: LESSON_FILE, field: 'title', message: 'required field is missing' })
+  })
+
+  test('an unknown field is rejected', () => {
+    const result = runLesson((l) => {
+      l.colour = 'green'
+    })
+    expectError(result, { field: 'colour', message: 'unknown field "colour"' })
+  })
+
+  test('an id is duplicated', () => {
+    const c = component()
+    c.lessons = ['de6-spark/05-data-skew', 'de6-spark/06-copy']
+    const copy = lesson()
+    const result = run({
+      [COMPONENT]: c,
+      [LESSON]: lessonYaml,
+      'de/de6-spark/lessons/06-copy.yaml': copy,
+    })
+    expectError(result, {
+      file: 'content/de/de6-spark/lessons/06-copy.yaml',
+      field: 'id',
+      message: `duplicate id "de6-spark/05-data-skew" (also in ${LESSON_FILE})`,
+    })
+  })
+
+  test('a lesson listed twice in component.yaml is a duplicate', () => {
+    const c = component()
+    c.lessons = ['de6-spark/05-data-skew', 'de6-spark/05-data-skew']
+    const result = run({ [COMPONENT]: c, [LESSON]: lessonYaml })
+    expectError(result, { field: 'lessons[1]', message: expect.stringContaining('duplicate id') })
+  })
+
+  test('a lesson id does not match its path', () => {
+    const result = runLesson((l) => {
+      l.id = 'de6-spark/05-other'
+    })
+    expectError(result, {
+      field: 'id',
+      message:
+        'id "de6-spark/05-other" does not match its path (expected "de6-spark/05-data-skew")',
+    })
+  })
+
+  test('a component id does not match its path', () => {
+    const c = component()
+    c.id = 'de7-trino'
+    const result = run({ [COMPONENT]: c, [LESSON]: lessonYaml })
+    expectError(result, {
+      file: `content/${COMPONENT}`,
+      field: 'id',
+      message: 'id "de7-trino" does not match its path (expected "de6-spark")',
+    })
+  })
+
+  test('a single question has no correct option', () => {
+    const result = runLesson((l) => {
+      for (const o of learnAt(l, 0).check.options) o.correct = false
+    })
+    expectError(result, {
+      field: 'steps[0].check.options',
+      message: 'single question needs exactly 1 correct option, found 0',
+    })
+  })
+
+  test('a single question has two correct options', () => {
+    const result = runLesson((l) => {
+      const options = learnAt(l, 0).check.options
+      if (options[1]) options[1].correct = true
+    })
+    expectError(result, { message: 'single question needs exactly 1 correct option, found 2' })
+  })
+
+  test('a multi question has fewer than 2 correct options', () => {
+    const result = runLesson((l) => {
+      learnAt(l, 1).check.options.forEach((o, i) => (o.correct = i === 0))
+    })
+    expectError(result, {
+      field: 'steps[1].check.options',
+      message: 'multi question needs at least 2 correct options, found 1',
+    })
+  })
+
+  test('an option lacks why', () => {
+    const result = runLesson((l) => {
+      delete (learnAt(l, 0).check.options[1] as Record<string, unknown>).why
+    })
+    expectError(result, {
+      field: 'steps[0].check.options[1].why',
+      message: 'required field is missing',
+    })
+  })
+
+  test('a question lacks a hint', () => {
+    const result = runLesson((l) => {
+      delete (checkStep(l).questions[2] as Record<string, unknown>).hint
+    })
+    expectError(result, {
+      field: 'steps[9].questions[2].hint',
+      message: 'required field is missing',
+    })
+  })
+
+  test('a Learn step lacks its quick check', () => {
+    const result = runLesson((l) => {
+      delete (l.steps[3] as Record<string, unknown>).check
+    })
+    expectError(result, { field: 'steps[3].check', message: 'required field is missing' })
+  })
+
+  test('the part order is wrong', () => {
+    const result = runLesson((l) => {
+      const recap = l.steps.pop()
+      if (recap) l.steps.splice(9, 0, recap)
+    })
+    expectError(result, {
+      field: 'steps[10].part',
+      message: 'part "check" comes after "recap"; order must be learn → see → check → recap',
+    })
+  })
+
+  test('an unknown part is rejected', () => {
+    const result = runLesson((l) => {
+      ;(l.steps[0] as Record<string, unknown>).part = 'quiz'
+    })
+    expectError(result, {
+      field: 'steps[0].part',
+      message: 'part must be one of learn, see, check, recap',
+    })
+  })
+
+  test.each([3, 4, 5])('the Check part misses a level %i question', (level) => {
+    const result = runLesson((l) => {
+      const qs = checkStep(l).questions
+      for (const q of qs) if (q.level === level) q.level = level === 5 ? 4 : level + 1
+    })
+    expectError(result, {
+      field: 'steps[9].questions',
+      message: `check part is missing a level ${level} question`,
+    })
+  })
+
+  test('an exam lacks exactly 3 questions per level', () => {
+    const questions = [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5].map((lv) => question(lv))
+    questions.splice(0, 1)
+    const result = run({
+      [COMPONENT]: componentYaml,
+      [LESSON]: lessonYaml,
+      'de/de6-spark/exam.yaml': { questions },
+    })
+    expectError(result, {
+      file: 'content/de/de6-spark/exam.yaml',
+      field: 'questions',
+      message: 'exam needs exactly 3 questions at level 1, found 2',
+    })
+    expectError(result, { message: 'exam needs exactly 3 questions at level 5, found 4' })
+  })
+
+  test('a valid exam passes', () => {
+    const questions = [1, 2, 3, 4, 5].flatMap((lv) => [question(lv), question(lv), question(lv)])
+    const result = run({
+      [COMPONENT]: componentYaml,
+      [LESSON]: lessonYaml,
+      'de/de6-spark/exam.yaml': { questions },
+    })
+    expect(result.errors).toEqual([])
+  })
+
+  test('a visual id has no file in web/src/visuals/', () => {
+    const result = runLesson((l) => {
+      ;(l.steps[7] as Record<string, unknown>).visual = 'no-such-visual'
+    })
+    expectError(result, {
+      field: 'steps[7].visual',
+      message: 'visual "no-such-visual" has no file web/src/visuals/no-such-visual.tsx',
+    })
+  })
+
+  test('a diagram id has no file in web/src/visuals/', () => {
+    const result = runLesson((l) => {
+      learnAt(l, 0).diagram = 'no-such-diagram'
+    })
+    expectError(result, {
+      field: 'steps[0].diagram',
+      message: expect.stringContaining('has no file'),
+    })
+  })
+
+  test('a lab step lacks expected output', () => {
+    const result = run({
+      [COMPONENT]: componentYaml,
+      [LESSON]: lessonYaml,
+      'de/de6-spark/lab.yaml': {
+        steps: [{ title: 'Start Spark', purpose: 'Get a shell.', command: 'docker run …' }],
+      },
+    })
+    expectError(result, {
+      file: 'content/de/de6-spark/lab.yaml',
+      field: 'steps[0].expected',
+      message: 'required field is missing',
+    })
+  })
+
+  test('any text contains a URL to a PDF', () => {
+    const result = runLesson((l) => {
+      learnAt(l, 2).body += '\nSee https://example.com/books/spark.pdf for more.'
+    })
+    expectError(result, {
+      field: 'steps[2].body',
+      message:
+        'links to a PDF (https://example.com/books/spark.pdf); link the official page instead',
+    })
+  })
+})
+
+describe('step and question counts (content guide § 2–3)', () => {
+  test('fewer than 3 Learn steps', () => {
+    const result = runLesson((l) => {
+      l.steps.splice(2, 5)
+    })
+    expectError(result, { field: 'steps', message: 'needs 3–8 learn step(s), found 2' })
+  })
+
+  test('no See step', () => {
+    const result = runLesson((l) => {
+      l.steps.splice(7, 2)
+    })
+    expectError(result, { field: 'steps', message: 'needs 1–3 see step(s), found 0' })
+  })
+
+  test('no Recap step', () => {
+    const result = runLesson((l) => {
+      l.steps.pop()
+    })
+    expectError(result, { field: 'steps', message: 'needs 1 recap step(s), found 0' })
+  })
+
+  test('a Check part with fewer than 4 questions', () => {
+    const result = runLesson((l) => {
+      checkStep(l).questions.splice(1, 2)
+    })
+    expectError(result, { field: 'steps[9].questions', message: 'needs 4–6 questions, found 3' })
+  })
+
+  test('a Recap with fewer than 3 cards', () => {
+    const result = runLesson((l) => {
+      recapStep(l).cards.splice(0, 2)
+    })
+    expectError(result, { field: 'steps[10].cards', message: 'needs 3–5 cards, found 2' })
+  })
+
+  test('a question with fewer than 3 options', () => {
+    const result = runLesson((l) => {
+      learnAt(l, 0).check.options.splice(2, 2)
+    })
+    expectError(result, { field: 'steps[0].check.options', message: 'needs 3–5 options, found 2' })
+  })
+
+  test('a quick check above level 2', () => {
+    const result = runLesson((l) => {
+      learnAt(l, 0).check.level = 3
+    })
+    expectError(result, {
+      field: 'steps[0].check.level',
+      message: 'quick check must be level 1–2, found 3',
+    })
+  })
+
+  test('a Check question below level 3', () => {
+    const result = runLesson((l) => {
+      const q = checkStep(l).questions[0]
+      if (q) q.level = 2
+    })
+    expectError(result, {
+      field: 'steps[9].questions[0].level',
+      message: 'check questions must be level 3–5, found 2',
+    })
+  })
+})
+
+describe('files and components', () => {
+  test('a lesson file not listed in component.yaml', () => {
+    const c = component()
+    c.lessons = []
+    const result = run({ [COMPONENT]: c, [LESSON]: lessonYaml })
+    expectError(result, {
+      file: LESSON_FILE,
+      message: 'lesson "de6-spark/05-data-skew" is not listed in component.yaml lessons',
+    })
+  })
+
+  test('a component directory without component.yaml', () => {
+    const result = run({ [LESSON]: lessonYaml })
+    expectError(result, {
+      file: `content/${COMPONENT}`,
+      message: 'required file is missing',
+    })
+  })
+
+  test('a file in an unexpected place', () => {
+    const result = run({ [COMPONENT]: componentYaml, 'de/de6-spark/notes.yaml': 'a: 1' })
+    expectError(result, {
+      file: 'content/de/de6-spark/notes.yaml',
+      message: expect.stringContaining('unexpected file'),
+    })
+  })
+
+  test('invalid YAML reports a syntax error', () => {
+    const result = run({ [COMPONENT]: componentYaml, [LESSON]: 'id: [unclosed' })
+    expectError(result, { file: LESSON_FILE, message: expect.stringContaining('YAML:') })
+  })
+
+  test('a lesson id in component.yaml with the wrong shape', () => {
+    const c = component()
+    c.lessons = ['de6-spark/05-data-skew', 'spark/5']
+    const result = run({ [COMPONENT]: c, [LESSON]: lessonYaml })
+    expectError(result, {
+      field: 'lessons[1]',
+      message: 'lesson id "spark/5" must look like de6-spark/<nn>-<slug>',
+    })
+  })
+})
