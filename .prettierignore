@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+api/
+docs/
+tasks/
+CLAUDE.md
+**/dist/
+**/coverage/

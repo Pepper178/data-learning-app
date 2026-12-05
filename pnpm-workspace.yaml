@@ -1,0 +1,7 @@
+packages:
+  - web
+
+peerDependencyRules:
+  allowedVersions:
+    # eslint-plugin-jsx-a11y 6.10.2 (last release Oct 2024) declares eslint <=9 but works on 10.
+    eslint-plugin-jsx-a11y>eslint: '10'
