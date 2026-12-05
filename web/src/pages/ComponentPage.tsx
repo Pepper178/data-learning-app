@@ -1,4 +1,7 @@
+import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
+
+import { componentBundle } from '../content/bundle'
 
 import { LessonRing } from '../components/LessonStatus'
 import { MasteryRing } from '../components/MasteryRing'
@@ -26,6 +29,11 @@ function ComponentView({ component }: { component: ComponentInfo }) {
   const lessons = lessonsOf(component)
   const mastered = useComponentMastery(component)
   const base = `/c/${component.id}`
+
+  // Fetch the lesson content now, so opening a lesson does not wait for it.
+  useEffect(() => {
+    void componentBundle(component.id)
+  }, [component.id])
 
   return (
     <>
