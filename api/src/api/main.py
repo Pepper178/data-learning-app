@@ -7,10 +7,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from api.auth import TokenVerifier, reject_all
 from api.config import Settings, get_settings
 from api.db import Database
 from api.limits import BodySizeLimit, IpRateLimit, RateLimiter
 from api.observability import RequestLog, configure_logging, metrics
+from api.oidc import JwtVerifier
 from api.routes import router
 
 log = logging.getLogger("api")
@@ -27,6 +29,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.db = Database(settings.database_url.get_secret_value())
+    verifier: TokenVerifier = reject_all
+    if settings.oidc_issuer and settings.oidc_jwks_url:
+        verifier = JwtVerifier(
+            settings.oidc_issuer,
+            settings.oidc_jwks_url,
+            audience=settings.oidc_audience,
+            client_id=settings.oidc_client_id,
+        )
+    app.state.verifier = verifier
     app.state.user_limiter = RateLimiter(settings.rate_limit_user)
     app.state.ip_limiter = RateLimiter(settings.rate_limit_ip)
     app.include_router(router)
