@@ -17,5 +17,15 @@ updates:
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directories: [/deploy/postgres, /deploy/keycloak, /deploy/caddy, /api]
+    directories: [/deploy/postgres, /deploy/keycloak, /deploy/caddy, /deploy/cloudflared, /api]
     schedule: { interval: weekly }
+    ignore:
+      # Owner decision: the API stays on Python 3.12 (a 3.x bump is a "minor" tag here).
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      # Postgres 17: a major upgrade needs a dump and restore, not an image bump.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+      # The Caddy image's build stage follows the Node major the web app pins.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
