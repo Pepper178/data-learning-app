@@ -10,6 +10,17 @@ import { PlaceholderPage } from './pages/PlaceholderPage'
 import { SourcesPage } from './pages/SourcesPage'
 import { SyllabusPage } from './pages/SyllabusPage'
 
+// A gallery of every visual, for development only. The DEV constant is false in a
+// production build, so the page and its chunk are left out of dist/.
+const devRoutes: RouteObject[] = import.meta.env.DEV
+  ? [
+      {
+        path: '/dev/visuals',
+        lazy: async () => ({ Component: (await import('./pages/dev/VisualsPage')).default }),
+      },
+    ]
+  : []
+
 // Route names are fixed by CLAUDE.md § Names.
 export const routes: RouteObject[] = [
   {
@@ -52,6 +63,7 @@ export const routes: RouteObject[] = [
         element: <PlaceholderPage title="Terms" message="The terms of use are being written." />,
       },
       { path: '/sources', element: <SourcesPage /> },
+      ...devRoutes,
       { path: '*', element: <NotFoundPage /> },
     ],
   },
