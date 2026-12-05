@@ -1,6 +1,9 @@
-# Local development: `docker compose -f compose.yaml -f compose.dev.yaml up -d`.
-# Postgres is reachable from this machine only, for `uv run alembic` and the API;
-# the app is served on http://localhost:8080 (web/dist built with `pnpm build`).
+# Local development: make dev-up (project learn-dev, so it never touches prod data).
+# Use with compose.build.yaml. Postgres is reachable from this machine only, for
+# `uv run alembic` and the API; the app is served on http://localhost:8080.
+# Dev and prod use the same fixed subnets: run one stack at a time on a machine.
+name: learn-dev
+
 services:
   caddy:
     ports: !override
