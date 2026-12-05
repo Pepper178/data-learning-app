@@ -4,7 +4,7 @@ const PAGES = [
   { path: '/', heading: 'Learn how data systems work inside' },
   { path: '/de', heading: 'Data Engineering' },
   { path: '/ops', heading: 'DataOps' },
-  { path: '/c/de1-postgres', heading: 'DE1 SQL and PostgreSQL internals' },
+  { path: '/c/de1-postgres', heading: 'SQL and PostgreSQL internals' },
   { path: '/does-not-exist', heading: 'Page not found' },
 ]
 
@@ -53,7 +53,7 @@ test('keyboard: skip link first, then reach a component and open it', async ({ p
   await expect(page.locator('#main')).toBeFocused()
 
   const first = page.locator('a.path__node[href="/c/de1-postgres"]')
-  await expect(first).toHaveAccessibleName(/^DE1 SQL and PostgreSQL internals/)
+  await expect(first).toHaveAccessibleName(/^SQL and PostgreSQL internals/)
   for (let i = 0; i < 20 && !(await first.evaluate((el) => el === document.activeElement)); i++) {
     await page.keyboard.press('Tab')
   }

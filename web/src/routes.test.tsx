@@ -19,7 +19,7 @@ test.each([
   ['/', 'Learn how data systems work inside'],
   ['/de', 'Data Engineering'],
   ['/ops', 'DataOps'],
-  ['/c/de1-postgres', 'DE1 SQL and PostgreSQL internals'],
+  ['/c/de1-postgres', 'SQL and PostgreSQL internals'],
   ['/c/op2-git/exam', 'Exam'],
   ['/c/op2-git/lab', 'Self-lab'],
   ['/c/op2-git/cheatsheet', 'Cheat sheet'],
@@ -53,8 +53,10 @@ test('syllabus page lists components in order and offers a Start card', async ()
   await renderAt('/ops')
   const nodes = screen.getAllByRole('listitem')
   expect(nodes).toHaveLength(8)
-  expect(nodes[0]).toHaveTextContent('OP1')
-  expect(nodes[7]).toHaveTextContent('OP8')
+  expect(nodes[0]).toHaveTextContent('Linux')
+  expect(nodes[7]).toHaveTextContent('DataOps practice and data quality')
+  // Component codes (OP1, DE6…) are internal ids, never shown.
+  expect(document.body.textContent).not.toMatch(/\b(DE|OP)\d+\b/)
   expect(screen.getByRole('link', { name: /^Start/ })).toHaveAttribute('href', '/c/op1-linux')
 })
 
