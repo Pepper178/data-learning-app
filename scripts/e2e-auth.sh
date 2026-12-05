@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end sign-in tests against the full local stack (Caddy, Keycloak, API,
 # Postgres) on http://localhost:8080:
-#   1. builds the web app and starts the stack (deploy/.env.e2e, created with random
-#      local passwords on first run),
+#   1. builds the images (the web app is built into Caddy's) and starts the dev stack
+#      (deploy/.env.e2e, created with random local passwords on first run),
 #   2. checks that Keycloak's admin paths are unreachable through the edge network
 #      (where Cloudflare Tunnel traffic arrives),
 #   3. creates a password test user and runs the Playwright `auth` project.
@@ -11,7 +11,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ENV_FILE=deploy/.env.e2e
-COMPOSE=(docker compose --env-file "$ENV_FILE" -f deploy/compose.yaml -f deploy/compose.dev.yaml)
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f deploy/compose.yaml -f deploy/compose.build.yaml
+  -f deploy/compose.dev.yaml)
 down=false
 if [ "${1:-}" = --down ]; then down=true; shift; fi
 
@@ -31,12 +32,11 @@ KEYCLOAK_ADMIN_PASSWORD=$(rnd)
 ENV
 fi
 
-pnpm --filter web build >/dev/null
 "${COMPOSE[@]}" up -d --build --wait
 if $down; then trap '"${COMPOSE[@]}" down -v' EXIT; fi
 
 echo "== Keycloak admin through the edge network (expect 404)"
-edge_net=$(docker inspect learn-caddy-1 --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' |
+edge_net=$(docker inspect learn-dev-caddy-1 --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' |
   tr ' ' '\n' | grep '_edge$')
 fail=0
 for path in /auth/admin/ /auth/admin/master/console/ /auth/admin/realms/learn/users \

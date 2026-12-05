@@ -1,0 +1,15 @@
+# Builds the images locally instead of pulling them from GHCR (dev, CI, and a VM
+# without registry access). Tags them like the registry images, IMAGE_TAG default `local`.
+services:
+  postgres:
+    build: ./postgres
+  keycloak:
+    build: ./keycloak
+  api-migrate:
+    build: ../api
+  caddy:
+    build:
+      context: ..
+      dockerfile: deploy/caddy/Dockerfile
+  cloudflared:
+    build: ./cloudflared

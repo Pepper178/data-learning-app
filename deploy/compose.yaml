@@ -1,13 +1,12 @@
 # Production services. Secrets come from deploy/.env (template: .env.example).
-# Task 08 adds images from GHCR, cloudflared and the full hardening review;
-# task 09 adds backup and monitoring.
+# Images come from GHCR, tagged by commit SHA (IMAGE_TAG, set by `make update`).
+# compose.build.yaml builds the same images locally; task 09 adds backup and monitoring.
 name: learn
 
 services:
   postgres:
     # postgres:17.12-alpine with security updates and without gosu (postgres/Dockerfile).
-    build: ./postgres
-    image: learn-postgres:17.12
+    image: ${REGISTRY:-ghcr.io/pepper178}/learn-postgres:${IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
@@ -38,8 +37,7 @@ services:
     # No ports: only services on the internal network reach Postgres.
 
   keycloak:
-    build: ./keycloak
-    image: learn-keycloak:26.8.2
+    image: ${REGISTRY:-ghcr.io/pepper178}/learn-keycloak:${IMAGE_TAG:-local}
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
@@ -84,8 +82,7 @@ services:
     networks: [internal, egress]
 
   api-migrate:
-    build: ../api
-    image: learn-api:dev
+    image: ${REGISTRY:-ghcr.io/pepper178}/learn-api:${IMAGE_TAG:-local}
     command: [alembic, upgrade, head]
     depends_on:
       postgres: { condition: service_healthy }
@@ -100,7 +97,7 @@ services:
     networks: [internal]
 
   api:
-    image: learn-api:dev
+    image: ${REGISTRY:-ghcr.io/pepper178}/learn-api:${IMAGE_TAG:-local}
     restart: unless-stopped
     depends_on:
       api-migrate: { condition: service_completed_successfully }
@@ -124,15 +121,13 @@ services:
     networks: [internal]
 
   caddy:
-    build: ./caddy
-    image: learn-caddy:2.11.9
+    # Caddy with the web app and the Caddyfile built in (caddy/Dockerfile).
+    image: ${REGISTRY:-ghcr.io/pepper178}/learn-caddy:${IMAGE_TAG:-local}
     restart: unless-stopped
     depends_on:
       api: { condition: service_healthy }
       keycloak: { condition: service_healthy }
-    volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ../web/dist:/srv/web:ro
+    # Local checks only (curl -I http://127.0.0.1/); the public path is cloudflared.
     ports:
       - 127.0.0.1:80:8080
     read_only: true
@@ -141,9 +136,45 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 256m
     cpus: 1
+    pids_limit: 200
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/robots.txt]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
       internal: { ipv4_address: 172.30.250.10 }
-      edge: {}
+      edge: { ipv4_address: 172.31.250.10 }
+
+  cloudflared:
+    # Outbound-only tunnel to Cloudflare; public requests reach caddy:8080 through it.
+    # Runs only with COMPOSE_PROFILES=tunnel (set in the VM's deploy/.env).
+    # cloudflared 2026.12.0 on distroless/static (cloudflared/Dockerfile).
+    image: ${REGISTRY:-ghcr.io/pepper178}/learn-cloudflared:${IMAGE_TAG:-local}
+    profiles: [tunnel]
+    restart: unless-stopped
+    depends_on:
+      caddy: { condition: service_healthy }
+    command: [tunnel, run]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+      TUNNEL_METRICS: 127.0.0.1:20241
+      NO_AUTOUPDATE: 'true'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 1
+    pids_limit: 100
+    healthcheck:
+      test: [CMD, cloudflared, tunnel, ready]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # edge: reaches caddy and the internet. Fixed address: Caddy trusts its CF-Connecting-IP.
+    networks:
+      edge: { ipv4_address: 172.31.250.20 }
 
 networks:
   internal:
