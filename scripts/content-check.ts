@@ -1,25 +1,16 @@
-// Validates lesson content in content/. Task 02 replaces this stub with the full
-// schema and rule checks from docs/content-guide.md. For now it only confirms the
-// directory exists and lists the YAML files it would check.
-import { existsSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+// pnpm content:check — validates every file in content/ against
+// docs/content-guide.md and prints file path + field for each error.
+import { formatError } from '../web/src/content/validate.ts'
+import { loadContent } from '../web/plugins/content-fs.ts'
 
-const root = 'content'
+const { errors, components, fileCount } = loadContent()
 
-function listYaml(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    if (statSync(path).isDirectory()) return listYaml(path)
-    return /\.ya?ml$/.test(name) ? [path] : []
-  })
-}
+for (const e of errors) console.error(formatError(e))
 
-if (!existsSync(root)) {
-  console.error(`content-check: missing ${root}/ directory`)
+const lessons = components.reduce((n, c) => n + c.lessons.length, 0)
+const summary = `content-check: ${fileCount} file(s), ${components.length} component(s), ${lessons} lesson(s), ${errors.length} error(s)`
+if (errors.length > 0) {
+  console.error(summary)
   process.exit(1)
 }
-
-const files = listYaml(root)
-console.log(
-  `content-check: ${files.length} file(s) found, 0 errors (stub: rules arrive in task 02)`,
-)
+console.log(summary)
