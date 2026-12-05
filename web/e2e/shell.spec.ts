@@ -73,9 +73,9 @@ test('dark mode follows the system and the toggle overrides it across reloads', 
   expect(await bg()).toBe('rgb(4, 20, 13)')
 
   await page.getByRole('button', { name: 'Dark mode' }).click()
-  expect(await bg()).toBe('rgb(255, 255, 255)')
+  expect(await bg()).toBe('rgb(237, 242, 239)')
   await page.reload()
-  expect(await bg()).toBe('rgb(255, 255, 255)')
+  expect(await bg()).toBe('rgb(237, 242, 239)')
 })
 
 test('fonts are served from our own origin', async ({ page, baseURL }) => {
