@@ -1,2 +1,7 @@
 # One ID per line, each documented in security/exceptions.md, with an expiry:
 # CVE-0000-00000 exp:2027-01-31
+# Keycloak 26.8.2 image (see exceptions.md)
+CVE-2026-119373 exp:2027-01-05
+CVE-2026-119379 exp:2027-01-05
+CVE-2026-119586 exp:2027-01-05
+CVE-2026-102554 exp:2027-01-05
