@@ -57,6 +57,34 @@ export function localStoragePersistence(): Persistence | undefined {
   }
 }
 
+/** The progress export file: what the learner saves and imports elsewhere. */
+export function exportDocument(state: ProgressState, at: Date): string {
+  return JSON.stringify(
+    { kind: EXPORT_KIND, exportedAt: at.toISOString(), progress: state },
+    null,
+    2,
+  )
+}
+
+export function parseExport(
+  json: string,
+): { ok: true; state: ProgressState } | { ok: false; error: string } {
+  if (json.length > MAX_IMPORT) return { ok: false, error: 'The file is too large.' }
+  let data: unknown
+  try {
+    data = JSON.parse(json)
+  } catch {
+    return { ok: false, error: 'The file is not valid JSON.' }
+  }
+  const doc = data as { kind?: unknown; progress?: unknown } | null
+  if (!doc || typeof doc !== 'object' || doc.kind !== EXPORT_KIND) {
+    return { ok: false, error: 'The file is not a progress export from this app.' }
+  }
+  const state = parseState(doc.progress)
+  if (!state) return { ok: false, error: 'The file’s progress data is not valid.' }
+  return { ok: true, state }
+}
+
 function decode(raw: string): ProgressState | undefined {
   try {
     return parseState(JSON.parse(raw))
@@ -130,28 +158,13 @@ export class ProgressStore implements Progress {
   }
 
   exportData(): string {
-    return JSON.stringify(
-      { kind: EXPORT_KIND, exportedAt: this.now().toISOString(), progress: this.state },
-      null,
-      2,
-    )
+    return exportDocument(this.state, this.now())
   }
 
   importData(json: string): ImportResult {
-    if (json.length > MAX_IMPORT) return { ok: false, error: 'The file is too large.' }
-    let data: unknown
-    try {
-      data = JSON.parse(json)
-    } catch {
-      return { ok: false, error: 'The file is not valid JSON.' }
-    }
-    const doc = data as { kind?: unknown; progress?: unknown } | null
-    if (!doc || typeof doc !== 'object' || doc.kind !== EXPORT_KIND) {
-      return { ok: false, error: 'The file is not a progress export from this app.' }
-    }
-    const incoming = parseState(doc.progress)
-    if (!incoming) return { ok: false, error: 'The file’s progress data is not valid.' }
-    this.replace(mergeStates(this.state, incoming))
+    const parsed = parseExport(json)
+    if (!parsed.ok) return parsed
+    this.replace(mergeStates(this.state, parsed.state))
     return { ok: true }
   }
 

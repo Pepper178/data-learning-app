@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 
 import { AppBar } from './AppBar'
+import { AccountNotice } from './AccountNotice'
 import { StorageNotice } from './StorageNotice'
 
 export function Layout() {
@@ -26,6 +27,7 @@ export function Layout() {
       </a>
       <AppBar />
       <StorageNotice />
+      <AccountNotice />
       <main id="main" ref={mainRef} tabIndex={-1} className="page wrap">
         <Outlet />
       </main>

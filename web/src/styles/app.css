@@ -159,6 +159,12 @@ button {
   opacity: 0.9;
 }
 
+.btn--danger {
+  background: var(--pk-ink);
+  border-color: var(--pk-ink);
+  color: var(--bg);
+}
+
 /* ---------- Skip link ---------- */
 .skip-link {
   position: absolute;
@@ -274,6 +280,30 @@ button {
 
 .notice p {
   margin-block: 0;
+}
+
+/* ---------- Sign-in (task 07) ---------- */
+.notice--offer {
+  padding: 12px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.notice__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+}
+
+.notice__title {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.notice--offer .actions {
+  margin: 4px 0;
 }
 
 .component-head {
