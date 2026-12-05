@@ -344,6 +344,10 @@ export function lessonsOf(component: ComponentInfo): LessonInfo[] {
   })
 }
 
+export function findSource(id: string): Source | undefined {
+  return components.find((c) => c.source.id === id)?.source
+}
+
 export function findLesson(
   lessonId: string | undefined,
 ): { component: ComponentInfo; lesson: LessonInfo } | undefined {
