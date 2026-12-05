@@ -1,7 +1,6 @@
 import { useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react'
 
 import { useAuth, type Auth } from '../auth/context'
-import { PageTitle } from '../components/PageTitle'
 import { useProgress, useProgressState } from '../progress/context'
 import { useStats } from '../progress/hooks'
 import { localDay } from '../progress/time'
@@ -178,7 +177,6 @@ export function AccountPage() {
 
   return (
     <>
-      <PageTitle>Account</PageTitle>
       <h1 className="page__title">Account</h1>
       {signedIn ? <SignedInSection auth={auth} /> : <SignInSection auth={auth} />}
 

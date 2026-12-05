@@ -1,7 +1,6 @@
 import { Suspense, use } from 'react'
 import { Link, useParams } from 'react-router'
 
-import { PageTitle } from '../components/PageTitle'
 import { componentBundle } from '../content/bundle'
 import type { ComponentBundle } from '../content/content-types'
 import { findComponent, type ComponentInfo } from '../content/syllabus'
@@ -27,7 +26,6 @@ export function ComponentPartPage({ part }: { part: ComponentPart }) {
 
   return (
     <div className={`part part--${part}`}>
-      <PageTitle>{`${title} · ${component.title}`}</PageTitle>
       <Link className="crumb" to={`/c/${component.id}`}>
         {component.title}
       </Link>

@@ -1,7 +1,6 @@
 import { Suspense, use, useState } from 'react'
 import { Link } from 'react-router'
 
-import { PageTitle } from '../components/PageTitle'
 import { componentBundle } from '../content/bundle'
 import type { ComponentBundle } from '../content/content-types'
 import { findQuestion } from '../content/find-question'
@@ -34,7 +33,6 @@ export function ReviewPage() {
 
   return (
     <>
-      <PageTitle>Review</PageTitle>
       <h1 className="page__title">Review</h1>
       <Stats />
 

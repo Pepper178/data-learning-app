@@ -4,7 +4,6 @@ import { Link } from 'react-router'
 import { componentBundle } from '../content/bundle'
 
 import { MasteryRing } from '../components/MasteryRing'
-import { PageTitle } from '../components/PageTitle'
 import {
   componentsOf,
   findLesson,
@@ -48,7 +47,6 @@ export function SyllabusPage({ syllabus }: { syllabus: SyllabusId }) {
 
   return (
     <>
-      <PageTitle>{info.title}</PageTitle>
       <h1 className="page__title">{info.title}</h1>
       <p className="page__lead">{info.summary}</p>
 
