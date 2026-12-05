@@ -6,15 +6,14 @@ updates:
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint supports TypeScript <6.1; revisit when it supports 7.x.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
   - package-ecosystem: uv
     directory: /api
     schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
-  - package-ecosystem: docker
-    directories: ['/**']
-    schedule: { interval: weekly }
-  - package-ecosystem: docker-compose
-    directories: ['/**']
-    schedule: { interval: weekly }
+  # docker and docker-compose updaters are added in task 08, when deploy/ has images.
