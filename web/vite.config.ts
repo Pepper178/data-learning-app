@@ -2,8 +2,10 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+import { contentPlugin } from './plugins/vite-plugin-content.ts'
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), contentPlugin()],
   build: {
     sourcemap: false,
   },

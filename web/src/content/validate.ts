@@ -1,6 +1,6 @@
 // Validates content/ against docs/content-guide.md. Pure: takes file contents in
 // memory, so every rule can be unit-tested without touching the disk. The disk
-// wrapper is web/build/content-fs.ts, used by the Vite plugin and content-check.
+// wrapper is web/plugins/content-fs.ts, used by the Vite plugin and content-check.
 import { parseDocument } from 'yaml'
 import type { z } from 'zod'
 
