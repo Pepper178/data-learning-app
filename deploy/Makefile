@@ -1,11 +1,18 @@
-# Operations on the stack. Later tasks add backup, restore and update.
-# The app is served from ../web/dist: run `pnpm build` at the repo root first.
+# Operations on the stack. Task 09 adds backup and restore.
+#   Prod (the VM):  make up · make update [TAG=<sha>] · make down · make logs SVC=caddy
+#   Dev:            make dev-up · make dev-down  (builds images locally, project learn-dev)
 ENV_FILE ?= .env
-COMPOSE := docker compose --env-file $(ENV_FILE) -f compose.yaml
-DEV := $(COMPOSE) -f compose.dev.yaml
+# compose.local.yaml (git-ignored, optional) holds owner-only tweaks such as LAN ports.
+LOCAL := $(if $(wildcard compose.local.yaml),-f compose.local.yaml)
+# The deployed image tag (a commit SHA), written by `make update`.
+IMAGE_TAG ?= $(shell cat .image-tag 2>/dev/null || echo local)
+export IMAGE_TAG
+COMPOSE := docker compose --env-file $(ENV_FILE) -f compose.yaml $(LOCAL)
+DEV := docker compose --env-file $(ENV_FILE) -f compose.yaml -f compose.build.yaml -f compose.dev.yaml $(LOCAL)
 SVC ?=
+TAG ?=
 
-.PHONY: up down logs dev-up dev-down db-init psql realm-export test-user
+.PHONY: up down logs ps update build dev-up dev-down db-init psql realm-export test-user
 
 up:
 	$(COMPOSE) up -d --wait
@@ -15,6 +22,18 @@ down:
 
 logs:
 	$(COMPOSE) logs -f --tail=200 $(SVC)
+
+ps:
+	$(COMPOSE) ps
+
+# Pull the latest main, then deploy its images (or TAG=<sha>); rolls back on failure.
+update:
+	git pull --ff-only
+	ENV_FILE=$(ENV_FILE) ./update.sh $(or $(TAG),$(shell git rev-parse HEAD))
+
+# Build the prod images locally (tag IMAGE_TAG, default `local`).
+build:
+	docker compose --env-file $(ENV_FILE) -f compose.yaml -f compose.build.yaml build
 
 dev-up:
 	$(DEV) up -d --build --wait

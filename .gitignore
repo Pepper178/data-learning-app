@@ -34,3 +34,5 @@ __pycache__/
 .ruff_cache/
 .DS_Store
 deploy/keycloak/realm-export.json
+deploy/compose.local.yaml
+deploy/.image-tag
