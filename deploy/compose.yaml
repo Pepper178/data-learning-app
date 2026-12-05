@@ -1,5 +1,6 @@
-# Production services. Task 06 adds Postgres; later tasks add api, web/caddy,
-# keycloak, cloudflared, backup and monitoring. Secrets come from deploy/.env.
+# Production services. Secrets come from deploy/.env (template: .env.example).
+# Task 08 adds images from GHCR, cloudflared and the full hardening review;
+# task 09 adds backup and monitoring.
 name: learn
 
 services:
@@ -36,9 +37,125 @@ services:
     networks: [internal]
     # No ports: only services on the internal network reach Postgres.
 
+  keycloak:
+    build: ./keycloak
+    image: learn-keycloak:26.8.2
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: ${PUBLIC_URL:?set PUBLIC_URL in deploy/.env}/auth
+      KC_HOSTNAME_ADMIN: ${ADMIN_URL:-http://127.0.0.1:8080}/auth
+      KC_HTTP_ENABLED: 'true'
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: 172.30.250.10
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?set KEYCLOAK_ADMIN_USER}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}
+      JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=70
+      # Read by realm-learn.json placeholders on first import.
+      PUBLIC_URL: ${PUBLIC_URL}
+      DEV_URL: ${DEV_URL:-http://localhost:8080}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-unset}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-unset}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-unset}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-unset}
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /opt/keycloak/data/tmp:uid=1000,gid=0
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1536m
+    cpus: 2
+    pids_limit: 500
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /auth/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -m1 '"status"' <&3 | grep -q '"UP"'
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    # egress: Keycloak calls Google and GitHub to finish a sign-in.
+    networks: [internal, egress]
+
+  api-migrate:
+    build: ../api
+    image: learn-api:dev
+    command: [alembic, upgrade, head]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment: &api-env
+      API_DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@postgres:5432/app
+      API_OIDC_ISSUER: ${PUBLIC_URL}/auth/realms/learn
+      API_OIDC_JWKS_URL: http://keycloak:8080/auth/realms/learn/protocol/openid-connect/certs
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    networks: [internal]
+
+  api:
+    image: learn-api:dev
+    restart: unless-stopped
+    depends_on:
+      api-migrate: { condition: service_completed_successfully }
+    environment: *api-env
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 200
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/healthz', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [internal]
+
+  caddy:
+    build: ./caddy
+    image: learn-caddy:2.11.9
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../web/dist:/srv/web:ro
+    ports:
+      - 127.0.0.1:80:8080
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 1
+    networks:
+      internal: { ipv4_address: 172.30.250.10 }
+      edge: {}
+
 networks:
   internal:
     internal: true
+    ipam:
+      config: [{ subnet: 172.30.250.0/24 }]
+  egress: {}
+  edge:
+    ipam:
+      config: [{ subnet: 172.31.250.0/24, gateway: 172.31.250.1 }]
 
 volumes:
   pgdata:

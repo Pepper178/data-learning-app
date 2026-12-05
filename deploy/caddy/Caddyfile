@@ -1,0 +1,47 @@
+# The only HTTP entry point: / static app, /api API, /auth Keycloak.
+# Task 08 adds the security headers, caching and Cloudflare client-IP handling.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:8080 {
+	encode zstd gzip
+
+	# Keycloak admin console, admin REST API and the master realm are reachable only
+	# from the VM itself (directly or through an SSH tunnel to 127.0.0.1). Such
+	# requests arrive from the edge network's gateway; tunnel traffic never does.
+	@keycloakAdmin path /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/*
+	handle @keycloakAdmin {
+		@fromHost remote_ip {$ADMIN_SOURCE_IP:172.31.250.1}
+		handle @fromHost {
+			reverse_proxy keycloak:8080
+		}
+		handle {
+			respond 404
+		}
+	}
+
+	# Only the paths Keycloak recommends exposing.
+	@keycloakPublic path /auth/realms/* /auth/resources/*
+	handle @keycloakPublic {
+		reverse_proxy keycloak:8080
+	}
+	handle /auth/* {
+		respond 404
+	}
+
+	handle /api/metrics {
+		respond 404
+	}
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
