@@ -8,8 +8,7 @@ export function HomePage() {
       <h1 className="page__title">Learn how data systems work inside</h1>
       <p className="page__lead">
         Short lessons with a visual of what happens behind the scenes, questions that make you
-        think, and self-labs you run on your own machine. No account needed: your progress stays in
-        this browser.
+        think, and self-labs you run on your own machine.
       </p>
       <div className="cards">
         {syllabi.map((s) => {
