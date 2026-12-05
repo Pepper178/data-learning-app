@@ -1338,6 +1338,11 @@ pre code {
   gap: 32px;
 }
 
+/* Where a new step's heading lands when the player scrolls to it. */
+.player__main {
+  scroll-margin-top: 16px;
+}
+
 /* The step index stays in view while a long step scrolls. */
 .player__side {
   position: sticky;
@@ -1438,6 +1443,11 @@ pre code {
   .player__grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
+  }
+
+  /* Below the pinned step strip. */
+  .player__main {
+    scroll-margin-top: 68px;
   }
 
   /* On phones the index is a strip of steps pinned to the top of the screen. */

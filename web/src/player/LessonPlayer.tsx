@@ -63,6 +63,7 @@ function Player({ component, lesson, number, lessonCount }: PlayerProps) {
   const [complete, setComplete] = useState<ReadonlySet<number>>(new Set())
   const [checkAnswered, setCheckAnswered] = useState<ReadonlySet<string>>(new Set())
   const titleRef = useRef<HTMLHeadingElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
   const firstRender = useRef(true)
 
   const markComplete = (i: number) =>
@@ -80,8 +81,13 @@ function Player({ component, lesson, number, lessonCount }: PlayerProps) {
       firstRender.current = false
       return
     }
-    window.scrollTo(0, 0)
-    titleRef.current?.focus()
+    // Show the new step from its heading, without jumping back to the top of the page:
+    // move only when the learner has scrolled past the start of the step.
+    const main = mainRef.current
+    if (main && main.getBoundingClientRect().top < 0) {
+      main.scrollIntoView({ block: 'start' })
+    }
+    titleRef.current?.focus({ preventScroll: true })
   }, [lesson.id, index, total, progress])
 
   // See and Recap steps count as done once viewed: the current one shows as done,
@@ -93,7 +99,7 @@ function Player({ component, lesson, number, lessonCount }: PlayerProps) {
   }
   const go = (i: number) => {
     leave()
-    setParams(i === 0 ? {} : { step: String(i + 1) })
+    setParams(i === 0 ? {} : { step: String(i + 1) }, { preventScrollReset: true })
   }
 
   const answered = (questionId: string, result: QuestionResult) => {
@@ -154,6 +160,7 @@ function Player({ component, lesson, number, lessonCount }: PlayerProps) {
                           to={i === 0 ? '?' : `?step=${i + 1}`}
                           className={`outline__link${isDone(i) ? ' is-done' : ''}`}
                           aria-current={i === index ? 'step' : undefined}
+                          preventScrollReset
                           onClick={leave}
                         >
                           <span className="outline__dot" aria-hidden="true" />
@@ -175,7 +182,7 @@ function Player({ component, lesson, number, lessonCount }: PlayerProps) {
           </p>
         </aside>
 
-        <section className="player__main" aria-labelledby="step-title">
+        <section className="player__main" aria-labelledby="step-title" ref={mainRef}>
           <p className="player__kind">
             {PARTS.find((p) => p.part === step.part)?.label} · step {index + 1} of {total}
           </p>
