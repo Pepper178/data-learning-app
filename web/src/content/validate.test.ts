@@ -395,3 +395,81 @@ describe('files and components', () => {
     })
   })
 })
+
+describe('question design rules (content guide § 3)', () => {
+  test('a quick check prompt over 35 words fails; code blocks do not count', () => {
+    const long = Array.from({ length: 36 }, (_, i) => `word${i}`).join(' ')
+    expectError(
+      runLesson((l) => {
+        learnAt(l, 0).check.prompt = long
+      }),
+      { field: 'steps[0].check.prompt' },
+    )
+    const withCode = `${Array.from({ length: 30 }, () => 'word').join(' ')}\n\n\`\`\`\n${long}\n\`\`\``
+    const result = runLesson((l) => {
+      learnAt(l, 0).check.prompt = withCode
+    })
+    expect(result.errors.filter((e) => e.field === 'steps[0].check.prompt')).toEqual([])
+  })
+
+  test('a check prompt over 60 words fails', () => {
+    expectError(
+      runLesson((l) => {
+        const q = checkStep(l).questions[0]
+        if (q) q.prompt = Array.from({ length: 61 }, () => 'word').join(' ')
+      }),
+      { field: 'steps[9].questions[0].prompt' },
+    )
+  })
+
+  test('options that differ too much in length fail; Markdown marks are not counted', () => {
+    expectError(
+      runLesson((l) => {
+        const o = learnAt(l, 0).check.options[0]
+        if (o) o.text = 'Eight tasks, which run in two waves of four on the four cores'
+      }),
+      { field: 'steps[0].check.options', message: expect.stringMatching(/differ too much/) },
+    )
+    const result = runLesson((l) => {
+      const o = learnAt(l, 0).check.options[0]
+      if (o) o.text = '**8 tasks**, in two `waves` of 4'
+    })
+    expect(result.errors.filter((e) => e.field === 'steps[0].check.options')).toEqual([])
+  })
+
+  test('short options may differ by a few characters', () => {
+    const result = runLesson((l) => {
+      learnAt(l, 0).check.options = [
+        { text: 'Yes', correct: true, why: 'a' },
+        { text: 'No', correct: false, why: 'b' },
+        { text: 'Not yet', correct: false, why: 'c' },
+      ]
+    })
+    expect(result.errors.filter((e) => e.field === 'steps[0].check.options')).toEqual([])
+  })
+
+  test('"all of the above" style options fail', () => {
+    expectError(
+      runLesson((l) => {
+        const o = learnAt(l, 0).check.options[3]
+        if (o) o.text = 'All of the above apply here'
+      }),
+      { field: 'steps[0].check.options[3].text' },
+    )
+  })
+
+  test('check questions must go from easy to challenging', () => {
+    expectError(
+      runLesson((l) => {
+        const qs = checkStep(l).questions
+        checkStep(l).questions = [qs[3], qs[0], qs[1], qs[2], qs[4]].filter(
+          (q): q is Question => !!q,
+        )
+      }),
+      {
+        field: 'steps[9].questions[1].level',
+        message: expect.stringMatching(/easy to challenging/),
+      },
+    )
+  })
+})
