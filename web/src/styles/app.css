@@ -566,3 +566,17 @@ button {
     padding: 0 10px;
   }
 }
+
+/* ---------- Visual placeholder (until task 04) ---------- */
+.visual-placeholder {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.visual-placeholder p {
+  margin-top: 8px;
+  color: var(--soft);
+}
