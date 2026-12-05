@@ -4,6 +4,7 @@
 // Any content error fails the build (and shows the overlay in dev).
 import type { Plugin, ViteDevServer } from 'vite'
 
+import { examQuestionId, lessonQuestionIds } from '../src/content/ids.ts'
 import { formatError } from '../src/content/validate.ts'
 import { CONTENT_DIR, loadContent, VISUALS_DIR } from './content-fs.ts'
 
@@ -44,7 +45,15 @@ export function contentPlugin(): Plugin {
           source: c.component.source,
           summary: c.component.summary,
           lessonIds: c.component.lessons,
-          lessons: c.lessons.map((l) => ({ id: l.id, title: l.title, minutes: l.minutes })),
+          lessons: c.lessons.map((l) => ({
+            id: l.id,
+            title: l.title,
+            minutes: l.minutes,
+            questionIds: lessonQuestionIds(l),
+          })),
+          examQuestionIds: (c.exam?.questions ?? []).map((_, i) =>
+            examQuestionId(c.component.id, i),
+          ),
           hasExam: !!c.exam,
           hasLab: !!c.lab,
           hasCheatsheet: !!c.cheatsheet,

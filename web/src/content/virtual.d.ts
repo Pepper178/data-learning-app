@@ -5,6 +5,8 @@ declare module 'virtual:content' {
     id: string
     title: string
     minutes: number
+    /** Ids of the lesson's questions (quick checks, then Check), see ids.ts. */
+    questionIds: string[]
   }
 
   export interface ContentComponentSummary {
@@ -18,6 +20,7 @@ declare module 'virtual:content' {
     lessonIds: string[]
     /** Lessons that exist, in outline order. */
     lessons: ContentLessonSummary[]
+    examQuestionIds: string[]
     hasExam: boolean
     hasLab: boolean
     hasCheatsheet: boolean
