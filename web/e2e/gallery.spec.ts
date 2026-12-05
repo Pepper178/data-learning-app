@@ -1,0 +1,160 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+
+import { layoutReport } from './visual-checks.ts'
+
+// Runs against the dev server: /dev/visuals shows every registered visual.
+const GALLERY = '/dev/visuals'
+
+async function focusByTab(page: Page, target: Locator, max = 120) {
+  for (let i = 0; i < max; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return
+    await page.keyboard.press('Tab')
+  }
+  throw new Error(`Never reached ${target.toString()} by Tab`)
+}
+
+/** Drive each visual with the keyboard only and check that it reacts. */
+const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
+  'spark-shuffle': async (page, figure) => {
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText('VN = 8')).toBeVisible()
+    await expect(figure.getByText(/Step 3 of 3/)).toBeVisible()
+    const reset = figure.getByRole('button', { name: 'Reset' })
+    await focusByTab(page, reset)
+    await page.keyboard.press('Enter')
+    await expect(figure.getByText(/Step 0 of 3/)).toBeVisible()
+  },
+  'spark-skew-sim': async (page, figure) => {
+    const slider = figure.getByRole('slider')
+    await focusByTab(page, slider)
+    await page.keyboard.press('ArrowRight')
+    await expect(slider).toHaveAttribute('aria-valuetext', '61%')
+    await focusByTab(page, figure.getByRole('button', { name: 'AQE skew join' }))
+    await page.keyboard.press('Space')
+    await expect(figure.getByRole('button', { name: 'AQE skew join' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(figure.getByText('Task 0d')).toBeVisible()
+  },
+  'parquet-explorer': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Random' })).toBeChecked()
+    const slider = figure.getByRole('slider')
+    await focusByTab(page, slider)
+    await page.keyboard.press('ArrowLeft')
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Mar 14')
+    const country = figure.getByRole('checkbox', { name: 'country' })
+    await focusByTab(page, country)
+    await page.keyboard.press('Space')
+    await expect(country).toBeChecked()
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText(/Step 5 of 5/)).toBeVisible()
+    await expect(figure.getByText('10 of 10')).toBeVisible()
+    const rg7 = figure.getByRole('button', { name: 'RG7' })
+    await focusByTab(page, rg7)
+    await page.keyboard.press('Enter')
+    await expect(rg7).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+const ids = Object.keys(flows)
+
+test('the gallery lists every real visual', async ({ page }) => {
+  await page.goto(GALLERY)
+  for (const id of ids) await expect(page.locator(`[data-visual="${id}"]`)).toBeVisible()
+})
+
+for (const motion of ['no-preference', 'reduce'] as const) {
+  test.describe(`prefers-reduced-motion: ${motion}`, () => {
+    test.use({ reducedMotion: motion })
+
+    for (const id of ids) {
+      test(`${id} works by keyboard`, async ({ page }) => {
+        await page.goto(`${GALLERY}#${id}`)
+        const figure = page.locator(`[data-visual="${id}"]`)
+        await expect(figure).toBeVisible()
+        await expect(figure).toHaveClass(motion === 'reduce' ? /viz--still/ : /^viz$/)
+        if (motion === 'reduce') {
+          const transitions = await figure.evaluate((root) =>
+            [...root.querySelectorAll('*')]
+              .map((el) => getComputedStyle(el).transitionDuration)
+              .filter((d) => d.split(',').some((part) => parseFloat(part) > 0)),
+          )
+          expect(transitions).toEqual([])
+        }
+        const flow = flows[id]
+        if (!flow) throw new Error(`no keyboard flow for ${id}`)
+        await flow(page, figure)
+      })
+    }
+  })
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`no serious axe issues in the gallery (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme })
+    await page.goto(GALLERY)
+    for (const id of ids) await expect(page.locator(`[data-visual="${id}"]`)).toBeVisible()
+    const results = await new AxeBuilder({ page }).include('.viz').analyze()
+    const serious = results.violations.filter(
+      (v) => v.impact === 'serious' || v.impact === 'critical',
+    )
+    expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  })
+}
+
+test('the layout check reports a label placed over another', async ({ page }) => {
+  await page.goto(GALLERY)
+  const figure = page.locator('[data-visual="spark-shuffle"]')
+  await figure.evaluate((root) => {
+    const title = root.querySelector('.box__title')
+    if (!title) throw new Error('no box title')
+    const r = title.getBoundingClientRect()
+    const clash = document.createElement('span')
+    clash.textContent = 'clash'
+    clash.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;font-size:16px`
+    root.append(clash)
+  })
+  const report = await layoutReport(figure)
+  expect(report.overlaps.some((o) => o.includes('clash'))).toBe(true)
+})
+
+for (const width of [360, 1024]) {
+  test.describe(`${width} px wide`, () => {
+    test.use({ viewport: { width, height: 800 } })
+
+    for (const id of ids) {
+      test(`${id}: no overlapping labels, text at least 13 px, no sideways scroll`, async ({
+        page,
+      }, info) => {
+        await page.goto(`${GALLERY}#${id}`)
+        const figure = page.locator(`[data-visual="${id}"]`)
+        await expect(figure).toBeVisible()
+        // Check the first and the last step, where the most labels are on screen.
+        const forward = figure.getByRole('button', { name: 'Forward' })
+        for (const phase of ['start', 'end']) {
+          if (phase === 'end' && (await forward.count())) {
+            while (await forward.isEnabled()) await forward.click()
+          }
+          const report = await layoutReport(figure)
+          expect(report.overlaps, `${phase}: overlaps`).toEqual([])
+          expect(report.smallText, `${phase}: small text`).toEqual([])
+          const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
+          expect(scrollWidth).toBeLessThanOrEqual(width)
+          await figure.screenshot({ path: info.outputPath(`${id}-${width}-${phase}.png`) })
+          await info.attach(`${id}-${width}-${phase}`, {
+            path: info.outputPath(`${id}-${width}-${phase}.png`),
+            contentType: 'image/png',
+          })
+        }
+      })
+    }
+  })
+}
