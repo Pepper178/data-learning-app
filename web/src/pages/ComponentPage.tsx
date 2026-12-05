@@ -1,17 +1,30 @@
 import { Link, useParams } from 'react-router'
 
+import { LessonRing } from '../components/LessonStatus'
 import { MasteryRing } from '../components/MasteryRing'
 import { PageTitle } from '../components/PageTitle'
-import { findComponent, getSyllabus, lessonsOf } from '../content/syllabus'
+import {
+  findComponent,
+  getSyllabus,
+  lessonsOf,
+  type ComponentInfo,
+  type LessonInfo,
+} from '../content/syllabus'
+import { useComponentMastery, useLessonMastery } from '../progress/hooks'
+import { MASTERY_LABEL } from '../progress/mastery'
 import { NotFoundPage } from './NotFoundPage'
 
 export function ComponentPage() {
   const { componentId } = useParams()
   const component = findComponent(componentId)
   if (!component) return <NotFoundPage />
+  return <ComponentView component={component} />
+}
 
+function ComponentView({ component }: { component: ComponentInfo }) {
   const syllabus = getSyllabus(component.syllabus)
   const lessons = lessonsOf(component)
+  const mastered = useComponentMastery(component)
   const base = `/c/${component.id}`
 
   return (
@@ -23,23 +36,17 @@ export function ComponentPage() {
       <h1 className="page__title">
         {component.code} {component.title}
       </h1>
-      <p className="page__lead">
-        {component.lessonCount} lessons · Source: {component.source.title}
-      </p>
+      <div className="component-head">
+        <MasteryRing percent={mastered} size={52} />
+        <p className="page__lead">
+          {component.lessonCount} lessons · Source: {component.source.title}
+        </p>
+      </div>
 
       <h2 className="section-title">Lessons</h2>
       <ol className="lessons">
         {lessons.map((l) => (
-          <li key={l.id}>
-            <Link className="lesson-row" to={`/l/${l.id}`}>
-              <MasteryRing percent={0} size={24} showLabel={false} decorative />
-              <span className="lesson-row__title">
-                {l.title}
-                <span className="visually-hidden">, not started</span>
-              </span>
-              <span className="tag">{l.available ? `${l.minutes} min` : 'Planned'}</span>
-            </Link>
-          </li>
+          <LessonRow key={l.id} lesson={l} />
         ))}
       </ol>
 
@@ -59,5 +66,28 @@ export function ComponentPage() {
         </Link>
       </div>
     </>
+  )
+}
+
+function LessonRow({ lesson }: { lesson: LessonInfo }) {
+  const mastery = useLessonMastery(lesson.id)
+  return (
+    <li>
+      <Link className="lesson-row" to={`/l/${lesson.id}`}>
+        <LessonRing mastery={mastery} />
+        <span className="lesson-row__title">
+          {lesson.title}
+          <span className="visually-hidden">
+            , {mastery ? MASTERY_LABEL[mastery].toLowerCase() : 'not started'}
+          </span>
+        </span>
+        {mastery && (
+          <span className="tag tag--level" aria-hidden="true">
+            {MASTERY_LABEL[mastery]}
+          </span>
+        )}
+        <span className="tag">{lesson.available ? `${lesson.minutes} min` : 'Planned'}</span>
+      </Link>
+    </li>
   )
 }

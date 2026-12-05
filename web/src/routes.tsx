@@ -1,12 +1,14 @@
 import type { RouteObject } from 'react-router'
 
 import { Layout } from './components/Layout'
+import { AccountPage } from './pages/AccountPage'
 import { ComponentPage } from './pages/ComponentPage'
 import { ComponentPartPage } from './pages/ComponentPartPage'
 import { HomePage } from './pages/HomePage'
 import { LessonPage } from './pages/LessonPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
+import { ReviewPage } from './pages/ReviewPage'
 import { SourcesPage } from './pages/SourcesPage'
 import { SyllabusPage } from './pages/SyllabusPage'
 
@@ -36,24 +38,8 @@ export const routes: RouteObject[] = [
       { path: '/c/:componentId/cheatsheet', element: <ComponentPartPage part="cheatsheet" /> },
       // Lesson ids contain a slash (de1-postgres/03-mvcc), so the lesson route is a splat.
       { path: '/l/*', element: <LessonPage /> },
-      {
-        path: '/review',
-        element: (
-          <PlaceholderPage
-            title="Review"
-            message="Questions you missed come back here at the right time. Nothing is due yet."
-          />
-        ),
-      },
-      {
-        path: '/account',
-        element: (
-          <PlaceholderPage
-            title="Account"
-            message="Sign-in is coming soon. Until then your progress is saved in this browser only."
-          />
-        ),
-      },
+      { path: '/review', element: <ReviewPage /> },
+      { path: '/account', element: <AccountPage /> },
       {
         path: '/privacy',
         element: <PlaceholderPage title="Privacy" message="The privacy notice is being written." />,

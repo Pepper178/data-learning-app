@@ -13,13 +13,15 @@ interface QuestionProps {
   /** Small label above the prompt, e.g. "Quick check" or "Level 3 · Apply". */
   label: string
   onChecked?: (result: QuestionResult) => void
+  /** Offer "Try again" after checking (off in review, where one answer counts). */
+  allowRetry?: boolean
 }
 
 function isCorrect(question: QuestionData, selected: ReadonlySet<number>): boolean {
   return question.options.every((o, i) => o.correct === selected.has(i))
 }
 
-export function Question({ question, label, onChecked }: QuestionProps) {
+export function Question({ question, label, onChecked, allowRetry = true }: QuestionProps) {
   const uid = useId()
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   const [checked, setChecked] = useState(false)
@@ -139,9 +141,11 @@ export function Question({ question, label, onChecked }: QuestionProps) {
             Check
           </button>
         ) : (
-          <button type="button" className="btn" onClick={retry}>
-            Try again
-          </button>
+          allowRetry && (
+            <button type="button" className="btn" onClick={retry}>
+              Try again
+            </button>
+          )
         )}
         {!checked && (
           <button
