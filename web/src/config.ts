@@ -1,1 +1,1 @@
-export const PRODUCT_NAME = 'Data Learning App'
+export const PRODUCT_NAME = 'Pepper Learn'
