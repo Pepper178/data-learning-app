@@ -22,10 +22,12 @@ export function AppBar() {
           ))}
         </nav>
         <div className="bar__actions">
-          <Link className="bar__action" to="/review" aria-label={`Review, ${reviewDue} due`}>
+          <Link className="bar__action" to="/review">
             Review
-            <span className="badge" aria-hidden="true">
+            <span className="badge">
+              <span className="visually-hidden">, </span>
               {reviewDue}
+              <span className="visually-hidden"> due</span>
             </span>
           </Link>
           <button
