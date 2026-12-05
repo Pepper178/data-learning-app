@@ -60,6 +60,13 @@ export const LIMITS = {
   recapCards: [3, 5],
   options: [3, 5],
   quickCheckLevels: [1, 2],
+  /** Words in a question's prompt (code blocks not counted). */
+  quickCheckWords: 35,
+  promptWords: 60,
+  /** The shortest option is at least this share of the longest one… */
+  optionLengthRatio: 0.8,
+  /** …unless they differ by no more than this many characters (short options). */
+  optionLengthSlack: 6,
   checkLevels: [3, 5],
   examPerLevel: 3,
 } as const
@@ -128,9 +135,62 @@ function rangeText(range: readonly [number, number]): string {
   return range[0] === range[1] ? `${range[0]}` : `${range[0]}–${range[1]}`
 }
 
-/** Rules every question shares, wherever it appears. */
-function checkQuestion(q: Question, file: string, field: string): ContentError[] {
+/** Markdown as the learner reads it: no code fences, markers or link targets. */
+export function plainText(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[`*]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+const wordCount = (markdown: string) => plainText(markdown).split(' ').filter(Boolean).length
+
+const GIVEAWAYS = /\b(all|none|both|neither) of (the )?(above|these|them)\b/i
+
+/**
+ * Rules every question shares, wherever it appears. `maxWords` limits the prompt:
+ * questions are short real cases, readable on a phone.
+ */
+function checkQuestion(
+  q: Question,
+  file: string,
+  field: string,
+  maxWords: number = LIMITS.promptWords,
+): ContentError[] {
   const errors: ContentError[] = []
+  const words = wordCount(q.prompt)
+  if (words > maxWords) {
+    errors.push({
+      file,
+      field: `${field}.prompt`,
+      message: `prompt has ${words} words; keep it to ${maxWords} (code blocks do not count)`,
+    })
+  }
+  // The right answer must not stand out by its length.
+  const lengths = q.options.map((o) => plainText(o.text).length)
+  const longest = Math.max(...lengths)
+  const shortest = Math.min(...lengths)
+  if (
+    shortest < longest * LIMITS.optionLengthRatio &&
+    longest - shortest > LIMITS.optionLengthSlack
+  ) {
+    errors.push({
+      file,
+      field: `${field}.options`,
+      message: `options differ too much in length (${lengths.join(', ')} characters); the shortest must be at least ${LIMITS.optionLengthRatio * 100}% of the longest`,
+    })
+  }
+  q.options.forEach((o, i) => {
+    if (GIVEAWAYS.test(plainText(o.text))) {
+      errors.push({
+        file,
+        field: `${field}.options[${i}].text`,
+        message: `"${plainText(o.text)}": no "all/none of the above"-style options`,
+      })
+    }
+  })
   const correct = q.options.filter((o) => o.correct).length
   if (!count(LIMITS.options, q.options.length)) {
     errors.push({
@@ -192,7 +252,7 @@ function checkLesson(lesson: Lesson, file: string, visualIds: ReadonlySet<string
     const at = `steps[${i}]`
     switch (step.part) {
       case 'learn': {
-        errors.push(...checkQuestion(step.check, file, `${at}.check`))
+        errors.push(...checkQuestion(step.check, file, `${at}.check`, LIMITS.quickCheckWords))
         if (!count(LIMITS.quickCheckLevels, step.check.level)) {
           add(
             `${at}.check.level`,
@@ -226,6 +286,7 @@ function checkLesson(lesson: Lesson, file: string, visualIds: ReadonlySet<string
             )
           }
         })
+        errors.push(...checkOrder(step.questions, file, `${at}.questions`))
         for (let level = LIMITS.checkLevels[0]; level <= LIMITS.checkLevels[1]; level++) {
           if (!step.questions.some((q) => q.level === level)) {
             add(`${at}.questions`, `check part is missing a level ${level} question`)
@@ -248,8 +309,22 @@ function checkLesson(lesson: Lesson, file: string, visualIds: ReadonlySet<string
   return errors
 }
 
+/** Questions go from easy to challenging: levels never go down. */
+function checkOrder(questions: readonly Question[], file: string, field: string): ContentError[] {
+  const i = questions.findIndex((q, k) => k > 0 && q.level < (questions[k - 1]?.level ?? 0))
+  if (i < 0) return []
+  return [
+    {
+      file,
+      field: `${field}[${i}].level`,
+      message: `level ${questions[i]?.level} comes after level ${questions[i - 1]?.level}; order questions from easy to challenging`,
+    },
+  ]
+}
+
 function checkExam(exam: Exam, file: string): ContentError[] {
   const errors: ContentError[] = []
+  errors.push(...checkOrder(exam.questions, file, 'questions'))
   exam.questions.forEach((q, i) => errors.push(...checkQuestion(q, file, `questions[${i}]`)))
   for (let level = 1; level <= 5; level++) {
     const n = exam.questions.filter((q) => q.level === level).length
