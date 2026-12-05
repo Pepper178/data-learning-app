@@ -97,3 +97,29 @@ test('no serious axe violations before and after checking', async () => {
   await userEvent.click(group.getByRole('button', { name: 'Check' }))
   expect(await seriousViolations(container)).toEqual([])
 })
+
+test('a saved answer opens the question already checked, and can be tried again', async () => {
+  const onChecked = vi.fn()
+  render(<Question question={single} label="Quick check" onChecked={onChecked} previous={[0]} />)
+  expect(screen.getAllByRole('radio')[0]).toBeChecked()
+  expect(screen.getByText(/your answer/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Check' })).toBeNull()
+  expect(onChecked).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(screen.getAllByRole('radio')[0]).not.toBeChecked()
+})
+
+test('a saved answer that arrives later is shown, unless the learner started answering', async () => {
+  const { rerender } = render(<Question question={single} label="Q" />)
+  expect(screen.getByRole('button', { name: 'Check' })).toBeInTheDocument()
+  rerender(<Question question={single} label="Q" previous={[1]} />)
+  expect(screen.getAllByRole('radio')[1]).toBeChecked()
+  expect(screen.queryByRole('button', { name: 'Check' })).toBeNull()
+
+  const second = render(<Question question={single} label="R" />)
+  const radios = within(second.container).getAllByRole('radio')
+  await userEvent.click(radios[2] as HTMLElement)
+  second.rerender(<Question question={single} label="R" previous={[1]} />)
+  expect(within(second.container).getAllByRole('radio')[2]).toBeChecked()
+  expect(within(second.container).getByRole('button', { name: 'Check' })).toBeInTheDocument()
+})

@@ -6,7 +6,7 @@ import { componentBundle } from '../content/bundle'
 import { checkQuestionId, quickCheckId } from '../content/ids'
 import type { Lesson, Step } from '../content/schema'
 import { findSource, type ComponentInfo, type LessonInfo } from '../content/syllabus'
-import { useProgress } from '../progress/context'
+import { useProgress, useProgressState } from '../progress/context'
 import { Cards } from './Cards'
 import { levelLabel } from './levels'
 import { Question, type QuestionResult } from './Question'
@@ -93,7 +93,17 @@ function Player({ component, lesson, number, lessonCount }: PlayerProps) {
   // See and Recap steps count as done once viewed: the current one shows as done,
   // and leaving it records that.
   const viewOnly = step.part === 'see' || step.part === 'recap'
-  const isDone = (i: number) => complete.has(i) || (viewOnly && i === index)
+  const savedQuestions = useProgressState().questions
+  // Answered on an earlier visit: every question of the step has a saved answer.
+  const answeredBefore = (i: number) => {
+    const s = lesson.steps[i]
+    if (s?.part === 'learn') return !!savedQuestions[quickCheckId(lesson.id, i)]
+    if (s?.part === 'check') {
+      return s.questions.every((_, k) => !!savedQuestions[checkQuestionId(lesson.id, i, k)])
+    }
+    return false
+  }
+  const isDone = (i: number) => complete.has(i) || answeredBefore(i) || (viewOnly && i === index)
   const leave = () => {
     if (viewOnly) markComplete(index)
   }
@@ -250,7 +260,8 @@ interface StepBodyProps {
   onCheckQuestion: (index: number, result: QuestionResult) => void
 }
 
-function StepBody({ step, onQuickCheck, onCheckQuestion }: StepBodyProps) {
+function StepBody({ step, index, lessonId, onQuickCheck, onCheckQuestion }: StepBodyProps) {
+  const saved = useProgressState().questions
   switch (step.part) {
     case 'learn':
       return (
@@ -259,7 +270,12 @@ function StepBody({ step, onQuickCheck, onCheckQuestion }: StepBodyProps) {
             <Markdown>{step.body}</Markdown>
           </div>
           {step.diagram && <Visual id={step.diagram} />}
-          <Question question={step.check} label="Quick check" onChecked={onQuickCheck} />
+          <Question
+            question={step.check}
+            label="Quick check"
+            onChecked={onQuickCheck}
+            previous={saved[quickCheckId(lessonId, index)]?.answer}
+          />
         </>
       )
     case 'see':
@@ -284,6 +300,7 @@ function StepBody({ step, onQuickCheck, onCheckQuestion }: StepBodyProps) {
               question={q}
               label={levelLabel(q.level)}
               onChecked={(r) => onCheckQuestion(j, r)}
+              previous={saved[checkQuestionId(lessonId, index, j)]?.answer}
             />
           ))}
         </>

@@ -89,3 +89,15 @@ test('after deletion a notice confirms it on whatever page opens', async () => {
   const notices = screen.getAllByRole('status').map((n) => n.textContent)
   expect(notices.some((t) => t?.startsWith('Your account was deleted.'))).toBe(true)
 })
+
+test('a sign-in that cannot start says why', async () => {
+  await renderAt(
+    '/',
+    auth({
+      status: 'anonymous',
+      account: undefined,
+      signInError: 'Sign-in needs a secure connection.',
+    }),
+  )
+  expect(screen.getByRole('alert')).toHaveTextContent('Sign-in needs a secure connection.')
+})

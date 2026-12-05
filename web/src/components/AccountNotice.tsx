@@ -4,9 +4,16 @@ import { useAuth } from '../auth/context'
 
 /** Account news under the app bar: the first-sign-in import offer, or a deletion notice. */
 export function AccountNotice() {
-  const { importOffer, deleted, keepLocalProgress, declineLocalProgress } = useAuth()
+  const { importOffer, deleted, signInError, keepLocalProgress, declineLocalProgress } = useAuth()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  if (signInError) {
+    return (
+      <div className="notice" role="alert">
+        <p className="wrap">{signInError}</p>
+      </div>
+    )
+  }
   if (deleted) {
     return (
       <div className="notice notice--offer" role="status">
