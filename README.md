@@ -1,12 +1,12 @@
-# data-learning-app
+# Pepper Learn
 
-A free, open theory-learning web app for DE and DataOps on an on-prem,
-open-source stack.
+A free, open theory-learning web app for data engineering and DataOps on an
+on-prem, open-source stack.
 
 - `web/`: React + TypeScript + Vite app
 - `api/`: FastAPI service (progress, review queue, account)
 - `content/`: lessons as YAML, validated by `pnpm content:check`
-- `deploy/`: Docker Compose stack (Caddy, Keycloak, API, Postgres)
+- `deploy/`: Docker Compose stack (Caddy, Keycloak, API, Postgres, cloudflared)
 - `security/`: accepted security exceptions
 
 ## Develop
@@ -29,7 +29,7 @@ pre-commit install  # gitleaks, ruff, prettier, source-material check
 API and Postgres) on <http://localhost:8080>, with Docker:
 
 ```sh
-scripts/e2e-auth.sh   # builds the app, starts the stack, runs the sign-in tests
+scripts/e2e-auth.sh   # builds the images, starts the stack, runs the sign-in tests
 ```
 
 The first run writes `deploy/.env.e2e` with random local passwords. Afterwards the
@@ -40,3 +40,24 @@ stack keeps running. Manage it with
 GitHub sign-in needs a GitHub OAuth app. Put its client id and secret in
 `deploy/.env` (see `deploy/.env.example`). Without them, the login page offers
 only the password form, which is used for local test users.
+
+The local stack is the Compose project `learn-dev`; it shares fixed subnets with the
+production stack, so run one of them at a time on a machine.
+
+## Deploy
+
+Production is one Ubuntu VM running `deploy/compose.yaml`, reachable only through
+Cloudflare Tunnel. On every merge to `main`, CI pushes the images to GHCR, tagged with
+the commit SHA.
+
+```sh
+sudo LAN_CIDR=<lan>/24 deploy/vm-setup.sh   # once: Docker, firewall, updates (review it first)
+cp deploy/.env.example deploy/.env          # fill in the secrets and TUNNEL_TOKEN
+make -C deploy update                       # pull main, deploy its images, roll back on failure
+make -C deploy ps                           # health of every service
+```
+
+`make update` pulls the images, runs the migrations, restarts the stack and waits for
+every healthcheck; if the new release is not healthy, it starts the previous one again.
+Migrations must stay compatible with the previous release, because a rollback does not
+undo them.
