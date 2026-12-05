@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -59,7 +59,8 @@ test('a wrong answer from two days ago is due: badge, review, then nothing due',
   const bundle = await componentBundle('de6-spark')
   const step = bundle?.lessons[0]?.steps[0]
   const correctIndex = step?.part === 'learn' ? step.check.options.findIndex((o) => o.correct) : -1
-  await user.click(within(question).getAllByRole('radio')[correctIndex] as HTMLElement)
+  // Options are shuffled; each input's value is its index in the content.
+  await user.click(question.querySelector(`input[value="${correctIndex}"]`) as HTMLElement)
   await user.click(screen.getByRole('button', { name: 'Check' }))
   expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Finish review' }))

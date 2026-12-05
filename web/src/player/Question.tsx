@@ -2,6 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react'
 
 import { Markdown } from '../components/Markdown'
 import type { Question as QuestionData } from '../content/schema'
+import { optionOrder } from './shuffle'
 
 export interface QuestionResult {
   answer: number[]
@@ -10,13 +11,15 @@ export interface QuestionResult {
 
 interface QuestionProps {
   question: QuestionData
-  /** Small label above the prompt, e.g. "Quick check" or "Level 3 · Apply". */
+  /** Small label above the prompt, e.g. "Quick check" or "Level 3 · Practice". */
   label: string
   onChecked?: (result: QuestionResult) => void
   /** Offer "Try again" after checking (off in review, where one answer counts). */
   allowRetry?: boolean
   /** The learner's saved answer: the question opens already checked with it. */
   previous?: readonly number[] | undefined
+  /** Show options in a random order (content guide § 3.2). Off only in tests. */
+  shuffle?: boolean
 }
 
 function isCorrect(question: QuestionData, selected: ReadonlySet<number>): boolean {
@@ -29,8 +32,11 @@ export function Question({
   onChecked,
   allowRetry = true,
   previous,
+  shuffle = true,
 }: QuestionProps) {
   const uid = useId()
+  const n = question.options.length
+  const [order, setOrder] = useState(() => optionOrder(n, shuffle))
   const saved = previous && previous.length > 0 ? previous : undefined
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set(saved))
   const [checked, setChecked] = useState(saved !== undefined)
@@ -80,6 +86,7 @@ export function Question({
   function retry() {
     setChecked(false)
     setSelected(new Set())
+    setOrder(optionOrder(n, shuffle))
     setError('')
     queueMicrotask(() => inputsRef.current[0]?.focus())
   }
@@ -94,7 +101,6 @@ export function Question({
     if (multi && ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(event.key)) {
       event.preventDefault()
       const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1
-      const n = question.options.length
       inputsRef.current[(index + step + n) % n]?.focus()
     }
   }
@@ -118,14 +124,16 @@ export function Question({
           {multi && <span className="q__multi">Select all that apply</span>}
         </legend>
 
-        {question.options.map((option, i) => {
+        {order.map((i, position) => {
+          const option = question.options[i]
+          if (!option) return null
           const picked = selected.has(i)
           const state = !checked ? '' : option.correct ? 'right' : picked ? 'wrong' : 'other'
           return (
             <label key={i} className={`opt${state ? ` opt--${state}` : ''}`}>
               <input
                 ref={(el) => {
-                  inputsRef.current[i] = el
+                  inputsRef.current[position] = el
                 }}
                 type={multi ? 'checkbox' : 'radio'}
                 name={uid}
@@ -133,7 +141,7 @@ export function Question({
                 checked={picked}
                 aria-disabled={checked || undefined}
                 onChange={() => toggle(i)}
-                onKeyDown={(e) => onKeyDown(e, i)}
+                onKeyDown={(e) => onKeyDown(e, position)}
               />
               <span className="opt__body">
                 <span className="opt__text">
