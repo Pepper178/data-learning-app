@@ -20,7 +20,7 @@ export default tseslint.config(
   js.configs.recommended,
   tseslint.configs.strict,
   {
-    files: ['web/**/*.{ts,tsx}'],
+    files: ['web/**/*.{ts,tsx}', 'web/public/**/*.js'],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-refresh': reactRefresh },
     extends: [reactHooks.configs.flat['recommended-latest'], jsxA11y.flatConfigs.strict],
