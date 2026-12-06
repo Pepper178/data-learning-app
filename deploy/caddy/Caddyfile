@@ -109,9 +109,17 @@
 			header Cache-Control "public, max-age=31536000, immutable"
 			file_server
 		}
+		# The app shell and small files: browsers revalidate every time (deploys show at
+		# once); Cloudflare may serve its last copy for a day if the origin fails, so
+		# lessons stay readable while the VM restarts (cache rule: runbooks/cloudflare.md).
 		handle {
-			header Cache-Control no-cache
+			header Cache-Control "public, max-age=0, stale-if-error=86400"
 			try_files {path} /index.html
+			# Fill in the public address (canonical, Open Graph, sitemap, robots).
+			@templated path /index.html /sitemap.xml /robots.txt
+			templates @templated {
+				mime text/html text/plain text/xml application/xml
+			}
 			file_server
 		}
 	}

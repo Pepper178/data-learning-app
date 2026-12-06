@@ -1,2 +1,10 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /account
+Disallow: /review
+Disallow: /signin-callback
+Disallow: /silent-renew
+
+Sitemap: {{env `PUBLIC_URL`}}/sitemap.xml

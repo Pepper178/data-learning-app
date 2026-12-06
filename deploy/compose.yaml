@@ -134,6 +134,8 @@ services:
       api: { condition: service_healthy }
       keycloak: { condition: service_healthy }
     environment:
+      # Public address for canonical/Open Graph URLs and the sitemap (Caddy templates).
+      PUBLIC_URL: ${PUBLIC_URL:-}
       CLOUDFLARED_IP: ${NET_EDGE:-172.31.250}.20
       ADMIN_SOURCE_IP: ${NET_EDGE:-172.31.250}.1
     # Local checks only (curl -I http://127.0.0.1/); the public path is cloudflared.

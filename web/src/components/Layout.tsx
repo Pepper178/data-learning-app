@@ -4,6 +4,7 @@ import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { AppBar } from './AppBar'
 import { AccountNotice } from './AccountNotice'
 import { StorageNotice } from './StorageNotice'
+import { SyncNotice } from './SyncNotice'
 import { LESSON_LICENCE_URL, PRODUCT_NAME, REPO_URL } from '../config'
 
 export function Layout() {
@@ -29,6 +30,7 @@ export function Layout() {
       <AppBar />
       <StorageNotice />
       <AccountNotice />
+      <SyncNotice />
       <main id="main" ref={mainRef} tabIndex={-1} className="page wrap">
         <Outlet />
       </main>
