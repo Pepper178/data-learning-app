@@ -1,0 +1,342 @@
+id: de1-postgres/03-mvcc
+title: MVCC, snapshots and isolation
+minutes: 20
+source: { id: postgres-14-internals, sections: ['ch. 2', 'ch. 4'] }
+steps:
+  - part: learn
+    title: Every row version knows who made it
+    body: |
+      Each transaction that changes data gets a **transaction id** (xid), a counter that only
+      grows. Every tuple stores two of them in its header:
+
+      - `xmin`: the transaction that created this version (by `INSERT` or `UPDATE`).
+      - `xmax`: the transaction that deleted or replaced it, or 0 if none has.
+
+      This is **multiversion concurrency control (MVCC)**: a row can have several versions at
+      once, and each reader picks the one it should see. So readers never block writers, and
+      writers never block readers. Two writers on the same row still wait for each other.
+
+      You can see these hidden columns: `SELECT xmin, xmax, * FROM inventory WHERE id = 7`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A long report reads `orders` while the app keeps inserting and updating orders. The
+        report never waits on those writes. Why?
+      hint: What does a writer leave for a reader?
+      options:
+        - text: The report reads row versions that writers left in place
+          correct: true
+          why: Writers add new versions instead of changing rows, so the old ones stay readable.
+        - text: The report reads a copy that PostgreSQL made when it began
+          correct: false
+          why: No copy is made. The report picks among versions already on the pages.
+        - text: The writers pause until the report has read their rows
+          correct: false
+          why: Writers do not wait for readers under MVCC; neither side blocks the other.
+        - text: The report reads from a replica the writers never touch
+          correct: false
+          why: Nothing in the case mentions a replica. MVCC works on a single server.
+
+  - part: learn
+    title: A snapshot decides which versions you see
+    body: |
+      A **snapshot** records which transactions had committed at one moment. Roughly, a version
+      is visible to you when:
+
+      - its `xmin` had committed when your snapshot was taken, and
+      - its `xmax` is 0, aborted, or had not committed by then.
+
+      Your own changes are always visible to you. A snapshot holds three things: the lowest xid
+      still running (`xmin`), the next xid to be assigned (`xmax`), and the list of xids running
+      in between.
+
+      `pg_stat_activity.backend_xmin` shows the oldest xid each session's snapshot still needs.
+      One old snapshot forces PostgreSQL to keep every version it might see (lesson 4).
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Version v1 of a row has `xmin = 100`, `xmax = 205`. Transaction 205 is still running when
+        your snapshot is taken. Transaction 100 committed long ago. Do you see v1?
+      hint: Check xmin, then check xmax, against your snapshot.
+      options:
+        - text: Yes, since 205 had not committed at the snapshot
+          correct: true
+          why: The creator committed and the deleter had not, so v1 is still the live version for you.
+        - text: No, since any xmax marks the version as deleted
+          correct: false
+          why: An xmax counts only if that transaction committed before your snapshot.
+        - text: No, since 205 holds a lock that blocks your read
+          correct: false
+          why: Readers never wait for row locks under MVCC. Visibility comes from the snapshot.
+        - text: Yes, but only if you run in Repeatable Read mode
+          correct: false
+          why: Both Read Committed and Repeatable Read apply the same visibility rules here.
+
+  - part: learn
+    title: Read Committed and Repeatable Read differ in when
+    body: |
+      The isolation level decides **when** a snapshot is taken:
+
+      | Level | Snapshot |
+      |---|---|
+      | Read Committed (default) | new for every statement |
+      | Repeatable Read | one, at the first statement of the transaction |
+
+      Under Read Committed, two `SELECT`s in one transaction can see different data: a
+      **non-repeatable read**. Repeatable Read sees one fixed state for the whole transaction,
+      which suits reports and exports. In PostgreSQL it also prevents phantom rows.
+
+      The cost: if a Repeatable Read transaction tries to update a row that another transaction
+      changed and committed after its snapshot, it fails with `could not serialize access due to
+      concurrent update` (SQLSTATE `40001`).
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A month-end report runs 5 queries on `orders` and `payments` in one Read Committed
+        transaction. Totals between the queries don't match. Why?
+      hint: How many snapshots did the transaction use?
+      options:
+        - text: Each query took a new snapshot and saw newer commits
+          correct: true
+          why: Read Committed takes a snapshot per statement, so later queries see later data.
+        - text: The queries read pages that vacuum had already removed
+          correct: false
+          why: Vacuum only removes versions that no snapshot can still see.
+        - text: Read Committed may show data that was never committed
+          correct: false
+          why: PostgreSQL never shows uncommitted data at any isolation level.
+        - text: The 5 queries ran on separate connections from a pool
+          correct: false
+          why: The case says one transaction, which stays on one connection.
+
+  - part: learn
+    title: Serializable catches write skew; retry on 40001
+    body: |
+      Repeatable Read still allows **write skew**: two transactions read the same data, each
+      decides based on it, and each writes a different row. Example: a rule says a merchant may
+      have at most 2 featured products. Two sessions both count 1 and each features one more,
+      ending with 3.
+
+      **Serializable** detects such patterns and aborts one transaction with SQLSTATE `40001`.
+      It adds some tracking overhead and more aborts under contention.
+
+      At Repeatable Read and Serializable, the application must **retry the whole transaction**
+      on `40001`, re-reading the data. Retrying only the failed statement is not enough.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        At Serializable, a payment job logs `ERROR: could not serialize access due to
+        read/write dependencies among transactions` a few times an hour. What should the code do?
+      hint: What did the failed transaction base its decisions on?
+      options:
+        - text: Roll back and rerun the whole transaction from its start
+          correct: true
+          why: The decisions came from reads that are now stale. Only a full rerun re-reads them.
+        - text: Repeat only the failed statement inside the transaction
+          correct: false
+          why: After this error the transaction is aborted, and its earlier reads are stale too.
+        - text: Switch the job to Read Committed to silence the errors
+          correct: false
+          why: The errors stop, but the anomaly they prevented can now corrupt the data.
+        - text: Add a pause before each commit to space transactions out
+          correct: false
+          why: Spacing makes clashes rarer but not impossible, and the code still needs a retry.
+
+  - part: learn
+    title: Prevent lost updates at Read Committed
+    body: |
+      A **lost update** happens when the app reads a value, computes in code, and writes it back:
+
+      ```sql
+      SELECT qty FROM inventory WHERE product_id = 7;   -- both sessions read 10
+      UPDATE inventory SET qty = 9 WHERE product_id = 7; -- both write 9
+      ```
+
+      Two sales, one decrement. Fixes, from simplest:
+
+      - **Atomic update:** `SET qty = qty - 1`. At Read Committed, the second `UPDATE` waits for
+        the first and then applies to the new version.
+      - **Lock the row:** `SELECT ... FOR UPDATE`, then update. Others wait at the `SELECT`.
+      - **Repeatable Read or Serializable** with a retry on `40001`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Checkout code reads `qty`, checks it is above 0 in the app, then writes `qty - 1` back
+        as a number. Stock goes negative during flash sales. Which change fixes it best?
+      hint: Make the check and the write happen on the row's latest version.
+      options:
+        - text: One UPDATE with SET qty = qty - 1 and a qty > 0 filter
+          correct: true
+          why: The database checks and decrements the latest version in one step, row lock included.
+        - text: Run the SELECT twice and compare before the UPDATE runs
+          correct: false
+          why: Another session can still write between the second read and the update.
+        - text: Wrap the read and write in a Read Committed transaction
+          correct: false
+          why: The snapshot is still per statement, so both sessions read the same old value.
+        - text: Add an index on qty so the read sees the latest value
+          correct: false
+          why: Indexes do not change which version a snapshot sees.
+
+  - part: learn
+    title: Long transactions keep old versions alive
+    body: |
+      Old versions can be removed only when **no** snapshot might still need them. A transaction
+      that holds a snapshot (Repeatable Read, Serializable, an open cursor) or has written
+      something holds back cleanup for the whole database, even for tables it never touched.
+
+      Find them:
+
+      ```sql
+      SELECT pid, state, xact_start, backend_xmin
+      FROM pg_stat_activity
+      WHERE backend_xmin IS NOT NULL OR backend_xid IS NOT NULL
+      ORDER BY xact_start;
+      ```
+
+      `idle in transaction` is the usual culprit: an app or a notebook that ran `BEGIN` and
+      never committed. Set `idle_in_transaction_session_timeout`, and since PostgreSQL 17
+      `transaction_timeout`, to end them automatically.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `pg_stat_activity` shows a BI tool session `idle in transaction` at Repeatable Read since 06:00, now 15:00.
+        Dead tuples in `inventory` have kept growing all day. How are they related?
+      hint: What does the old transaction still hold?
+      options:
+        - text: Its old snapshot stops cleanup of newer dead versions
+          correct: true
+          why: Versions it might still see cannot be removed, even in tables it never read.
+        - text: Its row locks stop inventory updates from finishing
+          correct: false
+          why: Updates are finishing, which is why dead tuples pile up. The blocker is cleanup.
+        - text: Its open cursor keeps reading inventory pages all day
+          correct: false
+          why: An idle session reads nothing. What it holds is its snapshot.
+        - text: Its connection uses the memory that vacuum needs
+          correct: false
+          why: Vacuum has its own memory settings. It runs, but cannot remove those versions.
+
+  - part: see
+    title: Two sessions, one row
+    body: >-
+      Step through a sale in each session, first under Read Committed, then under Repeatable
+      Read. Watch `xmin`, `xmax` and which version T1 sees.
+    visual: pg-mvcc-snapshots
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A nightly export reads `customers` and `orders` in 2 queries and must match exactly,
+          while the app keeps writing. Today some orders point to customers missing from the
+          export. What's the fix?
+        hint: Make both queries see the same moment.
+        options:
+          - text: Run both queries in one Repeatable Read transaction
+            correct: true
+            why: One snapshot for the whole transaction means both queries see the same state.
+          - text: Run both queries in one Read Committed transaction
+            correct: false
+            why: Read Committed takes a new snapshot per query, so the mismatch stays.
+          - text: Lock both tables in EXCLUSIVE mode while exporting
+            correct: false
+            why: It would work, but it blocks the app's writes for the whole export.
+          - text: Export orders first and then the customers table
+            correct: false
+            why: New customers and orders can still commit between the two queries.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After moving checkout to Repeatable Read, logs show `could not serialize access due to
+          concurrent update` during sales, and those orders are lost. What's wrong?
+        hint: What is the app expected to do with 40001?
+        options:
+          - text: The app does not retry transactions that fail with 40001
+            correct: true
+            why: The error is expected under contention. The app must rerun the whole transaction.
+          - text: Repeatable Read is broken for tables that have triggers
+            correct: false
+            why: Triggers are unrelated. The error is the level's normal response to a conflict.
+          - text: Two sessions committed the same xid at the same moment
+            correct: false
+            why: Each transaction gets its own xid. The conflict is two writers on one row.
+          - text: Vacuum removed the row version that checkout had read
+            correct: false
+            why: Vacuum never removes a version that a running snapshot may still need.
+
+      - level: 4
+        type: multi
+        prompt: >-
+          A merchant may have at most 2 featured products. Code at Repeatable Read runs `SELECT
+          count(*)` then `INSERT` into `featured`. Twice this week a merchant ended up with 3.
+          Which changes stop it?
+        hint: Two sessions read, then each inserts a different row.
+        options:
+          - text: Run the transaction at Serializable, with a retry on 40001
+            correct: true
+            why: Serializable detects this write skew and aborts one of the two transactions.
+          - text: Lock the merchant row FOR UPDATE, then count, at Read Committed
+            correct: true
+            why: >-
+              The second session waits on the lock; its count is a new statement with a new
+              snapshot, so it sees the first insert. At Repeatable Read the old snapshot would hide it.
+          - text: Run the count and the insert at Read Committed with no lock
+            correct: false
+            why: Both sessions can still count 1 before either inserts.
+          - text: Add an index on featured(merchant_id) for the count
+            correct: false
+            why: Faster counts shrink the window but two sessions can still interleave.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You design wallet top-ups and spends in `payments`: a balance must never go below 0,
+          about 300 writes/s, rare contention on one wallet. Which approach fits best?
+        hint: Weigh correctness, simplicity and retries.
+        options:
+          - text: Atomic UPDATE with a balance check, at Read Committed
+            correct: true
+            why: >-
+              `SET balance = balance - x WHERE balance >= x` checks and writes the latest
+              version in one step. No retries are needed and contention is rare.
+          - text: Serializable for every payment, with a retry loop on 40001
+            correct: false
+            why: Correct, but it adds tracking overhead and retries for a single-row rule.
+          - text: Read the balance at Repeatable Read and check it in the app
+            correct: false
+            why: It works only with a 40001 retry, which is more code for the same result.
+          - text: Read Committed, read the balance and check it in app code
+            correct: false
+            why: Two spends can both read the old balance, and it goes below 0.
+
+  - part: recap
+    cards:
+      - title: Versions
+        items:
+          - 'xmin: created by; xmax: deleted or replaced by'
+          - Readers and writers never block each other
+          - Writers on the same row wait for each other
+      - title: Snapshots
+        items:
+          - 'Read Committed: new snapshot per statement'
+          - 'Repeatable Read: one snapshot per transaction'
+          - 'Serializable: also catches write skew'
+          - 'SQLSTATE 40001: retry the whole transaction'
+      - title: Lost updates
+        items:
+          - Prefer SET qty = qty - 1 with a WHERE check
+          - SELECT ... FOR UPDATE when the app must decide
+      - title: Long transactions
+        items:
+          - backend_xmin in pg_stat_activity
+          - idle in transaction holds back cleanup everywhere
+          - idle_in_transaction_session_timeout, transaction_timeout (17+)

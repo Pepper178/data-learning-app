@@ -44,7 +44,9 @@ test('lesson ids follow <componentId>/<nn>-<slug>', () => {
 })
 
 test('findLesson resolves known ids and rejects unknown ones', () => {
-  expect(findLesson('de1-postgres/01-lesson')?.component.id).toBe('de1-postgres')
+  const de1 = components.find((c) => c.id === 'de1-postgres')
+  if (!de1) throw new Error('de1-postgres missing')
+  expect(findLesson(lessonsOf(de1)[0]?.id)?.component.id).toBe('de1-postgres')
   expect(findLesson('de1-postgres/99-lesson')).toBeUndefined()
   expect(findLesson('nope/01-lesson')).toBeUndefined()
   expect(findLesson(undefined)).toBeUndefined()

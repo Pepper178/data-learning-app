@@ -1,0 +1,64 @@
+id: de1-postgres
+title: SQL and PostgreSQL internals
+order: 1
+source: postgres-14-internals
+summary: >-
+  How PostgreSQL stores rows in pages, keeps them safe with the write-ahead log, lets readers
+  and writers work at once with MVCC, cleans up with vacuum, finds rows with indexes and picks
+  a plan from statistics. Checked against PostgreSQL 18.
+lessons:
+  - de1-postgres/01-pages-and-tuples
+  - de1-postgres/02-wal-and-checkpoints
+  - de1-postgres/03-mvcc
+  - de1-postgres/04-vacuum
+  - de1-postgres/05-indexes
+  - de1-postgres/06-query-plans
+outline:
+  - id: de1-postgres/01-pages-and-tuples
+    title: Pages, tuples and TOAST
+    goals:
+      - Picture a table as 8 kB pages of line pointers and row versions (tuples)
+      - Read a ctid and explain why it changes after an UPDATE
+      - Predict when a large value moves to TOAST and what that costs
+      - Choose a fillfactor for a table that is updated often
+    visuals: [pg-page-layout]
+  - id: de1-postgres/02-wal-and-checkpoints
+    title: Shared buffers, WAL and checkpoints
+    goals:
+      - Follow a change from shared buffers to the WAL to the data files
+      - Explain why a commit is durable before its pages reach disk
+      - Tune checkpoints from symptoms such as I/O spikes and WAL growth
+      - Weigh synchronous_commit = off against what a crash can lose
+    visuals: [pg-wal-checkpoint]
+  - id: de1-postgres/03-mvcc
+    title: MVCC, snapshots and isolation
+    goals:
+      - Decide which row versions a snapshot sees, from xmin and xmax
+      - Compare Read Committed, Repeatable Read and Serializable on real anomalies
+      - Handle serialization failures and lost updates in application code
+      - Spot long transactions that keep old versions alive
+    visuals: [pg-mvcc-snapshots]
+  - id: de1-postgres/04-vacuum
+    title: Vacuum, bloat and freezing
+    goals:
+      - Explain dead tuples, HOT updates and why tables bloat
+      - Find what holds back the xmin horizon and stops vacuum
+      - Tune autovacuum per table from its thresholds
+      - Prevent transaction ID wraparound with freezing
+    visuals: [pg-vacuum-horizon]
+  - id: de1-postgres/05-indexes
+    title: B-tree and other indexes
+    goals:
+      - Walk a B-tree lookup and count the pages it reads
+      - Choose between index, bitmap and sequential scans by selectivity
+      - Design multicolumn, partial, expression and covering indexes
+      - Weigh the write and space cost of each index, and when GIN or BRIN fit better
+    visuals: [pg-btree-lookup]
+  - id: de1-postgres/06-query-plans
+    title: Query plans and statistics
+    goals:
+      - Read EXPLAIN ANALYZE output and find the node where time goes
+      - Trace a bad plan to a wrong row estimate and its statistics
+      - Pick between nested loop, hash and merge joins
+      - Fix spills, stale statistics and correlated columns
+    visuals: [pg-plan-estimates]

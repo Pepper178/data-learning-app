@@ -1,0 +1,301 @@
+questions:
+  - id: ctid-after-update
+    level: 1
+    type: single
+    prompt: >-
+      You note that order 42 has ctid `(10,3)`. After `UPDATE orders SET total = 99 WHERE id =
+      42`, its ctid is `(10,9)`. A teammate suspects a bug. What do you say?
+    hint: What does an UPDATE write?
+    options:
+      - text: The update wrote a new version at a new slot
+        correct: true
+        why: Every update writes a new tuple; its line pointer, and so its ctid, differ.
+      - text: The table was sorted again after the update
+        correct: false
+        why: Heap tables are never re-sorted by updates.
+      - text: Vacuum moved the row to make room on the page
+        correct: false
+        why: Plain vacuum does not move live rows between slots.
+      - text: The ctid counts how often the row has changed
+        correct: false
+        why: A ctid is a physical address (page, slot), not a version counter.
+
+  - id: commit-before-pages
+    level: 1
+    type: single
+    prompt: >-
+      A junior engineer worries: "COMMIT returned, but the `payments` data file still has the
+      old page. If the server crashes now, the payment is gone." Are they right?
+    hint: What was flushed before COMMIT returned?
+    options:
+      - text: No, the WAL on disk lets recovery redo the change
+        correct: true
+        why: With default settings the commit's WAL is flushed first, and recovery replays it.
+      - text: Yes, until the next checkpoint the change is at risk
+        correct: false
+        why: Checkpoints shorten recovery; durability comes from the flushed WAL.
+      - text: Yes, unless a standby has also received the change
+        correct: false
+        why: A standby adds protection against losing the server, not against a crash.
+      - text: No, COMMIT also writes the data page to the disk
+        correct: false
+        why: Data pages are written later by the checkpointer or background writer.
+
+  - id: toast-select-star
+    level: 2
+    type: single
+    prompt: >-
+      An API endpoint returns 50 `products` per page with `SELECT *`. It got 4 times slower
+      after a `specs` jsonb column of about 12 kB per product was added. Why?
+    hint: Where are 12 kB values stored, and who reads them?
+    options:
+      - text: Each row now fetches its specs from the TOAST table
+        correct: true
+        why: Large values live out of line; selecting the column reads its TOAST chunks too.
+      - text: Each heap page now holds just one product per page
+        correct: false
+        why: The heap keeps only a small pointer for a 12 kB value, so pages still hold many rows.
+      - text: Each jsonb value is parsed again on every read
+        correct: false
+        why: jsonb is stored parsed; the extra time is reading the out-of-line chunks.
+      - text: Each new column forces a rewrite on every read
+        correct: false
+        why: Reads never rewrite a table; adding a column does not change that.
+
+  - id: repeatable-read-report
+    level: 2
+    type: single
+    prompt: >-
+      A finance report sums `payments` in one query, then lists them in a second query of the
+      same Repeatable Read transaction. Payments arrive meanwhile. Do the sum and the list match?
+    hint: When is the snapshot taken at this level?
+    options:
+      - text: Yes, both queries use the same transaction snapshot
+        correct: true
+        why: Repeatable Read takes one snapshot at the first statement and keeps it.
+      - text: No, each query sees the payments committed before it
+        correct: false
+        why: That describes Read Committed, not Repeatable Read.
+      - text: No, unless both queries lock payments in SHARE mode
+        correct: false
+        why: A lock is not needed; the shared snapshot already keeps them consistent.
+      - text: Yes, because new payments wait for the report to end
+        correct: false
+        why: Writers do not wait for readers; the snapshot simply hides their changes.
+
+  - id: autovacuum-insert-only
+    level: 2
+    type: single
+    prompt: >-
+      `clickstream` is insert-only, yet `pg_stat_user_tables` shows autovacuum running on it
+      every few hours. A teammate thinks it is wasted work. What does it do?
+    hint: Vacuum does more than remove dead tuples.
+    options:
+      - text: It sets visibility map bits and freezes old pages
+        correct: true
+        why: Insert-triggered vacuum keeps the map current for index-only scans and freezes rows.
+      - text: It removes the rows that the inserts left behind
+        correct: false
+        why: Inserts leave no dead tuples unless their transactions roll back.
+      - text: It sorts the new rows by time for faster scans
+        correct: false
+        why: Vacuum never reorders rows.
+      - text: It rebuilds the table's indexes after the inserts
+        correct: false
+        why: Vacuum cleans indexes of dead entries; it does not rebuild them.
+
+  - id: hot-updates-ratio
+    level: 3
+    type: single
+    prompt: >-
+      `inventory` gets 5 million updates an hour, only to `qty`. HOT updates are 30 % of all
+      updates; fillfactor is 100 and `qty` is not indexed. What change raises the ratio most?
+    hint: What does HOT need besides an unindexed column?
+    options:
+      - text: Set fillfactor to 80 and rewrite the table once
+        correct: true
+        why: Spare room on each page lets new versions stay on the page, so updates can be HOT.
+      - text: Add an index on qty to find rows more quickly
+        correct: false
+        why: An index on the changed column makes HOT impossible for every update.
+      - text: Raise autovacuum_naptime so vacuum runs less often
+        correct: false
+        why: Less frequent cleanup leaves less free room on pages, not more.
+      - text: Set fillfactor to 100 on all indexes of the table
+        correct: false
+        why: Index fillfactor does not give the heap pages room for new versions.
+
+  - id: wal-full-disk
+    level: 3
+    type: single
+    prompt: >-
+      A disk alert fires on the primary: `pg_wal` is 95 % full and growing. `pg_replication_slots`
+      shows `debezium_slot` inactive for 2 days; the CDC service was retired. What do you do?
+    hint: Who still needs the WAL that slot holds?
+    options:
+      - text: Drop the retired slot so checkpoints recycle the WAL
+        correct: true
+        why: No consumer will read that WAL again; dropping the slot frees it at the next checkpoint.
+      - text: Delete the oldest files in pg_wal by hand right now
+        correct: false
+        why: Removing WAL files by hand can corrupt the cluster and break recovery.
+      - text: Raise max_wal_size so the server keeps more segments
+        correct: false
+        why: The slot ignores max_wal_size; WAL keeps growing until the disk is full.
+      - text: Run CHECKPOINT every minute until the usage falls
+        correct: false
+        why: Checkpoints cannot recycle WAL that a slot still holds.
+
+  - id: lost-update-coupon
+    level: 3
+    type: single
+    prompt: >-
+      A coupon may be used 100 times. Code reads `used` from `coupons`, checks it is below 100,
+      then writes `used + 1` computed in the app. Coupons end up used 130 times. What's the fix?
+    hint: Let the database check and write the latest version at once.
+    options:
+      - text: UPDATE ... SET used = used + 1 WHERE used < 100
+        correct: true
+        why: The check and increment act on the latest version, under the row lock.
+      - text: Read the coupon twice and retry if the values differ
+        correct: false
+        why: Another session can still write between the second read and the update.
+      - text: Cache coupon counts in the app and update them hourly
+        correct: false
+        why: Stale counts make overuse worse, not better.
+      - text: Move the coupon reads to a replica to cut contention
+        correct: false
+        why: Replica reads are older still, so more sessions pass the check.
+
+  - id: covering-index-dashboard
+    level: 3
+    type: single
+    prompt: >-
+      A dashboard runs `SELECT order_date, total FROM orders WHERE merchant_id = $1` thousands
+      of times an hour. An index on `merchant_id` exists; each call visits 2,000 heap pages.
+      What do you change?
+    hint: Can the index answer without the heap?
+    options:
+      - text: Index merchant_id with INCLUDE (order_date, total)
+        correct: true
+        why: The index then holds every column the query needs, so all-visible pages skip the heap.
+      - text: Add a second index on order_date for the dashboard
+        correct: false
+        why: The filter is on merchant_id; an order_date index does not help it.
+      - text: Raise random_page_cost so the planner avoids the heap
+        correct: false
+        why: Cost settings change plan choice, not whether the heap must be read.
+      - text: Rebuild the merchant_id index with fillfactor 100
+        correct: false
+        why: A denser index is a bit smaller but still needs the heap for the other columns.
+
+  - id: serializable-retries-spike
+    level: 4
+    type: single
+    prompt: >-
+      After moving bookings to Serializable, `40001` errors jumped from 5 to 900 an hour. The
+      transactions scan whole `shipments` ranges with no index on `slot_id`. What's the cause?
+    hint: How precisely can Serializable track what was read?
+    options:
+      - text: Wide scans make conflicts look broader than they are
+        correct: true
+        why: Without an index, reads are tracked at coarse granularity, so unrelated bookings conflict.
+      - text: Serializable retries every write twice by default
+        correct: false
+        why: PostgreSQL does not retry; the application must, and the errors are real aborts.
+      - text: Vacuum aborts transactions to free their snapshots
+        correct: false
+        why: Vacuum never aborts transactions.
+      - text: The xid counter is near wraparound and aborts work
+        correct: false
+        why: Wraparound protection refuses new xids; it does not raise 40001.
+
+  - id: stale-plan-partition
+    level: 4
+    type: single
+    prompt: >-
+      Each morning a job creates and fills `orders_2026_12_06` (2 million rows), and reports
+      start on it right after. The first ones use nested loops and run for minutes; an hour
+      later the same reports take seconds. What's the cause?
+    hint: What changes for the new partition after the load?
+    options:
+      - text: Its statistics exist only once autoanalyze runs
+        correct: true
+        why: Until it runs, estimates for the new partition are poor. Run ANALYZE in the job after the load.
+      - text: The partition's indexes are built only after an hour
+        correct: false
+        why: Indexes on a partitioned table exist on each partition as soon as it is created.
+      - text: Shared buffers warm up only after the first reports
+        correct: false
+        why: A warm cache speeds up the same plan; it does not turn nested loops into fast plans.
+      - text: The checkpoint after the load blocks reads for hours
+        correct: false
+        why: Checkpoints do not block reads.
+
+  - id: freeze-age-blocked
+    level: 4
+    type: multi
+    prompt: >-
+      `age(datfrozenxid)` for `app` is 900 million and rising. Autovacuum logs show aggressive
+      vacuums starting on `orders` and never finishing. Which causes fit?
+    hint: What can stop or restart an aggressive vacuum?
+    options:
+      - text: A session holds a lock that conflicts with vacuum
+        correct: true
+        why: A long-held conflicting lock, such as from a stuck DDL or LOCK TABLE, keeps vacuum waiting.
+      - text: Throttling keeps the vacuum of a huge table too slow
+        correct: true
+        why: With a low cost limit, one pass over 80 GB may take days and fall behind.
+      - text: Freezing needs a server restart to take effect
+        correct: false
+        why: Freezing takes effect as vacuum runs; no restart is involved.
+      - text: Indexes on orders stop vacuum from freezing rows
+        correct: false
+        why: Indexes add work to each pass but never block freezing.
+
+  - id: shared-buffers-sizing
+    level: 5
+    type: single
+    prompt: >-
+      A 24 GB VM runs only PostgreSQL. The working set of `orders`, `customers` and indexes is
+      about 10 GB. `shared_buffers` is 128 MB, and reads hit disk often. What do you set?
+    hint: Leave room for the OS cache and per-query memory.
+    options:
+      - text: About 6 GB, leaving the rest for the OS cache and queries
+        correct: true
+        why: >-
+          Around a quarter of RAM is a sound start; the OS cache still holds much of the
+          rest of the working set, and sorts keep their memory.
+      - text: About 22 GB, so the whole working set stays in buffers
+        correct: false
+        why: It leaves no room for the OS, work_mem and connections, risking swapping.
+      - text: Keep 128 MB, since the OS cache holds the data anyway
+        correct: false
+        why: Every miss in shared buffers costs a system call and copy; 128 MB is far too small.
+      - text: About 12 GB with work_mem raised to 1 GB for all
+        correct: false
+        why: Any of many connections could take 1 GB per node and exhaust memory.
+
+  - id: index-on-large-fk
+    level: 5
+    type: single
+    prompt: >-
+      `payments.order_id` has no index. Deleting a test order takes 4 minutes because the
+      foreign key check scans `payments` (220 million rows). Payments get 300 inserts a second.
+      What do you do?
+    hint: Weigh the lookup it enables against the write cost.
+    options:
+      - text: Create an index on payments(order_id) CONCURRENTLY
+        correct: true
+        why: >-
+          Each check then becomes a lookup. Joins on order_id benefit too, and one more index
+          is a small cost at 300 inserts a second. CONCURRENTLY avoids blocking writes.
+      - text: Drop the foreign key so deletes skip the check
+        correct: false
+        why: Deletes get fast, but orphaned payments can then appear unnoticed.
+      - text: Create the same index without CONCURRENTLY
+        correct: false
+        why: Right index, but a plain build blocks inserts into payments until it ends.
+      - text: Never delete orders and mark them deleted instead
+        correct: false
+        why: It avoids this delete, but joins on order_id stay slow without an index.

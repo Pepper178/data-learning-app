@@ -1,0 +1,306 @@
+id: de1-postgres/04-vacuum
+title: Vacuum, bloat and freezing
+minutes: 20
+source: { id: postgres-14-internals, sections: ['ch. 5', 'ch. 6', 'ch. 7', 'ch. 8'] }
+steps:
+  - part: learn
+    title: Vacuum frees space for reuse, not for the disk
+    body: |
+      `VACUUM` scans a table, removes **dead tuples** that no snapshot can still see, and removes
+      the index entries that point to them. The freed space goes into the **free space map**, and
+      new rows reuse it.
+
+      - The file does not shrink, except empty pages at its very end.
+      - It also updates the **visibility map**: pages whose tuples are all visible to everyone.
+        Index-only scans and later vacuums use it to skip pages.
+      - It runs alongside reads and writes; it blocks DDL, index builds and other vacuums or analyzes on that table.
+
+      To return space to the disk, `VACUUM FULL` rewrites the table, but it holds an `ACCESS
+      EXCLUSIVE` lock: no reads or writes until it ends. The `pg_repack` extension rewrites
+      online instead.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        After deleting 60 % of old `clickstream` rows and running `VACUUM`, the table file is
+        still 400 GB. A teammate thinks vacuum failed. What do you tell them?
+      hint: Where does the freed space go?
+      options:
+        - text: Vacuum freed the space for new rows, not for the OS
+          correct: true
+          why: Plain VACUUM makes space reusable inside the file; only empty trailing pages go back.
+        - text: Vacuum needs a second run to remove the deleted rows
+          correct: false
+          why: One run removes every dead tuple that no snapshot can still see.
+        - text: Vacuum skipped the table because it holds no indexes
+          correct: false
+          why: Vacuum works on tables with or without indexes.
+        - text: Vacuum only shrinks files after a server restart
+          correct: false
+          why: A restart does not shrink files. Only a rewrite such as VACUUM FULL does.
+
+  - part: learn
+    title: The xmin horizon decides what can go
+    body: |
+      Vacuum can remove a dead tuple only if its `xmax` is older than the **xmin horizon**: the
+      oldest xid that any snapshot may still need. Anything that holds an old xid holds the
+      horizon back, for every table in the database:
+
+      - a long or `idle in transaction` session (`pg_stat_activity.backend_xmin`);
+      - a replication slot whose consumer fell behind (`xmin`, or `catalog_xmin` for logical
+        slots, which holds back the system catalogs);
+      - a standby with `hot_standby_feedback = on` running a long query;
+      - a forgotten prepared transaction (`pg_prepared_xacts`).
+
+      `VACUUM (VERBOSE)` reports how old the cutoff was: `removable cutoff: ..., which was
+      N XIDs old`. A large N means something is holding it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `VACUUM (VERBOSE) inventory` reports `tuples: 0 removed, 2000000 remain, 2400000 are dead but
+        not yet removable`.
+        Autovacuum runs every few minutes. What do you check first?
+      hint: Who might still need those versions?
+      options:
+        - text: Sessions, slots or standbys holding an old xmin
+          correct: true
+          why: These versions are kept for some snapshot. Find who holds the horizon back.
+        - text: The autovacuum cost limit, which is too low for them
+          correct: false
+          why: A slow vacuum still removes what it may. These versions are not allowed to go yet.
+        - text: The table's fillfactor, which leaves no room to clean
+          correct: false
+          why: Fillfactor affects free space for updates, not whether dead tuples can be removed.
+        - text: The indexes on inventory, which are too large to scan
+          correct: false
+          why: Index size slows vacuum down; it does not make versions unremovable.
+
+  - part: learn
+    title: When autovacuum runs, and how to tune it per table
+    body: |
+      Autovacuum vacuums a table when its dead tuples exceed:
+
+      `autovacuum_vacuum_threshold` (50) + `autovacuum_vacuum_scale_factor` (0.2) × rows
+
+      For a 200-million-row `orders` table that is 40 million dead tuples, so large tables wait
+      far too long. PostgreSQL 18 adds `autovacuum_vacuum_max_threshold` (default 100 million)
+      as a cap. Set it per table instead:
+
+      ```sql
+      ALTER TABLE orders SET (autovacuum_vacuum_scale_factor = 0.01);
+      ```
+
+      Inserts also trigger it (`autovacuum_vacuum_insert_threshold` and `_scale_factor`, applied to the unfrozen part of
+      the table since 18), which
+      keeps the visibility map current for append-only tables. Check `n_dead_tup`,
+      `last_autovacuum` and `autovacuum_count` in `pg_stat_user_tables`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `customers` has 10 million rows and default autovacuum settings. About how many dead
+        tuples must it collect before autovacuum vacuums it?
+      hint: 50 + 0.2 × rows.
+      options:
+        - text: About 2 million dead tuples
+          correct: true
+          why: 50 + 0.2 × 10,000,000 is about 2,000,050.
+        - text: About 50 dead tuples in all
+          correct: false
+          why: 50 is only the fixed part; the scale factor adds 20 % of the rows.
+        - text: About 200,000 dead tuples
+          correct: false
+          why: That would be a 2 % scale factor; the default is 20 %.
+        - text: About 10 million dead tuples
+          correct: false
+          why: That is every row in the table, five times the real threshold.
+
+  - part: learn
+    title: Make autovacuum keep up
+    body: |
+      Autovacuum is throttled so it does not starve your queries. Each worker does I/O worth
+      `vacuum_cost_limit` (200) points, then sleeps `autovacuum_vacuum_cost_delay` (2 ms). By
+      default `autovacuum_max_workers` (3) workers share one budget.
+
+      If `n_dead_tup` keeps rising while autovacuum runs all day, it cannot keep up:
+
+      - raise `autovacuum_vacuum_cost_limit` (for example to 1000–2000) on fast disks;
+      - lower the scale factor on the busiest tables, so each run is smaller;
+      - add workers only together with a higher cost limit, since they share it.
+
+      Since PostgreSQL 17, vacuum stores dead tuple ids far more compactly, so a large table
+      rarely needs several index passes.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You raised `autovacuum_max_workers` from 3 to 6, but vacuum on large tables got no
+        faster. Disks are mostly idle. Why?
+      hint: What do the workers share?
+      options:
+        - text: The workers share one cost limit, so each gets less
+          correct: true
+          why: The cost budget is split across active workers. Raise the cost limit as well.
+        - text: Each worker needs more work_mem to go faster
+          correct: false
+          why: Vacuum uses maintenance memory, and memory does not set its pace; cost-based delay does.
+        - text: Each worker reads one index for the whole table
+          correct: false
+          why: A worker processes every index of the table. Its pace comes from the cost budget.
+        - text: Workers wait for checkpoints before every page
+          correct: false
+          why: Vacuum does not wait for checkpoints. Its pace comes from cost-based delay.
+
+  - part: learn
+    title: Freezing prevents transaction ID wraparound
+    body: |
+      Transaction ids are 32-bit and wrap around after about 4 billion. Each xid sees about
+      2 billion before it as past and the rest as future. A tuple with a very old `xmin` would
+      suddenly look like it came from the future and vanish.
+
+      Vacuum prevents this by **freezing** old tuples: marking them visible to everyone, whatever
+      their `xmin`. When a table's oldest unfrozen xid, `age(relfrozenxid)`, passes
+      `autovacuum_freeze_max_age` (200 million), autovacuum forces an aggressive vacuum, even if
+      autovacuum is turned off.
+
+      If that vacuum cannot finish, PostgreSQL warns at 40 million xids left and stops assigning
+      new xids at 3 million left. Monitor `age(datfrozenxid)` in `pg_database`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Grafana panel shows `age(datfrozenxid)` for the `app` database at 1.2 billion and rising,
+        while the others sit near 200 million. What does it mean?
+      hint: What should normally keep this number near 200 million?
+      options:
+        - text: Freezing is not keeping up, and wraparound is approaching
+          correct: true
+          why: Anti-wraparound vacuum should hold it near 200 million. Something is blocking it.
+        - text: The database has processed 1.2 billion queries today
+          correct: false
+          why: It counts transaction ids since the oldest unfrozen tuple, not queries.
+        - text: Autovacuum is freezing too often and wasting I/O
+          correct: false
+          why: Frequent freezing would keep the age low, not let it climb.
+        - text: The database grew to 1.2 billion rows in its tables
+          correct: false
+          why: The age is a count of transactions, not of rows.
+
+  - part: see
+    title: Let an idle transaction block vacuum
+    body: >-
+      Move the hours slider with no blocker, then open an idle transaction and move it again.
+      Watch the dead tuples and the table size.
+    visual: pg-vacuum-horizon
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `orders` (200 million rows) gets 3 million updates a day. Autovacuum ran 9 days ago, and
+          queries slow down as `n_dead_tup` climbs. What's the best fix?
+        hint: When does autovacuum trigger for a table this size?
+        options:
+          - text: Set a lower autovacuum scale factor on orders only
+            correct: true
+            why: At 0.2 it waits for 40 million dead tuples. A per-table 0.01 triggers at 2 million.
+          - text: Schedule VACUUM FULL on orders every Sunday at night
+            correct: false
+            why: It locks the table for the whole rewrite, and bloat returns during the week.
+          - text: Lower the scale factor for every table in the server
+            correct: false
+            why: Small tables would be vacuumed needlessly often; tune the large table only.
+          - text: Raise autovacuum_max_workers from 3 up to 10 workers
+            correct: false
+            why: No worker starts on orders until its threshold is crossed, however many exist.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Dead tuples grow in every busy table since Monday. No session is idle in transaction,
+          and no slot is inactive. The standby runs 6-hour reports, with `hot_standby_feedback =
+          on`. What holds the horizon?
+        hint: Who else can report an xmin to the primary?
+        options:
+          - text: The standby's long reports, sent back through feedback
+            correct: true
+            why: With feedback on, the standby's oldest snapshot holds back vacuum on the primary.
+          - text: The standby's WAL replay, which locks the primary rows
+            correct: false
+            why: Replay runs on the standby and takes no locks on the primary.
+          - text: The primary's checkpoints, which delay vacuum each time
+            correct: false
+            why: Checkpoints do not stop vacuum from removing dead tuples.
+          - text: The primary's autovacuum, which skips tables in use
+            correct: false
+            why: Autovacuum works on tables in use; it only yields to conflicting locks.
+
+      - level: 4
+        type: multi
+        prompt: >-
+          A 2 TB `clickstream` table is insert-only. Its `age(relfrozenxid)` reaches 200 million and
+          an aggressive vacuum runs for 30 hours, saturating I/O. Which changes make this calmer?
+        hint: Freeze earlier, in smaller pieces.
+        options:
+          - text: Set a low autovacuum_freeze_min_age on the table
+            correct: true
+            why: >-
+              Insert-triggered vacuums then freeze pages soon after they are written, in small
+              batches, and the aggressive pass skips pages already all-frozen.
+          - text: Partition by month so old parts stay frozen and quiet
+            correct: true
+            why: Once a month's partition is frozen, later vacuums skip it via the visibility map.
+          - text: Turn off autovacuum on the table to avoid the I/O
+            correct: false
+            why: Anti-wraparound vacuum runs anyway, and it is then even larger.
+          - text: Raise autovacuum_freeze_max_age to 2 billion now
+            correct: false
+            why: It only delays the same work and brings the table close to wraparound.
+
+      - level: 5
+        type: single
+        prompt: >-
+          `inventory` (2 million rows, 1 million updates an hour) is 40 GB of bloat on 300 MB of
+          data. The shop runs 24/7 and cannot lock the table for long. What's the best plan?
+        hint: Fix the cause first, then reclaim the space without a long lock.
+        options:
+          - text: Fix why vacuum fell behind, then rebuild with pg_repack
+            correct: true
+            why: >-
+              Without the fix, bloat comes back. pg_repack rebuilds the table online and only
+              locks it briefly at the end.
+          - text: Run VACUUM FULL now, then leave the defaults as they are
+            correct: false
+            why: It locks the table for the whole rewrite, and the cause of the bloat remains.
+          - text: Tune autovacuum only and wait for the table to shrink back
+            correct: false
+            why: Plain vacuum reuses the space but never returns 40 GB to the disk.
+          - text: Drop and reload the table from a nightly dump every day
+            correct: false
+            why: It loses the day's changes and takes the table offline during each reload.
+
+  - part: recap
+    cards:
+      - title: Vacuum
+        items:
+          - Removes dead tuples no snapshot can see
+          - Space is reused; the file rarely shrinks
+          - 'VACUUM FULL: rewrite under an exclusive lock; pg_repack: online'
+      - title: Horizon blockers
+        items:
+          - idle in transaction, long queries
+          - Lagging replication slots
+          - hot_standby_feedback with long standby queries
+          - Forgotten prepared transactions
+      - title: Autovacuum
+        items:
+          - 'Trigger: 50 + 0.2 × rows dead tuples'
+          - Lower scale factor per large table
+          - Raise cost limit before adding workers
+      - title: Freezing
+        items:
+          - 32-bit xids; freeze old tuples
+          - 'Forced vacuum at age 200 million (autovacuum_freeze_max_age)'
+          - 'Watch age(datfrozenxid); writes stop at 3 million left'

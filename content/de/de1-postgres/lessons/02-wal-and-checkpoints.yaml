@@ -1,0 +1,318 @@
+id: de1-postgres/02-wal-and-checkpoints
+title: Shared buffers, WAL and checkpoints
+minutes: 15
+source: { id: postgres-14-internals, sections: ['ch. 9', 'ch. 10', 'ch. 11'] }
+steps:
+  - part: learn
+    title: Changes happen in shared buffers first
+    body: |
+      PostgreSQL never edits a data file directly. To read or change a row, it loads the page
+      into **shared buffers**, a cache in shared memory used by every connection. A changed page
+      is **dirty**: newer in memory than on disk.
+
+      - `shared_buffers` defaults to 128 MB; a common start is about 25 % of RAM.
+      - The operating system's page cache sits underneath, so a page can be cached twice.
+      - Dirty pages reach the data files later, written by the **checkpointer**, the
+        **background writer**, or a backend that needs a free buffer.
+
+      Writing pages later is fast, but memory is lost in a crash. The write-ahead log covers
+      that gap.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You run `UPDATE inventory SET qty = 4 WHERE product_id = 7` and it commits. A colleague
+        checks the table's data file at once. Where is the new value for sure?
+      hint: Which copy of the page changes first?
+      options:
+        - text: In the page held in shared buffers
+          correct: true
+          why: The change is made in the cached page. The data file is updated later.
+        - text: In the table's data file on disk
+          correct: false
+          why: Dirty pages are written out later, so the file may still hold the old page.
+        - text: In a separate undo file for the table
+          correct: false
+          why: PostgreSQL has no undo file. Old versions stay on the page itself.
+        - text: In the operating system's page cache
+          correct: false
+          why: A page reaches the OS cache only when PostgreSQL writes it out, which comes later.
+
+  - part: learn
+    title: The WAL makes a commit durable
+    body: |
+      Before a dirty page may be written to disk, a record describing the change must be in the
+      **write-ahead log (WAL)**. Records go to WAL buffers in memory and are flushed to files in
+      `pg_wal/`, 16 MB **segments** written one after another. Each record has a position, its
+      **LSN** (log sequence number), such as `0/3A01F2C8`.
+
+      At `COMMIT`, PostgreSQL flushes the WAL up to the commit record (`fsync` or `fdatasync`), then reports
+      success. The data pages can stay dirty in memory: after a crash, replaying the WAL rebuilds
+      them. One sequential flush per commit is much cheaper than writing every changed page.
+
+      The same WAL feeds streaming replicas and point-in-time recovery.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A load inserts 50,000 `orders` rows, each in its own transaction, and takes 4 minutes.
+        Batched into one transaction it takes 6 seconds. What explains most of the gap?
+      hint: What must happen before each COMMIT returns?
+      options:
+        - text: Each commit waits for its own WAL flush to disk
+          correct: true
+          why: 50,000 commits mean 50,000 waits for fsync. One transaction waits once.
+        - text: Each commit writes its data pages to the disk
+          correct: false
+          why: Data pages stay in memory at commit. Only the WAL is flushed.
+        - text: Each commit runs a checkpoint before it returns
+          correct: false
+          why: Checkpoints run on a timer or on WAL volume, not at every commit.
+        - text: Each commit rebuilds the indexes of the table
+          correct: false
+          why: Index entries are added row by row in either case. Commits do not rebuild them.
+
+  - part: learn
+    title: Checkpoints bound recovery and recycle WAL
+    body: |
+      A **checkpoint** writes every dirty page to the data files and fsyncs them. Its **redo
+      point** is the WAL position where it began: after a crash, recovery replays WAL from there. WAL older
+      than the redo point is no longer needed for recovery and its segments are recycled.
+
+      A checkpoint starts when `checkpoint_timeout` passes (default 5 min) or when the WAL since
+      the last one nears `max_wal_size` (default 1 GB). The checkpointer spreads the writes over
+      `checkpoint_completion_target` (default 0.9) of the interval to avoid an I/O spike.
+
+      With `full_page_writes` on (the default), the first change to a page after a checkpoint
+      writes the whole 8 kB page to the WAL, to repair torn pages. So WAL volume jumps right
+      after each checkpoint.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Your `pg_wal` graph shows a burst of WAL right after every checkpoint, then a slow
+        decline until the next one, although the write load is steady. Why?
+      hint: What is written the first time a page changes after a checkpoint?
+      options:
+        - text: First changes after a checkpoint log full page images
+          correct: true
+          why: With full_page_writes, each page's first change after a checkpoint logs the whole page.
+        - text: The checkpoint itself writes all dirty pages to WAL
+          correct: false
+          why: The checkpoint writes dirty pages to the data files, not to the WAL.
+        - text: Vacuum runs right after each checkpoint by design
+          correct: false
+          why: Autovacuum runs on its own schedule, not tied to checkpoints.
+        - text: Old WAL segments are copied again to new segments
+          correct: false
+          why: Old segments are recycled by renaming them; their content is not copied.
+
+  - part: learn
+    title: Tune checkpoints from what you observe
+    body: |
+      Checkpoints that come too often write the same hot pages again and again, and log more
+      full page images. Signs:
+
+      - The log says `checkpoints are occurring too frequently` (more often than
+        `checkpoint_warning`, 30 s by default).
+      - In `pg_stat_checkpointer` (PostgreSQL 17 and later; earlier, `pg_stat_bgwriter`),
+        `num_requested` grows faster than `num_timed`: WAL volume, not the timer, starts them.
+
+      The usual fix is a larger `max_wal_size`, so the timer triggers most checkpoints.
+      `log_checkpoints` (on by default since PostgreSQL 15) shows each one's duration.
+
+      *Trade-off:* rarer checkpoints mean more WAL to replay after a crash, so recovery takes
+      longer, and `pg_wal` needs more disk.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        During the nightly load, the log shows `checkpoints are occurring too frequently (9
+        seconds apart)`. Disk I/O is saturated. What do you change first?
+      hint: What starts a checkpoint before its timer?
+      options:
+        - text: Raise max_wal_size so the load fits between checkpoints
+          correct: true
+          why: Checkpoints start early because WAL reaches max_wal_size. More room spaces them out.
+        - text: Lower checkpoint_timeout so each checkpoint is smaller
+          correct: false
+          why: They are already far below the timer. A shorter timeout adds even more checkpoints.
+        - text: Turn off full_page_writes to shrink the WAL volume
+          correct: false
+          why: Less WAL, but a crash during a page write could leave a torn, unrecoverable page.
+        - text: Raise shared_buffers so fewer pages are ever dirtied
+          correct: false
+          why: The load changes the same number of pages. A bigger cache does not reduce WAL.
+
+  - part: learn
+    title: Asynchronous commit trades durability for speed
+    body: |
+      With `synchronous_commit = off`, `COMMIT` returns before its WAL is flushed. The WAL
+      writer flushes it shortly after, within 3 × `wal_writer_delay` (200 ms by default).
+
+      - A crash can lose the last fraction of a second of commits the client saw succeed.
+      - It never corrupts the database: what survives is consistent.
+      - You can set it per transaction: `SET LOCAL synchronous_commit = off` for a clickstream
+        insert, while payments keep the default `on`.
+
+      Unlike `fsync = off`, which risks a corrupt cluster after a crash, it is safe to use.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A service writes `clickstream` events one per transaction and is bound by commit
+        latency. Losing a few events in a crash is acceptable. Which setting helps safely?
+      hint: Which setting can lose data but never corrupt it?
+      options:
+        - text: synchronous_commit = off for those transactions
+          correct: true
+          why: Commits return without waiting for the flush. A crash loses only the last moments.
+        - text: fsync = off for the whole PostgreSQL server
+          correct: false
+          why: A crash with fsync off can corrupt the cluster, not only lose recent events.
+        - text: full_page_writes = off for the whole server
+          correct: false
+          why: Commit still waits for its flush, and torn pages become unrecoverable.
+        - text: checkpoint_timeout = 1min for the server
+          correct: false
+          why: Checkpoint timing does not change the commit wait, and checkpoints get busier.
+
+  - part: see
+    title: Follow two commits through a crash
+    body: >-
+      Step through two updates, a checkpoint, a crash and recovery. Then turn on
+      `synchronous_commit = off` and step again.
+    visual: pg-wal-checkpoint
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          The VM running PostgreSQL loses power at 14:02. The last checkpoint finished at 13:58,
+          and `payments` committed 3,000 rows since then. All settings are defaults. What does
+          the restart do?
+        hint: What is on disk for those 3,000 commits?
+        options:
+          - text: Replays WAL from the 13:58 redo point; all 3,000 remain
+            correct: true
+            why: Each commit flushed its WAL. Recovery replays it from the checkpoint's redo point.
+          - text: Restores the 13:58 state; the 3,000 rows are dropped
+            correct: false
+            why: Committed changes are in the WAL on disk, so recovery brings them back.
+          - text: Refuses to start until you restore the nightly backup
+            correct: false
+            why: Crash recovery is automatic. A backup is needed only if the disk itself is lost.
+          - text: Replays every WAL segment since the cluster was created
+            correct: false
+            why: Recovery starts at the last redo point. Older WAL was recycled.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A primary has 64 GB of RAM, `max_wal_size = 64GB` and `checkpoint_timeout = 1h`.
+          After a crash it took 25 minutes to accept connections. The team wants restarts
+          under 5 minutes. What do you change?
+        hint: What decides how much WAL a restart must replay?
+        options:
+          - text: Lower max_wal_size and checkpoint_timeout to replay less
+            correct: true
+            why: Recovery replays WAL since the last checkpoint. Closer checkpoints mean less replay.
+          - text: Raise shared_buffers so replay can cache more pages
+            correct: false
+            why: The replay volume is the problem. A bigger cache does not shrink it.
+          - text: Turn on synchronous_commit so fewer records are lost
+            correct: false
+            why: It is on by default and controls what a crash loses, not how long replay takes.
+          - text: Raise checkpoint_completion_target to 1.0 for speed
+            correct: false
+            why: It spreads checkpoint writes over more time; it does not shorten replay.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Disk alerts fire: `pg_wal` grew from 2 GB to 180 GB overnight, while `max_wal_size` is
+          4 GB. `pg_replication_slots` shows `analytics_slot` with `active = f` since yesterday.
+          What is the cause?
+        hint: What can keep WAL that checkpoints would otherwise recycle?
+        options:
+          - text: An inactive replication slot keeps WAL for its consumer
+            correct: true
+            why: A slot holds WAL until its consumer confirms it. A dead consumer pins it all.
+          - text: Checkpoints stopped because max_wal_size is too small
+            correct: false
+            why: A small max_wal_size makes checkpoints more frequent, not stop.
+          - text: The nightly load wrote 180 GB of WAL in one transaction
+            correct: false
+            why: Even large loads let checkpoints recycle WAL. Something must be pinning it.
+          - text: full_page_writes doubled the WAL of every write that night
+            correct: false
+            why: Full page images add volume, but checkpoints would still recycle old segments.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `pg_stat_checkpointer` shows `num_timed = 40` and `num_requested = 900` for the past day,
+          and writes spike every few seconds during loads. What is the best change?
+        hint: Who starts most checkpoints here?
+        options:
+          - text: Raise max_wal_size so the timer starts most of them
+            correct: true
+            why: Requested checkpoints come from WAL volume. More room lets the timer take over.
+          - text: Raise shared_buffers so the loads stay in memory
+            correct: false
+            why: The loads write the same WAL either way, so checkpoints are requested as often.
+          - text: Lower checkpoint_completion_target to finish sooner
+            correct: false
+            why: It packs each checkpoint's writes into less time, which makes the spikes sharper.
+          - text: Lower checkpoint_timeout so checkpoints stay smaller
+            correct: false
+            why: Timed ones are not the issue. This would add checkpoints on top of the 900.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You design writes for `payments` (money, 200 rows/s) and `clickstream` (2,000 events/s,
+          losing 1 s on a crash is fine) on one server. Commit latency limits both. What's the
+          best setup?
+        hint: Where can you trade durability, and at what scope?
+        options:
+          - text: Default commits for payments; async commit for clickstream
+            correct: true
+            why: >-
+              Each table gets the durability it needs. Asynchronous commit is set per
+              transaction, so clickstream gains speed without risking payments.
+          - text: Async commit for both; nightly backups to cover payments
+            correct: false
+            why: A crash could lose payments the client saw succeed, and a backup cannot restore them.
+          - text: Default commits for both; a faster disk to absorb load
+            correct: false
+            why: Safe, but clickstream still waits for a flush on every event it writes.
+          - text: fsync = off for clickstream sessions; on for payments
+            correct: false
+            why: fsync is server-wide, and turning it off risks corrupting the whole cluster.
+
+  - part: recap
+    cards:
+      - title: Memory
+        items:
+          - 'shared_buffers: 128 MB default, ~25 % of RAM'
+          - Changed pages are dirty until written out
+          - Checkpointer, background writer and backends write them
+      - title: WAL
+        items:
+          - Change logged before the page reaches disk
+          - COMMIT waits for the WAL flush (fsync)
+          - '16 MB segments in pg_wal; positions are LSNs'
+          - Replication slots can pin WAL; watch inactive ones
+      - title: Checkpoints
+        items:
+          - 'Triggers: checkpoint_timeout (5 min), max_wal_size (1 GB)'
+          - Redo point bounds crash recovery
+          - Full page images after each checkpoint
+          - 'num_requested ≫ num_timed: raise max_wal_size'
+      - title: Commit modes
+        items:
+          - 'synchronous_commit = off: may lose ~600 ms, no corruption'
+          - Set per transaction with SET LOCAL
+          - Never fsync = off in production

@@ -1,0 +1,337 @@
+id: de1-postgres/06-query-plans
+title: Query plans and statistics
+minutes: 20
+source: { id: postgres-14-internals, sections: ['ch. 16', 'ch. 17', 'ch. 21', 'ch. 22', 'ch. 23'] }
+steps:
+  - part: learn
+    title: Read EXPLAIN ANALYZE from the inside out
+    body: |
+      `EXPLAIN` shows the plan the planner chose, with **estimates**. `EXPLAIN ANALYZE` also runs
+      the query and adds what really happened:
+
+      ```text
+      Index Scan using customers_pkey on customers c
+        (cost=0.43..8.45 rows=1 width=12) (actual time=0.010..0.011 rows=1.00 loops=2000000)
+      ```
+
+      - `rows=1` is the estimate; `actual ... rows=1.00` is the average per loop (since
+        PostgreSQL 18 it shows two decimals). Multiply by `loops`: this node ran 2 million times.
+      - `actual time` is in ms, per loop, and includes the node's children.
+      - Since PostgreSQL 18, `ANALYZE` also shows buffers: `shared hit` (cache) and `read` (disk).
+
+      It really executes the statement: wrap an `UPDATE` or `DELETE` in `BEGIN` ... `ROLLBACK`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A node shows `actual time=0.020..0.025 rows=1.00 loops=400000`. A teammate says it costs
+        nothing. About how much time does it really take?
+      hint: Time is per loop.
+      options:
+        - text: About 10 seconds in total
+          correct: true
+          why: 0.025 ms × 400,000 loops is about 10,000 ms.
+        - text: About 0.025 ms in total
+          correct: false
+          why: That is one loop. The node ran 400,000 times.
+        - text: About 400 ms in total
+          correct: false
+          why: That would be 0.001 ms per loop; each loop takes 0.025 ms.
+        - text: About 2 seconds in total
+          correct: false
+          why: That would use 0.005 ms per loop, but each loop takes 0.025 ms.
+
+  - part: learn
+    title: Estimates come from sampled statistics
+    body: |
+      `ANALYZE` reads a random sample (300 × `default_statistics_target`, so 30,000 rows by
+      default) and stores per-column statistics, visible in `pg_stats`:
+
+      - `null_frac` and `n_distinct`;
+      - `most_common_vals` with their frequencies (the MCV list);
+      - `histogram_bounds` for the other values;
+      - `correlation` between value order and physical order.
+
+      Autovacuum runs `ANALYZE` when changed rows exceed 50 + 0.1 × rows. A big load or bulk
+      update can leave statistics stale until then. For a skewed column, raise its target:
+      `ALTER TABLE orders ALTER COLUMN merchant_id SET STATISTICS 1000`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A bulk fix sets 2 million `orders` to `status = 'refunded'`. Right after it, plans that
+        filter on refunded orders expect about 2,000 rows. Why?
+      hint: When were the statistics last gathered?
+      options:
+        - text: The statistics predate the fix until ANALYZE runs again
+          correct: true
+          why: The MCV list still holds the old frequency of refunded rows.
+        - text: The planner counts rows from the index at planning time
+          correct: false
+          why: For equality filters it uses stored statistics, not a live count.
+        - text: The fix rolled back and only 2,000 rows were changed
+          correct: false
+          why: The case says the fix set 2 million rows; only the statistics are behind.
+        - text: Estimates are capped at 1 % of rows for one value
+          correct: false
+          why: There is no such cap. Common values get their measured frequency.
+
+  - part: learn
+    title: A wrong estimate makes a wrong plan
+    body: |
+      The planner picks join methods, join order and memory use from row estimates. When an
+      estimate is far off, the plan can be the right one for different data.
+
+      To trace a slow plan:
+
+      1. Find the lowest node where `rows` (estimate) and actual rows differ by 10× or more.
+      2. Check that column's statistics in `pg_stats` and when the table was last analyzed
+         (`last_analyze`, `last_autoanalyze` in `pg_stat_user_tables`).
+      3. Fix the cause: run `ANALYZE`, raise the statistics target, add extended statistics, or
+         rewrite the filter so it can be estimated.
+
+      Nodes above a bad estimate inherit the error, so fix the lowest one first.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A plan's top join estimates 50 rows and returns 3 million. Below it, a scan of `orders`
+        estimates 40 rows and returns 2.4 million. Where do you start?
+      hint: Errors flow upward.
+      options:
+        - text: The orders scan, the lowest node with a large miss
+          correct: true
+          why: The join inherits the scan's error. Fix the scan's estimate first.
+        - text: The top join, the node with the largest row count
+          correct: false
+          why: Its error comes from below; fixing the join alone does not change the input estimate.
+        - text: The node with the highest cost in the EXPLAIN output
+          correct: false
+          why: Cost is itself based on the wrong estimates, so it misleads here.
+        - text: The node that the query text lists first in its FROM
+          correct: false
+          why: Plan order is chosen by the planner, not by the order of the query text.
+
+  - part: learn
+    title: Nested loop, hash join or merge join
+    body: |
+      | Join | How | Fits when |
+      |---|---|---|
+      | Nested loop | for each outer row, look up the inner side | few outer rows and an index on the inner key |
+      | Hash join | build a hash table on the smaller side, probe it with the other | larger inputs, equality joins |
+      | Merge join | walk two inputs sorted on the key | both sides already sorted, e.g. by an index |
+
+      A nested loop is excellent for 100 outer rows and terrible for 2 million: each loop is an
+      index lookup. A hash join reads each side once but needs memory for its hash table.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A dashboard joins today's 300 `orders` to `customers` (10 million rows) on
+        `customer_id`, which is the primary key of `customers`. Which join fits?
+      hint: How many outer rows, and is there an index?
+      options:
+        - text: Nested loop with lookups on the customers key
+          correct: true
+          why: 300 index lookups read a few pages each, far less than scanning 10 million rows.
+        - text: Hash join that builds a table on all customers
+          correct: false
+          why: Building on 10 million customers reads the whole table for 300 matches.
+        - text: Merge join over both tables sorted on the key
+          correct: false
+          why: It would need to walk all customers in key order to reach 300 of them.
+        - text: Hash join that builds a table on the 300 orders
+          correct: false
+          why: Smaller build side, but the probe still scans all 10 million customers.
+
+  - part: learn
+    title: Correlated columns need extended statistics
+    body: |
+      The planner assumes columns are **independent** and multiplies their selectivities. For
+      `WHERE city = 'Hanoi' AND country = 'VN'` on `customers`, it computes P(city) × P(country),
+      although every Hanoi customer is in VN. The estimate comes out far too low.
+
+      Tell it the columns are related:
+
+      ```sql
+      CREATE STATISTICS customers_geo (dependencies, mcv) ON city, country FROM customers;
+      ANALYZE customers;
+      ```
+
+      `dependencies` captures that city decides country; `ndistinct` helps `GROUP BY` on the
+      pair; `mcv` stores common value pairs. They apply after the next `ANALYZE`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `customers` has 10 million rows, 8 % in city `Hanoi`, 20 % in country `VN`. Statistics
+        are fresh. About what does the planner estimate for both filters together?
+      hint: It multiplies.
+      options:
+        - text: About 160,000 rows, against 800,000 real
+          correct: true
+          why: 10 million × 0.08 × 0.2 is 160,000, though all 800,000 Hanoi rows match.
+        - text: About 800,000 rows, which is the real count
+          correct: false
+          why: That would need the planner to know city implies country; without extended stats it does not.
+        - text: About 2,000,000 rows, the VN customers
+          correct: false
+          why: The planner applies both filters, not just the country one.
+        - text: About 1 row, since the filters overlap
+          correct: false
+          why: Independence gives a product of fractions, not a near-zero estimate.
+
+  - part: learn
+    title: Spills to disk and work_mem
+    body: |
+      Sorts and hash tables use up to `work_mem` (4 MB default) each; hash tables may use
+      `work_mem` × `hash_mem_multiplier` (2.0). Beyond that they **spill** to temporary files:
+
+      - `Sort Method: external merge  Disk: 912000kB`
+      - `Hash ... Batches: 64  Memory Usage: 8193kB` (more than 1 batch means it spilled)
+
+      Raise `work_mem` for the session that needs it: `SET work_mem = '256MB'`. A server-wide
+      raise is risky, since each sort or hash node in each connection can use that much.
+      `log_temp_files` logs every spill above a size.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A nightly report shows `Sort Method: external merge Disk: 1500000kB` and takes 20
+        minutes. The server has 24 GB of RAM and 200 connections. What do you change?
+      hint: Give memory where it is needed, not everywhere.
+      options:
+        - text: SET work_mem higher in the report's session
+          correct: true
+          why: The report's sort fits in memory and other connections keep the safe default.
+        - text: Raise work_mem to 1.5 GB in postgresql.conf
+          correct: false
+          why: Any connection's sort could then take 1.5 GB, and 200 of them could exhaust RAM.
+        - text: Raise shared_buffers so the sort fits in cache
+          correct: false
+          why: Sorts use work_mem, not shared buffers; the spill stays the same.
+        - text: Lower log_temp_files so fewer spills are written
+          correct: false
+          why: It only controls logging of spills; the sort still spills.
+
+  - part: see
+    title: Fix the statistics, change the plan
+    body: >-
+      The plan joins refunded orders to customers after a bulk fix. Switch from stale statistics
+      to after `ANALYZE` and compare estimates, the join and the runtime.
+    visual: pg-plan-estimates
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          The nightly ETL loads 30 million rows into `payments` (220 million rows) at 01:00 and
+          joins them at 01:05. Some nights the join takes 2 hours instead of 10 minutes, with a
+          nested loop. What's the fix?
+        hint: What has not happened yet at 01:05?
+        options:
+          - text: Run ANALYZE payments in the ETL right after the load
+            correct: true
+            why: The join then plans with statistics that include the new rows.
+          - text: Turn off nested loops in postgresql.conf for all users
+            correct: false
+            why: It hides the symptom for this query and harms queries where nested loops fit.
+          - text: Raise default_statistics_target to 10,000 for the server
+            correct: false
+            why: A larger sample of stale data is still stale; ANALYZE has not run yet.
+          - text: Rebuild every index on payments right after the load
+            correct: false
+            why: Index rebuilds do not refresh column statistics for the planner.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A query filters `customers` on `city = 'Hanoi' AND country = 'VN'` and joins `orders`.
+          The scan estimates 160,000 rows, returns 800,000, and the hash join spills to 32
+          batches. `last_analyze` was an hour ago. What's the root cause?
+        hint: The statistics are fresh, yet the estimate is 5 times too low.
+        options:
+          - text: The planner treats city and country as independent
+            correct: true
+            why: >-
+              It multiplies the two fractions, though city implies country. Extended
+              statistics fix the estimate and the hash gets sized right.
+          - text: The statistics are stale, so the city fraction is wrong
+            correct: false
+            why: ANALYZE ran an hour ago, and the single-column estimates are each right.
+          - text: work_mem is too small for any hash join on this server
+            correct: false
+            why: Raising it hides the spill; the hash was sized for 5 times fewer rows.
+          - text: The join uses a hash where a merge join would be faster
+            correct: false
+            why: The join choice follows the estimate. The estimate is what is wrong.
+
+      - level: 4
+        type: multi
+        prompt: >-
+          `EXPLAIN ANALYZE` of a slow `merchants` report shows `Nested Loop (rows=12) (actual
+          rows=1840000.00)` over `Seq Scan on orders (rows=10) (actual rows=1840000.00)`. What could
+          cause the scan's estimate?
+        hint: Think about what feeds a scan's estimate.
+        options:
+          - text: A filter value far more common than the stats say
+            correct: true
+            why: Stale or too-small statistics can give a common value a tiny frequency.
+          - text: A filter on two correlated columns of orders
+            correct: true
+            why: Independence multiplies the fractions and drives the estimate far too low.
+          - text: A missing index on the orders column in the filter
+            correct: false
+            why: Indexes change the access path, not the row estimate of a filter.
+          - text: Too little work_mem for the nested loop above it
+            correct: false
+            why: Memory settings do not change row estimates; they affect sorts and hashes.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A merchant report joins 3 million `orders` to `payments` (220 million rows) on
+          `order_id`, both with B-tree indexes on it. Estimates are right; the planner picks a
+          hash join that spills. Which option do you try first?
+        hint: Weigh memory, sort order and access paths.
+        options:
+          - text: Raise work_mem for that session so the hash fits in memory
+            correct: true
+            why: >-
+              The plan shape is right for 3 million rows; only the spill hurts. More memory in
+              one session is safe and cheap to try.
+          - text: Turn off hash joins for the session to force a merge join
+            correct: false
+            why: A merge join would walk the payments index in order, far more I/O than the hash.
+          - text: Turn off hash joins so it picks a nested loop instead
+            correct: false
+            why: 3 million index lookups into payments is slower than one hash join that spills.
+          - text: Raise work_mem server-wide to fit every hash join in RAM
+            correct: false
+            why: Every connection could then use that much per node, risking memory exhaustion.
+
+  - part: recap
+    cards:
+      - title: Reading plans
+        items:
+          - 'Estimate rows= vs actual rows= (per loop) × loops'
+          - Find the lowest node off by 10× or more
+          - 'BUFFERS: hit vs read; default with ANALYZE in 18'
+          - Wrap DML in BEGIN ... ROLLBACK
+      - title: Statistics
+        items:
+          - 'pg_stats: null_frac, n_distinct, MCVs, histogram'
+          - 'Auto-ANALYZE at 50 + 0.1 × rows changed'
+          - ANALYZE right after big loads
+          - CREATE STATISTICS for correlated columns
+      - title: Joins
+        items:
+          - 'Nested loop: few outer rows, indexed inner'
+          - 'Hash: large inputs, equality; needs memory'
+          - 'Merge: inputs already sorted on the key'
+      - title: Memory
+        items:
+          - 'work_mem 4 MB per sort or hash node'
+          - 'Spill signs: external merge, Batches > 1'
+          - Raise per session, not server-wide

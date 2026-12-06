@@ -1,0 +1,51 @@
+cards:
+  - title: Storage
+    items:
+      - '8 kB pages; 1 GB segment files per table'
+      - 'Page: header, line pointers, free space, tuples'
+      - 'ctid = (page, slot); changes on every UPDATE'
+      - 'TOAST: rows over ~2 kB get large values compressed, then moved out in ~2 kB chunks'
+  - title: HOT updates
+    items:
+      - 'Needs: room on the same page, no indexed column changed'
+      - 'fillfactor 70–90 on update-heavy tables'
+      - 'pg_stat_user_tables: n_tup_hot_upd / n_tup_upd'
+  - title: WAL and checkpoints
+    items:
+      - 'COMMIT waits for the WAL flush; pages are written later'
+      - 'checkpoint_timeout 5 min; max_wal_size 1 GB; completion_target 0.9'
+      - 'pg_stat_checkpointer: num_requested ≫ num_timed → raise max_wal_size'
+      - 'Inactive replication slots pin WAL: check pg_replication_slots'
+      - 'synchronous_commit = off per transaction; never fsync = off'
+  - title: MVCC
+    items:
+      - 'xmin created, xmax deleted; snapshot decides visibility'
+      - 'Read Committed: snapshot per statement (default)'
+      - 'Repeatable Read: one snapshot; Serializable: also write skew'
+      - 'SQLSTATE 40001: rerun the whole transaction'
+      - 'Lost update: SET x = x - 1 WHERE ..., or SELECT ... FOR UPDATE'
+  - title: Vacuum
+    items:
+      - 'Autovacuum at 50 + 0.2 × rows dead (capped at 100 M in 18); lower per big table'
+      - 'Horizon blockers: idle in transaction, slots, standby feedback, prepared xacts'
+      - 'Throttle: vacuum_cost_limit 200 shared by workers'
+      - 'Freeze: forced at age 200 million; watch age(datfrozenxid)'
+      - 'Reclaim disk: pg_repack online; VACUUM FULL locks'
+  - title: Indexes
+    items:
+      - 'B-tree: equality columns first, range or sort last'
+      - 'Partial, expression lower(email), covering INCLUDE (...)'
+      - 'GIN for jsonb, arrays, text; BRIN for big append-only tables'
+      - 'CREATE INDEX CONCURRENTLY; drop non-unique idx_scan = 0'
+  - title: Plans
+    items:
+      - 'EXPLAIN (ANALYZE, BUFFERS): actual rows × loops'
+      - 'Lowest node off by 10× is the root cause'
+      - 'ANALYZE after big loads; CREATE STATISTICS for correlated columns'
+      - 'Spills: external merge, Batches > 1 → SET work_mem per session'
+  - title: Useful queries
+    items:
+      - 'SELECT pid, state, xact_start, backend_xmin FROM pg_stat_activity'
+      - 'SELECT slot_name, active, restart_lsn FROM pg_replication_slots'
+      - 'SELECT relname, n_dead_tup, last_autovacuum FROM pg_stat_user_tables'
+      - 'SELECT datname, age(datfrozenxid) FROM pg_database'

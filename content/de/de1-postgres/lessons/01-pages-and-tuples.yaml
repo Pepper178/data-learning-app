@@ -1,0 +1,304 @@
+id: de1-postgres/01-pages-and-tuples
+title: Pages, tuples and TOAST
+minutes: 15
+source: { id: postgres-14-internals, sections: ['ch. 1', 'ch. 3', 'ch. 5'] }
+steps:
+  - part: learn
+    title: A table is a file of 8 kB pages
+    body: |
+      PostgreSQL stores each table as a **heap**: files on disk split into fixed-size **pages**
+      of 8 kB (set when PostgreSQL is built, and almost never changed). Every read and write
+      moves whole pages, so a page is the unit of I/O.
+
+      - A table's file grows in 1 GB segments: an 80 GB `orders` table is about 80 files.
+      - Indexes, TOAST data and free-space maps are separate files with the same page size.
+      - Pages hold rows in no particular order. A heap is not sorted by any column.
+
+      To read one row, PostgreSQL reads its whole page. To count all rows, it reads every page.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A teammate asks why `SELECT * FROM orders WHERE id = 42` read 8 kB from disk when the row
+        is only 120 bytes. What do you tell them?
+      hint: What is the smallest thing PostgreSQL reads?
+      options:
+        - text: It reads the whole page that holds the row
+          correct: true
+          why: Pages are the unit of I/O. The row sits on an 8 kB page, and the page is read whole.
+        - text: It reads extra rows ahead to warm the cache
+          correct: false
+          why: Read-ahead exists for sequential scans, but a single-row read still fetches one page.
+        - text: It reads the row plus its full index entry
+          correct: false
+          why: Index pages are counted separately. The 8 kB here is the heap page itself.
+        - text: It pads every row to 8 kB when it is stored
+          correct: false
+          why: Rows are packed tightly, many to a page. Only the page has a fixed size.
+
+  - part: learn
+    title: Inside a page, pointers grow down and tuples grow up
+    body: |
+      A page has a 24-byte **header**, then an array of **line pointers** (4 bytes each), then
+      **free space**, then the row versions, called **tuples**, packed from the end of the page.
+      Line pointers grow toward the end and tuples grow toward the start; the page is full when
+      they meet.
+
+      Each tuple has a header of about 23 bytes (rounded up to 24) before its column data. It
+      records which transaction created it (`xmin`), which one deleted it (`xmax`) and a null
+      bitmap. So a narrow row costs more than its columns: a row with four `int` columns uses
+      about 40 bytes plus its 4-byte pointer.
+
+      A row's physical address is its **ctid**: `(page, line pointer)`, for example `(0,3)`.
+      Indexes point at ctids.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You run `SELECT ctid, id FROM orders WHERE id = 42` and get `(1803,7)`. What does
+        `(1803,7)` tell you?
+      hint: Two numbers, two levels of address.
+      options:
+        - text: Page 1803, line pointer 7 on that page
+          correct: true
+          why: A ctid is the page number in the table file and the slot in that page's pointer array.
+        - text: Transaction 1803 wrote version 7 of it
+          correct: false
+          why: Transaction ids live in the tuple header as xmin and xmax, not in the ctid.
+        - text: File segment 1803, byte offset 7 there
+          correct: false
+          why: The first number counts 8 kB pages, not 1 GB segments, and the second is a slot.
+        - text: Row 1803 of 7 in the table's sort order
+          correct: false
+          why: A heap has no sort order. The ctid is a physical location that can change.
+
+  - part: learn
+    title: An UPDATE writes a new tuple
+    body: |
+      PostgreSQL never changes a row in place. An `UPDATE` marks the old tuple with its
+      transaction id in `xmax` and writes a **new tuple** with the new values, at a new ctid. A
+      `DELETE` only sets `xmax`. The old versions stay on the page until vacuum removes them
+      (lesson 4), because other transactions may still need to see them (lesson 3).
+
+      Two things follow:
+
+      - The ctid of a row changes on every update, so never store ctids as keys.
+      - A table that is updated often holds dead tuples and needs room for new ones.
+
+      If the new tuple fits on the **same page** and no indexed column changed, PostgreSQL makes
+      a **HOT update** (heap-only tuple): the indexes keep pointing at the old line pointer,
+      which leads to the new version. No index entry is written, which makes the update much
+      cheaper.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The `inventory` table only ever gets `UPDATE inventory SET qty = qty - 1`. It has 2
+        million rows, yet its file keeps growing. Why?
+      hint: What does an UPDATE leave behind?
+      options:
+        - text: Each update adds a tuple and leaves a dead one
+          correct: true
+          why: Updates write new versions. Until vacuum frees the old ones, the space stays used.
+        - text: Each update appends a log record to the table
+          correct: false
+          why: Change records go to the write-ahead log, a separate file, not the table itself.
+        - text: Each update grows the row by a version counter
+          correct: false
+          why: There is no growing counter. The old tuple stays whole and a new one is written.
+        - text: Each update copies the whole page to a new page
+          correct: false
+          why: Only the new tuple is written, often on the same page, not a copy of every row.
+
+  - part: learn
+    title: Large values move to TOAST
+    body: |
+      A tuple must fit on one page, so PostgreSQL handles large values with **TOAST**: when a row
+      would be bigger than about 2 kB, it first compresses large variable-length values, then
+      moves them out of line into a separate TOAST table, in chunks of about 2 kB. The main
+      tuple keeps an 18-byte pointer.
+
+      - A single value can be up to 1 GB.
+      - `SELECT *` on a table with big `text` or `jsonb` columns reads the TOAST table too;
+        selecting only the small columns skips it.
+      - Updating other columns of a row keeps its unchanged TOAST values as they are.
+      - Compression is `pglz` by default; `lz4` is faster if the server was built with it
+        (`default_toast_compression`, or per column).
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `products.description` holds about 6 kB of HTML per row. Your catalogue page selects only
+        `id`, `name` and `price`. How much of the description does it read?
+      hint: Where does a 6 kB value live?
+      options:
+        - text: None of it; it sits in the TOAST table
+          correct: true
+          why: Large values move out of line. A query that skips the column never touches TOAST.
+        - text: All of it; the whole row is always read
+          correct: false
+          why: The main tuple holds only a small pointer, so the 6 kB is not on the heap page.
+        - text: The first 2 kB stored inline with the row
+          correct: false
+          why: TOAST moves the whole value out of line, in chunks; it does not keep a prefix inline.
+        - text: A compressed copy kept on the heap page
+          correct: false
+          why: Compression is tried first, but a value that is still too big moves out of line.
+
+  - part: learn
+    title: Leave room for updates with fillfactor
+    body: |
+      By default PostgreSQL fills table pages completely (`fillfactor` = 100). Then a page often has
+      no room for the new version of an updated row, the update goes to another page, and that
+      update cannot be HOT: every index gets a new entry.
+
+      For tables with frequent updates, lower the fillfactor so each page keeps spare room:
+
+      ```sql
+      ALTER TABLE inventory SET (fillfactor = 80);
+      ```
+
+      It applies to pages written from then on; rewrite the table to apply it everywhere. Check
+      the result in `pg_stat_user_tables`: `n_tup_hot_upd` should rise against `n_tup_upd`.
+
+      *Trade-off:* the table gets bigger (here about 25 % more pages), so scans read more. Keep
+      100 for tables that are only inserted into, such as `orders` history.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `pg_stat_user_tables` shows `inventory` with 9 million updates and 400,000 HOT updates.
+        The table has 3 indexes on columns that updates never touch. What do you change?
+      hint: HOT needs two things. Which one is missing?
+      options:
+        - text: Lower fillfactor so updates fit the same page
+          correct: true
+          why: No indexed column changes, so the missing condition is room on the page.
+        - text: Drop two of the three indexes on the table
+          correct: false
+          why: Updates do not touch indexed columns, so the indexes are not what blocks HOT.
+        - text: Raise fillfactor so each page holds more rows
+          correct: false
+          why: It is already 100 by default. Fuller pages leave less room, not more.
+        - text: Run VACUUM FULL once a week on the table
+          correct: false
+          why: It compacts pages to full again, which leaves no room for the next updates.
+
+  - part: see
+    title: Watch a page fill up
+    body: >-
+      Step through inserts, an update, a large value and a vacuum on one page of `orders`.
+      Watch the line pointers, the free space and where each version lives.
+    visual: pg-page-layout
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A nightly export reads `customers` by ctid ranges to split the work across 8 workers.
+          It stores each worker's last ctid to resume after a failure. After a busy day, rows
+          are missing and others appear twice. What's the fix?
+        hint: What happens to a ctid when a row changes?
+        options:
+          - text: Split and resume on the primary key, not on ctid
+            correct: true
+            why: Updates move rows to new ctids during the run. A key is stable; a ctid is not.
+          - text: Run VACUUM before the export to pin all ctids
+            correct: false
+            why: Vacuum only removes dead tuples. Any later update still moves a row.
+          - text: Use 16 workers so each run finishes sooner
+            correct: false
+            why: A shorter run narrows the window but rows can still move while it runs.
+          - text: Sort each worker's ctid range before reading
+            correct: false
+            why: Order does not help, because the row itself moved to a ctid in another range.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `orders` has 200 million rows of about 400 bytes and a `notes` text column that is
+          usually empty. A new feature stores 20 kB JSON in `notes` for 5% of orders. The
+          nightly `SELECT id, total FROM orders` scan stays fast, but `SELECT *` exports took
+          3 times longer. What's the most likely cause?
+        hint: Which query touches the new data?
+        options:
+          - text: SELECT * now also reads the large TOAST values
+            correct: true
+            why: The 20 kB values live out of line. Only queries that select notes fetch them.
+          - text: The heap tuples grew by 20 kB for those rows
+            correct: false
+            why: Values that large move to TOAST, so the heap only holds an 18-byte pointer.
+          - text: The id and total scan now reads TOAST too
+            correct: false
+            why: It stayed fast because it never selects notes, so it never reads the TOAST table.
+          - text: The new rows forced the table out of cache
+            correct: false
+            why: The heap barely grew, as the fast id and total scan shows.
+
+      - level: 4
+        type: multi
+        prompt: >-
+          After you set `fillfactor = 80` on `inventory`, `n_tup_hot_upd` barely moves. Updates
+          run `SET qty = qty - 1, updated_at = now()`. Which findings explain it?
+        hint: Check both HOT conditions, and when fillfactor takes effect.
+        options:
+          - text: An index on updated_at blocks HOT updates
+            correct: true
+            why: Changing a B-tree-indexed column needs new index entries, so HOT is not possible.
+          - text: Old pages kept their full layout until rewritten
+            correct: true
+            why: The setting applies to pages written after the change, so full pages stay full.
+          - text: Fillfactor 80 is too low for HOT to take effect
+            correct: false
+            why: Lower fillfactor leaves more room for HOT, never less.
+          - text: HOT works only when the table has no indexes
+            correct: false
+            why: HOT works with any indexes, as long as the update changes no indexed column.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You design a `sessions` table: 5 million rows, each updated every minute with a new
+          `last_seen`, read by `id`. Reporting runs a full scan of it once a day. Which design
+          fits best?
+        hint: Weigh update cost against scan cost.
+        options:
+          - text: Fillfactor 70, no index on last_seen
+            correct: true
+            why: >-
+              Spare room and no index on the changing column keep most updates HOT. The daily
+              scan reads about 40% more pages, which is cheap next to 5 million updates a minute.
+          - text: Fillfactor 100, an index on last_seen
+            correct: false
+            why: Full pages and an indexed changing column make every update write all indexes.
+          - text: Fillfactor 70, an index on last_seen
+            correct: false
+            why: The spare room is wasted, because changing an indexed column rules out HOT updates.
+          - text: Fillfactor 100, no index on last_seen
+            correct: false
+            why: Smallest table, but full pages push most updates to other pages, so fewer are HOT.
+
+  - part: recap
+    cards:
+      - title: Layout
+        items:
+          - 'Heap: files of 8 kB pages, 1 GB segments'
+          - 'Page: header, line pointers, free space, tuples'
+          - 'Tuple header ~24 bytes: xmin, xmax, null bitmap'
+          - 'ctid = (page, line pointer); changes on update'
+      - title: Updates
+        items:
+          - UPDATE writes a new tuple; the old one is dead
+          - 'HOT: same page and no indexed column changed'
+          - '`n_tup_hot_upd` vs `n_tup_upd` in `pg_stat_user_tables`'
+      - title: TOAST
+        items:
+          - Rows over ~2 kB get values compressed, then moved out of line
+          - 2 kB chunks in a TOAST table; 18-byte pointer inline
+          - Skip big columns in SELECT to skip TOAST reads
+      - title: Fillfactor
+        items:
+          - Default 100 for tables
+          - 70–90 for update-heavy tables
+          - Applies to new pages; rewrite to apply everywhere
