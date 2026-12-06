@@ -9,6 +9,39 @@
       content="Learn data engineering and DataOps on an open-source stack, one short step at a time."
     />
     <meta name="color-scheme" content="light dark" />
+    <!-- Caddy fills in the template tags below at serve time (templates directive). -->
+    {{- $path := .OriginalReq.URL.Path }} {{- $url := print (env `PUBLIC_URL`)
+    .OriginalReq.URL.EscapedPath }} {{- $card := "default" }} {{- if or (eq $path "/de") (hasPrefix
+    "/c/de" $path) (hasPrefix "/l/de" $path) }}{{ $card = "de" }}{{ end }} {{- if or (eq $path
+    "/ops") (hasPrefix "/c/op" $path) (hasPrefix "/l/op" $path) }}{{ $card = "ops" }}{{ end }}
+    <link rel="canonical" href="{{ $url | html }}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Pepper Learn" />
+    <meta property="og:url" content="{{ $url | html }}" />
+    {{- if eq $card "de" }}
+    <meta property="og:title" content="Data Engineering · Pepper Learn" />
+    <meta
+      property="og:description"
+      content="Storage, modeling, file and table formats, query engines, orchestration and streaming, from how each works inside to how to run it."
+    />
+    {{- else if eq $card "ops" }}
+    <meta property="og:title" content="DataOps · Pepper Learn" />
+    <meta
+      property="og:description"
+      content="Linux, Git, containers, Kubernetes, GitOps, observability, security and data quality: the practice of running data platforms."
+    />
+    {{- else }}
+    <meta property="og:title" content="Pepper Learn" />
+    <meta
+      property="og:description"
+      content="Learn data engineering and DataOps on an open-source stack, one short step at a time."
+    />
+    {{- end }}
+    <meta property="og:image" content="{{ env `PUBLIC_URL` }}/og/{{ $card }}.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Pepper Learn" />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>Pepper Learn</title>
     <script src="/theme-init.js"></script>
   </head>

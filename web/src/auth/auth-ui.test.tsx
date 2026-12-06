@@ -111,3 +111,19 @@ test('a sign-in that cannot start says why', async () => {
   )
   expect(screen.getByRole('alert')).toHaveTextContent('Sign-in needs a secure connection.')
 })
+
+test('while the server is unreachable, a notice says progress will sync later', async () => {
+  let status: 'offline' | 'saved' = 'offline'
+  const listeners = new Set<() => void>()
+  const remote = {
+    subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
+    getSyncStatus: () => status,
+  } as unknown as Auth['remote']
+  await renderAt('/de', auth({ remote }))
+  expect(screen.getAllByRole('status').map((s) => s.textContent)).toContainEqual(
+    expect.stringContaining('will sync when the connection is back'),
+  )
+  status = 'saved'
+  act(() => listeners.forEach((l) => l()))
+  expect(screen.queryByText(/will sync when the connection is back/)).toBeNull()
+})

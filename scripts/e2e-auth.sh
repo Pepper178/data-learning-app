@@ -80,6 +80,22 @@ for path in /auth/realms/learn /auth/realms/learn/.well-known/openid-configurati
   echo "$path: no CORS headers"
 done
 
+echo "== Public address filled in by Caddy (canonical, Open Graph, sitemap, robots)"
+base=http://localhost:8080
+check() { if ! grep -qF -- "$2" <<<"$1"; then echo "STOP: expected '$2'" >&2; exit 1; fi; }
+check "$(curl -s "$base/ops")" "<link rel=\"canonical\" href=\"$base/ops\" />"
+check "$(curl -s "$base/l/de6-spark/05-data-skew")" "content=\"$base/og/de.png\""
+check "$(curl -s "$base/sitemap.xml")" "<loc>$base/de</loc>"
+check "$(curl -s "$base/robots.txt")" "Sitemap: $base/sitemap.xml"
+# A path with markup must stay URL-encoded in the canonical link.
+page=$(curl -s "$base/x%22%3E%3Cscript%3E")
+check "$page" "href=\"$base/x%22%3E%3Cscript%3E\""
+if grep -q '<script>' <<<"$page" || grep -q '{{' <<<"$page"; then
+  echo "STOP: template output not escaped or not rendered" >&2
+  exit 1
+fi
+echo "template checks passed"
+
 pass=$(openssl rand -hex 12)
 make -s -C deploy test-user ENV_FILE=.env.e2e TEST_USER=e2e TEST_PASS="$pass" 2>/dev/null
 
