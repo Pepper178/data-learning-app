@@ -1,6 +1,7 @@
 // Renders the Open Graph share images (1200x630 PNG) into web/public/og/.
 // Run after changing titles or colours: scripts/og-images.sh (from the repo root).
 import { readFileSync } from 'node:fs'
+/* global console, document */
 import { chromium } from '@playwright/test'
 
 const font = readFileSync('src/assets/fonts/schibsted-grotesk-latin-wght-normal.woff2').toString(

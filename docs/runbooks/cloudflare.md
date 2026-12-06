@@ -93,12 +93,35 @@ any page by name, e.g. "Edge Certificates".
   paths, and Cloudflare notes it may challenge API traffic: the app calls `/api` and
   `/auth` in the background, so it can break sign-in and saving progress.
 
-## 5. Caching
+## 5. Caching (one rule, free plan)
 
-No rule is needed. By default Cloudflare caches static files by extension (`.js`, `.css`,
-fonts, images) and follows the origin's `Cache-Control`: Caddy sends one year, immutable,
-for the content-hashed files in `/assets/`, `no-cache` for `index.html` and `no-store` for
-`/api`, and Keycloak sets its own headers. HTML and JSON are not cached by default.
+By default Cloudflare caches static files by extension (`.js`, `.css`, fonts, images) and
+follows the origin's `Cache-Control`: Caddy sends one year, immutable, for the
+content-hashed files in `/assets/` (lessons are in these files), and `no-store` for `/api`.
+Keycloak sets its own headers. HTML is not cached by default.
+
+One cache rule lets Cloudflare keep a copy of the app's pages, so lessons stay readable
+while the VM restarts or is briefly down. Caddy sends `max-age=0, stale-if-error=86400` for
+the pages: Cloudflare checks with the origin on every request (a new release shows at
+once) and, only if the origin fails, serves its last copy for up to a day.
+
+1. Domain → **Caching → Cache Rules** → **Create rule**.
+2. **Rule name**: `App pages: serve stale if origin is down`.
+3. **Custom filter expression** → **Edit expression**, paste (with your domain):
+
+   ```
+   (http.host eq "learn.<DOMAIN>" and not starts_with(http.request.uri.path, "/api/") and not starts_with(http.request.uri.path, "/auth/"))
+   ```
+
+4. **Cache eligibility**: **Eligible for cache**.
+5. **Edge TTL**: **Use cache-control header if present, bypass cache if not**.
+6. **Browser TTL**: **Respect origin**.
+7. **Serve stale content while revalidating**: leave on (default).
+8. Leave everything else as it is → **Deploy**.
+
+Do **not** turn on *Always Online*: it replaces this behaviour with Internet Archive
+snapshots. Sign-in (`/auth`) and saving progress (`/api`) never come from the cache; while
+the origin is down, signed-in learners see a notice that their progress will sync later.
 
 ## 6. Check from outside your network (e.g. a phone on mobile data)
 
@@ -108,3 +131,5 @@ for the content-hashed files in `/assets/`, `no-cache` for `index.html` and `no-
   `permissions-policy` and `x-frame-options`.
 - `https://learn.<DOMAIN>/auth/admin/` returns 404: the Keycloak admin console is reachable
   only from the VM itself (see [deploy.md](deploy.md)).
+- `curl -sI https://learn.<DOMAIN>/de` twice: the second answer shows
+  `cf-cache-status: REVALIDATED` (or `HIT`), so the cache rule is active.
