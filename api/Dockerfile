@@ -14,6 +14,10 @@ FROM python:3.12.16-slim
 # Debian security updates published after the base image was built.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
+    # pip is not used at runtime (dependencies come from the build stage's venv).
+    && rm -rf /usr/local/bin/pip* /usr/local/lib/python3.12/site-packages/pip \
+       /usr/local/lib/python3.12/site-packages/pip-*.dist-info \
+       /usr/local/lib/python3.12/ensurepip \
     && useradd --system --uid 10001 --no-create-home api
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
