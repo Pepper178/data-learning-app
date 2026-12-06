@@ -1,16 +1,54 @@
 // Validates content/ at build and dev time and exposes it as virtual modules:
 //   virtual:content              index: components and lesson summaries (small)
 //   virtual:content/<component>  full lessons, exam, lab, cheat sheet (code-split)
+//   virtual:final/<syllabus>     final-test blueprint and bank (code-split)
 // Any content error fails the build (and shows the overlay in dev).
 import type { Plugin, ViteDevServer } from 'vite'
 
-import { examQuestionId, lessonQuestionIds } from '../src/content/ids.ts'
-import { formatError } from '../src/content/validate.ts'
+import type { Bank } from '../src/content/schema.ts'
+import {
+  bankQuestionId,
+  crossQuestionId,
+  examQuestionId,
+  lessonQuestionIds,
+} from '../src/content/ids.ts'
+import { formatError, type ValidationResult } from '../src/content/validate.ts'
+import { CROSS } from '../src/final/draw.ts'
+import type { FinalBundle, FinalQuestion, FinalSummary } from '../src/final/types.ts'
 import { CONTENT_DIR, loadContent, VISUALS_DIR } from './content-fs.ts'
 
 const INDEX_ID = 'virtual:content'
 const COMPONENT_PREFIX = 'virtual:content/'
 const RESOLVED = '\0virtual:content'
+const FINAL_PREFIX = 'virtual:final/'
+const RESOLVED_FINAL = '\0virtual:final/'
+const SYLLABI = ['de', 'ops'] as const
+
+/** One syllabus's final test as the app needs it. */
+export function finalBundle(result: ValidationResult, syllabus: 'de' | 'ops'): FinalBundle {
+  const questions: FinalQuestion[] = []
+  const cases: FinalBundle['cases'] = {}
+  const add = (bank: Bank, group: string, idOf: (key: string) => string, componentId?: string) => {
+    for (const c of bank.cases ?? []) cases[`${group}/${c.id}`] = c
+    for (const { id, case: caseId, ...question } of bank.questions) {
+      questions.push({
+        id: idOf(id),
+        ...(componentId && { componentId }),
+        level: question.level,
+        ...(caseId && { caseKey: `${group}/${caseId}` }),
+        question,
+      })
+    }
+  }
+  for (const c of result.components) {
+    if (c.syllabus !== syllabus || !c.bank) continue
+    const id = c.component.id
+    add(c.bank, id, (key) => bankQuestionId(id, key), id)
+  }
+  const final = result.finals.find((f) => f.syllabus === syllabus)
+  if (final?.cross) add(final.cross, CROSS, (key) => crossQuestionId(syllabus, key))
+  return { syllabus, ...(final?.blueprint && { blueprint: final.blueprint }), questions, cases }
+}
 
 export function contentPlugin(): Plugin {
   let server: ViteDevServer | undefined
@@ -29,12 +67,19 @@ export function contentPlugin(): Plugin {
   return {
     name: 'learning-content',
     resolveId(id) {
-      if (id === INDEX_ID || id.startsWith(COMPONENT_PREFIX)) return '\0' + id
+      if (id === INDEX_ID || id.startsWith(COMPONENT_PREFIX) || id.startsWith(FINAL_PREFIX))
+        return '\0' + id
       return undefined
     },
     load(id) {
+      if (id.startsWith(RESOLVED_FINAL)) {
+        const syllabus = id.slice(RESOLVED_FINAL.length)
+        if (syllabus !== 'de' && syllabus !== 'ops') this.error(`Unknown syllabus "${syllabus}"`)
+        return `export default ${JSON.stringify(finalBundle(load(), syllabus))};\n`
+      }
       if (!id.startsWith(RESOLVED)) return undefined
-      const { components } = load()
+      const result = load()
+      const { components } = result
 
       if (id === RESOLVED) {
         const index = components.map((c) => ({
@@ -64,7 +109,19 @@ export function contentPlugin(): Plugin {
               `  ${JSON.stringify(c.component.id)}: () => import(${JSON.stringify(COMPONENT_PREFIX + c.component.id)}),`,
           )
           .join('\n')
-        return `export const contentIndex = ${JSON.stringify(index)};\nexport const loadComponentContent = {\n${loaders}\n};\n`
+        const finals: FinalSummary[] = SYLLABI.map((syllabus) => {
+          const bundle = finalBundle(result, syllabus)
+          return { syllabus, live: !!bundle.blueprint, bankSize: bundle.questions.length }
+        })
+        const finalLoaders = SYLLABI.map(
+          (s) => `  ${s}: () => import(${JSON.stringify(FINAL_PREFIX + s)}),`,
+        ).join('\n')
+        return (
+          `export const contentIndex = ${JSON.stringify(index)};\n` +
+          `export const loadComponentContent = {\n${loaders}\n};\n` +
+          `export const finalIndex = ${JSON.stringify(finals)};\n` +
+          `export const loadFinal = {\n${finalLoaders}\n};\n`
+        )
       }
 
       const componentId = id.slice(RESOLVED.length + 1)
@@ -79,7 +136,8 @@ export function contentPlugin(): Plugin {
       const reload = (file: string) => {
         if (!file.startsWith(CONTENT_DIR) && !file.startsWith(VISUALS_DIR)) return
         for (const mod of server?.moduleGraph.idToModuleMap.values() ?? []) {
-          if (mod.id?.startsWith(RESOLVED)) server?.moduleGraph.invalidateModule(mod)
+          if (mod.id?.startsWith(RESOLVED) || mod.id?.startsWith(RESOLVED_FINAL))
+            server?.moduleGraph.invalidateModule(mod)
         }
         server?.ws.send({ type: 'full-reload' })
       }
