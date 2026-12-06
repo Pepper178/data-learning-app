@@ -55,11 +55,19 @@
 	# Only the paths Keycloak recommends exposing. Keycloak's own CSP sets no default-src;
 	# this one closes that gap. Its login theme needs inline scripts and styles
 	# (security/exceptions.md); frame-ancestors 'self' allows silent sign-in renewal.
+	# The app and Keycloak share one origin, so no CORS: Keycloak reflects any Origin
+	# with credentials on its public endpoints, and those headers are dropped here.
 	@keycloakPublic path /auth/realms/* /auth/resources/*
 	handle @keycloakPublic {
 		reverse_proxy keycloak:8080 {
 			import proxy_client_ip
-			header_down Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+			header_down Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; form-action 'self'; base-uri 'self'; object-src 'none'"
+			header_down -Access-Control-Allow-Origin
+			header_down -Access-Control-Allow-Credentials
+			header_down -Access-Control-Allow-Methods
+			header_down -Access-Control-Allow-Headers
+			header_down -Access-Control-Expose-Headers
+			header_down -Access-Control-Max-Age
 		}
 	}
 	handle /auth/* {
