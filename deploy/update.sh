@@ -17,6 +17,18 @@ LOCAL=()
 [ -f compose.local.yaml ] && LOCAL=(-f compose.local.yaml)
 compose() { docker compose --env-file "${ENV_FILE:-.env}" -f compose.yaml "${LOCAL[@]}" "$@"; }
 
+# Preflight: settings each enabled profile needs (see .env.example).
+env_val() { grep -E "^$1=" "${ENV_FILE:-.env}" 2>/dev/null | tail -1 | cut -d= -f2-; }
+profiles=",${COMPOSE_PROFILES:-$(env_val COMPOSE_PROFILES)},"
+need() { [ -n "$(env_val "$1")" ] || { echo "!! $2 needs $1 in ${ENV_FILE:-.env}" >&2; exit 1; }; }
+case $profiles in *,tunnel,*) need TUNNEL_TOKEN "profile tunnel" ;; esac
+case $profiles in *,backup,*) need BACKUP_DB_PASSWORD "profile backup"
+  grep -q '^age1' backup/age-recipients.txt ||
+    { echo "!! profile backup needs the owner's age public key in backup/age-recipients.txt" >&2; exit 1; }
+  backup_dir=$(env_val BACKUP_DIR); mkdir -p "${backup_dir:-./backups}" ;; esac
+case $profiles in *,monitoring,*) need GRAFANA_ADMIN_PASSWORD "profile monitoring"
+  need MONITOR_DB_PASSWORD "profile monitoring" ;; esac
+
 if [ "$new" = "$prev" ]; then echo "already on $new"; fi
 echo "== deploy $new (running: ${prev:-none})"
 

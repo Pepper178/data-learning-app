@@ -1,5 +1,6 @@
-# Operations on the stack. Task 09 adds backup and restore.
+# Operations on the stack.
 #   Prod (the VM):  make up · make update [TAG=<sha>] · make down · make logs SVC=caddy
+#                   make backup · make restore KEY=<age key file> [FILE=daily/<date>]
 #   Dev:            make dev-up · make dev-down  (builds images locally, project learn-dev)
 ENV_FILE ?= .env
 # compose.local.yaml (git-ignored, optional) holds owner-only tweaks such as LAN ports.
@@ -12,7 +13,7 @@ DEV := docker compose --env-file $(ENV_FILE) -f compose.yaml -f compose.build.ya
 SVC ?=
 TAG ?=
 
-.PHONY: up down logs ps update build dev-up dev-down db-init psql realm-export admin-url test-user
+.PHONY: up down logs ps update build backup restore dev-up dev-down db-init psql realm-export admin-url test-user
 
 up:
 	$(COMPOSE) up -d --wait
@@ -30,6 +31,18 @@ ps:
 update:
 	git pull --ff-only
 	ENV_FILE=$(ENV_FILE) ./update.sh $(or $(TAG),$(shell git rev-parse HEAD))
+
+# Run a backup now (the backup service also runs one every night at BACKUP_AT).
+backup:
+	$(COMPOSE) exec -T backup backup.sh
+
+# Restore drill: decrypt a backup set into a scratch Postgres, compare user counts.
+# KEY is the owner's age private key (copy it to /dev/shm for the drill, delete after).
+FILE ?=
+KEY ?=
+restore:
+	@test -n "$(KEY)" || { echo "usage: make restore KEY=<age private key file> [FILE=daily/<date>]"; exit 1; }
+	ENV_FILE=$(ENV_FILE) ./restore.sh $(FILE) $(KEY)
 
 # Build the prod images locally (tag IMAGE_TAG, default `local`).
 build:
