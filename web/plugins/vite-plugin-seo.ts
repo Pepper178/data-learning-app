@@ -8,7 +8,16 @@ import type { Plugin } from 'vite'
 import { loadContent } from './content-fs.ts'
 
 export const ORIGIN = '{{env `PUBLIC_URL`}}'
-const STATIC_PATHS = ['/', '/de', '/ops', '/sources', '/privacy', '/terms']
+const STATIC_PATHS = [
+  '/',
+  '/de',
+  '/ops',
+  '/de/final',
+  '/ops/final',
+  '/sources',
+  '/privacy',
+  '/terms',
+]
 
 /** Component ids from the syllabus fixture (all 19, with or without content yet). */
 export function syllabusComponentIds(source: string): string[] {

@@ -21,6 +21,7 @@ test('the sitemap covers all 19 components, existing parts and lessons, and no p
     expect.arrayContaining(['/', '/de', '/ops', '/sources', '/privacy', '/terms']),
   )
   expect(paths).toContain('/c/de6-spark/exam')
+  expect(paths).toEqual(expect.arrayContaining(['/de/final', '/ops/final']))
   expect(paths).not.toContain('/c/de6-spark/lab')
   expect(paths).toContain('/l/de6-spark/05-data-skew')
   expect(paths.some((p) => /account|review|silent|callback/.test(p))).toBe(false)

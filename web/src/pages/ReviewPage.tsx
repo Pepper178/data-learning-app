@@ -5,9 +5,12 @@ import { componentBundle } from '../content/bundle'
 import type { ComponentBundle } from '../content/content-types'
 import { findQuestion } from '../content/find-question'
 import { parseQuestionId } from '../content/ids'
-import { findComponent } from '../content/syllabus'
+import { findComponent, getSyllabus, type SyllabusId } from '../content/syllabus'
+import { finalBundle } from '../final/bundle'
+import type { FinalBundle } from '../final/types'
 import { useProgress, useProgressState } from '../progress/context'
 import { useDueQuestions, useStats } from '../progress/hooks'
+import { Markdown } from '../components/Markdown'
 import { Question } from '../player/Question'
 
 export function ReviewPage() {
@@ -123,6 +126,19 @@ function ReviewQuestion({
   onAnswered: () => void
 }) {
   const parsed = parseQuestionId(questionId)
+  if (parsed?.kind === 'bank' || parsed?.kind === 'cross') {
+    const syllabus =
+      parsed.kind === 'cross' ? parsed.syllabus : findComponent(parsed.componentId)?.syllabus
+    if (!syllabus) return <p>This question is no longer available.</p>
+    return (
+      <FinalReviewQuestion
+        questionId={questionId}
+        syllabus={syllabus}
+        promise={finalBundle(syllabus)}
+        onAnswered={onAnswered}
+      />
+    )
+  }
   const component = findComponent(parsed?.componentId)
   const promise = parsed ? componentBundle(parsed.componentId) : undefined
   if (!parsed || !component || !promise) return <p>This question is no longer available.</p>
@@ -182,6 +198,50 @@ function LoadedQuestion({
           </Link>
         </p>
       )}
+    </>
+  )
+}
+
+function FinalReviewQuestion({
+  questionId,
+  syllabus,
+  promise,
+  onAnswered,
+}: {
+  questionId: string
+  syllabus: SyllabusId
+  promise: Promise<FinalBundle>
+  onAnswered: () => void
+}) {
+  const progress = useProgress()
+  const bundle = use(promise)
+  const found = bundle.questions.find((q) => q.id === questionId)
+  if (!found) return <p>This question is no longer available.</p>
+  const kase = found.caseKey ? bundle.cases[found.caseKey] : undefined
+  return (
+    <>
+      {kase && (
+        <aside className="final__case" aria-label={`Case study: ${kase.title}`}>
+          <p className="final__case-title">Case study: {kase.title}</p>
+          <Markdown>{kase.body}</Markdown>
+        </aside>
+      )}
+      <Question
+        question={found.question}
+        allowRetry={false}
+        label={`Review · ${getSyllabus(syllabus).title} final test`}
+        onChecked={(result) => {
+          progress.recordAnswer({
+            questionId,
+            componentId: found.componentId ?? syllabus,
+            source: 'review',
+            answer: result.answer,
+            correct: result.correct,
+            at: new Date().toISOString(),
+          })
+          onAnswered()
+        }}
+      />
     </>
   )
 }

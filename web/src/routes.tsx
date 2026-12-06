@@ -33,6 +33,23 @@ export const routes: RouteObject[] = [
       { path: '/', element: <HomePage /> },
       { path: '/de', element: <SyllabusPage syllabus="de" /> },
       { path: '/ops', element: <SyllabusPage syllabus="ops" /> },
+      // Final tests load in their own chunk, with the draw and the results page.
+      ...(['de', 'ops'] as const).flatMap((syllabus): RouteObject[] => [
+        {
+          path: `/${syllabus}/final`,
+          lazy: async () => {
+            const { FinalPage } = await import('./pages/FinalPage')
+            return { element: <FinalPage syllabus={syllabus} /> }
+          },
+        },
+        {
+          path: `/${syllabus}/final/:attemptId`,
+          lazy: async () => {
+            const { FinalAttemptPage } = await import('./pages/FinalAttemptPage')
+            return { element: <FinalAttemptPage syllabus={syllabus} /> }
+          },
+        },
+      ]),
       { path: '/c/:componentId', element: <ComponentPage /> },
       { path: '/c/:componentId/exam', element: <ComponentPartPage part="exam" /> },
       { path: '/c/:componentId/lab', element: <ComponentPartPage part="lab" /> },
