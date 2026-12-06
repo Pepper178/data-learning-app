@@ -6,7 +6,8 @@ open-source stack.
 - `web/`: React + TypeScript + Vite app
 - `api/`: FastAPI service (progress, review queue, account)
 - `content/`: lessons as YAML, validated by `pnpm content:check`
-- `deploy/`: Docker Compose stack (Caddy, Keycloak, API, Postgres, cloudflared)
+- `deploy/`: Docker Compose stack (Caddy, Keycloak, API, Postgres, cloudflared, backup,
+  monitoring)
 - `security/`: accepted security exceptions
 
 ## Develop
@@ -59,6 +60,10 @@ cp deploy/.env.example deploy/.env          # fill in the secrets, GitHub app an
 make -C deploy update                       # pull main, deploy its images, roll back on failure
 make -C deploy ps                           # health of every service
 ```
+
+Backups (nightly, encrypted with age, copied to Cloudflare R2) and monitoring (Prometheus,
+Grafana) are Compose profiles: [backup-restore.md](docs/runbooks/backup-restore.md),
+[monitoring.md](docs/runbooks/monitoring.md).
 
 `make update` pulls the images, runs the migrations, restarts the stack and waits for
 every healthcheck; if the new release is not healthy, it starts the previous one again.

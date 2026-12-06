@@ -48,7 +48,10 @@ and `learn-cloudflared`.
    because the public address blocks that realm (`deploy/keycloak/set-admin-url.sh`;
    by hand: `make -C deploy admin-url`).
 
-7. **Cloudflare dashboard settings and the outside checks**: [cloudflare.md](cloudflare.md),
+7. **Backups and monitoring**: [backup-restore.md](backup-restore.md) (age key pair, R2
+   bucket) and [monitoring.md](monitoring.md) (Grafana).
+
+8. **Cloudflare dashboard settings and the outside checks**: [cloudflare.md](cloudflare.md),
    sections 3–6.
 
 ## Every release
