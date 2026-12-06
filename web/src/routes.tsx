@@ -13,13 +13,17 @@ import { SourcesPage } from './pages/SourcesPage'
 import { TermsPage } from './pages/TermsPage'
 import { SyllabusPage } from './pages/SyllabusPage'
 
-// A gallery of every visual, for development only. The DEV constant is false in a
+// A gallery of every visual and of all written content, for development only. The DEV constant is false in a
 // production build, so the page and its chunk are left out of dist/.
 const devRoutes: RouteObject[] = import.meta.env.DEV
   ? [
       {
         path: '/dev/visuals',
         lazy: async () => ({ Component: (await import('./pages/dev/VisualsPage')).default }),
+      },
+      {
+        path: '/dev/content',
+        lazy: async () => ({ Component: (await import('./pages/dev/ContentPage')).default }),
       },
     ]
   : []

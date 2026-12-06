@@ -8,6 +8,13 @@ import { safeHref } from '../lib/safe-href'
 const ALLOWED = ['p', 'strong', 'em', 'code', 'pre', 'ul', 'ol', 'li', 'a', 'br']
 
 const components: Components = {
+  // Code blocks scroll sideways on a phone; focusable so the arrow keys can scroll them.
+  pre({ children }) {
+    return (
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- axe scrollable-region-focusable (WCAG 2.1.1)
+      <pre tabIndex={0}>{children}</pre>
+    )
+  },
   a({ href, children }) {
     const safe = safeHref(href)
     if (!safe) return <span>{children}</span>

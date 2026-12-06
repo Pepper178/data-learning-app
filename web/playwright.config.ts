@@ -21,12 +21,12 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: /(gallery|auth|final)\.spec\.ts$/,
+      testIgnore: /(gallery|content-render|auth|final)\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'gallery',
-      testMatch: /gallery\.spec\.ts$/,
+      testMatch: /(gallery|content-render)\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${DEV_PORT}` },
     },
     {
