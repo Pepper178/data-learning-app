@@ -17,7 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 NAMING = {
@@ -124,6 +124,47 @@ class DailyActivity(Base):
     day: Mapped[date] = mapped_column(Date, nullable=False)
 
 
+class FinalAttempt(Base):
+    """A final-test attempt (task 13): its drawn questions, flags and, once submitted, score."""
+
+    __tablename__ = "final_attempts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "attempt_id"),
+        CheckConstraint("syllabus IN ('de', 'ops')", name="syllabus"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = user_fk()
+    #: Chosen by the browser (a UUID), so an attempt can start offline.
+    attempt_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    syllabus: Mapped[str] = mapped_column(String(8), nullable=False)
+    #: [{"id": question id, "order": [option indexes]}], fixed at the start.
+    questions: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False)
+    flags: Mapped[list[str]] = mapped_column(ARRAY(String(200)), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(Timestamp, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(Timestamp, nullable=False)
+    submitted_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    correct: Mapped[int | None] = mapped_column(SmallInteger)
+    total: Mapped[int | None] = mapped_column(SmallInteger)
+    passed: Mapped[bool | None] = mapped_column(Boolean)
+
+
+class FinalAnswer(Base):
+    """The latest answer to one question of one attempt."""
+
+    __tablename__ = "final_answers"
+    __table_args__ = (UniqueConstraint("user_id", "attempt_row_id", "question_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = user_fk()
+    attempt_row_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("final_attempts.id", ondelete="CASCADE"), nullable=False
+    )
+    question_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    answer: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger), nullable=False)
+    at: Mapped[datetime] = mapped_column(Timestamp, nullable=False)
+
+
 class DeletedSubject(Base):
     """Tokens issued before an account was deleted must not recreate it.
 
@@ -138,4 +179,13 @@ class DeletedSubject(Base):
 
 
 #: Tables that hold one user's data, for export, deletion and isolation tests.
-USER_TABLES = (Answer, LessonProgress, ExamAttempt, ReviewItem, DailyActivity)
+#: Answers come before attempts, which they reference.
+USER_TABLES = (
+    Answer,
+    LessonProgress,
+    ExamAttempt,
+    ReviewItem,
+    DailyActivity,
+    FinalAnswer,
+    FinalAttempt,
+)

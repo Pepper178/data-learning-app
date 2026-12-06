@@ -14,6 +14,9 @@ MAX_QUESTIONS = 5000
 MAX_LESSONS = 1000
 MAX_EXAMS = 200
 MAX_DAYS = 3660
+#: Final-test attempts kept per user (task 13), and questions per attempt.
+MAX_FINALS = 30
+MAX_FINAL_QUESTIONS = 100
 
 QuestionId = Annotated[
     str, StringConstraints(min_length=1, max_length=200, pattern=r"^[a-z0-9][a-z0-9/#-]*$")
@@ -24,6 +27,7 @@ LessonId = Annotated[
 ComponentId = Annotated[
     str, StringConstraints(min_length=1, max_length=60, pattern=r"^[a-z0-9-]+$")
 ]
+AttemptId = Annotated[str, StringConstraints(min_length=8, max_length=40, pattern=r"^[a-z0-9-]+$")]
 Count = Annotated[int, Field(ge=0, le=1000)]
 OptionIndexes = Annotated[list[Annotated[int, Field(ge=0, le=9)]], Field(max_length=10)]
 
@@ -66,6 +70,36 @@ class ExamAttemptModel(ApiModel):
     at: AwareDatetime
 
 
+class FinalQuestionModel(ApiModel):
+    id: QuestionId
+    #: Display order of the options, so a resumed attempt looks the same.
+    order: OptionIndexes
+
+
+class FinalAnswerModel(ApiModel):
+    answer: OptionIndexes
+    at: AwareDatetime
+
+
+class FinalAttemptModel(ApiModel):
+    """One final-test attempt; the browser keeps the same shape (state.ts)."""
+
+    syllabus: Literal["de", "ops"]
+    started_at: AwareDatetime
+    updated_at: AwareDatetime
+    submitted_at: AwareDatetime | None = None
+    questions: Annotated[
+        list[FinalQuestionModel], Field(min_length=1, max_length=MAX_FINAL_QUESTIONS)
+    ]
+    answers: Annotated[
+        dict[QuestionId, FinalAnswerModel], Field(max_length=MAX_FINAL_QUESTIONS)
+    ] = {}
+    flags: Annotated[list[QuestionId], Field(max_length=MAX_FINAL_QUESTIONS)] = []
+    correct: Count | None = None
+    total: Count | None = None
+    passed: bool | None = None
+
+
 class ProgressState(ApiModel):
     """A whole or partial progress document; records not sent are left unchanged."""
 
@@ -76,6 +110,7 @@ class ProgressState(ApiModel):
     review: Annotated[dict[QuestionId, ReviewItemModel], Field(max_length=MAX_QUESTIONS)] = {}
     days: Annotated[list[date], Field(max_length=MAX_DAYS)] = []
     xp: Annotated[int, Field(ge=0, le=10_000_000)] = 0
+    finals: Annotated[dict[AttemptId, FinalAttemptModel], Field(max_length=MAX_FINALS)] = {}
 
 
 class ProgressResponse(ApiModel):

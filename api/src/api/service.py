@@ -1,5 +1,6 @@
 """Reading, updating and merging one user's progress. Every query filters by user id."""
 
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException, status
@@ -15,6 +16,8 @@ from api.models import (
     DailyActivity,
     DeletedSubject,
     ExamAttempt,
+    FinalAnswer,
+    FinalAttempt,
     LessonProgress,
     ReviewItem,
     User,
@@ -22,11 +25,15 @@ from api.models import (
 from api.schemas import (
     MAX_DAYS,
     MAX_EXAMS,
+    MAX_FINALS,
     MAX_LESSONS,
     MAX_QUESTIONS,
     AnswerIn,
     AnswerOut,
     ExamAttemptModel,
+    FinalAnswerModel,
+    FinalAttemptModel,
+    FinalQuestionModel,
     LessonRecord,
     ProgressState,
     QuestionRecord,
@@ -46,6 +53,7 @@ def load_state(session: Session, user: User) -> ProgressState:
         select(DailyActivity.day).where(DailyActivity.user_id == uid).order_by(DailyActivity.day)
     ).all()
     return ProgressState(
+        finals=load_finals(session, uid),
         questions={
             a.question_id: QuestionRecord(
                 answer=list(a.answer), correct=a.correct, at=a.at, first_correct=a.first_correct
@@ -77,6 +85,32 @@ def load_state(session: Session, user: User) -> ProgressState:
         days=list(days),
         xp=user.xp,
     )
+
+
+def load_finals(session: Session, uid: int) -> dict[str, FinalAttemptModel]:
+    attempts = session.scalars(
+        select(FinalAttempt).where(FinalAttempt.user_id == uid).order_by(FinalAttempt.started_at)
+    ).all()
+    answers: dict[int, dict[str, FinalAnswerModel]] = {}
+    for a in session.scalars(select(FinalAnswer).where(FinalAnswer.user_id == uid)):
+        answers.setdefault(a.attempt_row_id, {})[a.question_id] = FinalAnswerModel(
+            answer=list(a.answer), at=a.at
+        )
+    return {
+        f.attempt_id: FinalAttemptModel(
+            syllabus=f.syllabus,  # type: ignore[arg-type]
+            started_at=f.started_at,
+            updated_at=f.updated_at,
+            submitted_at=f.submitted_at,
+            questions=[FinalQuestionModel.model_validate(q) for q in f.questions],
+            answers=answers.get(f.id, {}),
+            flags=list(f.flags),
+            correct=f.correct,
+            total=f.total,
+            passed=f.passed,
+        )
+        for f in attempts
+    }
 
 
 def _add_day(session: Session, user: User, day: object) -> None:
@@ -289,9 +323,132 @@ def merge_state(
         if day <= (now + timedelta(days=1)).date():
             _add_day(session, user, day)
     user.xp = max(user.xp, incoming.xp)
+    for attempt_id, final in incoming.finals.items():
+        _merge_final(session, uid, attempt_id, final, clamp)
     session.flush()
     _trim_exams(session, uid)
+    _trim_finals(session, uid)
     _check_limits(session, uid)
+
+
+def _merge_final(
+    session: Session,
+    uid: int,
+    attempt_id: str,
+    incoming: FinalAttemptModel,
+    clamp: Callable[[datetime], datetime],
+) -> None:
+    """Merge one attempt, as the browser does (state.ts mergeFinal).
+
+    The question list is fixed at the start. A submitted attempt never changes. While
+    open, the copy saved later decides flags and which answers were cleared; answers
+    the other copy changed after that still count.
+    """
+    row = session.scalars(
+        select(FinalAttempt).where(
+            FinalAttempt.user_id == uid, FinalAttempt.attempt_id == attempt_id
+        )
+    ).one_or_none()
+    asked = {q.id for q in (incoming.questions if row is None else _questions(row))}
+    answers = {q: a for q, a in incoming.answers.items() if q in asked}
+    flags = list(dict.fromkeys(q for q in incoming.flags if q in asked))
+    updated = clamp(incoming.updated_at)
+    submitted = clamp(incoming.submitted_at) if incoming.submitted_at else None
+
+    if row is None:
+        row = FinalAttempt(
+            user_id=uid,
+            attempt_id=attempt_id,
+            syllabus=incoming.syllabus,
+            questions=[q.model_dump(by_alias=True) for q in incoming.questions],
+            flags=flags,
+            started_at=clamp(incoming.started_at),
+            updated_at=updated,
+            submitted_at=submitted,
+            correct=incoming.correct if submitted else None,
+            total=incoming.total if submitted else None,
+            passed=incoming.passed if submitted else None,
+        )
+        session.add(row)
+        session.flush()
+        for qid, ans in answers.items():
+            session.add(_answer_row(uid, row.id, qid, ans, clamp))
+        return
+    if row.submitted_at is not None:
+        return
+
+    current = {
+        a.question_id: a
+        for a in session.scalars(
+            select(FinalAnswer).where(
+                FinalAnswer.user_id == uid, FinalAnswer.attempt_row_id == row.id
+            )
+        )
+    }
+    if submitted is not None:
+        # The submitted copy is what the learner saw scored: take it whole.
+        keep: dict[str, FinalAnswerModel] = answers
+    elif updated >= row.updated_at:
+        # Later copy: its answers stand, plus any answer changed here after it.
+        keep = dict(answers)
+        for qid, a in current.items():
+            newer = qid not in keep or a.at > keep[qid].at
+            if a.at > updated and newer:
+                keep[qid] = FinalAnswerModel(answer=list(a.answer), at=a.at)
+        row.flags, row.updated_at = flags, updated
+    else:
+        # Earlier copy: only its answers that are newer than ours.
+        keep = {q: FinalAnswerModel(answer=list(a.answer), at=a.at) for q, a in current.items()}
+        for qid, ans in answers.items():
+            if qid not in keep or ans.at > keep[qid].at:
+                keep[qid] = ans
+
+    for qid, a in current.items():
+        if qid not in keep:
+            session.delete(a)
+    for qid, ans in keep.items():
+        cur = current.get(qid)
+        if cur is None:
+            session.add(_answer_row(uid, row.id, qid, ans, clamp))
+        else:
+            cur.answer, cur.at = ans.answer, clamp(ans.at)
+    if submitted is not None:
+        row.submitted_at, row.updated_at = submitted, max(row.updated_at, updated)
+        row.correct, row.total, row.passed = incoming.correct, incoming.total, incoming.passed
+        row.flags = flags
+
+
+def _questions(row: FinalAttempt) -> list[FinalQuestionModel]:
+    return [FinalQuestionModel.model_validate(q) for q in row.questions]
+
+
+def _answer_row(
+    uid: int,
+    attempt_row_id: int,
+    qid: str,
+    ans: FinalAnswerModel,
+    clamp: Callable[[datetime], datetime],
+) -> FinalAnswer:
+    return FinalAnswer(
+        user_id=uid,
+        attempt_row_id=attempt_row_id,
+        question_id=qid,
+        answer=ans.answer,
+        at=clamp(ans.at),
+    )
+
+
+def _trim_finals(session: Session, uid: int) -> None:
+    """Keep MAX_FINALS attempts: the oldest submitted ones go first (as in the browser)."""
+    keep = (
+        select(FinalAttempt.id)
+        .where(FinalAttempt.user_id == uid)
+        .order_by(FinalAttempt.submitted_at.is_(None).desc(), FinalAttempt.started_at.desc())
+        .limit(MAX_FINALS)
+    )
+    session.execute(
+        delete(FinalAttempt).where(FinalAttempt.user_id == uid, FinalAttempt.id.not_in(keep))
+    )
 
 
 def _trim_exams(session: Session, uid: int) -> None:
