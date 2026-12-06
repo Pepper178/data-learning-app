@@ -8,7 +8,7 @@ steps:
       docker exec af airflow db migrate > /dev/null 2>&1
       docker exec af airflow version 2>/dev/null
     expected: |-
-      (recorded by the lab runner)
+      3.4.0
 
   - title: See the data interval of each schedule
     purpose: Ask three timetables for their first run after 1 Dec. A plain cron string gives a zero-length interval in Airflow 3.
@@ -30,7 +30,9 @@ steps:
           print(f"{name:16} runs {fmt(i.run_after)}  loads {fmt(i.data_interval.start)} -> {fmt(i.data_interval.end)}")
       EOF2
     expected: |-
-      (recorded by the lab runner)
+      cron string      runs 01 Dec 02:00  loads 01 Dec 02:00 -> 01 Dec 02:00
+      cron + interval  runs 01 Dec 02:00  loads 30 Nov 02:00 -> 01 Dec 02:00
+      data interval    runs 02 Dec 02:00  loads 01 Dec 02:00 -> 02 Dec 02:00
 
   - title: Break it - an appending load run twice
     purpose: Load one day of payments (1,200 rows) by appending, then rerun the same day as a retry or a clear would. The day doubles.
@@ -60,7 +62,7 @@ steps:
       for run in 1 2; do docker exec af airflow dags test payments_append 2026-12-04 > /dev/null 2>&1; done
       docker exec af python -c "import sqlite3; print('rows for 2026-12-04:', sqlite3.connect('/tmp/lab.db').execute(\"SELECT count(*) FROM payments_daily WHERE day = '2026-12-04'\").fetchone()[0])"
     expected: |-
-      (recorded by the lab runner)
+      rows for 2026-12-04: 2400
 
   - title: Fix it - replace the day in one transaction
     purpose: Delete and insert the day inside one transaction. Running it twice leaves 1,200 rows.
@@ -86,7 +88,7 @@ steps:
       for run in 1 2; do docker exec af airflow dags test payments_replace 2026-12-04 > /dev/null 2>&1; done
       docker exec af python -c "import sqlite3; print('rows for 2026-12-04:', sqlite3.connect('/tmp/lab.db').execute(\"SELECT count(*) FROM payments_daily WHERE day = '2026-12-04'\").fetchone()[0])"
     expected: |-
-      (recorded by the lab runner)
+      rows for 2026-12-04: 1200
 
   - title: Watch trigger rules react to a failure
     purpose: A load fails on purpose. See which downstream tasks run, skip or become upstream_failed under four trigger rules.
@@ -119,9 +121,13 @@ steps:
       EOF2
       docker exec af airflow dags reserialize > /dev/null 2>&1
       docker exec af airflow dags test rules 2026-12-04 > /dev/null 2>&1
-      docker exec af airflow tasks states-for-dag-run rules "$(docker exec af airflow dags list-runs rules -o plain 2>/dev/null | awk 'NR==2 {print $2}')" -o plain 2>/dev/null | awk '{print $3, $6}' | sort
+      docker exec af airflow tasks states-for-dag-run rules "$(docker exec af airflow dags list-runs rules -o plain 2>/dev/null | awk 'NR==2 {print $2}')" -o plain 2>/dev/null | awk 'NR > 1 {print $3, $4}' | sort
     expected: |-
-      (recorded by the lab runner)
+      alert success
+      cleanup success
+      load failed
+      publish upstream_failed
+      report upstream_failed
 
   - title: Clean up
     purpose: Remove the lab container.

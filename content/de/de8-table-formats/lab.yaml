@@ -27,7 +27,8 @@ steps:
       print("Iceberg", spark.sparkContext._jvm.org.apache.iceberg.IcebergBuild.version())
       EOF2
     expected: |-
-      (recorded by the lab runner)
+      Spark 4.1.4
+      Iceberg 1.12.0
 
   - title: Create a partitioned orders table
     purpose: Create orders partitioned by days(order_ts), load 30 days in one commit, and read the files and snapshots metadata tables.
@@ -45,7 +46,17 @@ steps:
       spark.sql("SELECT operation, summary['added-records'] AS added FROM lake.sales.orders.snapshots").show()
       EOF2
     expected: |-
-      (recorded by the lab runner)
+      +-----+----------+
+      |files|partitions|
+      +-----+----------+
+      |   30|        30|
+      +-----+----------+
+
+      +---------+------+
+      |operation| added|
+      +---------+------+
+      |   append|300000|
+      +---------+------+
 
   - title: Time travel past a bad update
     purpose: Zero out one day's totals by mistake, read the table as it was before, then roll back.
@@ -62,7 +73,23 @@ steps:
       spark.sql(q.format("")).show()
       EOF2
     expected: |-
-      (recorded by the lab runner)
+      +--------------+
+      |revenue_15_nov|
+      +--------------+
+      |          0.00|
+      +--------------+
+
+      +--------------+
+      |revenue_15_nov|
+      +--------------+
+      |     509000.00|
+      +--------------+
+
+      +--------------+
+      |revenue_15_nov|
+      +--------------+
+      |     509000.00|
+      +--------------+
 
   - title: Copy-on-write and merge-on-read deletes
     purpose: Delete one customer with each mode and compare what the commit wrote.
@@ -82,7 +109,19 @@ steps:
       print("merge-on-read:"); last()
       EOF2
     expected: |-
-      (recorded by the lab runner)
+      copy-on-write:
+      +----------------+------------------+------------------+
+      |added_data_files|removed_data_files|added_delete_files|
+      +----------------+------------------+------------------+
+      |               3|                 3|              NULL|
+      +----------------+------------------+------------------+
+
+      merge-on-read:
+      +----------------+------------------+------------------+
+      |added_data_files|removed_data_files|added_delete_files|
+      +----------------+------------------+------------------+
+      |            NULL|              NULL|                 3|
+      +----------------+------------------+------------------+
 
   - title: Compact many small files
     purpose: Append 40 tiny batches like a streaming job, then run rewrite_data_files and count the files again.
@@ -100,7 +139,23 @@ steps:
       spark.sql(files).show()
       EOF2
     expected: |-
-      (recorded by the lab runner)
+      +---------------+
+      |files_on_30_nov|
+      +---------------+
+      |             41|
+      +---------------+
+
+      +--------------------------+----------------------+
+      |rewritten_data_files_count|added_data_files_count|
+      +--------------------------+----------------------+
+      |                        41|                     1|
+      +--------------------------+----------------------+
+
+      +---------------+
+      |files_on_30_nov|
+      +---------------+
+      |              1|
+      +---------------+
 
   - title: Break it - expire snapshots, then time travel
     purpose: Expire every snapshot but the latest, then try to read the first snapshot. It is gone.
@@ -121,7 +176,9 @@ steps:
           sys.exit(1)
       EOF2
     expected: |-
-      (recorded by the lab runner)
+      snapshots before: 45
+      snapshots after: 1
+      time travel failed: Cannot find snapshot with ID 6662453727065845074
 
   - title: Clean up
     purpose: Remove the lab container.

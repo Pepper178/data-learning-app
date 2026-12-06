@@ -8,7 +8,8 @@ steps:
       until docker exec k3s kubectl get nodes 2>/dev/null | grep -q " Ready"; do sleep 2; done
       docker exec k3s kubectl get nodes -o custom-columns=STATUS:.status.conditions[-1].type,VERSION:.status.nodeInfo.kubeletVersion
     expected: |-
-      (recorded by the lab runner)
+      STATUS   VERSION
+      Ready    v1.37.3+k3s1
 
   - title: Watch the reconcile loop
     purpose: Create a Deployment of 3 pods, delete one, and see the controller create a replacement with a new name.
@@ -20,10 +21,11 @@ steps:
       sleep 5
       docker exec k3s kubectl rollout status deployment/orders-api --timeout=120s > /dev/null
       docker exec k3s kubectl get pods -l app=orders-api -o name | sort > /tmp/after
-      echo "running: $(wc -l < /tmp/after)"
+      echo "ready replicas: $(docker exec k3s kubectl get deployment orders-api -o jsonpath='{.status.readyReplicas}')"
       echo "new pods: $(comm -13 /tmp/before /tmp/after | wc -l)"
     expected: |-
-      (recorded by the lab runner)
+      ready replicas: 3
+      new pods: 1
 
   - title: Break it - go past a memory limit
     purpose: Run a pod with a 64Mi memory limit that tries to hold 200 MB, and read its status and last state.
@@ -45,7 +47,7 @@ steps:
       docker exec k3s kubectl get pod greedy -o jsonpath='{.status.containerStatuses[0].state.terminated.reason} exit {.status.containerStatuses[0].state.terminated.exitCode}{"\n"}'
       exit 1
     expected: |-
-      (recorded by the lab runner)
+      OOMKilled exit 137
 
   - title: Only Ready pods get traffic
     purpose: Put a Service in front of pods whose readiness probe fails, and see that it has no endpoints.
@@ -73,7 +75,9 @@ steps:
       docker exec k3s kubectl get pods -l app=catalog --no-headers | awk '{print "pod READY", $2, $3}'
       echo "endpoints: $(docker exec k3s kubectl get endpointslices -l kubernetes.io/service-name=catalog -o jsonpath='{.items[*].endpoints[?(@.conditions.ready==true)].addresses[0]}' | wc -w)"
     expected: |-
-      (recorded by the lab runner)
+      pod READY 0/1 Running
+      pod READY 0/1 Running
+      endpoints: 0
 
   - title: Fix it - make one pod ready
     purpose: Create the file the probe checks in one pod, and see that pod join the Service.
@@ -82,7 +86,7 @@ steps:
       sleep 6
       echo "endpoints: $(docker exec k3s kubectl get endpointslices -l kubernetes.io/service-name=catalog -o jsonpath='{.items[*].endpoints[?(@.conditions.ready==true)].addresses[0]}' | wc -w)"
     expected: |-
-      (recorded by the lab runner)
+      endpoints: 1
 
   - title: Clean up
     purpose: Remove the cluster container.
