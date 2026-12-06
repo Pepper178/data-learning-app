@@ -88,6 +88,107 @@ steps:
     expected: |-
       endpoints: 1
 
+  - title: Every pod can reach every pod
+    purpose: Start a small web server and two client pods, airflow and notebook. With no NetworkPolicy, both clients reach the server.
+    command: |
+      docker exec k3s kubectl create deployment web --image=busybox:1.37 -- httpd -f -p 8080 -h /etc > /dev/null
+      docker exec k3s kubectl expose deployment web --port 8080 > /dev/null
+      docker exec k3s kubectl run airflow --image=busybox:1.37 --labels app=airflow-worker -- sleep infinity > /dev/null
+      docker exec k3s kubectl run notebook --image=busybox:1.37 --labels app=notebook -- sleep infinity > /dev/null
+      docker exec k3s kubectl rollout status deployment/web --timeout=120s > /dev/null
+      docker exec k3s kubectl wait --for=condition=Ready pod/airflow pod/notebook --timeout=120s > /dev/null
+      for c in airflow notebook; do
+        if docker exec k3s kubectl exec $c -- wget -q -T 3 -O /dev/null http://web:8080/hostname 2>/dev/null; then echo "$c -> web: allowed"; else echo "$c -> web: blocked"; fi
+      done
+    expected: |-
+      airflow -> web: allowed
+      notebook -> web: allowed
+
+  - title: Break it - deny all ingress
+    purpose: Add a deny-all ingress policy to the namespace. Both clients are now blocked.
+    command: |
+      docker exec -i k3s kubectl apply -f - > /dev/null <<'EOF2'
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata: { name: deny-all-ingress }
+      spec:
+        podSelector: {}
+        policyTypes: [Ingress]
+        ingress: []
+      EOF2
+      sleep 5
+      for c in airflow notebook; do
+        if docker exec k3s kubectl exec $c -- wget -q -T 3 -O /dev/null http://web:8080/hostname 2>/dev/null; then echo "$c -> web: allowed"; else echo "$c -> web: blocked"; fi
+      done
+    expected: |-
+      airflow -> web: blocked
+      notebook -> web: blocked
+
+  - title: Fix it - allow only airflow
+    purpose: Allow pods labelled app=airflow-worker into the web pods on port 8080. Policies add up, so airflow passes and notebook stays blocked.
+    command: |
+      docker exec -i k3s kubectl apply -f - > /dev/null <<'EOF2'
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata: { name: web-from-airflow }
+      spec:
+        podSelector: { matchLabels: { app: web } }
+        ingress:
+          - from:
+              - podSelector: { matchLabels: { app: airflow-worker } }
+            ports: [{ protocol: TCP, port: 8080 }]
+      EOF2
+      sleep 5
+      for c in airflow notebook; do
+        if docker exec k3s kubectl exec $c -- wget -q -T 3 -O /dev/null http://web:8080/hostname 2>/dev/null; then echo "$c -> web: allowed"; else echo "$c -> web: blocked"; fi
+      done
+    expected: |-
+      airflow -> web: allowed
+      notebook -> web: blocked
+
+  - title: Break it - deny all egress
+    purpose: Deny all egress from the airflow pod. Its name lookup for web is blocked first, so the call fails before any connection.
+    command: |
+      docker exec -i k3s kubectl apply -f - > /dev/null <<'EOF2'
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata: { name: airflow-egress }
+      spec:
+        podSelector: { matchLabels: { app: airflow-worker } }
+        policyTypes: [Egress]
+        egress: []
+      EOF2
+      sleep 5
+      docker exec k3s kubectl exec airflow -- wget -q -T 3 -O /dev/null http://web:8080/hostname 2>&1 | head -1
+    expected: |-
+      wget: bad address 'web:8080'
+
+  - title: Fix it - allow DNS and the web pods
+    purpose: Replace the egress policy with one that allows DNS to kube-system on port 53 and traffic to the web pods on 8080.
+    command: |
+      docker exec -i k3s kubectl apply -f - > /dev/null <<'EOF2'
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata: { name: airflow-egress }
+      spec:
+        podSelector: { matchLabels: { app: airflow-worker } }
+        policyTypes: [Egress]
+        egress:
+          - to:
+              - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+            ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+          - to:
+              - podSelector: { matchLabels: { app: web } }
+            ports: [{ protocol: TCP, port: 8080 }]
+      EOF2
+      sleep 5
+      for c in airflow notebook; do
+        if docker exec k3s kubectl exec $c -- wget -q -T 3 -O /dev/null http://web:8080/hostname 2>/dev/null; then echo "$c -> web: allowed"; else echo "$c -> web: blocked"; fi
+      done
+    expected: |-
+      airflow -> web: allowed
+      notebook -> web: blocked
+
   - title: Clean up
     purpose: Remove the cluster container.
     command: |

@@ -1,0 +1,261 @@
+id: op4-kubernetes/07-network-policies
+title: Network policies between pods
+minutes: 15
+source: { id: k8s-patterns-2e, sections: ['ch. 24'] }
+steps:
+  - part: learn
+    title: Every pod can reach every pod
+    body: |
+      A Kubernetes cluster has a flat network: by default any pod can open a connection to
+      any other pod, in any namespace, and to the internet.
+
+      A **NetworkPolicy** is a firewall for pods. It picks pods by **label** in its own
+      namespace and says which traffic they may receive (**ingress**) or send (**egress**).
+
+      The network plugin (CNI) enforces it. Calico and Cilium do; Flannel alone does not, and a
+      policy there is accepted but changes nothing.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A new namespace `data` holds Postgres for Airflow. No NetworkPolicy exists anywhere. Which
+        pods can connect to Postgres on 5432?
+      hint: What is the default with no policy?
+      options:
+        - text: Every pod in the cluster, from any namespace
+          correct: true
+          why: Without a policy that selects Postgres, all ingress to it is allowed.
+        - text: Only the pods that run in the data namespace
+          correct: false
+          why: Namespaces do not isolate network traffic on their own.
+        - text: Only pods that the Postgres Service selects
+          correct: false
+          why: A Service routes traffic to pods; it does not filter who connects.
+        - text: No pod, until a policy opens port 5432
+          correct: false
+          why: Kubernetes allows all traffic until a policy selects the pod.
+
+  - part: learn
+    title: Selectors say who may connect
+    body: |
+      ```yaml
+      kind: NetworkPolicy
+      metadata: { name: postgres-from-airflow, namespace: data }
+      spec:
+        podSelector: { matchLabels: { app: postgres } }
+        ingress:
+          - from:
+              - podSelector: { matchLabels: { app: airflow-worker } }
+            ports: [{ protocol: TCP, port: 5432 }]
+      ```
+
+      - `podSelector` at the top picks the protected pods; once selected, they accept only
+        what some policy allows.
+      - `from` can hold a `podSelector`, a `namespaceSelector` (pods in other namespaces) and
+        an `ipBlock` (address ranges).
+      - Policies **add up**: traffic passes if any policy allows it. There are no deny rules.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Postgres in `data` has the policy that allows `app: airflow-worker` on 5432. A Trino pod in
+        the same namespace now gets connection timeouts to Postgres. Why?
+      hint: Which pods does the policy allow in?
+      options:
+        - text: Postgres is selected, and only airflow is allowed
+          correct: true
+          why: Once a policy selects Postgres, any source not allowed by some policy is dropped.
+        - text: Trino must run in another namespace to connect
+          correct: false
+          why: The namespace does not matter; Trino matches no allow rule.
+        - text: The policy denies Trino by name in its rules
+          correct: false
+          why: Policies have no deny rules; Trino is simply not allowed.
+        - text: Port 5432 is closed for every pod by default
+          correct: false
+          why: Ports are open until a policy selects the pod.
+
+  - part: learn
+    title: Start from deny all
+    body: |
+      Allowing traffic pod by pod works until someone forgets a pod. Start each namespace with a
+      **default deny**, then allow what each app needs:
+
+      ```yaml
+      kind: NetworkPolicy
+      metadata: { name: deny-all-ingress, namespace: data }
+      spec:
+        podSelector: {}
+        policyTypes: [Ingress]
+        ingress: []
+      ```
+
+      An empty `podSelector` selects every pod in the namespace. `ingress: []` allows nothing.
+      Careful: `ingress: [{}]` is the opposite; one empty rule allows everything.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You add a policy with `podSelector: {}` and `ingress: [{}]` to `data`, meaning to block
+        everything. A port scan from another namespace still reaches every pod. Why?
+      hint: What does one empty rule match?
+      options:
+        - text: One empty rule allows all traffic in
+          correct: true
+          why: An empty rule matches every source; an empty list would allow none.
+        - text: Empty selectors are ignored by the CNI
+          correct: false
+          why: An empty podSelector selects every pod in the namespace.
+        - text: Policies need a day to reach every node
+          correct: false
+          why: Policies take effect within seconds.
+        - text: Scans use UDP, which policies never filter
+          correct: false
+          why: Policies filter TCP, UDP and SCTP ports.
+
+  - part: learn
+    title: Egress and DNS
+    body: |
+      Egress rules work the same way for traffic a pod sends. Two traps:
+
+      - A policy with only `egress` rules must set `policyTypes: [Egress]`. Without it the
+        policy also counts as an ingress policy with no rules, and blocks all incoming traffic.
+      - Denying all egress also blocks **DNS** to CoreDNS in `kube-system` on port 53, so
+        every connection by Service name fails. Allow UDP and TCP 53 first.
+
+      A practical default: allow egress inside the cluster and DNS, block the internet, and open
+      `ipBlock` ranges only for pods that call outside APIs.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After you add a deny-all egress policy to `data`, Airflow tasks fail with `could not
+        translate host name "postgres"`. The allow rule to Postgres on 5432 exists. What is
+        missing?
+      hint: What happens before the TCP connection?
+      options:
+        - text: An egress rule to DNS on port 53 in kube-system
+          correct: true
+          why: The name lookup is blocked, so the connection to 5432 never starts.
+        - text: An ingress rule on Postgres for port 53 traffic
+          correct: false
+          why: Postgres does not answer DNS; CoreDNS in kube-system does.
+        - text: A restart of every Airflow pod after the change
+          correct: false
+          why: Policies apply to running pods; a restart changes nothing.
+        - text: A longer connect timeout on the Airflow tasks
+          correct: false
+          why: The lookup is blocked, so waiting longer does not help.
+
+  - part: see
+    title: Try policies on four connections
+    body: >-
+      Add a deny-all ingress policy, allow airflow-worker to reach Postgres, change the egress
+      mode, and switch off enforcement. Watch which connections pass and why the others fail.
+    visual: k8s-network-policy
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Airflow in namespace `orchestration` must reach Postgres in `data` on 5432. `data`
+          has deny-all ingress. Which `from` entry do you add to the Postgres policy?
+        hint: The source pods live in another namespace.
+        options:
+          - text: namespaceSelector and podSelector in one entry
+            correct: true
+            why: In one entry both must match, so only Airflow pods in orchestration pass.
+          - text: A podSelector for app airflow-worker alone
+            correct: false
+            why: Alone, a podSelector matches pods in the policy's own namespace only.
+          - text: A namespaceSelector for orchestration alone
+            correct: false
+            why: It works, but lets every pod in that namespace reach Postgres.
+          - text: An ipBlock with the current Airflow pod IPs
+            correct: false
+            why: Pod IPs change whenever pods are recreated.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A cluster uses Flannel alone. The team applies deny-all policies to every namespace,
+          and `kubectl get networkpolicy` lists them, yet a test pod still reaches everything.
+          Why?
+        hint: Who enforces the policies?
+        options:
+          - text: Flannel accepts policies but does not enforce them
+            correct: true
+            why: The API stores the objects; only a CNI with policy support blocks traffic.
+          - text: Deny-all policies apply only to new namespaces
+            correct: false
+            why: Policies apply to all selected pods, old and new.
+          - text: Test pods run in kube-system, which is exempt
+            correct: false
+            why: kube-system has no exemption; nothing is enforced at all.
+          - text: Policies need a cluster restart to take effect
+            correct: false
+            why: An enforcing CNI applies policies within seconds.
+
+      - level: 4
+        type: single
+        prompt: >-
+          You add an egress-only policy to `data` to block the internet, with an `egress` list and
+          no `policyTypes`. Right after, the Postgres pod rejects all incoming connections. Why?
+        hint: Which types does Kubernetes assume when egress is present?
+        options:
+          - text: It became an ingress policy too, allowing nothing
+            correct: true
+            why: Without policyTypes, an egress section means Ingress and Egress, with no ingress rules.
+          - text: Egress rules always block the replies to pods
+            correct: false
+            why: Replies to allowed connections pass; the ingress side was the problem.
+          - text: Postgres needs internet access to accept clients
+            correct: false
+            why: Postgres accepts in-cluster clients without the internet.
+          - text: The CNI treats a missing field as deny all
+            correct: false
+            why: Kubernetes sets the default from the sections present.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You secure namespace `data`: Airflow, Trino and a notebook pod, Postgres and MinIO. Only
+          Airflow and Trino should use Postgres; only MinIO may call an outside backup bucket. What
+          do you set?
+        hint: Default deny, then allow each need.
+        options:
+          - text: Deny all, then allow each path plus DNS
+            correct: true
+            why: Every pod starts closed; each needed path, DNS and MinIO's egress are opened.
+          - text: One policy that blocks the notebook pod only
+            correct: false
+            why: Policies cannot deny, and new pods would be open by default.
+          - text: Separate namespaces with no policies at all
+            correct: false
+            why: Namespaces alone do not stop traffic between pods.
+          - text: Deny all egress and ingress with no allows
+            correct: false
+            why: Nothing would work, not even DNS lookups.
+
+  - part: recap
+    cards:
+      - title: Default
+        items:
+          - No policy selects a pod = all traffic allowed
+          - Policies are namespaced and select pods by label
+          - The CNI must enforce them (Calico, Cilium; not Flannel alone)
+      - title: Rules
+        items:
+          - 'from/to: podSelector, namespaceSelector, ipBlock; plus ports'
+          - Policies add up; there are no deny rules
+          - 'Pod and namespace selectors in one entry = both must match'
+      - title: Deny all
+        items:
+          - '`podSelector: {}` selects every pod'
+          - '`ingress: []` allows nothing; `[{}]` allows everything'
+      - title: Egress
+        items:
+          - 'Egress-only policy: set `policyTypes: [Egress]`'
+          - Allow DNS on UDP and TCP 53 before denying egress
+          - Open ipBlock ranges only for pods that call out

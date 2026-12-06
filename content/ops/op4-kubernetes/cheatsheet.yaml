@@ -32,3 +32,9 @@ cards:
       - '`get pods` → `describe pod` → `logs --previous` → `get events`'
       - 'Pending: scheduling or PVC; ImagePullBackOff: name or pull secret'
       - 'Forbidden: RBAC; check with `kubectl auth can-i`'
+  - title: Network policies
+    items:
+      - 'No policy = all traffic allowed; policies select pods by label and add up'
+      - 'Deny all: `podSelector: {}` with `ingress: []`; `[{}]` allows everything'
+      - 'Egress-only needs `policyTypes: [Egress]`; allow DNS on 53 first'
+      - 'Only an enforcing CNI blocks traffic (Calico, Cilium; not Flannel alone)'

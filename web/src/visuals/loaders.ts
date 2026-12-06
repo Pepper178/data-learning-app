@@ -40,6 +40,7 @@ export const loaders = {
   'k8s-statefulset-volumes': () => import('./k8s-statefulset-volumes.tsx'),
   'k8s-cronjob-concurrency': () => import('./k8s-cronjob-concurrency.tsx'),
   'k8s-rolling-update': () => import('./k8s-rolling-update.tsx'),
+  'k8s-network-policy': () => import('./k8s-network-policy.tsx'),
   'k8s-pod-debug': () => import('./k8s-pod-debug.tsx'),
   'spark-small-files': () => import('./spark-small-files.tsx'),
   'spark-watermark': () => import('./spark-watermark.tsx'),

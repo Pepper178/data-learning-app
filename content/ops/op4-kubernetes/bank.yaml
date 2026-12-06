@@ -293,3 +293,66 @@ questions:
       - text: Raise the batch's limits to finish faster
         correct: false
         why: It would take even more from the API.
+
+  - id: netpol-label-typo
+    level: 2
+    type: single
+    prompt: >-
+      A policy allows `app: airflow-worker` into Postgres. New Airflow worker pods are labelled
+      `app: airflow-workers` after a chart change, and their connections now time out. Why?
+    hint: How does the policy find the allowed pods?
+    options:
+      - text: The label no longer matches the allow rule
+        correct: true
+        why: Policies select by label, so the renamed pods match no allow rule.
+      - text: Postgres blocks pods started after the policy
+        correct: false
+        why: Policies apply by label, whenever the pod started.
+      - text: The chart change removed the Postgres Service
+        correct: false
+        why: Timeouts with an existing Service point to the policy.
+      - text: Worker pods need a new pod IP in the policy
+        correct: false
+        why: The rule uses a label selector, not pod IPs.
+
+  - id: netpol-or-vs-and
+    level: 3
+    type: single
+    prompt: >-
+      A policy on Postgres lists two `from` entries, a `namespaceSelector` for `team: analytics` and
+      a `podSelector` for `app: trino`. A notebook in the analytics namespace connects. Why?
+    hint: Are two entries combined with AND or OR?
+    options:
+      - text: Two entries are ORed; the namespace one is enough
+        correct: true
+        why: Each entry allows on its own; put both selectors in one entry to require both.
+      - text: Notebooks are exempt from every network policy
+        correct: false
+        why: No pod type is exempt from policies that select its target.
+      - text: namespaceSelector rules always win over pods
+        correct: false
+        why: Rules are not ranked; each entry allows on its own.
+      - text: The podSelector matches every pod by default here
+        correct: false
+        why: It matches only app trino; the namespace entry let the notebook in.
+
+  - id: netpol-egress-partner
+    level: 4
+    type: single
+    prompt: >-
+      `data` allows egress only inside the cluster and to DNS. A new export task must upload to a
+      partner SFTP server at 203.0.113.10. Other pods must stay off the internet. What do you add?
+    hint: Open one path for one set of pods.
+    options:
+      - text: An egress rule for the export pods to that IP
+        correct: true
+        why: An ipBlock for 203.0.113.10/32 on port 22, selected by the export pods' label.
+      - text: Remove the egress policy from the namespace
+        correct: false
+        why: Every pod would reach the internet again.
+      - text: An ingress rule on the SFTP server's side
+        correct: false
+        why: The partner server is outside the cluster; its rules are not yours.
+      - text: A Service that points at the partner's IP
+        correct: false
+        why: A Service does not bypass the egress policy.

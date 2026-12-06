@@ -209,6 +209,11 @@ export const registry = {
     description:
       'Four broken pods: Pending, ImagePullBackOff, CrashLoopBackOff, and a pod that keeps restarting. For each, the output of kubectl get pods, kubectl describe pod and kubectl logs with previous, and the cause they point to: requests too high, a missing pull secret, a wrong password, and an OOM kill with exit code 137.',
   },
+  'k8s-network-policy': {
+    title: 'Network policies, connection by connection',
+    description:
+      'Namespace data runs airflow-worker, a notebook and postgres. Four connections are tried: two into postgres on port 5432, a DNS lookup, and a call to a partner API outside the cluster. Toggles add a deny-all ingress policy, an allow rule from airflow-worker to postgres, an egress mode (open, deny all, or cluster plus DNS), and whether the network plugin enforces policies. Each connection shows allowed or blocked and why: deny all egress also blocks DNS, so calls by Service name fail.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
