@@ -9,6 +9,8 @@ LOCAL := $(if $(wildcard compose.local.yaml),-f compose.local.yaml)
 IMAGE_TAG ?= $(shell cat .image-tag 2>/dev/null || echo local)
 export IMAGE_TAG
 COMPOSE := docker compose --env-file $(ENV_FILE) -f compose.yaml $(LOCAL)
+# Dev uses its own subnets (dev-* and test-user targets), so it can run next to prod.
+DEV_NET := NET_INTERNAL=172.30.251 NET_EDGE=172.31.251
 DEV := docker compose --env-file $(ENV_FILE) -f compose.yaml -f compose.build.yaml -f compose.dev.yaml $(LOCAL)
 SVC ?=
 TAG ?=
@@ -49,10 +51,10 @@ build:
 	docker compose --env-file $(ENV_FILE) -f compose.yaml -f compose.build.yaml build
 
 dev-up:
-	$(DEV) up -d --build --wait
+	$(DEV_NET) $(DEV) up -d --build --wait
 
 dev-down:
-	$(DEV) down
+	$(DEV_NET) $(DEV) down
 
 # Re-run the idempotent role and database setup (e.g. after rotating passwords).
 db-init:
@@ -78,4 +80,4 @@ admin-url:
 
 # Dev only: a password user for the end-to-end tests (make test-user TEST_USER=e2e TEST_PASS=...).
 test-user:
-	COMPOSE="$(DEV)" keycloak/create-test-user.sh $(TEST_USER) $(TEST_PASS)
+	$(DEV_NET) COMPOSE="$(DEV)" keycloak/create-test-user.sh $(TEST_USER) $(TEST_PASS)
