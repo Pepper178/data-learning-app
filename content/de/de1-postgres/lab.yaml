@@ -1,0 +1,179 @@
+image: postgres:18.7
+steps:
+  - title: Start PostgreSQL 18
+    purpose: Run a throwaway PostgreSQL 18.7 server and wait until it accepts connections.
+    command: |
+      docker run -d --name pg -e POSTGRES_PASSWORD=lab postgres:18.7 > /dev/null
+      until docker exec pg pg_isready -h 127.0.0.1 -q; do sleep 1; done
+      docker exec pg psql -U postgres -tAc "SELECT split_part(version(), ' ', 2)"
+    expected: |-
+      Unable to find image 'postgres:18.7' locally
+      18.7: Pulling from library/postgres
+      7cb67b3b537a: Pulling fs layer
+      0f12a37b90bb: Pulling fs layer
+      84a852dae169: Pulling fs layer
+      7fe3468bf416: Pulling fs layer
+      8e4857f35fce: Pulling fs layer
+      1c59edd7eb40: Pulling fs layer
+      a1361b767ece: Pulling fs layer
+      0afa8bd0fe3a: Pulling fs layer
+      40748add9f4f: Pulling fs layer
+      c1436cf65049: Pulling fs layer
+      edf2405c6afe: Pulling fs layer
+      61061a425fb0: Pulling fs layer
+      8e4857f35fce: Download complete
+      1c59edd7eb40: Download complete
+      7fe3468bf416: Download complete
+      84a852dae169: Download complete
+      7cb67b3b537a: Download complete
+      a1361b767ece: Download complete
+      0afa8bd0fe3a: Download complete
+      0f12a37b90bb: Download complete
+      61061a425fb0: Download complete
+      c1436cf65049: Download complete
+      59e8b6ceb028: Download complete
+      3c65b9afb00e: Download complete
+      40748add9f4f: Download complete
+      8e4857f35fce: Pull complete
+      40748add9f4f: Pull complete
+      0f12a37b90bb: Pull complete
+      c1436cf65049: Pull complete
+      7fe3468bf416: Pull complete
+      84a852dae169: Pull complete
+      a1361b767ece: Pull complete
+      0afa8bd0fe3a: Pull complete
+      edf2405c6afe: Download complete
+      1c59edd7eb40: Pull complete
+      7cb67b3b537a: Pull complete
+      61061a425fb0: Pull complete
+      edf2405c6afe: Pull complete
+      Digest: sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+      Status: Downloaded newer image for postgres:18.7
+      18.7
+
+  - title: Create a small inventory table
+    purpose: Load 1,000 products with full pages (fillfactor 100) and look at their ctids.
+    command: |
+      docker exec pg psql -U postgres -q -c "
+        CREATE TABLE inventory (product_id int PRIMARY KEY, qty int NOT NULL);
+        INSERT INTO inventory SELECT g, 100 FROM generate_series(1, 1000) g;"
+      docker exec pg psql -U postgres -c "
+        SELECT ctid, product_id, qty FROM inventory WHERE product_id IN (1, 2, 1000);"
+    expected: |2-
+        ctid  | product_id | qty
+      --------+------------+-----
+       (0,1)  |          1 | 100
+       (0,2)  |          2 | 100
+       (4,96) |       1000 | 100
+      (3 rows)
+
+  - title: Watch an UPDATE write a new version
+    purpose: See the ctid change and the new version's xmin (your xid numbers may differ).
+    command: |
+      docker exec pg psql -U postgres -q -c "UPDATE inventory SET qty = qty - 1 WHERE product_id = 1;"
+      docker exec pg psql -U postgres -c "
+        SELECT ctid, xmin, xmax, product_id, qty FROM inventory WHERE product_id = 1;"
+    expected: |2-
+        ctid  | xmin | xmax | product_id | qty
+      --------+------+------+------------+-----
+       (4,97) |  754 |    0 |          1 |  99
+      (1 row)
+
+  - title: Count HOT updates, then leave room on the pages
+    purpose: Update every row with full pages, then with fillfactor 70; the counters add up, so compare how much each run added.
+    command: |
+      docker exec pg psql -U postgres -q -c "UPDATE inventory SET qty = qty - 1;"
+      docker exec pg psql -U postgres -c "
+        SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = 'inventory';"
+      docker exec pg psql -U postgres -q -c "ALTER TABLE inventory SET (fillfactor = 70);"
+      docker exec pg psql -U postgres -q -c "VACUUM FULL inventory;"
+      docker exec pg psql -U postgres -q -c "UPDATE inventory SET qty = qty - 1;"
+      docker exec pg psql -U postgres -c "
+        SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = 'inventory';"
+    expected: |2-
+       n_tup_upd | n_tup_hot_upd
+      -----------+---------------
+            1001 |             1
+      (1 row)
+
+       n_tup_upd | n_tup_hot_upd
+      -----------+---------------
+            2001 |           461
+      (1 row)
+
+  - title: Open a transaction and walk away
+    purpose: Start a session that reads inventory at Repeatable Read and then sits idle in its transaction.
+    command: |
+      docker exec -d pg sh -c "(echo 'BEGIN ISOLATION LEVEL REPEATABLE READ;'; echo 'SELECT count(*) FROM inventory;'; sleep 900) | psql -U postgres"
+      sleep 2
+      docker exec pg psql -U postgres -c "
+        SELECT state, backend_xmin IS NOT NULL AS holds_snapshot
+        FROM pg_stat_activity
+        WHERE backend_type = 'client backend' AND pid <> pg_backend_pid();"
+    expected: |2-
+              state        | holds_snapshot
+      ---------------------+----------------
+       idle in transaction | t
+      (1 row)
+
+  - title: Break it - vacuum cannot clean up
+    purpose: Update every row, vacuum, and fail if dead tuples remain. This step fails on purpose.
+    command: |
+      docker exec pg psql -U postgres -q -c "CREATE EXTENSION IF NOT EXISTS pgstattuple;"
+      docker exec pg psql -U postgres -q -c "UPDATE inventory SET qty = qty - 1;"
+      docker exec pg psql -U postgres -q -c "VACUUM inventory;"
+      docker exec pg psql -U postgres -v ON_ERROR_STOP=1 -q -c "
+        DO \$\$ DECLARE dead bigint;
+        BEGIN
+          SELECT dead_tuple_count INTO dead FROM pgstattuple('inventory');
+          IF dead > 0 THEN RAISE EXCEPTION 'vacuum left % dead tuples', dead; END IF;
+        END \$\$;"
+    expected: |-
+      ERROR:  vacuum left 1000 dead tuples
+      CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+    fails: true
+
+  - title: Fix it - end the idle transaction and vacuum again
+    purpose: Find the session holding the snapshot, end it, and check that vacuum now removes everything.
+    command: |
+      docker exec pg psql -U postgres -tAc "
+        SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE state = 'idle in transaction';"
+      docker exec pg psql -U postgres -q -c "VACUUM inventory;"
+      docker exec pg psql -U postgres -c "SELECT dead_tuple_count FROM pgstattuple('inventory');"
+    expected: |-
+      t
+       dead_tuple_count
+      ------------------
+                      0
+      (1 row)
+
+  - title: See a stale estimate pick a plan
+    purpose: Change half of a table after ANALYZE and compare the planner's estimate before and after a new ANALYZE.
+    command: |
+      docker exec pg psql -U postgres -q -c "
+        CREATE TABLE orders (id int PRIMARY KEY, status text NOT NULL) WITH (fillfactor = 50, autovacuum_enabled = false);
+        INSERT INTO orders SELECT g, 'paid' FROM generate_series(1, 100000) g;
+        CREATE INDEX ON orders (status);
+        ANALYZE orders;
+        UPDATE orders SET status = 'refunded' WHERE id % 2 = 0;"
+      docker exec pg psql -U postgres -c "EXPLAIN SELECT * FROM orders WHERE status = 'refunded';"
+      docker exec pg psql -U postgres -q -c "ANALYZE orders;"
+      docker exec pg psql -U postgres -c "EXPLAIN SELECT * FROM orders WHERE status = 'refunded';"
+    expected: |2-
+                                         QUERY PLAN
+      --------------------------------------------------------------------------------
+       Index Scan using orders_status_idx on orders  (cost=0.29..4.31 rows=1 width=9)
+         Index Cond: (status = 'refunded'::text)
+      (2 rows)
+
+                                QUERY PLAN
+      --------------------------------------------------------------
+       Seq Scan on orders  (cost=0.00..2337.00 rows=49973 width=10)
+         Filter: (status = 'refunded'::text)
+      (2 rows)
+
+  - title: Clean up
+    purpose: Remove the lab container.
+    command: docker rm -f pg
+    expected: |-
+      pg
