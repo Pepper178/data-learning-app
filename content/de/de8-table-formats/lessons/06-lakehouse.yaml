@@ -189,8 +189,9 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          A maintenance DAG runs `expire_snapshots` with `retain_last => 1` every hour. Since then,
-          a long Spark job that reads `orders` sometimes fails with missing files. Why?
+          A maintenance DAG runs `expire_snapshots` every hour with `older_than` set to one hour
+          ago and `retain_last => 1`. Since then, a long Spark job that reads `orders` sometimes
+          fails with missing files. Why?
         hint: Which snapshot was the long job reading?
         options:
           - text: Expiry deleted files of the snapshot it read

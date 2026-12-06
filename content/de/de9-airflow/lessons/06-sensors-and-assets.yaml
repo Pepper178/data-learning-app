@@ -82,7 +82,8 @@ steps:
       with `&` (all updated) or `|` (any updated). Airflow 2 called these **datasets**.
 
       Airflow learns of the update from the outlet, not from the storage itself. A file written
-      outside Airflow needs a sensor or an asset event sent through the API.
+      outside Airflow needs a sensor, an asset event sent through the API, or an asset watcher
+      listening to a message queue that announces the write.
     check:
       level: 2
       type: single
@@ -91,9 +92,9 @@ steps:
         a Spark job outside Airflow, and `revenue` does not run. Why?
       hint: How does Airflow learn that an asset changed?
       options:
-        - text: Only task outlets or API calls create asset events
+        - text: Nothing told Airflow about the write outside it
           correct: true
-          why: Airflow does not watch the storage; it records events from tasks or the API.
+          why: Airflow does not watch storage; events come from task outlets, the API or watchers.
         - text: Assets update only once per day at midnight
           correct: false
           why: Asset events are recorded on every successful producing task.
@@ -191,7 +192,7 @@ steps:
             why: They hold two slots for up to 8 hours each night.
           - text: An asset schedule on the partner's SFTP path
             correct: false
-            why: Airflow does not see writes made outside it, so the asset never updates.
+            why: Nothing reports the SFTP drop to Airflow, so the asset never updates.
 
   - part: recap
     cards:
@@ -209,5 +210,5 @@ steps:
         items:
           - Producer task lists the asset in outlets
           - '`schedule=[asset]`; combine with & and |'
-          - Writes outside Airflow need a sensor or an API event
+          - Writes outside Airflow need a sensor, an API event or a watcher
           - Called datasets before Airflow 3

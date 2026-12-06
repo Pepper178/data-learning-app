@@ -76,8 +76,9 @@ steps:
       - `maxSurge` (default 25 %): extra pods allowed above the desired count.
       - `maxUnavailable` (default 25 %): pods allowed below it.
 
-      An old pod is removed only when a new one is **Ready**. If new pods never become ready,
-      the rollout stalls and the old version keeps serving. Undo with `kubectl rollout undo`.
+      Up to `maxUnavailable` old pods may go at once; beyond that, an old pod is removed only
+      when a new one is **Ready**. If new pods never become ready, the rollout stalls and most
+      of the old version keeps serving. Undo with `kubectl rollout undo`.
     check:
       level: 2
       type: single

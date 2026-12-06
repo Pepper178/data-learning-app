@@ -260,9 +260,9 @@ questions:
       its service account `cluster-admin` to stop permission errors. What do you propose?
     hint: Only what it needs, only where it needs it.
     options:
-      - text: A Role in jobs for pods and pod logs only
+      - text: A Role in jobs with just the pod rights used
         correct: true
-        why: The operator needs to create, watch and delete pods and read their logs there.
+        why: It needs to create, watch and delete pods, read their logs (and exec for XCom) there.
       - text: cluster-admin, but only during work hours
         correct: false
         why: Any task could still change the whole cluster.
