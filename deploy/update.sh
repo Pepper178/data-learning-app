@@ -17,6 +17,19 @@ LOCAL=()
 [ -f compose.local.yaml ] && LOCAL=(-f compose.local.yaml)
 compose() { docker compose --env-file "${ENV_FILE:-.env}" -f compose.yaml "${LOCAL[@]}" "$@"; }
 
+# Each release is about 2.5 GB of images. After a good deploy, remove this project's
+# older release tags; keep the new one, the previous one (rollback) and `local` (dev).
+# An image still used by a container is skipped. Older tags can be pulled again from GHCR.
+prune_releases() {
+  local keep_new=$1 keep_prev=${2:-} registry=${REGISTRY:-ghcr.io/pepper178} ref tag
+  echo "== removing older release images (keeping ${keep_new:0:7}${keep_prev:+ and ${keep_prev:0:7}})"
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep "^$registry/learn-" | while read -r ref; do
+    tag=${ref##*:}
+    case $tag in "$keep_new" | "$keep_prev" | local) continue ;; esac
+    docker image rm "$ref" >/dev/null 2>&1 && echo "   removed $ref" || true
+  done
+}
+
 # Preflight: settings each enabled profile needs (see .env.example).
 env_val() { grep -E "^$1=" "${ENV_FILE:-.env}" 2>/dev/null | tail -1 | cut -d= -f2-; }
 profiles=",${COMPOSE_PROFILES:-$(env_val COMPOSE_PROFILES)},"
@@ -48,6 +61,7 @@ if IMAGE_TAG=$new compose up -d --wait --wait-timeout 300 --remove-orphans; then
     keycloak/set-admin-url.sh ||
     echo "!! could not set the master realm address; run: make admin-url" >&2
   echo "== deployed $new"
+  prune_releases "$new" "$prev"
   exit 0
 fi
 
