@@ -722,6 +722,8 @@ button {
   display: inline;
   padding: 0;
   text-decoration: underline;
+  /* Keep a licence name and its version together. */
+  white-space: nowrap;
 }
 
 /* ---------- Legal pages (privacy, terms) ---------- */

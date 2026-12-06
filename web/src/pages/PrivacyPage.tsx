@@ -115,12 +115,6 @@ export function PrivacyPage() {
           </li>
         </ul>
 
-        <h2>Children</h2>
-        <p>
-          The site is meant for adults and older students learning a profession. Do not create an
-          account if you are under 16.
-        </p>
-
         <h2>Contact</h2>
         <p>
           Questions or requests about your data: open an issue on{' '}
