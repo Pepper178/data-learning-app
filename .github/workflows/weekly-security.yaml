@@ -1,0 +1,73 @@
+name: weekly-security
+
+# Every Monday: rescan the images that main deploys (new CVEs appear after a build) and run
+# a passive ZAP baseline against the public site. Read-only toward the site: the baseline
+# only crawls and inspects responses. The site URL comes from the repository variable
+# PUBLIC_URL (Settings -> Secrets and variables -> Actions -> Variables).
+on:
+  schedule:
+    - cron: '23 1 * * 1' # Mondays 01:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_VERSION: 0.77.0
+  # zaproxy/zap-stable 2.17.1
+  ZAP_IMAGE: zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+
+jobs:
+  trivy-deployed:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy (checksum-verified)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          t="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSLO "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$t"
+          curl -fsSLO "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt"
+          grep " $t\$" "trivy_${TRIVY_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "$t" trivy
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Trivy on the published images of main (high+, fixable)
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          fail=0
+          for name in postgres keycloak caddy api cloudflared backup; do
+            echo "::group::learn-$name:$GITHUB_SHA"
+            trivy image --severity HIGH,CRITICAL --ignore-unfixed \
+              --ignorefile security/.trivyignore --exit-code 1 "$registry/learn-$name:$GITHUB_SHA" || fail=1
+            echo "::endgroup::"
+          done
+          exit $fail
+
+  zap-baseline:
+    runs-on: ubuntu-24.04
+    if: vars.PUBLIC_URL != ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: ZAP baseline (passive)
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          mkdir -p zap && chmod 777 zap
+          # Exit code reflects ZAP's own WARN/FAIL counts; the check below decides.
+          docker run --rm -v "$PWD/zap:/zap/wrk:rw" -u zap "$ZAP_IMAGE" \
+            zap-baseline.py -t "$PUBLIC_URL" -m 3 -j -J baseline.json -r baseline.html || true
+          test -s zap/baseline.json
+      - name: Medium or higher alerts must be accepted (security/zap-accepted.tsv)
+        run: python3 -I scripts/zap-check.py zap/baseline.json security/zap-accepted.tsv
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: zap-baseline
+          path: zap/
+          retention-days: 30

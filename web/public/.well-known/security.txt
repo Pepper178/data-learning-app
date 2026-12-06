@@ -1,0 +1,5 @@
+# Security contact for Pepper Learn (RFC 9116).
+Contact: https://github.com/Pepper178/data-learning-app/security/advisories/new
+Policy: https://github.com/Pepper178/data-learning-app/blob/main/SECURITY.md
+Preferred-Languages: en, vi
+Expires: 2027-11-30T00:00:00.000Z

@@ -23,6 +23,21 @@ and `learn-cloudflared`.
    Docker log rotation (this restarts Docker once). Run it again any time: it is
    idempotent, and it only adds firewall rules, never removes them.
 
+   **SSH keys only.** Then switch SSH to keys (no passwords, no root login). From your
+   own computer, create a key if you have none and copy it to the VM:
+
+   ```sh
+   ssh-keygen -t ed25519                                   # once, on your computer
+   ssh-copy-id <user>@<vm>                                 # Linux / macOS
+   # Windows PowerShell:
+   type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh <user>@<vm> "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+   ```
+
+   Log in again (`ssh <user>@<vm>`): it must not ask for your account password (a
+   passphrase for the key is fine). Then, in that session, run
+   `sudo deploy/ssh-hardening.sh` and test a new login from a second terminal before
+   closing the first. The script refuses to run while your account has no key.
+
 2. **Images.** If the GHCR packages are private, make them public (package → *Package
    settings* → *Change visibility*; they hold no secrets), or log the VM in once with a
    token that has only `read:packages`: `docker login ghcr.io -u <github-user>`.
@@ -56,7 +71,7 @@ and `learn-cloudflared`.
 
 ## Every release
 
-Merge to `main` → wait for the CI `publish` job → on the VM:
+Merge to `main` → wait for the CI `publish` jobs (one per image) → on the VM:
 
 ```sh
 make -C deploy update                 # the current main

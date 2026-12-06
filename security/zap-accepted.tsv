@@ -1,0 +1,5 @@
+# ZAP alerts (medium or higher) accepted on the public site; each is a row in exceptions.md.
+# plugin id	URL regex (search)	reason
+10202	/auth/realms/learn/	Keycloak's sign-in forms carry session_code and tab_id, which ZAP does not recognise as anti-CSRF tokens.
+10055	/auth/realms/learn/	Keycloak's login theme needs inline scripts and styles; the rest of the CSP is strict (Caddyfile).
+10098	/cdn-cgi/	Cloudflare's own challenge-platform script on our hostname, not served by us.
