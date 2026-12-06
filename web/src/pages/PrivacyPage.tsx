@@ -33,7 +33,8 @@ export function PrivacyPage() {
           </li>
           <li>
             your learning progress: the answers you chose, lessons and steps completed, review
-            dates, exam results, the days you studied and your points;
+            dates, exam results, final-test attempts (the questions drawn, your answers and flags,
+            your score), the days you studied and your points;
           </li>
           <li>when your account was created and when each answer or change was saved.</li>
         </ul>

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link } from 'react-router'
 
 import { componentBundle } from '../content/bundle'
+import { finalSummary } from '../final/bundle'
 
 import { MasteryRing } from '../components/MasteryRing'
 import {
@@ -95,7 +96,28 @@ export function SyllabusPage({ syllabus }: { syllabus: SyllabusId }) {
           <ComponentNode key={c.id} component={c} />
         ))}
       </ol>
+      <FinalCard syllabus={syllabus} />
     </>
+  )
+}
+
+function FinalCard({ syllabus }: { syllabus: SyllabusId }) {
+  const live = finalSummary(syllabus).live
+  return (
+    <section className="continue final-card" aria-labelledby="final-card-title">
+      <div>
+        <p className="continue__label">After the last component</p>
+        <h2 id="final-card-title" className="continue__title">
+          Final test
+        </h2>
+        <p className="muted">
+          50 real-case questions, drawn fresh for every attempt.{live ? '' : ' Coming soon.'}
+        </p>
+      </div>
+      <Link className="btn" to={`/${syllabus}/final`}>
+        {live ? 'Open the final test' : 'See what it covers'}
+      </Link>
+    </section>
   )
 }
 
