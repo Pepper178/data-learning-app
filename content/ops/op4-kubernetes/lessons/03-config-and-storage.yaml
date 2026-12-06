@@ -1,0 +1,244 @@
+id: op4-kubernetes/03-config-and-storage
+title: Config, secrets and persistent volumes
+minutes: 16
+source: { id: k8s-patterns-2e, sections: ['ch. 12', 'ch. 20'] }
+steps:
+  - part: learn
+    title: ConfigMaps and Secrets
+    body: |
+      Keep settings out of images:
+
+      - A **ConfigMap** holds plain settings (bucket names, log levels).
+      - A **Secret** holds credentials (the `orders` database password).
+
+      Pods read both as **environment variables** or as **mounted files**. Environment variables
+      are fixed when the container starts; mounted files are updated a short while after the
+      object changes (unless mounted with `subPath`).
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You change `LOG_LEVEL` in a ConfigMap that an ingest pod reads as an environment variable.
+        An hour later the pod still logs at the old level. Why?
+      hint: When are environment variables set?
+      options:
+        - text: Env vars are read once, at container start
+          correct: true
+          why: The pod must restart to see the new value.
+        - text: ConfigMaps take a day to reach running pods
+          correct: false
+          why: Mounted files update within minutes; env vars never do.
+        - text: The ConfigMap must be deleted and created again
+          correct: false
+          why: Recreating it still does not change a running container's env.
+        - text: LOG_LEVEL must be stored in a Secret instead
+          correct: false
+          why: Secrets as env vars have the same behaviour.
+
+  - part: learn
+    title: What a Secret does and does not protect
+    body: |
+      A Secret is only **base64-encoded**, not encrypted. By default it is stored unencrypted in
+      etcd, and anyone allowed to `get secrets` in the namespace can read it.
+
+      To protect secrets:
+
+      - turn on **encryption at rest** for Secrets in the API server;
+      - limit `get`/`list` on secrets with **RBAC**;
+      - or sync them from a vault (for example with External Secrets) instead of committing
+        them to Git.
+
+      Never commit a Secret manifest with real values.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A teammate commits a Secret manifest with the `payments` DB password, saying "it is
+        encrypted, see the base64". What do you tell them?
+      hint: Can anyone decode base64?
+      options:
+        - text: Base64 is an encoding; anyone can decode it
+          correct: true
+          why: The password is effectively in Git in plain text.
+        - text: It is safe because Git encrypts all files
+          correct: false
+          why: Git stores file contents as they are.
+        - text: It is safe once the Secret is applied
+          correct: false
+          why: The value stays in Git history forever.
+        - text: Base64 is safe for passwords under 32 bytes
+          correct: false
+          why: Length does not matter; base64 is reversible.
+
+  - part: learn
+    title: Volumes that outlive pods
+    body: |
+      A container's own filesystem disappears with the pod. For data that must survive, a pod
+      uses a **PersistentVolumeClaim** (PVC): "I need 100 Gi of `fast-ssd`". A **StorageClass**
+      provisions a **PersistentVolume** to match.
+
+      Access modes matter: **ReadWriteOnce** (one node at a time, most block disks) or
+      **ReadWriteMany** (many nodes, such as NFS). A PVC on a ReadWriteOnce disk cannot be used
+      by pods on two nodes at once.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Deployment with 3 replicas mounts one ReadWriteOnce PVC. Only the replicas on one node
+        start; the others hang in `ContainerCreating` with a `Multi-Attach error`. Why?
+      hint: How many nodes can attach that disk?
+      options:
+        - text: The RWO disk attaches to only one node at a time
+          correct: true
+          why: Pods on other nodes cannot attach the same block disk.
+        - text: The PVC is too small for three replicas
+          correct: false
+          why: Size would not cause a multi-attach error.
+        - text: Deployments do not support volumes at all
+          correct: false
+          why: They do; the access mode is the limit.
+        - text: The storage class takes a day to provision
+          correct: false
+          why: The volume exists; it is attached to one node.
+
+  - part: learn
+    title: StatefulSets for databases
+    body: |
+      A **StatefulSet** runs pods with **stable identities**: `pg-0`, `pg-1`, each with its own
+      PVC from a `volumeClaimTemplate` and a stable DNS name. If `pg-1` is recreated, it gets the
+      same name and the same volume back.
+
+      Pods start in order and stop in reverse order. Use StatefulSets for Postgres, Kafka or
+      MinIO; for a production database, an **operator** (such as CloudNativePG) adds failover
+      and backups on top.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You run a 3-node MinIO cluster as a Deployment with one shared PVC. After restarts, nodes
+        lose track of their data. What should run it instead?
+      hint: Each member needs its own name and disk.
+      options:
+        - text: A StatefulSet with a volume claim template
+          correct: true
+          why: Each pod keeps its name and its own volume across restarts.
+        - text: A Deployment with a larger shared volume
+          correct: false
+          why: Members still share one disk and random names.
+        - text: A DaemonSet so it runs on every node
+          correct: false
+          why: Node count would decide the cluster size, without stable volumes.
+        - text: Three bare pods with hostPath volumes
+          correct: false
+          why: Nothing recreates them, and data is tied to one node.
+
+  - part: see
+    title: Recreate a StatefulSet pod
+    body: >-
+      Delete pods of a Deployment and of a StatefulSet, and compare what comes back: names,
+      volumes and data.
+    visual: k8s-statefulset-volumes
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          An Airflow worker reads the `orders` DB password from a mounted Secret file. You rotate
+          the password in the Secret. Do the workers need a restart?
+        hint: How do mounted files behave?
+        options:
+          - text: No; mounted files update after a short delay
+            correct: true
+            why: The kubelet refreshes mounted Secret files; the app must reread the file.
+          - text: Yes; Secrets are copied only at pod start
+            correct: false
+            why: That is true for env vars, not mounted files.
+          - text: Yes; every Secret change recreates all pods
+            correct: false
+            why: Kubernetes does not restart pods on Secret changes.
+          - text: No; the password is cached in etcd only
+            correct: false
+            why: Pods read the mounted file, not etcd directly.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A security review finds that every developer can read production database passwords
+          with `kubectl get secret -o yaml`. What do you fix first?
+        hint: Who may read secrets?
+        options:
+          - text: RBAC so only app accounts can read secrets
+            correct: true
+            why: Limiting get and list on secrets stops casual reads.
+          - text: Encode the passwords twice with base64
+            correct: false
+            why: Double encoding is still reversible.
+          - text: Store passwords in ConfigMaps instead
+            correct: false
+            why: ConfigMaps are even less protected.
+          - text: Rotate passwords every day and keep access
+            correct: false
+            why: Developers could read each new password.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After a node failure, the `pg-0` pod of a StatefulSet is recreated on another node but
+          stays `ContainerCreating` for 6 minutes. Events show the volume is still attached to the
+          old node. What is happening?
+        hint: Can the disk move before the old node lets go?
+        options:
+          - text: The RWO volume must detach from the old node
+            correct: true
+            why: The disk can attach to the new node only after it is released from the old one.
+          - text: The StatefulSet waits for pg-1 to start first
+            correct: false
+            why: Ordering applies to scaling, not to recreating pg-0.
+          - text: The image is pulled again on the new node
+            correct: false
+            why: The events point to the volume, not the image.
+          - text: The PVC is being copied to the new node
+            correct: false
+            why: Volumes are attached, not copied.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You must run Postgres for the app's metadata on Kubernetes with backups and failover.
+          Options: a Deployment, a plain StatefulSet, or an operator. What do you choose?
+        hint: Who handles failover and backups?
+        options:
+          - text: An operator such as CloudNativePG
+            correct: true
+            why: It runs a StatefulSet-like cluster and adds replication, failover and backups.
+          - text: A Deployment with one replica and a PVC
+            correct: false
+            why: No replica, no failover, and RWO attach delays on node loss.
+          - text: A plain StatefulSet with three replicas
+            correct: false
+            why: Three pods do not replicate Postgres by themselves.
+          - text: A DaemonSet so one runs on every node
+            correct: false
+            why: Many independent databases, not one cluster.
+
+  - part: recap
+    cards:
+      - title: Config
+        items:
+          - ConfigMap for settings, Secret for credentials
+          - Env vars fixed at start; mounted files refresh
+      - title: Secrets
+        items:
+          - Base64 is not encryption
+          - Encryption at rest + RBAC + a vault
+          - Never commit real values
+      - title: Volumes
+        items:
+          - PVC asks; StorageClass provisions a PV
+          - 'RWO: one node; RWX: many'
+      - title: StatefulSets
+        items:
+          - Stable names and one PVC per pod
+          - Ordered start and stop
+          - Operators add failover and backups

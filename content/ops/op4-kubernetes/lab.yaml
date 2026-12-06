@@ -1,0 +1,92 @@
+image: rancher/k3s:v1.37.3-k3s1
+steps:
+  - title: Start a one-node cluster
+    purpose: Run k3s, a small Kubernetes distribution, in one container and wait until its node is Ready.
+    command: |
+      docker pull -q rancher/k3s:v1.37.3-k3s1 > /dev/null
+      docker run -d --name k3s --privileged rancher/k3s:v1.37.3-k3s1 server --disable traefik,metrics-server > /dev/null
+      until docker exec k3s kubectl get nodes 2>/dev/null | grep -q " Ready"; do sleep 2; done
+      docker exec k3s kubectl get nodes -o custom-columns=STATUS:.status.conditions[-1].type,VERSION:.status.nodeInfo.kubeletVersion
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Watch the reconcile loop
+    purpose: Create a Deployment of 3 pods, delete one, and see the controller create a replacement with a new name.
+    command: |
+      docker exec k3s kubectl create deployment orders-api --image=busybox:1.37 --replicas=3 -- sleep infinity > /dev/null
+      docker exec k3s kubectl rollout status deployment/orders-api --timeout=180s > /dev/null
+      docker exec k3s kubectl get pods -l app=orders-api -o name | sort > /tmp/before
+      docker exec k3s kubectl delete "$(head -1 /tmp/before)" --wait=false > /dev/null
+      sleep 5
+      docker exec k3s kubectl rollout status deployment/orders-api --timeout=120s > /dev/null
+      docker exec k3s kubectl get pods -l app=orders-api -o name | sort > /tmp/after
+      echo "running: $(wc -l < /tmp/after)"
+      echo "new pods: $(comm -13 /tmp/before /tmp/after | wc -l)"
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Break it - go past a memory limit
+    purpose: Run a pod with a 64Mi memory limit that tries to hold 200 MB, and read its status and last state.
+    fails: true
+    command: |
+      docker exec -i k3s kubectl apply -f - > /dev/null <<'EOF2'
+      apiVersion: v1
+      kind: Pod
+      metadata: { name: greedy }
+      spec:
+        restartPolicy: Never
+        containers:
+          - name: main
+            image: busybox:1.37
+            command: ["sh", "-c", "head -c 200m /dev/zero | tail"]
+            resources: { limits: { memory: 64Mi } }
+      EOF2
+      docker exec k3s kubectl wait pod/greedy --for=jsonpath='{.status.phase}'=Failed --timeout=180s > /dev/null
+      docker exec k3s kubectl get pod greedy -o jsonpath='{.status.containerStatuses[0].state.terminated.reason} exit {.status.containerStatuses[0].state.terminated.exitCode}{"\n"}'
+      exit 1
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Only Ready pods get traffic
+    purpose: Put a Service in front of pods whose readiness probe fails, and see that it has no endpoints.
+    command: |
+      docker exec -i k3s kubectl apply -f - > /dev/null <<'EOF2'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: { name: catalog }
+      spec:
+        replicas: 2
+        selector: { matchLabels: { app: catalog } }
+        template:
+          metadata: { labels: { app: catalog } }
+          spec:
+            containers:
+              - name: main
+                image: busybox:1.37
+                command: ["sleep", "infinity"]
+                readinessProbe:
+                  exec: { command: ["test", "-f", "/tmp/ready"] }
+                  periodSeconds: 2
+      EOF2
+      docker exec k3s kubectl expose deployment catalog --port 80 > /dev/null
+      sleep 15
+      docker exec k3s kubectl get pods -l app=catalog --no-headers | awk '{print "pod READY", $2, $3}'
+      echo "endpoints: $(docker exec k3s kubectl get endpointslices -l kubernetes.io/service-name=catalog -o jsonpath='{.items[*].endpoints[?(@.conditions.ready==true)].addresses[0]}' | wc -w)"
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Fix it - make one pod ready
+    purpose: Create the file the probe checks in one pod, and see that pod join the Service.
+    command: |
+      docker exec k3s sh -c 'kubectl exec "$(kubectl get pods -l app=catalog -o name | head -1)" -- touch /tmp/ready'
+      sleep 6
+      echo "endpoints: $(docker exec k3s kubectl get endpointslices -l kubernetes.io/service-name=catalog -o jsonpath='{.items[*].endpoints[?(@.conditions.ready==true)].addresses[0]}' | wc -w)"
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Clean up
+    purpose: Remove the cluster container.
+    command: |
+      docker rm -f k3s > /dev/null && echo removed
+    expected: |-
+      removed

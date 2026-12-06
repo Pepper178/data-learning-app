@@ -16,6 +16,12 @@ import IcebergSnapshotExpiry from './iceberg-snapshot-expiry'
 import IcebergCowMor from './iceberg-cow-mor'
 import IcebergConcurrentCommit from './iceberg-concurrent-commit'
 import LakehouseMaintenance from './lakehouse-maintenance'
+import K8sReconcile from './k8s-reconcile'
+import K8sRequestsLimits from './k8s-requests-limits'
+import K8sStatefulsetVolumes from './k8s-statefulset-volumes'
+import K8sCronjobConcurrency from './k8s-cronjob-concurrency'
+import K8sRollingUpdate from './k8s-rolling-update'
+import K8sPodDebug from './k8s-pod-debug'
 import ParquetExplorer from './parquet-explorer'
 import PgBtreeLookup from './pg-btree-lookup'
 import PgMvccSnapshots from './pg-mvcc-snapshots'
@@ -64,6 +70,12 @@ const real = [
   ['iceberg-cow-mor', IcebergCowMor],
   ['iceberg-concurrent-commit', IcebergConcurrentCommit],
   ['lakehouse-maintenance', LakehouseMaintenance],
+  ['k8s-reconcile', K8sReconcile],
+  ['k8s-requests-limits', K8sRequestsLimits],
+  ['k8s-statefulset-volumes', K8sStatefulsetVolumes],
+  ['k8s-cronjob-concurrency', K8sCronjobConcurrency],
+  ['k8s-rolling-update', K8sRollingUpdate],
+  ['k8s-pod-debug', K8sPodDebug],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -343,4 +355,59 @@ test('lakehouse-maintenance: compaction cuts the file count', async () => {
   expect(readout('data files')).toBe('80,640')
   await user.click(screen.getByRole('button', { name: 'Daily compaction' }))
   expect(readout('data files')).toBe('336')
+})
+
+test('k8s-reconcile: a deleted pod is replaced', async () => {
+  const user = userEvent.setup()
+  render(<K8sReconcile />)
+  await forward(user, 1)
+  expect(readout('running replicas')).toBe('2')
+  await forward(user, 3)
+  expect(readout('running replicas')).toBe('3')
+})
+
+test('k8s-requests-limits: BestEffort is evicted first, executors OOMKilled above the limit', () => {
+  render(<K8sRequestsLimits />)
+  expect(readout('notebook (BestEffort)')).toBe('Running')
+  const slider = screen.getByRole('slider', { name: 'Memory each executor uses' })
+  fireEvent.change(slider, { target: { value: '11' } })
+  expect(readout('notebook (BestEffort)')).toBe('Evicted')
+  expect(readout('postgres (Guaranteed)')).toBe('Running')
+  fireEvent.change(slider, { target: { value: '13' } })
+  expect(readout('2 executors (Burstable)')).toBe('OOMKilled')
+})
+
+test('k8s-statefulset-volumes: a StatefulSet member comes back with its data', async () => {
+  const user = userEvent.setup()
+  render(<K8sStatefulsetVolumes />)
+  await forward(user, 2)
+  expect(readout('its data')).toBe('lost')
+  await user.click(screen.getByRole('radio', { name: 'StatefulSet' }))
+  expect(readout('replacement name')).toBe('minio-1')
+  expect(readout('its data')).toBe('kept')
+})
+
+test('k8s-cronjob-concurrency: Forbid skips, Allow overlaps', async () => {
+  const user = userEvent.setup()
+  render(<K8sCronjobConcurrency />)
+  expect(readout('most runs at once')).toBe('2')
+  await user.click(screen.getByRole('radio', { name: 'Forbid' }))
+  expect(readout('runs skipped')).toBe('2')
+})
+
+test('k8s-rolling-update: a failing version stalls with old pods serving', async () => {
+  const user = userEvent.setup()
+  render(<K8sRollingUpdate />)
+  await forward(user, 3)
+  expect(readout('pods serving')).toBe('4 of 4')
+  await user.click(screen.getByRole('button', { name: 'New version fails readiness' }))
+  await forward(user, 3)
+  expect(readout('pods serving')).toBe('3 of 4')
+})
+
+test('k8s-pod-debug: each symptom names its cause', async () => {
+  const user = userEvent.setup()
+  render(<K8sPodDebug />)
+  await user.click(screen.getByRole('radio', { name: 'Restarts' }))
+  expect(readout('cause')).toMatch(/limit/)
 })

@@ -1,0 +1,247 @@
+id: op4-kubernetes/02-requests-and-limits
+title: Requests, limits and where pods run
+minutes: 17
+source: { id: k8s-patterns-2e, sections: ['ch. 2', 'ch. 6'] }
+steps:
+  - part: learn
+    title: Requests place pods; limits cap them
+    body: |
+      Each container can set **requests** and **limits** for CPU and memory:
+
+      ```yaml
+      resources:
+        requests: { cpu: "2", memory: 8Gi }
+        limits:   { cpu: "4", memory: 8Gi }
+      ```
+
+      - The **scheduler** uses **requests**: a pod fits on a node only if the node's free
+        requested capacity covers it. Actual use does not matter for placement.
+      - At run time, **limits** cap the container. Over the CPU limit it is **throttled**
+        (slowed). Over the memory limit it is **OOMKilled** (exit code 137).
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A Spark driver pod has `limits.memory: 4Gi` and grows to 4.5 GB during a large collect.
+        What happens to it?
+      hint: What happens above a memory limit?
+      options:
+        - text: The container is OOMKilled with exit code 137
+          correct: true
+          why: Memory cannot be throttled, so the kernel kills the process.
+        - text: The container is slowed down until it shrinks
+          correct: false
+          why: Throttling applies to CPU, not memory.
+        - text: The pod moves to a node with more memory
+          correct: false
+          why: Pods never move; the container is killed.
+        - text: The limit grows to fit, up to the node's memory
+          correct: false
+          why: Limits are hard caps.
+
+  - part: learn
+    title: Pending pods and wasted nodes
+    body: |
+      Requests are reserved whether used or not.
+
+      - **Requests too high**: nodes look full while CPUs idle; new pods stay **Pending** with
+        `0/6 nodes are available: insufficient memory`.
+      - **Requests too low**: too many pods land on one node and fight for it.
+
+      Set requests near **normal use** (check `kubectl top pods` and metrics over days), and
+      limits for the peak you accept.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        New pods stay Pending with `insufficient cpu`, but node CPU use is at 20 %. Running
+        pods request 4 CPU each and use about 0.5. What do you change?
+      hint: What does the scheduler count?
+      options:
+        - text: Lower the CPU requests toward real use
+          correct: true
+          why: The scheduler counts requests, so oversized requests block new pods.
+        - text: Add nodes, since the cluster is clearly full
+          correct: false
+          why: It is full only on paper; real use is 20 %.
+        - text: Raise the CPU limits of the running pods
+          correct: false
+          why: Limits do not affect scheduling.
+        - text: Restart the scheduler to recount free CPU
+          correct: false
+          why: The count is right; the requests are too high.
+
+  - part: learn
+    title: QoS classes decide who goes first
+    body: |
+      From requests and limits Kubernetes gives each pod a **QoS class**:
+
+      - **Guaranteed**: every container has requests equal to limits for CPU and memory.
+      - **Burstable**: some requests or limits set, but not all equal.
+      - **BestEffort**: nothing set.
+
+      When a node runs short of memory, the kubelet **evicts** pods: BestEffort first, then
+      Burstable pods using more than they requested. Guaranteed pods go last. Give critical
+      pods (databases, the Airflow scheduler) Guaranteed resources.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A node ran out of memory. The Postgres pod (requests = limits) survived; two ad-hoc
+        notebook pods with no resources set were evicted. Why those two?
+      hint: Which QoS class goes first?
+      options:
+        - text: They were BestEffort, evicted before the others
+          correct: true
+          why: Pods with no requests or limits are evicted first under memory pressure.
+        - text: Notebook pods are always evicted before others
+          correct: false
+          why: Eviction order follows QoS class, not the workload type.
+        - text: Postgres held a lock that protected its node
+          correct: false
+          why: Postgres survived because it was Guaranteed.
+        - text: The scheduler moved the notebooks elsewhere
+          correct: false
+          why: Evicted pods are killed, not moved.
+
+  - part: learn
+    title: Choosing nodes for pods
+    body: |
+      - **nodeSelector** / **node affinity**: run only on nodes with a label, such as
+        `disk=ssd` or `pool=spark`.
+      - **Taints** on a node repel pods; a pod needs a matching **toleration** to land there.
+        Use them to reserve nodes, for example GPU or large-memory nodes, for the jobs that need
+        them.
+      - **Pod anti-affinity**: keep replicas on different nodes, so one node failure does not
+        take them all.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Four 512 GB nodes are meant for Spark executors, but web pods keep landing there and
+        executors stay Pending. What do you set?
+      hint: Repel everyone except Spark.
+      options:
+        - text: Taint the nodes; give Spark pods a toleration
+          correct: true
+          why: Other pods are repelled; only pods that tolerate the taint can land.
+        - text: A nodeSelector on the Spark pods only
+          correct: false
+          why: Spark goes there, but nothing keeps web pods away.
+        - text: Higher memory limits on every web pod
+          correct: false
+          why: Limits do not control placement.
+        - text: Pod anti-affinity between Spark and web pods
+          correct: false
+          why: It keeps them apart per node, but web pods still fill the big nodes first.
+
+  - part: see
+    title: Pack pods onto a node
+    body: >-
+      A 48 GiB node runs Guaranteed Postgres, two Burstable Spark executors and a BestEffort
+      notebook. Raise the executors' memory use and see who is evicted and who is OOMKilled.
+    visual: k8s-requests-limits
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          An ingestion pod restarts every few hours. `kubectl describe` shows `Last State:
+          Terminated, Reason: OOMKilled, Exit Code: 137`. Its limit is 2Gi; it peaks near 2.4 GB.
+          What do you do first?
+        hint: The process needs more than it is allowed.
+        options:
+          - text: Raise the memory limit and request above the peak
+            correct: true
+            why: The container needs about 2.4 GB; the limit kills it below that.
+          - text: Raise the CPU limit so it finishes sooner
+            correct: false
+            why: The kill is about memory, not CPU.
+          - text: Add a liveness probe to restart it sooner
+            correct: false
+            why: It is already restarting; the cause is memory.
+          - text: Set restartPolicy to Never so it stays up
+            correct: false
+            why: It would stay dead instead of restarting.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A Python API with `limits.cpu: 500m` has p99 latency of 2 s, while node CPU is mostly
+          idle. Metrics show `container_cpu_cfs_throttled_seconds_total` rising. What is the cause?
+        hint: What happens above a CPU limit?
+        options:
+          - text: The CPU limit throttles it during bursts
+            correct: true
+            why: Above 500m the kernel pauses the container, so requests wait.
+          - text: The node is overloaded by other pods
+            correct: false
+            why: The node is mostly idle.
+          - text: The pod is OOMKilled during each burst
+            correct: false
+            why: OOMKill restarts the pod; this is throttling.
+          - text: The CPU request is too high to schedule it
+            correct: false
+            why: The pod is running; scheduling is fine.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A pod stays Pending: `0/5 nodes are available: 3 node(s) had untolerated taint
+          {pool: spark}, 2 Insufficient memory`. It requests 24Gi. What are your options?
+        hint: Read both reasons in the event.
+        options:
+          - text: Lower the request or tolerate the Spark taint
+            correct: true
+            why: Two nodes lack memory for 24Gi and three are reserved by a taint.
+          - text: Restart the pod so the scheduler tries again
+            correct: false
+            why: It retries already; the reasons stay the same.
+          - text: Raise the pod's memory limit to 48Gi instead
+            correct: false
+            why: A higher limit does not help it fit; requests do.
+          - text: Delete the taint from all three Spark nodes
+            correct: false
+            why: That breaks the reservation for Spark executors.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You run Postgres, the Airflow scheduler and many short Spark executors on one cluster.
+          Memory pressure sometimes evicts pods. How do you set resources?
+        hint: Protect what must survive.
+        options:
+          - text: Guaranteed for core services, Burstable for executors
+            correct: true
+            why: Critical pods are evicted last; executors can be retried.
+          - text: BestEffort for all, so pods can use any free memory
+            correct: false
+            why: All pods become first in line for eviction.
+          - text: Guaranteed for all, with limits at node size
+            correct: false
+            why: Requests at node size leave room for one pod per node.
+          - text: No limits at all, only high requests everywhere
+            correct: false
+            why: Pods could then use all node memory and take others down.
+
+  - part: recap
+    cards:
+      - title: Requests and limits
+        items:
+          - Scheduler uses requests, not real use
+          - 'CPU over limit: throttled'
+          - 'Memory over limit: OOMKilled, exit 137'
+      - title: Sizing
+        items:
+          - Requests near normal use; limits at accepted peak
+          - '`insufficient cpu/memory` = requests too high or nodes too few'
+      - title: QoS
+        items:
+          - 'Guaranteed: requests = limits everywhere'
+          - 'Eviction order: BestEffort, Burstable over requests, Guaranteed'
+      - title: Placement
+        items:
+          - 'nodeSelector and affinity attract'
+          - 'Taints repel; tolerations allow'
+          - Anti-affinity spreads replicas

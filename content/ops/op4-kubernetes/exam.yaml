@@ -1,0 +1,301 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      A new engineer asks where Kubernetes keeps the declared state of every Deployment, Service
+      and Secret in the cluster. What do you answer?
+    hint: Which store sits behind the API server?
+    options:
+      - text: In etcd, behind the API server
+        correct: true
+        why: The API server stores every object in etcd.
+      - text: In each node's kubelet cache
+        correct: false
+        why: The kubelet only knows the pods on its node.
+      - text: In the container image layers
+        correct: false
+        why: Images hold code, not cluster objects.
+      - text: In the scheduler's own memory
+        correct: false
+        why: The scheduler keeps no durable state.
+
+  - level: 1
+    type: single
+    prompt: >-
+      A `report-api` pod requests `cpu: 500m`. A colleague asks how much CPU that is. What do you
+      say?
+    hint: m means milli.
+    options:
+      - text: Half of one CPU core
+        correct: true
+        why: 1000m is one core, so 500m is half a core.
+      - text: Five hundred CPU cores
+        correct: false
+        why: The m suffix means thousandths of a core.
+      - text: Five hundred megahertz
+        correct: false
+        why: Kubernetes counts cores, not clock speed.
+      - text: Half of the node's CPUs
+        correct: false
+        why: It is a fixed amount, not a share of the node.
+
+  - level: 1
+    type: single
+    prompt: >-
+      You need a nightly cleanup of old files in the `landing` bucket, at 01:30 local time, run
+      by the cluster itself. Which object do you create?
+    hint: A Job on a schedule.
+    options:
+      - text: A CronJob with a timeZone set
+        correct: true
+        why: It creates a Job at the scheduled time in the given zone.
+      - text: A Deployment with one replica
+        correct: false
+        why: Deployments run all the time, not on a schedule.
+      - text: A DaemonSet on every node
+        correct: false
+        why: It runs one pod per node, always on.
+      - text: A Service of type ClusterIP
+        correct: false
+        why: Services route traffic; they run nothing.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A Spark executor pod has `requests.memory: 8Gi` and `limits.memory: 12Gi`. It grows to 13
+      GiB on a node with 30 GiB free. What happens?
+    hint: The limit is per container, whatever the node has.
+    options:
+      - text: It is OOMKilled, exit code 137
+        correct: true
+        why: Going past the memory limit gets the container killed, even with free node memory.
+      - text: It is throttled until it fits
+        correct: false
+        why: Memory cannot be throttled; CPU can.
+      - text: It moves to a node with room
+        correct: false
+        why: Running pods never move between nodes.
+      - text: It keeps running, the node has room
+        correct: false
+        why: The limit applies whatever the node has free.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A `trino-worker` pod has a CPU limit of 2. During heavy queries it uses 2 cores and queries
+      get slow, but it is never restarted. Why?
+    hint: What does a CPU limit do?
+    options:
+      - text: CPU over the limit is throttled, not killed
+        correct: true
+        why: The kernel slows the container down; only memory limits kill.
+      - text: CPU limits are ignored on worker nodes
+        correct: false
+        why: They are enforced on every node.
+      - text: The pod is evicted and quietly recreated
+        correct: false
+        why: Restarts would show in the restart count.
+      - text: The scheduler moves load to other nodes
+        correct: false
+        why: The scheduler places pods; it does not move load.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A pod reads its Kafka broker list from a mounted ConfigMap file, read once at startup. You
+      edit the ConfigMap. When does the app use the new list?
+    hint: The file changes; does the app read it again?
+    options:
+      - text: Only after the app restarts and reads it
+        correct: true
+        why: The file updates in place, but this app reads it only at start.
+      - text: Within a second, on every request it makes
+        correct: false
+        why: The app reads the file only once.
+      - text: Never, since ConfigMap files cannot change
+        correct: false
+        why: Mounted ConfigMap files are refreshed by the kubelet.
+      - text: After the ConfigMap is copied to a Secret
+        correct: false
+        why: A Secret behaves the same way.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A Kafka consumer needs about 3 GiB normally and spikes to 5 GiB during rebalances. Nodes
+      are shared with other teams. What do you set?
+    hint: Requests for normal use, limits for the peak.
+    options:
+      - text: Request 3Gi, limit about 6Gi
+        correct: true
+        why: Scheduling counts normal use, and the limit leaves room for the spike.
+      - text: Request 6Gi, no limit at all
+        correct: false
+        why: It reserves too much, and no limit lets a leak hurt neighbours.
+      - text: Request 1Gi, limit set to 3Gi
+        correct: false
+        why: Every rebalance would get the consumer OOMKilled.
+      - text: No request and no limit set
+        correct: false
+        why: BestEffort pods are evicted first under pressure.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A 12-day backfill runs as an Indexed Job, `completions: 12`, `parallelism: 4`. Index 7
+      failed twice, then succeeded. What did the other indexes do meanwhile?
+    hint: Is a failed index the whole Job?
+    options:
+      - text: They kept running; only index 7 was retried
+        correct: true
+        why: Each index is retried on its own while the others continue.
+      - text: They all stopped until index 7 passed
+        correct: false
+        why: Indexes do not wait for each other.
+      - text: They all ran again from the very start
+        correct: false
+        why: Finished indexes are not rerun.
+      - text: The Job failed and dropped the other days
+        correct: false
+        why: Two failures are below the default backoffLimit of 6.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A Postgres StatefulSet `pg` has 3 replicas. You scale it to 2. Which pod is removed, and
+      what happens to its PVC?
+    hint: Ordered stop; volumes outlive pods.
+    options:
+      - text: pg-2 goes; its PVC stays for a scale-up
+        correct: true
+        why: StatefulSets remove the highest ordinal and keep its claim by default.
+      - text: A random pod goes, and its PVC is deleted
+        correct: false
+        why: StatefulSets remove pods in reverse order and keep claims.
+      - text: pg-0 goes first, since it is the oldest
+        correct: false
+        why: The highest ordinal goes first.
+      - text: pg-2 goes, and its PVC is wiped at once
+        correct: false
+        why: Claims stay unless a retention policy deletes them.
+
+  - level: 4
+    type: single
+    prompt: >-
+      After a rollout, `orders-api` pods show READY `1/1`, but users get errors for 30 seconds
+      after each new pod joins. Its readiness probe checks only that the port is open. Why?
+    hint: When does the pod say it is ready?
+    options:
+      - text: The probe passes before the app can serve
+        correct: true
+        why: An open port does not mean caches and DB pools are ready; check a real endpoint.
+      - text: The Service sends traffic to unready pods
+        correct: false
+        why: Only Ready pods are endpoints.
+      - text: The liveness probe restarts each new pod
+        correct: false
+        why: Restarts would show, and READY is 1/1.
+      - text: The rollout's maxSurge is set too high
+        correct: false
+        why: maxSurge changes how many pods start, not when they are ready.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A `spark-history` pod is `Pending` with `0/3 nodes are available: 3 node(s) had untolerated
+      taint {dedicated: gpu}`. The cluster has only GPU nodes. What is the clean fix?
+    hint: Taints keep pods away unless they tolerate them.
+    options:
+      - text: Add CPU nodes, or a toleration if it may share
+        correct: true
+        why: The taint keeps general pods off GPU nodes; add a toleration only by choice.
+      - text: Raise the pod's CPU request so it fits
+        correct: false
+        why: A taint blocks placement whatever the request.
+      - text: Delete the pod so the scheduler retries
+        correct: false
+        why: The new pod meets the same taint.
+      - text: Give the pod a liveness probe so it runs
+        correct: false
+        why: Probes act only after the pod is running.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A nightly CronJob `fx-rates` uses `concurrencyPolicy: Replace`. A slow API made last
+      night's run last 25 hours, and today's rates table is half written. What went wrong?
+    hint: What does Replace do to a running Job?
+    options:
+      - text: Replace stopped the old run mid-write
+        correct: true
+        why: The new run killed the old Job's pod while it was writing.
+      - text: Replace ran two copies at the same time
+        correct: false
+        why: That is Allow; Replace stops the old one first.
+      - text: Replace skipped tonight's run entirely
+        correct: false
+        why: That is Forbid.
+      - text: Replace lowered the Job's backoffLimit
+        correct: false
+        why: The policy does not change retries.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A shared cluster runs Trino, Spark jobs and Airflow. Spark jobs sometimes take all memory
+      and Trino workers get evicted. You can change Spark settings and add namespace rules. What
+      do you do?
+    hint: Make Spark pay for what it uses, and cap the namespace.
+    options:
+      - text: Requests near use, limits, and a namespace quota
+        correct: true
+        why: Honest requests guide the scheduler; quota caps Spark's total.
+      - text: Remove all limits so pods can use free memory
+        correct: false
+        why: Spark would then crowd out Trino even more.
+      - text: Give Trino workers no requests to save room
+        correct: false
+        why: BestEffort Trino pods would be evicted first.
+      - text: Move Spark jobs to run only during the night
+        correct: false
+        why: It hides the problem until a night job overlaps.
+
+  - level: 5
+    type: single
+    prompt: >-
+      The `ingest-api` needs its DB password. Today it is in a ConfigMap, in Git, read as an env
+      var. Rotation is every 30 days. What setup do you move to?
+    hint: Out of Git, limited readers, no restarts to rotate.
+    options:
+      - text: Synced Secret, mounted as a file, RBAC limited
+        correct: true
+        why: The value stays out of Git, few can read it, and rotations reach the file.
+      - text: The same ConfigMap with the value in base64
+        correct: false
+        why: Base64 is readable and the value stays in Git.
+      - text: A Secret manifest in Git with the real value
+        correct: false
+        why: Committed values stay in Git history.
+      - text: The password baked into the container image
+        correct: false
+        why: Anyone with the image can read it, and rotation needs a rebuild.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A team wants to run an always-on CDC connector, a nightly export and a 30-day backfill on
+      the cluster. Which objects fit the three?
+    hint: Always on, on a schedule, run to completion.
+    options:
+      - text: Deployment, CronJob, Indexed Job
+        correct: true
+        why: A Deployment keeps the connector up, a CronJob schedules, an Indexed Job splits days.
+      - text: CronJob, Deployment, StatefulSet
+        correct: false
+        why: A CronJob does not keep a connector running, and the backfill holds no state.
+      - text: Three bare pods, run by hand
+        correct: false
+        why: Nothing recreates them, schedules them or retries them.
+      - text: DaemonSet, Job, Deployment
+        correct: false
+        why: One connector per node duplicates the CDC stream.

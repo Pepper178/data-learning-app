@@ -1,0 +1,65 @@
+id: op4-kubernetes
+title: Kubernetes
+order: 4
+source: k8s-patterns-2e
+summary: >-
+  How Kubernetes keeps declared state true, how requests and limits decide where pods run and
+  why they are killed, how config, secrets and volumes reach pods, how Jobs and CronJobs run
+  batch work, how services, probes and rollouts keep apps reachable, and how to debug a pod
+  that will not run. Checked against Kubernetes 1.37.
+lessons:
+  - op4-kubernetes/01-pods-and-controllers
+  - op4-kubernetes/02-requests-and-limits
+  - op4-kubernetes/03-config-and-storage
+  - op4-kubernetes/04-jobs-and-cronjobs
+  - op4-kubernetes/05-services-and-rollouts
+  - op4-kubernetes/06-debugging-pods
+outline:
+  - id: op4-kubernetes/01-pods-and-controllers
+    title: Pods, controllers and the reconcile loop
+    goals:
+      - Name what the API server, etcd, scheduler, controllers and kubelet do
+      - Explain how a Deployment keeps the declared number of pods running
+      - Use labels and selectors to connect objects
+      - Tell declarative changes from one-off commands
+    visuals: [k8s-reconcile]
+  - id: op4-kubernetes/02-requests-and-limits
+    title: Requests, limits and where pods run
+    goals:
+      - Explain how requests decide scheduling and limits decide throttling and kills
+      - Read the QoS class of a pod and predict eviction order
+      - Find why a pod is Pending
+      - Place pods with node selectors, affinity, taints and tolerations
+    visuals: [k8s-requests-limits]
+  - id: op4-kubernetes/03-config-and-storage
+    title: Config, secrets and persistent volumes
+    goals:
+      - Inject settings with ConfigMaps and credentials with Secrets
+      - Know what Secrets protect by default and what they do not
+      - Claim storage with PVCs and storage classes
+      - Run databases with StatefulSets and per-pod volumes
+    visuals: [k8s-statefulset-volumes]
+  - id: op4-kubernetes/04-jobs-and-cronjobs
+    title: Jobs and CronJobs for batch work
+    goals:
+      - Run batch work with Jobs, retries and deadlines
+      - Schedule work with CronJobs and pick a concurrency policy
+      - Clean up finished Jobs automatically
+      - Keep batch pods idempotent across retries
+    visuals: [k8s-cronjob-concurrency]
+  - id: op4-kubernetes/05-services-and-rollouts
+    title: Services, probes and rolling updates
+    goals:
+      - Reach pods through a Service and its DNS name
+      - Choose readiness, liveness and startup probes
+      - Predict a rolling update from maxSurge and maxUnavailable
+      - Keep capacity during node drains with disruption budgets
+    visuals: [k8s-rolling-update]
+  - id: op4-kubernetes/06-debugging-pods
+    title: Debugging pods that will not run
+    goals:
+      - Go from a pod status to its cause with get, describe, logs and events
+      - Fix CrashLoopBackOff, ImagePullBackOff, Pending and OOMKilled
+      - Read exit codes such as 137 and 1
+      - Check permissions when the API says forbidden
+    visuals: [k8s-pod-debug]
