@@ -1,0 +1,144 @@
+image: spark:4.3.0-python3
+steps:
+  - title: Start Spark 4.3
+    purpose: Run a throwaway Spark 4.3 container and print the version the scripts will use.
+    command: |
+      docker pull -q spark:4.3.0-python3 > /dev/null
+      docker run -d --name spark spark:4.3.0-python3 sleep infinity > /dev/null
+      docker exec -i spark sh -c 'cat > /tmp/version.py' <<'EOF'
+      from pyspark.sql import SparkSession
+      spark = SparkSession.builder.getOrCreate()
+      print("Spark", spark.version)
+      EOF
+      docker exec spark /opt/spark/bin/spark-submit --master 'local[4]' /tmp/version.py 2>/dev/null
+    expected: |-
+      Spark 4.3.0
+
+  - title: Write a small orders table with partitionBy
+    purpose: Generate 2 million orders over 30 days in 8 partitions, write them by order_date, and count the files.
+    command: |
+      docker exec -i spark sh -c 'cat > /tmp/gen.py' <<'EOF'
+      from pyspark.sql import SparkSession, functions as F
+      spark = SparkSession.builder.getOrCreate()
+      ids = spark.range(0, 2_000_000, 1, 8)
+      countries = F.array(*[F.lit(c) for c in ["VN", "TH", "ID", "PH", "MY"]])
+      orders = ids.select(
+          F.col("id").alias("order_id"),
+          (F.col("id") % 50_000).alias("customer_id"),
+          F.element_at(countries, (F.col("id") % 5 + 1).cast("int")).alias("country"),
+          F.when(F.col("id") % 10 == 0, "refunded").otherwise("paid").alias("status"),
+          ((F.col("id") % 1000) / 10 + 1).cast("decimal(10,2)").alias("total"),
+          F.date_add(F.lit("2026-11-01").cast("date"), (F.col("id") % 30).cast("int")).alias("order_date"),
+      )
+      orders.write.mode("overwrite").partitionBy("order_date").parquet("/tmp/data/orders")
+      EOF
+      docker exec spark /opt/spark/bin/spark-submit --master 'local[4]' /tmp/gen.py 2>/dev/null
+      docker exec spark sh -c 'echo "date folders: $(ls /tmp/data/orders | grep -c order_date=)"'
+      docker exec spark sh -c 'echo "parquet files: $(find /tmp/data/orders -name "*.parquet" | wc -l)"'
+    expected: |-
+      date folders: 30
+      parquet files: 240
+
+  - title: See which filters reach the scan
+    purpose: Print the scan node for a partition filter, a data-column filter and a Python UDF filter. This image has no PyArrow, so the UDF runs row by row (BatchEvalPython).
+    command: |
+      docker exec -i spark sh -c 'cat > /tmp/explain.py' <<'EOF'
+      from pyspark.sql import SparkSession, functions as F
+      spark = SparkSession.builder.getOrCreate()
+      orders = spark.read.parquet("/tmp/data/orders")
+      is_day = F.udf(lambda d: str(d) == "2026-11-15", "boolean")
+      cases = [
+          ("partition filter", orders.filter(F.col("order_date") == "2026-11-15")),
+          ("column filter", orders.filter(F.col("country") == "VN").select("order_id", "total")),
+          ("python udf", orders.filter(is_day("order_date"))),
+      ]
+      for name, df in cases:
+          print("==", name)
+          df.explain("formatted")
+      EOF
+      docker exec spark /opt/spark/bin/spark-submit --master 'local[4]' /tmp/explain.py 2>/dev/null \
+        | grep -E '^== [a-z]|PartitionFilters|PushedFilters|ReadSchema|EvalPython' | sed -E 's/#[0-9]+L?//g'
+    expected: |-
+      == partition filter
+      PartitionFilters: [isnotnull(order_date), (order_date = 2026-11-15)]
+      ReadSchema: struct<order_id:bigint,customer_id:bigint,country:string,status:string,total:decimal(10,2)>
+      == column filter
+      PushedFilters: [IsNotNull(country), EqualTo(country,VN)]
+      ReadSchema: struct<order_id:bigint,country:string,total:decimal(10,2)>
+      == python udf
+         +- BatchEvalPython (3)
+      ReadSchema: struct<order_id:bigint,customer_id:bigint,country:string,status:string,total:decimal(10,2)>
+      (3) BatchEvalPython
+
+  - title: Watch the join strategy change
+    purpose: Join orders to a small customers table, then turn off auto broadcast and compare the plans.
+    command: |
+      docker exec -i spark sh -c 'cat > /tmp/join.py' <<'EOF'
+      from pyspark.sql import SparkSession, functions as F
+      spark = SparkSession.builder.getOrCreate()
+      orders = spark.read.parquet("/tmp/data/orders")
+      customers = spark.range(50_000).select(
+          F.col("id").alias("customer_id"), (F.col("id") % 3).alias("tier"))
+      for threshold in ["10MB", "-1"]:
+          spark.conf.set("spark.sql.autoBroadcastJoinThreshold", threshold)
+          joined = orders.join(customers, "customer_id").groupBy("tier").count()
+          plan = joined._jdf.queryExecution().executedPlan().toString()
+          kind = next(k for k in ["BroadcastHashJoin", "SortMergeJoin", "ShuffledHashJoin"] if k in plan)
+          print(f"threshold {threshold}: {kind}, {joined.count()} tiers")
+      EOF
+      docker exec spark /opt/spark/bin/spark-submit --master 'local[4]' /tmp/join.py 2>/dev/null
+    expected: |-
+      threshold 10MB: BroadcastHashJoin, 3 tiers
+      threshold -1: SortMergeJoin, 3 tiers
+
+  - title: Break it - overwrite one day with the default mode
+    purpose: Rewrite only 2026-11-30 with mode overwrite and partitionBy, then fail if any of the 30 days is gone. This step fails on purpose.
+    command: |
+      docker exec -i spark sh -c 'cat > /tmp/overwrite.py' <<'EOF'
+      import os, sys
+      from pyspark.sql import SparkSession, functions as F
+      spark = SparkSession.builder.getOrCreate()
+      mode = sys.argv[1]
+      day = (spark.read.parquet("/tmp/data/orders/order_date=2026-11-30")
+             .withColumn("order_date", F.lit("2026-11-30").cast("date")))
+      day.write.mode("overwrite").parquet("/tmp/data/staging")
+      fixed = spark.read.parquet("/tmp/data/staging")
+      (fixed.write.mode("overwrite").option("partitionOverwriteMode", mode)
+            .partitionBy("order_date").parquet("/tmp/data/orders"))
+      folders = [d for d in os.listdir("/tmp/data/orders") if d.startswith("order_date=")]
+      print(f"{mode} overwrite: {len(folders)} date folders left")
+      sys.exit(0 if len(folders) == 30 else 1)
+      EOF
+      docker exec spark /opt/spark/bin/spark-submit --master 'local[4]' /tmp/overwrite.py static 2>/dev/null
+    fails: true
+    expected: |-
+      static overwrite: 1 date folders left
+
+  - title: Fix it - rebuild and overwrite in dynamic mode
+    purpose: Regenerate the table, then rewrite the same day with partitionOverwriteMode dynamic.
+    command: |
+      docker exec spark /opt/spark/bin/spark-submit --master 'local[4]' /tmp/gen.py 2>/dev/null
+      docker exec spark /opt/spark/bin/spark-submit --master 'local[4]' /tmp/overwrite.py dynamic 2>/dev/null
+    expected: |-
+      dynamic overwrite: 30 date folders left
+
+  - title: Cut the small files
+    purpose: Rewrite the table with repartition by order_date first and compare the file count with step 2.
+    command: |
+      docker exec -i spark sh -c 'cat > /tmp/compact.py' <<'EOF'
+      from pyspark.sql import SparkSession
+      spark = SparkSession.builder.getOrCreate()
+      orders = spark.read.parquet("/tmp/data/orders")
+      (orders.repartition("order_date").write.mode("overwrite")
+             .partitionBy("order_date").parquet("/tmp/data/orders_by_day"))
+      EOF
+      docker exec spark /opt/spark/bin/spark-submit --master 'local[4]' /tmp/compact.py 2>/dev/null
+      docker exec spark sh -c 'echo "parquet files: $(find /tmp/data/orders_by_day -name "*.parquet" | wc -l)"'
+    expected: |-
+      parquet files: 30
+
+  - title: Clean up
+    purpose: Remove the lab container.
+    command: docker rm -f spark
+    expected: |-
+      spark

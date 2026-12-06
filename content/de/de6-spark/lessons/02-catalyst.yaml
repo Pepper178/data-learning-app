@@ -1,0 +1,307 @@
+id: de6-spark/02-catalyst
+title: DataFrames and the Catalyst optimizer
+minutes: 15
+source: { id: learning-spark-2e, sections: ['ch. 3', 'ch. 5'] }
+steps:
+  - part: learn
+    title: From your code to a physical plan
+    body: |
+      DataFrame and SQL code both go through the **Catalyst** optimizer, in four phases.
+
+      1. **Analysis**: resolve table and column names and types against the catalog.
+      2. **Logical optimization**: apply rules such as pushing filters down, pruning unused
+         columns and folding constants.
+      3. **Physical planning**: choose how each step runs, for example which join strategy.
+      4. **Code generation**: fuse operators of a stage into one generated function
+         (whole-stage codegen), so rows do not pass through one call per operator.
+
+      Because Python and Scala DataFrames build the same plan, they run at the same speed. The
+      language matters only for code Spark cannot see into, such as UDFs.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Two teammates write the same `orders` aggregation, one with the PySpark DataFrame API and
+        one in Spark SQL. Which one runs faster on the cluster?
+      hint: What do both turn into before running?
+      options:
+        - text: Neither; both become the same optimized plan
+          correct: true
+          why: Catalyst optimizes both into the same physical plan.
+        - text: Spark SQL, since it skips the Python layer
+          correct: false
+          why: DataFrame calls in Python only build the plan; no row passes through Python.
+        - text: PySpark, since it avoids parsing SQL text
+          correct: false
+          why: Parsing takes milliseconds; the plans that run are the same.
+        - text: Whichever query reaches the cluster first
+          correct: false
+          why: Submission order does not change the speed of either plan.
+
+  - part: learn
+    title: Read the plan with explain()
+    body: |
+      `df.explain("formatted")` prints the physical plan. Read it from the bottom up: the scan
+      comes first, then each operator on top of it.
+
+      ```text
+      == Physical Plan ==
+      * HashAggregate (5)
+      +- Exchange (4)
+         +- * HashAggregate (3)
+            +- * Filter (2)
+               +- Scan parquet orders (1)
+      ```
+
+      - `Exchange` is a shuffle, so a new stage starts above it.
+      - A `*` marks operators fused by whole-stage codegen.
+      - The scan node lists `PartitionFilters`, `PushedFilters` and `ReadSchema`: what the files
+        are asked for.
+
+      `explain()` only plans; it never runs the query.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        In the plan of a nightly `orders` report you count two `Exchange` nodes. A teammate asks
+        what that means for the job. What do you answer?
+      hint: What is an Exchange?
+      options:
+        - text: Two shuffles, so the job has three stages
+          correct: true
+          why: Each Exchange moves rows between tasks and starts a new stage above it.
+        - text: Two reads of the orders files from disk
+          correct: false
+          why: Reads are Scan nodes; Exchange moves data that is already read.
+        - text: Two broadcasts of orders to every executor
+          correct: false
+          why: A broadcast shows as BroadcastExchange; plain Exchange is a shuffle.
+        - text: Two operators fused by whole-stage codegen
+          correct: false
+          why: Fused operators carry a `*`; an Exchange is a stage boundary.
+
+  - part: learn
+    title: Pushdown and pruning cut what is read
+    body: |
+      With Parquet, Catalyst moves work into the scan.
+
+      - **Partition pruning**: a filter on a partition column (`order_date=…` folders) skips
+        whole folders. The plan shows it under `PartitionFilters`.
+      - **Predicate pushdown**: a filter on a data column goes to the Parquet reader, which
+        skips row groups whose min/max statistics rule the value out. It shows under
+        `PushedFilters`.
+      - **Column pruning**: only the columns the query uses are read. It shows as `ReadSchema`.
+
+      Pushdown helps only where statistics can rule values out. If `country` values are spread
+      across every row group, a pushed `country = 'VN'` still reads them all.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `orders` is 2 TB, partitioned by `order_date` with 730 daily folders. A report filters
+        on one date and reads 2.7 GB. A teammate expected it to read 2 TB. Why didn't it?
+      hint: Look at the filter column.
+      options:
+        - text: The date filter pruned all but one folder
+          correct: true
+          why: A filter on the partition column becomes a PartitionFilter, so Spark lists one folder.
+        - text: Parquet compression shrank 2 TB to 2.7 GB
+          correct: false
+          why: The 2 TB is already the compressed size on disk.
+        - text: AQE stopped the scan once it had enough rows
+          correct: false
+          why: AQE changes plans between stages; it does not cut a scan short.
+        - text: The executors cached orders on an earlier run
+          correct: false
+          why: Cache lives only as long as the application that made it.
+
+  - part: learn
+    title: What blocks pushdown
+    body: |
+      Catalyst can push only what it understands and the file format supports.
+
+      - **UDFs** are black boxes: a filter through a Python or Scala UDF is never pushed down.
+      - **Casts on the column**: `F.col("customer_id").cast("string") == "42"` can stop a
+        pushdown that `F.col("customer_id") == 42` would get.
+      - **Functions on the column**, such as `upper(country) = 'VN'`, are not pushed to
+        Parquet.
+      - **Filters after a cache**: once a DataFrame is cached, later filters run on the cached
+        rows and no longer reach the files.
+
+      Rewrite the filter on the raw column, or store a cleaned column you can filter on directly.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `orders.filter(F.upper("country") == "VN")` reads 2 TB, while
+        `orders.filter(F.col("country") == "VN")` reads far less. Why?
+      hint: What does the Parquet reader get in each case?
+      options:
+        - text: upper() on the column cannot be pushed to Parquet
+          correct: true
+          why: Parquet statistics hold raw values, so a filter on upper(country) is not pushed.
+        - text: upper() forces Spark to cast country to bytes
+          correct: false
+          why: No cast happens; the function simply is not pushable.
+        - text: Spark caches upper() results before it filters
+          correct: false
+          why: Nothing is cached; the filter runs after a full scan.
+        - text: Uppercase text compresses worse in Parquet files
+          correct: false
+          why: The files on disk are the same; only the pushed filter differs.
+
+  - part: learn
+    title: Prefer built-in functions to Python UDFs
+    body: |
+      A **Python UDF** runs in a separate Python worker. Spark sends rows to it, waits, and
+      reads the results back. That costs serialization, breaks codegen and hides the logic
+      from Catalyst.
+
+      | Option | Speed | Visible to Catalyst |
+      |---|---|---|
+      | Built-in function (`F.when`, `F.regexp_extract`, …) | fastest | yes |
+      | Python or pandas UDF, in Arrow batches | slower | no |
+      | Python UDF without PyArrow, row by row | slowest | no |
+
+      Since Spark 4.2, regular Python UDFs are sent in Arrow batches by default
+      (`ArrowEvalPython` in the plan). Without PyArrow, or with
+      `spark.sql.execution.pythonUDF.arrow.enabled` off, they fall back to row-by-row pickling
+      (`BatchEvalPython`). Either way, check the built-in functions first.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Python UDF tags each `clickstream` row as mobile when `user_agent` contains "Mobi".
+        The job is CPU-bound in Python workers. What do you change first?
+      hint: Is there a built-in for this?
+      options:
+        - text: Use F.col("user_agent").contains("Mobi")
+          correct: true
+          why: The built-in runs in the JVM, fused by codegen, with no Python round trip.
+        - text: Rewrite the UDF as a pandas UDF over batches
+          correct: false
+          why: Python UDFs are already Arrow-batched by default; the round trip to Python stays.
+        - text: Give each executor more Python worker memory
+          correct: false
+          why: The job is CPU-bound in serialization, not short of memory.
+        - text: Cache clickstream before applying the UDF
+          correct: false
+          why: Each row still makes the round trip to Python.
+
+  - part: see
+    title: Which filters reach the scan
+    body: >-
+      Switch the filter on `orders` between the partition column, a data column and a Python
+      UDF, then select two columns. Watch the scan node and the bytes it reads.
+    visual: spark-catalyst-pushdown
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `payments` files are sorted by `customer_id`, an int, so a lookup should skip most row
+          groups. A support query filters `F.col("customer_id").cast("string") == "42"` and
+          reads every file. What do you change?
+        hint: Compare the column's type with the literal.
+        options:
+          - text: Compare the int column to the int literal 42
+            correct: true
+            why: Without the cast the filter is pushed, and min/max stats skip most row groups.
+          - text: Repartition payments by the customer_id column
+            correct: false
+            why: The files are already sorted; the filter is what fails to reach them.
+          - text: Cache payments so later lookups run faster
+            correct: false
+            why: Caching reads every file first, which is the cost you want to avoid.
+          - text: Raise spark.sql.files.maxPartitionBytes a lot
+            correct: false
+            why: Bigger splits change the task count, not which row groups are read.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After a refactor, a job got 6 times slower. The new plan shows `ReadSchema` with all
+          40 columns of `clickstream` where it used to list 3. What most likely changed?
+        hint: What decides which columns are read?
+        options:
+          - text: A step now uses the whole row, such as a UDF on it
+            correct: true
+            why: A UDF taking the full row needs every column, so pruning is lost.
+          - text: The files were rewritten with a larger row group
+            correct: false
+            why: Row group size changes skipping, not which columns are read.
+          - text: AQE turned column pruning off for wide tables
+            correct: false
+            why: AQE does not control column pruning.
+          - text: A filter was moved after a select of 3 columns
+            correct: false
+            why: Filter order does not add columns; Catalyst reorders them anyway.
+
+      - level: 4
+        type: multi
+        prompt: >-
+          A report filters `orders` on `merchant_id = 9001` and reads 1.8 TB of 2 TB. Its plan
+          shows `PushedFilters: [IsNotNull(merchant_id), EqualTo(merchant_id,9001)]`. Which
+          causes fit?
+        hint: Pushdown only helps where statistics can rule values out.
+        options:
+          - text: Rows of each merchant spread over all row groups
+            correct: true
+            why: Every row group's min/max range covers 9001, so none can be skipped.
+          - text: Files were written in no order of merchant_id
+            correct: true
+            why: Unsorted writes give wide min/max ranges, so stats skip nothing.
+          - text: The pushed filter is ignored by Parquet readers
+            correct: false
+            why: The reader does use it; the stats just never rule 9001 out.
+          - text: Spark reads full files when filters are pushed
+            correct: false
+            why: Pushed filters let it skip row groups; here none qualify.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Data scientists want to filter `clickstream` (3 TB, by `event_date`) by a Python
+          `is_bot(user_agent)` function in every query. It reads all 3 TB each time. You own the
+          pipeline. What do you build?
+        hint: Do the expensive check once, where it can be stored.
+        options:
+          - text: Compute an is_bot column once at load time
+            correct: true
+            why: Queries then filter a plain column, which can be pushed and pruned.
+          - text: A pandas UDF version for every query to call
+            correct: false
+            why: Faster per row, but every query still reads and tests all 3 TB.
+          - text: A nightly cache of clickstream with the UDF
+            correct: false
+            why: A cache of 3 TB lives only in one application and costs memory everywhere.
+          - text: A rule that each query adds a date filter
+            correct: false
+            why: It cuts days read, but the UDF still runs on every row of those days.
+
+  - part: recap
+    cards:
+      - title: Catalyst phases
+        items:
+          - Analysis, logical optimization, physical planning, codegen
+          - Python and SQL DataFrames give the same plan
+          - '`*` in a plan = whole-stage codegen'
+          - '`Exchange` = shuffle = new stage'
+      - title: Read the scan node
+        items:
+          - '`PartitionFilters`: folders skipped'
+          - '`PushedFilters`: row groups may be skipped'
+          - '`ReadSchema`: columns read'
+          - '`explain("formatted")` plans, never runs'
+      - title: Pushdown blockers
+        items:
+          - UDFs on the filter column
+          - Casts or functions on a data column
+          - Filters after a cache
+          - Unsorted data defeats min/max stats
+      - title: UDF order of preference
+        items:
+          - Built-in functions first
+          - 'Python UDFs: Arrow batches by default (4.2+)'
+          - 'Without PyArrow: row by row, slowest'

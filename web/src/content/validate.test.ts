@@ -309,6 +309,7 @@ describe('content guide § 8 failure rules', () => {
 
   test('an outline does not match the lessons list', () => {
     const c = component()
+    c.lessons = ['de6-spark/05-data-skew']
     const entry = {
       title: 'Data skew',
       goals: ['Spot skew in the Spark UI', 'Pick a fix'],

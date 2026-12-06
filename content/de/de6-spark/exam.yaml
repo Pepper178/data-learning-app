@@ -1,0 +1,303 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      A notebook defines `big = orders.join(customers, "customer_id")` and the cell returns in
+      under a second. The next cell, `big.count()`, runs for 9 minutes. A new analyst asks why.
+    hint: Which of the two cells needs a result?
+    options:
+      - text: The join ran only when count() needed it
+        correct: true
+        why: join is a transformation; count is the action that runs the whole plan.
+      - text: count() reads every row a second time
+        correct: false
+        why: Nothing was read before; the first cell only planned the join.
+      - text: The first cell ran the join in a sample
+        correct: false
+        why: Spark does not sample on its own; it had not run anything yet.
+      - text: count() sorts the rows before counting
+        correct: false
+        why: Counting needs no sort; the time is the join itself.
+
+  - level: 1
+    type: single
+    prompt: >-
+      A daily job reads 64 Parquet files of `payments`, each 1 GB. With default settings, about
+      how many scan tasks does Spark start?
+    hint: Divide by the default split size.
+    options:
+      - text: About 512, one per 128 MB split
+        correct: true
+        why: Each 1 GB file is cut into 8 splits of 128 MB, so 64 × 8 = 512.
+      - text: About 64, one for every input file
+        correct: false
+        why: Parquet files are splittable, so a big file becomes several tasks.
+      - text: About 200, the shuffle partition count
+        correct: false
+        why: That setting applies after a shuffle, not to a file scan.
+      - text: About 8, one for each executor core
+        correct: false
+        why: Task count follows splits; cores decide how many run at once.
+
+  - level: 1
+    type: single
+    prompt: >-
+      The plan of a nightly join shows `BroadcastHashJoin` with `products` (5 MB) as the build
+      side. A teammate asks what each executor receives. What do you answer?
+    hint: Which side is copied?
+    options:
+      - text: A full copy of products, to join locally
+        correct: true
+        why: Every executor gets all of products and joins its own orders partitions to it.
+      - text: Only the products matching its orders
+        correct: false
+        why: The broadcast copy is the whole table; matching happens on the executor.
+      - text: A shuffled share of both of the tables
+        correct: false
+        why: That is a shuffle join; a broadcast join shuffles neither side.
+      - text: Nothing, because the driver does the join
+        correct: false
+        why: The driver only sends the copy; executors run the join.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A job reads `orders`, filters it, joins `customers`, then aggregates by `country` and
+      writes the result. Both sides of the join are shuffled. How many stages do you expect?
+    hint: Count the exchanges, including both join sides.
+    options:
+      - text: Four, from three shuffles
+        correct: true
+        why: Two scan stages shuffle for the join, then the join stage shuffles for the aggregate.
+      - text: Two, a map and a reduce
+        correct: false
+        why: There are two shuffles for the join plus one for the aggregate.
+      - text: Five, one per operation
+        correct: false
+        why: Narrow steps fuse; only shuffles split stages.
+      - text: One, as it is one action
+        correct: false
+        why: One action still runs one stage per shuffle boundary, plus the last.
+
+  - level: 2
+    type: single
+    prompt: >-
+      With 8 GB executors and 4 cores, a sort spills. With 8 GB executors and 2 cores, the same
+      sort does not spill. A teammate asks why fewer cores helped.
+    hint: Who shares execution memory?
+    options:
+      - text: Each task gets twice the execution memory
+        correct: true
+        why: Two tasks share the pool instead of four, so each holds more before spilling.
+      - text: Fewer cores give the JVM a larger heap size
+        correct: false
+        why: The heap is set by executor memory, which did not change.
+      - text: Spill is turned off for executors under 4 cores
+        correct: false
+        why: There is no such rule; memory per task changed.
+      - text: The sort runs on fewer rows with fewer cores
+        correct: false
+        why: The data is the same; it is spread over fewer tasks at a time.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A streaming count of `payments` per 5-minute window uses a 15-minute watermark. Late
+      events from a mobile app arrive up to 40 minutes late and do not show up. Why?
+    hint: Compare the lateness with the delay.
+    options:
+      - text: They are older than the watermark and dropped
+        correct: true
+        why: A 15-minute delay drops rows more than about 15 minutes behind the latest event.
+      - text: The windows reopen but are written much later
+        correct: false
+        why: Closed windows never reopen.
+      - text: Kafka drops events that arrive out of order
+        correct: false
+        why: Kafka keeps them; Spark drops them by the watermark.
+      - text: The checkpoint lost them while restarting
+        correct: false
+        why: No restart is involved; the watermark drops them.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A job joins `orders` to a 30 MB `currency_rates` table. The plan shows a sort-merge join
+      that shuffles all 2 TB of `orders`. The table is static and small. What do you change?
+    hint: What decides the default choice here?
+    options:
+      - text: Broadcast currency_rates with a hint
+        correct: true
+        why: 30 MB is just over the 10 MB default threshold but safe to broadcast.
+      - text: Raise shuffle partitions for the join
+        correct: false
+        why: The 2 TB shuffle still happens, just in smaller pieces.
+      - text: Cache orders before the join runs
+        correct: false
+        why: The join still shuffles orders after it is cached.
+      - text: Repartition orders on the currency key
+        correct: false
+        why: That is the same 2 TB shuffle done by hand.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A daily job overwrites one day of `clickstream` in a table partitioned by `event_date`,
+      with plain Parquet files. You want it to leave the other days alone. What do you set?
+    hint: Which overwrite mode replaces only the days in the new data?
+    options:
+      - text: partitionOverwriteMode set to dynamic
+        correct: true
+        why: Dynamic mode replaces only the partitions present in the new data.
+      - text: Append mode, then delete the old files
+        correct: false
+        why: It works only if the delete is right; a failed run leaves duplicates.
+      - text: maxRecordsPerFile set to a small value
+        correct: false
+        why: That splits files and has nothing to do with what is deleted.
+      - text: Static overwrite with a repartition first
+        correct: false
+        why: Static overwrite still deletes every day before writing.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A PySpark UDF parses a date out of `user_agent` strings with a regex for 3 TB of
+      `clickstream`. Python workers use 90 % of CPU time. What is the best first fix?
+    hint: Can the JVM do this without Python?
+    options:
+      - text: Use the built-in F.regexp_extract instead
+        correct: true
+        why: It runs in the JVM with codegen, so no rows go to Python.
+      - text: Raise executor memoryOverhead for Python
+        correct: false
+        why: Memory is not the bottleneck; the Python round trip is.
+      - text: Cache clickstream before applying the UDF
+        correct: false
+        why: Every row still goes through Python once.
+      - text: Lower shuffle partitions to cut overhead
+        correct: false
+        why: The cost is per row in Python, not per task.
+
+  - level: 4
+    type: single
+    prompt: >-
+      After a Spark upgrade, a job that used to finish now fails with `[CAST_INVALID_INPUT] The
+      value 'n/a' of the type "STRING" cannot be cast to "INT"`. The code did not change. Why?
+    hint: What changed in Spark 4 about invalid casts?
+    options:
+      - text: ANSI mode is on by default, so bad casts fail
+        correct: true
+        why: Since Spark 4.0, invalid casts raise errors instead of returning null.
+      - text: Spark 4 reads CSV strings as INT by default
+        correct: false
+        why: Types come from the schema or the data; the cast is in the code.
+      - text: The new version ignores try_cast in plans
+        correct: false
+        why: try_cast still returns null on bad input; the code uses a plain cast.
+      - text: Parquet 2 files reject string values in ints
+        correct: false
+        why: The error is raised by the cast, not by the file format.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A job's Executors tab shows 3 executors `lost` with `Container killed by YARN for exceeding
+      memory limits. 9.1 GB of 9 GB physical memory used`. Heap use in the UI is under 6 GB.
+      What is the cause?
+    hint: The container limit counts more than the heap.
+    options:
+      - text: Off-heap use went past the memory overhead
+        correct: true
+        why: The container limit is heap plus overhead; native or Python memory used it up.
+      - text: The heap was too small for the cached data
+        correct: false
+        why: Heap use stayed under 6 GB of the allowed heap.
+      - text: The driver ran out of memory and took them down
+        correct: false
+        why: The executors' containers were killed for their own use.
+      - text: Shuffle partitions were too many for 3 executors
+        correct: false
+        why: Partition count does not push a container past its limit by itself.
+
+  - level: 4
+    type: multi
+    prompt: >-
+      Readers of `orders` say queries on one day got slow. The day folders now hold 4,000 files
+      of 2 MB each, up from 4 files. Which changes to the writer could explain it?
+    hint: What decides files per folder?
+    options:
+      - text: A coalesce(4) before the write was removed
+        correct: true
+        why: With it, 4 tasks wrote one file per day each; without it, every upstream task does.
+      - text: Its final stage went from 4 to 4,000 tasks
+        correct: true
+        why: Each task holding a day's rows writes its own file for that day.
+      - text: It switched overwrite from static to dynamic
+        correct: false
+        why: The overwrite mode decides what is replaced, not how many files.
+      - text: It started pushing filters down into Parquet
+        correct: false
+        why: Pushdown affects reads, not how many files are written.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A nightly job joins `orders` (2 TB) with `customers` (40 GB), then 8 reports filter the
+      result. The join takes 40 minutes; each report recomputes it. Executors have 600 GB in
+      total. What do you do?
+    hint: Compare caching, recomputing and writing once.
+    options:
+      - text: Write the join to a table once, read it 8 times
+        correct: true
+        why: Each report then reads pruned columns and files, and the join runs once.
+      - text: Cache the 2 TB join result across all executors
+        correct: false
+        why: 2 TB does not fit in 600 GB, so most of it spills or is recomputed.
+      - text: Run the 8 reports in parallel to share the cost
+        correct: false
+        why: Each report still runs its own copy of the join.
+      - text: Broadcast customers to speed up all 8 joins
+        correct: false
+        why: 40 GB is over the default 8 GB broadcast limit.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A streaming job deduplicates `clickstream` by `event_id`. Duplicates come from client
+      retries within 5 minutes. State is 600 GB and growing. Product wants no duplicates and
+      fresh data. What do you pick?
+    hint: How long must an id be remembered?
+    options:
+      - text: Watermark of 10 minutes with dropDuplicatesWithinWatermark
+        correct: true
+        why: It keeps each id only as long as retries can happen, so state stays small.
+      - text: Keep dropDuplicates on event_id with no watermark
+        correct: false
+        why: State keeps every id forever and the job fails as it grows.
+      - text: Deduplicate in a nightly batch over the whole table
+        correct: false
+        why: It works, but data stays duplicated for up to a day.
+      - text: Raise executor memory until the state fits in RAM
+        correct: false
+        why: State still grows forever; more memory only delays the failure.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Your team's jobs keep hitting either spill or tiny tasks. Daily data varies from 5 GB to
+      500 GB per run. You set one cluster default for shuffle partitions. What do you choose?
+    hint: Which direction can AQE fix?
+    options:
+      - text: A high count, such as 4,000, with AQE coalescing
+        correct: true
+        why: Big runs get small tasks, and AQE merges small runs back to fewer tasks.
+      - text: The default 200, and tune each job by hand later
+        correct: false
+        why: 500 GB runs get 2.5 GB tasks and spill until someone tunes them.
+      - text: A low count, such as 50, to keep task overhead low
+        correct: false
+        why: Big runs get 10 GB tasks, which AQE cannot split.
+      - text: One partition per core, so every task runs at once
+        correct: false
+        why: Fixed to cores, tasks still grow with the data.

@@ -25,7 +25,7 @@ test.each([
   ['/c/op2-git/lab', 'Self-lab'],
   ['/c/op2-git/cheatsheet', 'Cheat sheet'],
   ['/l/de6-spark/05-data-skew', 'Data skew'],
-  ['/l/de6-spark/04-lesson', 'Lesson 4'],
+  ['/l/de7-trino/04-lesson', 'Lesson 4'],
   ['/review', 'Review'],
   ['/account', 'Account'],
   ['/privacy', 'Privacy'],

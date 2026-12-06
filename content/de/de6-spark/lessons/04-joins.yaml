@@ -1,0 +1,295 @@
+id: de6-spark/04-joins
+title: Join strategies
+minutes: 18
+source: { id: learning-spark-2e, sections: ['ch. 7'] }
+steps:
+  - part: learn
+    title: Broadcast hash join
+    body: |
+      In a **broadcast hash join**, the driver collects the small side and sends a copy to every
+      executor. Each executor builds a hash table from it and streams its partitions of the big
+      side through that table. The big side is **never shuffled**.
+
+      Spark picks it when a side's estimated size is under
+      `spark.sql.autoBroadcastJoinThreshold`, 10 MB by default, or when you write
+      `F.broadcast(df)`. Spark refuses to broadcast a table over 8 GB, the default of
+      `spark.sql.maxBroadcastTableSize`.
+
+      The cost: the small table must fit in the driver's memory and in every executor's
+      memory.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        The nightly job joins the 2 TB `orders` table to the 5 MB `products` table. The plan
+        shows `BroadcastHashJoin`. How much of `orders` is shuffled for this join?
+      hint: Which side moves in a broadcast join?
+      options:
+        - text: None of it; products is copied to executors
+          correct: true
+          why: Each executor joins its own orders partitions against a local copy of products.
+        - text: All 2 TB, hashed by the product_id key
+          correct: false
+          why: That is what a sort-merge join does; broadcast avoids it.
+        - text: Only the rows that match a product_id
+          correct: false
+          why: Matching happens locally; no orders rows move.
+        - text: About half, split between the two sides
+          correct: false
+          why: A broadcast join moves only the small side.
+
+  - part: learn
+    title: Sort-merge join
+    body: |
+      For two large tables Spark uses a **sort-merge join**. Both sides are **shuffled** by the
+      join key, so matching keys land in the same task. Each task sorts both sides and walks
+      them together.
+
+      It works for any size, because sorting can spill to disk. The price is two shuffles and
+      two sorts. In a plan it shows as `SortMergeJoin` with an `Exchange` and a `Sort` under
+      each side.
+
+      It is Spark's default for big equi-joins (`spark.sql.join.preferSortMergeJoin` is true).
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The plan of a join between `orders` (2 TB) and `customers` (40 GB) shows `SortMergeJoin`.
+        A teammate asks why Spark didn't broadcast `customers`. What do you say?
+      hint: Compare the size with the threshold.
+      options:
+        - text: 40 GB is far over the 10 MB threshold
+          correct: true
+          why: Above the threshold, a big equi-join defaults to sort-merge.
+        - text: Broadcast joins work only on string keys
+          correct: false
+          why: Key type does not limit broadcast joins.
+        - text: AQE turns broadcast off for joins over 1 TB
+          correct: false
+          why: AQE can switch to broadcast; it never blocks it by the big side's size.
+        - text: Sort-merge is faster for any table size
+          correct: false
+          why: For a small side, broadcast avoids two shuffles and is much faster.
+
+  - part: learn
+    title: Shuffle hash join and nested loops
+    body: |
+      Two other strategies appear in plans.
+
+      - **Shuffle hash join**: both sides are shuffled, then each task builds a hash table of its
+        share of the smaller side. No sort, but each share must fit in memory. Spark uses it
+        when sort-merge is not preferred, when you hint `SHUFFLE_HASH`, or when AQE sees small
+        enough partitions and `spark.sql.adaptive.maxShuffledHashJoinLocalMapThreshold` is set
+        (it is 0, off, by default).
+      - **Broadcast nested loop join**: for joins with no equality condition, such as
+        `a.ts BETWEEN b.start AND b.end`. Every row is compared with every row of the broadcast
+        side. With two big sides, it can run for days.
+
+      If a plan shows a nested loop join on big tables, look for a missing equality condition.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A join of `payments` to `merchants` on `p.amount > m.min_amount` runs for hours. The plan
+        shows `BroadcastNestedLoopJoin`. Why is it so slow?
+      hint: How many pairs are compared without an equality key?
+      options:
+        - text: Each payment is compared with every merchant
+          correct: true
+          why: Without an equality key, the join must test every pair of rows.
+        - text: The merchants table is shuffled twice per row
+          correct: false
+          why: It is broadcast once; the cost is the pair-by-pair comparison.
+        - text: Spark sorts payments by amount before joining
+          correct: false
+          why: Nested loop joins do not sort; that is sort-merge.
+        - text: Broadcasting is slower than shuffling here
+          correct: false
+          why: The broadcast is cheap; comparing every pair is not.
+
+  - part: learn
+    title: Hints, and when they backfire
+    body: |
+      Hints override the planner: `F.broadcast(df)`, or in SQL `/*+ BROADCAST(m) */`, `MERGE`,
+      `SHUFFLE_HASH` and `SHUFFLE_REPLICATE_NL`.
+
+      Use them when Spark's size estimate is wrong, for example after a filter that keeps a few
+      rows of a big table. Check them again when data grows: a hint that broadcast 50 MB last
+      year may broadcast 5 GB today and run executors out of memory. AQE also switches a
+      sort-merge join to broadcast at run time when the measured size is small enough, so many
+      hints are no longer needed.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job with `F.broadcast(merchants_active)` ran for a year. Now it fails with
+        `OutOfMemoryError` while building a hash table. `merchants_active` grew from 50 MB to
+        6 GB. What happened?
+      hint: Does a hint check the size?
+      options:
+        - text: The hint forced a broadcast of a now huge table
+          correct: true
+          why: Hints override the threshold, so Spark kept broadcasting as the table grew.
+        - text: AQE raised the broadcast threshold to 6 GB
+          correct: false
+          why: AQE does not raise thresholds; the hint forced the broadcast.
+        - text: The driver cached merchants_active every run
+          correct: false
+          why: The broadcast itself built the 6 GB hash table, not a cache.
+        - text: Sort-merge joins also fail above 5 GB per side
+          correct: false
+          why: Sort-merge can spill to disk and handle any size.
+
+  - part: learn
+    title: Duplicate keys make joins explode
+    body: |
+      A join returns one row per **matching pair**. If a key appears 1,000 times on each side,
+      that key alone gives 1,000,000 rows.
+
+      This often comes from a join on a key that is not unique where you assumed it was, such
+      as joining `orders` to `payments` on `customer_id` instead of `order_id`. Symptoms: output
+      far larger than either input, and one huge task for the busiest key.
+
+      Check uniqueness before joining:
+
+      ```python
+      payments.groupBy("order_id").count().filter("count > 1").show(5)
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A daily join of `orders` (8 million rows) with `payments` (9 million rows) suddenly
+        outputs 4 billion rows. A teammate suspects Spark. What do you check first?
+      hint: How many rows does one key match on each side?
+      options:
+        - text: Whether the join key is unique on either side
+          correct: true
+          why: Duplicate keys on both sides multiply into pairs, so output can explode.
+        - text: Whether AQE switched the join to a broadcast
+          correct: false
+          why: Join strategy never changes the result, only how it is computed.
+        - text: Whether shuffle partitions were set too low
+          correct: false
+          why: Partition count changes speed, never the number of output rows.
+        - text: Whether the payments files were read twice
+          correct: false
+          why: Rereading would not multiply rows into billions.
+
+  - part: see
+    title: How Spark picks a strategy
+    body: >-
+      Join the 2 TB `orders` table with smaller tables of growing size. Watch the strategy and
+      the bytes moved, then force a broadcast with a hint.
+    visual: spark-join-strategy
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A report joins `orders` (2 TB) with `merchants` (300 GB) filtered to `country = 'VN'`,
+          which keeps 25 MB. The plan shows a sort-merge join shuffling 2 TB. AQE is on. What is
+          the most direct fix?
+        hint: The planner estimated before the filter ran.
+        options:
+          - text: Broadcast the filtered merchants with a hint
+            correct: true
+            why: 25 MB is safe to broadcast, and the hint removes the shuffle of orders.
+          - text: Raise the auto threshold to 300 GB for the job
+            correct: false
+            why: It would also let truly huge tables be broadcast and crash executors.
+          - text: Repartition orders by merchant_id before joining
+            correct: false
+            why: That is the same shuffle of 2 TB that sort-merge already does.
+          - text: Cache merchants before the filter step runs
+            correct: false
+            why: Caching 300 GB costs memory and does not change the join strategy.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A job joins `shipments` to `orders` with `s.order_id = o.order_id OR s.ref = o.ref`. It
+          used to run in 10 minutes before the OR was added; now it runs for 6 hours. What does
+          the plan most likely show?
+        hint: Can a hash table handle an OR of two keys?
+        options:
+          - text: A nested loop join, since no single equality key
+            correct: true
+            why: An OR of two equalities is not one equi-join key, so Spark compares pairs.
+          - text: A broadcast hash join on both of the keys
+            correct: false
+            why: A hash join needs one equality key, not an OR of two.
+          - text: A sort-merge join sorted twice for each key
+            correct: false
+            why: Sort-merge needs one equality key too.
+          - text: A shuffle hash join with a skewed partition
+            correct: false
+            why: Skew would show one long task, not a different join type.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `customers.join(orders, "customer_id", "left")` keeps every customer. One task runs
+          50 minutes with 30 GB of shuffle read, a reseller's orders. AQE skew join is on but
+          did not split it. Why?
+        hint: Which sides can AQE split in each join type?
+        options:
+          - text: AQE can't split the right side of a left join
+            correct: true
+            why: Splitting the right side would duplicate unmatched left rows, so AQE leaves it.
+          - text: Sort-merge joins never benefit from AQE at all
+            correct: false
+            why: Skew splitting was built for sort-merge joins.
+          - text: 30 GB is under AQE's skew size threshold
+            correct: false
+            why: The default threshold is 256 MB, far below 30 GB.
+          - text: AQE splits skew only in groupBy aggregations
+            correct: false
+            why: Skew splitting is a join optimization, not an aggregation one.
+
+      - level: 5
+        type: single
+        prompt: >-
+          `payments` (400 GB) joins `orders` (2 TB) on `order_id` every hour, after both are
+          updated. The sort-merge join shuffles both sides each run. You own the layout. What
+          cuts the shuffle most?
+        hint: Can both sides already be split by the key on disk?
+        options:
+          - text: Bucket both tables by order_id, same count
+            correct: true
+            why: Matching buckets let Spark join them without a shuffle, at the cost of a stricter write.
+          - text: Broadcast payments to every executor hourly
+            correct: false
+            why: 400 GB is far over the default 8 GB broadcast limit.
+          - text: Partition both tables by order_date folders
+            correct: false
+            why: Date folders help date filters, not a join on order_id.
+          - text: Cache orders in memory between hourly runs
+            correct: false
+            why: A 2 TB cache rarely fits and is lost when the application ends.
+
+  - part: recap
+    cards:
+      - title: Strategies
+        items:
+          - 'Broadcast hash: small side copied, big side not shuffled'
+          - 'Sort-merge: both sides shuffled and sorted, any size'
+          - 'Shuffle hash: both shuffled, hash table per task'
+          - 'Nested loop: no equality key, every pair compared'
+      - title: Settings
+        items:
+          - '`spark.sql.autoBroadcastJoinThreshold` = 10 MB'
+          - Broadcast limit 8 GB by default
+          - '`spark.sql.join.preferSortMergeJoin` = true'
+          - AQE can switch to broadcast at run time
+      - title: Hints
+        items:
+          - '`BROADCAST`, `MERGE`, `SHUFFLE_HASH`, `SHUFFLE_REPLICATE_NL`'
+          - Use when estimates are wrong after filters
+          - Recheck when data grows
+      - title: Pitfalls
+        items:
+          - Duplicate keys multiply rows
+          - OR conditions give nested loops
+          - Bucketing avoids repeated shuffles on one key

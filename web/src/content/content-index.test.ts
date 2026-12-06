@@ -13,7 +13,7 @@ test('every content component matches the syllabus fixture', () => {
   }
 })
 
-test('the reference lesson replaces placeholder 5 of DE6', () => {
+test('written DE6 lessons replace their placeholders, in outline order', () => {
   const spark = components.find((c) => c.id === 'de6-spark')
   if (!spark) throw new Error('missing de6-spark')
   const lessons = lessonsOf(spark)
@@ -24,7 +24,7 @@ test('the reference lesson replaces placeholder 5 of DE6', () => {
     minutes: 20,
     available: true,
   })
-  expect(lessons[3]?.available).toBe(false)
+  expect(lessons[3]).toMatchObject({ id: 'de6-spark/04-joins', available: true })
   expect(findLesson('de6-spark/05-data-skew')?.lesson.title).toBe('Data skew')
 })
 
@@ -32,7 +32,7 @@ test('full lessons load per component, on demand', async () => {
   const load = loadComponentContent['de6-spark']
   if (!load) throw new Error('no loader for de6-spark')
   const { default: bundle } = await load()
-  const lesson = bundle.lessons[0]
+  const lesson = bundle.lessons.find((l) => l.id === 'de6-spark/05-data-skew')
   expect(lesson?.id).toBe('de6-spark/05-data-skew')
   expect(lesson?.steps.map((s) => s.part)).toEqual([
     ...Array<string>(7).fill('learn'),

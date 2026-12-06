@@ -1,0 +1,290 @@
+id: de6-spark/08-structured-streaming
+title: Structured Streaming, state and watermarks
+minutes: 18
+source: { id: learning-spark-2e, sections: ['ch. 8'] }
+steps:
+  - part: learn
+    title: A stream is a table that keeps growing
+    body: |
+      **Structured Streaming** runs a DataFrame query over an input that keeps growing. You
+      write the query as for a batch; Spark runs it again and again on the new rows.
+
+      By default it runs **micro-batches**: each trigger, Spark reads the new offsets from the
+      source (for example Kafka), runs a small batch job and writes the result to the sink.
+
+      - `trigger(processingTime="1 minute")`: one micro-batch per minute.
+      - `trigger(availableNow=True)`: process everything available, in batches, then stop. Good
+        for jobs scheduled by Airflow.
+      - Default (no trigger): start the next batch as soon as the last one finishes.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A team runs a streaming job on `clickstream` from Kafka only once an hour, from an
+        Airflow DAG, to save cluster cost. Which trigger fits?
+      hint: The job should catch up and then exit.
+      options:
+        - text: availableNow, which processes the backlog and stops
+          correct: true
+          why: It reads everything available in batches, then the query ends.
+        - text: processingTime of 1 hour, left running all day
+          correct: false
+          why: That keeps a cluster running between batches, which is the cost to avoid.
+        - text: The default trigger, run in a tight loop forever
+          correct: false
+          why: It never stops, so the DAG task never finishes.
+        - text: A batch read of the Kafka topic from the start
+          correct: false
+          why: It would reread the whole topic each hour; no checkpoint tracks progress.
+
+  - part: learn
+    title: The checkpoint remembers where the stream is
+    body: |
+      Every streaming query needs a `checkpointLocation` on reliable storage. For each batch it
+      records:
+
+      1. the **offsets** the batch will read, written before the batch runs;
+      2. the **state** of aggregations and joins;
+      3. a **commit** once the sink has the batch's output.
+
+      After a crash, Spark reads the checkpoint and reruns the last batch that was not
+      committed, with the same offsets. Two queries must never share a checkpoint, and you
+      cannot change a query in any way you like and keep its checkpoint; changing aggregations
+      or keys usually needs a new one.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A streaming job on `payments` crashed during batch 812. It restarts with the same
+        checkpoint. What does Spark do?
+      hint: What did the checkpoint record before batch 812 ran?
+      options:
+        - text: It reruns batch 812 with the same offsets
+          correct: true
+          why: The offsets were logged before the batch ran; with no commit, the batch runs again.
+        - text: It skips batch 812 and starts at batch 813
+          correct: false
+          why: Skipping would lose the batch's data.
+        - text: It reprocesses the whole Kafka topic again
+          correct: false
+          why: The checkpoint keeps offsets so it can resume, not restart.
+        - text: It starts from the latest Kafka offsets
+          correct: false
+          why: The checkpoint's offsets take priority over startingOffsets.
+
+  - part: learn
+    title: State, and why it must be bounded
+    body: |
+      Aggregations, deduplication and stream-stream joins keep **state** between batches: the
+      running count of each window, the keys seen, the rows waiting for a match. State lives in
+      a state store on the executors, backed up to the checkpoint. RocksDB is the usual choice
+      for large state.
+
+      Without a limit, state only grows: a count per window keeps every window ever seen, and a
+      `dropDuplicates("event_id")` keeps every id ever seen. Memory, checkpoint size and batch
+      time grow until the job fails.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A streaming `dropDuplicates("event_id")` on `clickstream` ran fine for a week. Now each
+        batch takes 10 minutes and the checkpoint is 400 GB. Why?
+      hint: What does the deduplication keep?
+      options:
+        - text: State keeps every event_id seen, with no limit
+          correct: true
+          why: Without a watermark the operator can never forget an id.
+        - text: Kafka resends old events after each batch
+          correct: false
+          why: Offsets move forward; the growth is in state.
+        - text: The checkpoint stores every output row written
+          correct: false
+          why: The checkpoint holds offsets, commits and state, not sink output.
+        - text: Micro-batches get larger as the job gets older
+          correct: false
+          why: Batch input depends on incoming events, not on job age.
+
+  - part: learn
+    title: Watermarks bound state by event time
+    body: |
+      `withWatermark("event_time", "10 minutes")` tells Spark how late data may arrive. The
+      **watermark** is the latest event time seen so far minus 10 minutes.
+
+      - Rows older than the watermark are dropped as too late. (Spark guarantees only that rows
+        within the delay are kept; slightly older rows may still count.)
+      - A window whose end is before the watermark can no longer change: Spark writes it out
+        (in append mode) and removes its state. The watermark moves at the end of a batch, so
+        this happens in the next batch, a no-data batch if nothing new arrives.
+
+      The delay is a trade-off: longer keeps more late events but holds more state and delays
+      results. Late rows are counted in the query progress as `numRowsDroppedByWatermark`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A 10-minute window count uses a 10-minute watermark. Earlier batches saw events up to
+        12:21, so the watermark is now 12:11. An event with event time 11:58 arrives. What
+        happens to it?
+      hint: Work out the watermark first.
+      options:
+        - text: It is dropped; it is older than the 12:11 watermark
+          correct: true
+          why: 11:58 is before the 12:11 watermark, so it is too late.
+        - text: It is counted in a reopened 11:50–12:00 window
+          correct: false
+          why: Windows before the watermark are closed and never reopened.
+        - text: It is held in state until its own window ends
+          correct: false
+          why: Rows older than the watermark are not kept.
+        - text: It is counted in the window of 12:20 to 12:30
+          correct: false
+          why: Rows count in the window of their own event time, not arrival time.
+
+  - part: learn
+    title: Output modes and exactly-once
+    body: |
+      The **output mode** says what each batch writes.
+
+      - **append**: only rows that will never change. Aggregations need a watermark for this.
+      - **update**: rows that changed in this batch.
+      - **complete**: the whole result table every batch, for small results only.
+
+      End-to-end **exactly-once** needs three parts: a replayable source (Kafka offsets), the
+      checkpoint, and an **idempotent** or transactional sink. The file sink and table formats
+      such as Iceberg qualify. A plain Kafka sink is at-least-once: a rerun batch can write
+      duplicates, so consumers must deduplicate.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A streaming job writes enriched `orders` to a Kafka topic. After a crash and restart,
+        consumers see some orders twice. A teammate suspects a bug. What do you say?
+      hint: What happens to the batch that was running at the crash?
+      options:
+        - text: Kafka sink is at-least-once, so reruns repeat
+          correct: true
+          why: The rerun batch writes its rows again, and Kafka does not deduplicate them.
+        - text: The checkpoint lost the offsets in the crash
+          correct: false
+          why: Offsets were logged; that is why the batch reran rather than being skipped.
+        - text: Append mode always duplicates rows on restart
+          correct: false
+          why: The output mode does not cause duplicates; the sink's guarantee does.
+        - text: Kafka resent the old messages to the job
+          correct: false
+          why: The duplicates come from the rerun batch writing twice.
+
+  - part: see
+    title: Watch a watermark close windows
+    body: >-
+      Step through five micro-batches of `clickstream` events counted per 10-minute window.
+      Watch the watermark drop late events and close windows, then turn it off.
+    visual: spark-watermark
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A per-minute count of `clickstream` page views runs in append mode with a 2-hour
+          watermark. Product asks why the dashboard is always 2 hours behind. What do you change?
+        hint: When does append mode write a window?
+        options:
+          - text: Shorten the watermark to the real lateness
+            correct: true
+            why: Windows are written only once the watermark passes them, so the delay sets latency.
+          - text: Use a shorter trigger interval of 1 second
+            correct: false
+            why: Batches run more often, but windows still wait for the watermark.
+          - text: Use complete mode with the same watermark
+            correct: false
+            why: It writes open windows each batch, but complete mode never drops state, so the result grows forever.
+          - text: Remove the watermark and keep append mode
+            correct: false
+            why: Append mode on an aggregation needs a watermark; the query will not start.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A team added a column to the `groupBy` of a streaming aggregation and restarted with the
+          same checkpoint. The query now fails at start with a state schema error. What do you do?
+        hint: What does the existing state hold?
+        options:
+          - text: Start with a new checkpoint and set offsets
+            correct: true
+            why: The saved state has the old key schema, so the changed query needs a new checkpoint.
+          - text: Delete the state folder and keep the offsets
+            correct: false
+            why: The counts would restart from zero mid-stream and give wrong results.
+          - text: Restart it again, since state errors are flaky
+            correct: false
+            why: The schema mismatch fails the same way every time.
+          - text: Raise the shuffle partitions of the query
+            correct: false
+            why: The number of state partitions is fixed by the checkpoint too.
+
+      - level: 4
+        type: multi
+        prompt: >-
+          A stream-stream join of `orders` and `payments` has huge state that keeps growing. Both
+          streams have watermarks. Which causes fit?
+        hint: What tells Spark when a row can no longer match?
+        options:
+          - text: The join has no event-time range condition
+            correct: true
+            why: Without a time bound, any old order could still match a new payment.
+          - text: A watermark delay that is days long
+            correct: true
+            why: State is kept for the whole delay, so a long one keeps a lot of rows.
+          - text: The join uses order_id as its equality key
+            correct: false
+            why: An equality key is needed; the missing time bound is the problem.
+          - text: The query writes its output in append mode
+            correct: false
+            why: Append is the normal mode for these joins.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Finance wants each `payments` row in the lakehouse exactly once, even after crashes.
+          The stream reads Kafka. You choose the sink. What do you pick?
+        hint: Which sink can tell that a batch was already written?
+        options:
+          - text: An Iceberg table, committed once per batch
+            correct: true
+            why: Each batch commits atomically, and a rerun batch is recognized and not written twice.
+          - text: A Kafka topic that consumers read downstream
+            correct: false
+            why: The Kafka sink is at-least-once, so reruns can duplicate rows.
+          - text: A foreach sink that inserts rows over JDBC
+            correct: false
+            why: Plain inserts repeat on a rerun unless you add your own idempotency.
+          - text: A console sink with a nightly copy to storage
+            correct: false
+            why: The console sink is for debugging and gives no guarantee.
+
+  - part: recap
+    cards:
+      - title: Micro-batches
+        items:
+          - '`processingTime`: fixed interval'
+          - '`availableNow`: catch up, then stop'
+          - 'Default trigger: next batch at once'
+      - title: Checkpoint
+        items:
+          - Offsets logged before each batch
+          - State and commits saved
+          - Uncommitted batch reruns after a crash
+          - One checkpoint per query; changed keys need a new one
+      - title: State and watermarks
+        items:
+          - Watermark = max event time − delay
+          - Older rows dropped, closed windows removed
+          - Longer delay = more state, later results
+          - Stream-stream joins need a time range
+      - title: Exactly-once
+        items:
+          - Replayable source + checkpoint + idempotent sink
+          - File sink and table formats qualify
+          - Kafka sink is at-least-once
+          - 'Modes: append, update, complete'

@@ -288,10 +288,10 @@ steps:
       - level: 3
         type: single
         prompt: >-
-          You're the data engineer for the analytics team. A left join keeps all 3 TB of
-          `clickstream` events and adds user details on `user_id`. 30% of events come from
-          logged-out visitors, so their `user_id` is null. One task runs for 2 hours. What's the
-          best first fix?
+          A left join keeps all 3 TB of `clickstream` events and adds user details on
+          `user_id`. 30% of events come from logged-out visitors, so their `user_id` is null.
+          AQE skew join is off on this cluster. One task runs for 2 hours. What's the best
+          first fix?
         hint: Can a null key ever match?
         options:
           - text: Join only non-null rows, then union the nulls back
