@@ -451,6 +451,20 @@ describe('content guide § 8 failure rules', () => {
   })
 })
 
+test('a Markdown table is rejected, but pipes in code are fine', () => {
+  const table = runLesson((l) => {
+    learnAt(l, 0).body += '\n\n| a | b |\n|---|---|\n| 1 | 2 |\n'
+  })
+  expectError(table, {
+    field: 'steps[0].body',
+    message: 'has a Markdown table, which lessons do not render; use a list instead',
+  })
+  const code = runLesson((l) => {
+    learnAt(l, 0).body += '\n\n```text\n| a | b |\n|---|---|\n```\n'
+  })
+  expect(code.errors).toEqual([])
+})
+
 describe('step and question counts (content guide § 2–3)', () => {
   test('fewer than 3 Learn steps', () => {
     const result = runLesson((l) => {

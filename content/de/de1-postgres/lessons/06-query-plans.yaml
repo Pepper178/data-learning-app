@@ -115,11 +115,12 @@ steps:
   - part: learn
     title: Nested loop, hash join or merge join
     body: |
-      | Join | How | Fits when |
-      |---|---|---|
-      | Nested loop | for each outer row, look up the inner side | few outer rows and an index on the inner key |
-      | Hash join | build a hash table on the smaller side, probe it with the other | larger inputs, equality joins |
-      | Merge join | walk two inputs sorted on the key | both sides already sorted, e.g. by an index |
+      - **Nested loop**: for each outer row, look up the inner side. Fits few outer rows and an
+        index on the inner key.
+      - **Hash join**: build a hash table on the smaller side, then probe it with the other.
+        Fits larger inputs and equality joins.
+      - **Merge join**: walk two inputs sorted on the key. Fits when both sides are already
+        sorted, for example by an index.
 
       A nested loop is excellent for 100 outer rows and terrible for 2 million: each loop is an
       index lookup. A hash join reads each side once but needs memory for its hash table.

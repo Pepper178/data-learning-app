@@ -157,11 +157,10 @@ steps:
       reads the results back. That costs serialization, breaks codegen and hides the logic
       from Catalyst.
 
-      | Option | Speed | Visible to Catalyst |
-      |---|---|---|
-      | Built-in function (`F.when`, `F.regexp_extract`, …) | fastest | yes |
-      | Python or pandas UDF, in Arrow batches | slower | no |
-      | Python UDF without PyArrow, row by row | slowest | no |
+      - **Built-in function** (`F.when`, `F.regexp_extract`, …): fastest, and Catalyst can
+        see and optimize it.
+      - **Python or pandas UDF in Arrow batches**: slower, and hidden from Catalyst.
+      - **Python UDF without PyArrow, row by row**: slowest, and hidden from Catalyst.
 
       Since Spark 4.2, regular Python UDFs are sent in Arrow batches by default
       (`ArrowEvalPython` in the plan). Without PyArrow, or with
