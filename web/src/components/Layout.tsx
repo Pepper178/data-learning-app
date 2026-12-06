@@ -4,6 +4,7 @@ import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { AppBar } from './AppBar'
 import { AccountNotice } from './AccountNotice'
 import { StorageNotice } from './StorageNotice'
+import { LESSON_LICENCE_URL, PRODUCT_NAME, REPO_URL } from '../config'
 
 export function Layout() {
   const { pathname } = useLocation()
@@ -39,6 +40,19 @@ export function Layout() {
             <Link to="/terms">Terms</Link>
             <Link to="/account">Account</Link>
           </nav>
+          <p className="footer__licence">
+            Lessons ©&nbsp;{PRODUCT_NAME}, licensed under{' '}
+            <a href={LESSON_LICENCE_URL} rel="license noopener noreferrer" target="_blank">
+              CC BY-NC-SA 4.0
+              <span className="visually-hidden"> (opens in a new tab)</span>
+            </a>
+            . Code under the{' '}
+            <a href={`${REPO_URL}/blob/main/LICENSE`} rel="noopener noreferrer" target="_blank">
+              Apache License 2.0
+              <span className="visually-hidden"> (opens in a new tab)</span>
+            </a>
+            .
+          </p>
         </div>
       </footer>
       <ScrollRestoration />

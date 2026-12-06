@@ -713,6 +713,28 @@ button {
   color: var(--soft);
 }
 
+.footer__licence {
+  margin: 8px 0 0;
+  max-width: 70ch;
+}
+
+.footer .footer__licence a {
+  display: inline;
+  padding: 0;
+  text-decoration: underline;
+}
+
+/* ---------- Legal pages (privacy, terms) ---------- */
+.legal h2 {
+  margin: 28px 0 8px;
+  font-size: 1.15rem;
+}
+
+.legal__updated {
+  color: var(--soft);
+  font-size: 14px;
+}
+
 @media (max-width: 480px) {
   .bar__inner {
     gap: 8px;

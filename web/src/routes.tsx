@@ -7,9 +7,10 @@ import { ComponentPartPage } from './pages/ComponentPartPage'
 import { HomePage } from './pages/HomePage'
 import { LessonPage } from './pages/LessonPage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { PlaceholderPage } from './pages/PlaceholderPage'
 import { ReviewPage } from './pages/ReviewPage'
+import { PrivacyPage } from './pages/PrivacyPage'
 import { SourcesPage } from './pages/SourcesPage'
+import { TermsPage } from './pages/TermsPage'
 import { SyllabusPage } from './pages/SyllabusPage'
 
 // A gallery of every visual, for development only. The DEV constant is false in a
@@ -40,14 +41,8 @@ export const routes: RouteObject[] = [
       { path: '/l/*', element: <LessonPage /> },
       { path: '/review', element: <ReviewPage /> },
       { path: '/account', element: <AccountPage /> },
-      {
-        path: '/privacy',
-        element: <PlaceholderPage title="Privacy" message="The privacy notice is being written." />,
-      },
-      {
-        path: '/terms',
-        element: <PlaceholderPage title="Terms" message="The terms of use are being written." />,
-      },
+      { path: '/privacy', element: <PrivacyPage /> },
+      { path: '/terms', element: <TermsPage /> },
       { path: '/sources', element: <SourcesPage /> },
       ...devRoutes,
       { path: '*', element: <NotFoundPage /> },
