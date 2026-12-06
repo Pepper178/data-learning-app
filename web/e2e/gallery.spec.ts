@@ -62,6 +62,61 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('Enter')
     await expect(rg7).toHaveAttribute('aria-pressed', 'true')
   },
+  'pg-page-layout': async (page, figure) => {
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText(/Step 4 of 4/)).toBeVisible()
+    await expect(figure.getByText('2 → 4')).toBeVisible()
+  },
+  'pg-wal-checkpoint': async (page, figure) => {
+    const toggle = figure.getByRole('button', { name: 'synchronous_commit = off' })
+    await focusByTab(page, toggle)
+    await page.keyboard.press('Enter')
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText(/Step 6 of 6/)).toBeVisible()
+    await expect(figure.getByText('committed changes lost')).toBeVisible()
+  },
+  'pg-mvcc-snapshots': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Repeatable Read' })).toBeChecked()
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+    await expect(
+      figure.locator('.readout__value', { hasText: 'serialization error' }),
+    ).toBeVisible()
+  },
+  'pg-vacuum-horizon': async (page, figure) => {
+    const slider = figure.getByRole('slider')
+    await focusByTab(page, slider)
+    await page.keyboard.press('ArrowRight')
+    await expect(slider).toHaveAttribute('aria-valuetext', '4 h')
+    const toggle = figure.getByRole('button', { name: 'Idle transaction open' })
+    await focusByTab(page, toggle)
+    await page.keyboard.press('Space')
+    await expect(figure.locator('.readout__value', { hasText: '4 M' })).toBeVisible()
+  },
+  'pg-btree-lookup': async (page, figure) => {
+    const toggle = figure.getByRole('button', { name: 'Index includes total' })
+    await focusByTab(page, toggle)
+    await page.keyboard.press('Enter')
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText(/Step 5 of 5/)).toBeVisible()
+    await expect(figure.locator('.readout__value', { hasText: 'Index Only Scan' })).toBeVisible()
+  },
+  'pg-plan-estimates': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'After ANALYZE' })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: 'Hash Join' })).toBeVisible()
+  },
 }
 
 const ids = Object.keys(flows)

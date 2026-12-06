@@ -860,6 +860,11 @@ button {
   transition: opacity 0.3s;
 }
 
+.chip--wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .chip--faded {
   opacity: 0.45;
 }
@@ -2007,4 +2012,18 @@ pre code {
 
 .final__opts .opt {
   cursor: default;
+}
+
+ol.boxes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
