@@ -82,7 +82,8 @@ make -C deploy update TAG=<full-sha>  # a specific commit
 healthcheck. If the new release is not healthy, it starts the previous tag again and exits
 with an error. A rollback does not undo migrations: keep them compatible with the previous
 release (add columns and tables first; drop them a release later). The deployed tag is
-in `deploy/.image-tag`.
+in `deploy/.image-tag`. After a good deploy, `update` removes this project's older release
+images (about 2.5 GB each), keeping the new and the previous release.
 
 ## Keycloak admin console
 
