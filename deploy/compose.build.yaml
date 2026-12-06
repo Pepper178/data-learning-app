@@ -13,3 +13,5 @@ services:
       dockerfile: deploy/caddy/Dockerfile
   cloudflared:
     build: ./cloudflared
+  backup:
+    build: ./backup
