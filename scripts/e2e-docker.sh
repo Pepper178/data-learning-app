@@ -11,14 +11,22 @@ PW_VERSION=$(node -p "require('./web/node_modules/@playwright/test/package.json'
 IMAGE="mcr.microsoft.com/playwright:v${PW_VERSION}-noble"
 PORT=4173
 DEV_PORT=5174
+FINAL_PORT=4175
 
 pnpm --filter web build >/dev/null
 pnpm --filter web exec vite preview --port "$PORT" --strictPort >/dev/null 2>&1 &
 server=$!
 pnpm --filter web exec vite --port "$DEV_PORT" --strictPort >/dev/null 2>&1 &
 dev=$!
-trap 'kill $server $dev 2>/dev/null || true' EXIT
-for url in "http://localhost:$PORT" "http://localhost:$DEV_PORT/dev/visuals"; do
+# The final-test build reads a fixture bank (web/e2e/fixtures/final-content.ts).
+(cd web && node e2e/fixtures/final-content.ts e2e/.final-content >/dev/null &&
+  CONTENT_DIR=e2e/.final-content pnpm exec vite build --outDir dist-final >/dev/null)
+pnpm --filter web exec vite preview --outDir dist-final --port "$FINAL_PORT" --strictPort \
+  --bypass-lock >/dev/null 2>&1 &
+final=$!
+trap 'kill $server $dev $final 2>/dev/null || true' EXIT
+for url in "http://localhost:$PORT" "http://localhost:$DEV_PORT/dev/visuals" \
+  "http://localhost:$FINAL_PORT"; do
   for _ in $(seq 100); do curl -fs "$url" >/dev/null && break; sleep 0.2; done
 done
 

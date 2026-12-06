@@ -41,3 +41,5 @@ deploy/.image-tag
 
 # lab-runner logs (attach to the content PR)
 .lab-runner/
+web/e2e/.final-content/
+web/dist-final/
