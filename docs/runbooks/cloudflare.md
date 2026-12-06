@@ -61,33 +61,44 @@ Replace `<DOMAIN>` with your domain, e.g. `example.org`.
    Save. Cloudflare creates the DNS record `learn.<DOMAIN>` itself. Until the stack runs,
    the site answers with a Cloudflare 502 error.
 
+## Finding the settings
+
+Open <https://dash.cloudflare.com>, select the account, then the domain. The pages below
+are in the domain's left sidebar. The dashboard's search (top of the page) also finds
+any page by name, e.g. "Edge Certificates".
+
 ## 3. SSL/TLS
 
-- **SSL/TLS → Overview**: encryption mode **Full**. The tunnel is encrypted; Caddy speaks
-  plain HTTP only inside the Docker network.
-- **SSL/TLS → Edge Certificates**: **Always Use HTTPS** on; **Minimum TLS Version** 1.2.
-  Leave Cloudflare's own HSTS setting off: Caddy already sends HSTS for this host only.
+- **SSL/TLS → Edge Certificates**: **Always Use HTTPS** on; **Minimum TLS Version**
+  TLS 1.2. Leave Cloudflare's own HSTS setting off: Caddy already sends HSTS for this
+  host only.
+- **SSL/TLS → Overview** (encryption mode): leave the default. The mode applies to
+  origins Cloudflare connects to directly; traffic for this site arrives through the
+  tunnel, which is encrypted on its own.
 
 ## 4. Security
 
-- **Security → WAF → Managed rules**: turn on the **Cloudflare Free Managed Ruleset**.
-- **Security → WAF → Rate limiting rules → Create rule**, name `api-and-auth`:
-  - When incoming requests match: *URI Path* *starts with* `/api/` **or** *URI Path*
-    *starts with* `/auth/`
+- **Security → Settings**, filter **Web application exploits**: the **Cloudflare Free
+  Managed Ruleset** is on (turn it on and **Save** if not).
+- **Security → Security rules → Create rule → Rate limiting rules**:
+  - Rule name: `api-and-auth`
+  - Field `URI Path`, operator `starts with`, value `/api/`; **Or** field `URI Path`,
+    operator `starts with`, value `/auth/`
   - With the same characteristics: **IP**
-  - Rate: 100 requests per 10 seconds; action **Block** for 10 seconds
-  - (The Free plan allows one rule, with these period and duration values.)
-- **Security → Bots**: **Bot Fight Mode** on. If real users get stuck during sign-in,
-  check this first: it can challenge the `/auth/` redirects.
+  - When rate exceeds: 100 requests per 10 seconds
+  - Then take action: **Block**, duration 10 seconds
+  - **Deploy**. (The Free plan allows one rule, a 10-second period and a 10-second
+    block.)
+- **Bot Fight Mode**: leave it **off**. On the Free plan it cannot be bypassed for chosen
+  paths, and Cloudflare notes it may challenge API traffic: the app calls `/api` and
+  `/auth` in the background, so it can break sign-in and saving progress.
 
 ## 5. Caching
 
-- **Caching → Cache Rules → Create rule**, name `static-assets`:
-  - If: *URI Path* *starts with* `/assets/`
-  - Then: **Eligible for cache**; Edge TTL: **Use cache-control header if present**
-    (Caddy sends one year, immutable, for these content-hashed files).
-- Cache nothing else: `index.html` is `no-cache`, `/api` is `no-store`, and Keycloak sets
-  its own headers.
+No rule is needed. By default Cloudflare caches static files by extension (`.js`, `.css`,
+fonts, images) and follows the origin's `Cache-Control`: Caddy sends one year, immutable,
+for the content-hashed files in `/assets/`, `no-cache` for `index.html` and `no-store` for
+`/api`, and Keycloak sets its own headers. HTML and JSON are not cached by default.
 
 ## 6. Check from outside your network (e.g. a phone on mobile data)
 
