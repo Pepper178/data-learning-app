@@ -70,7 +70,7 @@ It is blocked for every request that arrives through the tunnel. From your machi
 ssh -L 8080:127.0.0.1:80 <user>@<vm>
 ```
 
-then open <http://127.0.0.1:8080/auth/admin/> and sign in with `KEYCLOAK_ADMIN_USER` /
+then open <http://127.0.0.1:8080/auth/admin/master/console/> and sign in with `KEYCLOAK_ADMIN_USER` /
 `KEYCLOAK_ADMIN_PASSWORD` from `deploy/.env`.
 
 ## Checks
