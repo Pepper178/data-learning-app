@@ -3,8 +3,79 @@ title: Spark
 order: 6
 source: learning-spark-2e
 summary: >-
-  How Spark splits work into partitions, tasks and stages, why shuffles and skew decide run
-  time, and how to tune jobs that are slow for those reasons.
-# The full outline (8 lessons) is written in task 12 and approved before writing starts.
+  How Spark turns DataFrame code into jobs, stages and tasks, why shuffles, joins, skew and
+  memory decide run time, how to write files that later reads can use, and how Structured
+  Streaming keeps state. Checked against Spark 4.3.
 lessons:
+  - de6-spark/01-architecture
+  - de6-spark/02-catalyst
+  - de6-spark/03-partitions-and-shuffle
+  - de6-spark/04-joins
   - de6-spark/05-data-skew
+  - de6-spark/06-memory-and-spill
+  - de6-spark/07-writing-files
+  - de6-spark/08-structured-streaming
+outline:
+  - id: de6-spark/01-architecture
+    title: Driver, executors and lazy plans
+    goals:
+      - Place the driver, executors and cluster manager, and say what each one does
+      - Explain why transformations wait for an action, and what an action starts
+      - Split a job into stages at shuffles and into tasks per partition
+      - Find the failing stage and task of a job in the Spark UI
+    visuals: [spark-job-dag]
+  - id: de6-spark/02-catalyst
+    title: DataFrames and the Catalyst optimizer
+    goals:
+      - Follow a query from logical plan to physical plan with explain()
+      - Check that filters and column pruning reach the Parquet scan
+      - Explain why built-in functions beat Python UDFs
+      - Spot what blocks pushdown, such as a cast or a UDF on the filter column
+    visuals: [spark-catalyst-pushdown]
+  - id: de6-spark/03-partitions-and-shuffle
+    title: Partitions, shuffles and AQE
+    goals:
+      - Predict input partitions from file sizes and maxPartitionBytes
+      - Size shuffle partitions so tasks are neither tiny nor spilling
+      - Choose between repartition and coalesce
+      - Explain what AQE changes at run time and what it cannot fix
+    visuals: [spark-partition-sizing]
+  - id: de6-spark/04-joins
+    title: Join strategies
+    goals:
+      - Tell broadcast hash, shuffle hash and sort-merge joins apart in a plan
+      - Predict which strategy Spark picks from table sizes and settings
+      - Use join hints and know when they backfire
+      - Avoid exploding joins on duplicate keys
+    visuals: [spark-join-strategy]
+  - id: de6-spark/05-data-skew
+    title: Data skew
+    goals:
+      - Spot skew from Spark UI task statistics
+      - Explain why one hot key makes one slow task
+      - Fix skew with AQE, broadcast, null handling and salting, in order of cost
+    visuals: [spark-shuffle, spark-skew-sim]
+  - id: de6-spark/06-memory-and-spill
+    title: Memory, spill and caching
+    goals:
+      - Divide executor memory into reserved, user, execution and storage
+      - Read spill and OOM symptoms and pick the right fix
+      - Decide when cache() helps and when it hurts
+      - Size executors and memory overhead for a job
+    visuals: [spark-memory-spill]
+  - id: de6-spark/07-writing-files
+    title: Writing files that reads can use
+    goals:
+      - Predict how many files a write produces from tasks and partition values
+      - Fix small files with repartition by the partition column
+      - Avoid wiping a table with static partition overwrite
+      - Pick partition columns that reads can prune
+    visuals: [spark-small-files]
+  - id: de6-spark/08-structured-streaming
+    title: Structured Streaming, state and watermarks
+    goals:
+      - Explain micro-batches, triggers and the checkpoint
+      - Bound state with event-time watermarks
+      - Choose the output mode a sink and query allow
+      - Get exactly-once results from a replayable source and an idempotent sink
+    visuals: [spark-watermark]

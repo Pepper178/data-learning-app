@@ -1,0 +1,298 @@
+questions:
+  - id: show-vs-count
+    level: 1
+    type: single
+    prompt: >-
+      A teammate checks a new `clickstream` transformation with `.show(5)` and it returns in
+      2 seconds. `.count()` on the same DataFrame takes 12 minutes. Why the difference?
+    hint: How many rows does each action need?
+    options:
+      - text: show(5) stops once it has five rows
+        correct: true
+        why: Spark runs only as many partitions as it needs to return five rows.
+      - text: show(5) reads the answer from a cache
+        correct: false
+        why: Nothing was cached; show simply needs very little data.
+      - text: count() sorts the rows before counting
+        correct: false
+        why: Counting needs no sort; it must read every partition.
+      - text: count() runs on the driver, row by row
+        correct: false
+        why: Executors count their partitions; the driver adds up the totals.
+
+  - id: exchange-in-plan
+    level: 1
+    type: single
+    prompt: >-
+      You review the plan of a `payments` report and see `Exchange hashpartitioning(merchant_id,
+      200)`. What does the report do at that point?
+    hint: What is an Exchange?
+    options:
+      - text: It shuffles rows into 200 partitions by merchant
+        correct: true
+        why: Rows with the same merchant_id are sent to the same of 200 partitions.
+      - text: It splits payments into 200 parts on the driver
+        correct: false
+        why: The driver never holds the rows; executors exchange them.
+      - text: It writes 200 output files, one per merchant
+        correct: false
+        why: An Exchange moves data between stages; it writes no output files.
+      - text: It broadcasts payments to 200 executors at once
+        correct: false
+        why: A broadcast shows as BroadcastExchange, not hashpartitioning.
+
+  - id: coalesce-final-files
+    level: 2
+    type: single
+    prompt: >-
+      A small daily `merchants` summary (300 MB) is written as 200 files of 1.5 MB. You add
+      `coalesce(2)` just before the write. Why is it a good fit here?
+    hint: What does coalesce cost compared with repartition?
+    options:
+      - text: It merges partitions without another shuffle
+        correct: true
+        why: For a small final result, merging to 2 files is cheap and the data is tiny anyway.
+      - text: It sorts the data so files compress better
+        correct: false
+        why: coalesce does no sorting.
+      - text: It spreads rows evenly using a new shuffle
+        correct: false
+        why: That is repartition; coalesce avoids the shuffle.
+      - text: It lets AQE skip the aggregation stage
+        correct: false
+        why: The aggregation still runs; only the output is merged.
+
+  - id: python-udf-in-plan
+    level: 2
+    type: single
+    prompt: >-
+      A plan shows `BatchEvalPython [clean_sku(sku)]` above the scan of `products`. A teammate
+      asks what it costs. What do you say?
+    hint: Where does that function run?
+    options:
+      - text: Rows go to a Python worker and back
+        correct: true
+        why: Each batch of rows is serialized to Python, processed, and sent back to the JVM.
+      - text: The UDF runs on the driver, row by row
+        correct: false
+        why: Python workers run next to each executor, not on the driver.
+      - text: The UDF is compiled into JVM bytecode
+        correct: false
+        why: Python UDFs are never compiled into whole-stage codegen.
+      - text: Spark pushes the UDF into the Parquet scan
+        correct: false
+        why: UDFs are black boxes to Catalyst and are never pushed down.
+
+  - id: watermark-latency
+    level: 2
+    type: single
+    prompt: >-
+      An hourly window count of `orders` uses a 30-minute watermark in append mode. A window
+      ending at 14:00 shows up in the sink at about 14:30. A teammate asks why not at 14:00.
+    hint: When can Spark be sure a window is final?
+    options:
+      - text: The watermark must pass the window's end first
+        correct: true
+        why: Spark writes a window once the latest event time minus 30 minutes passes 14:00.
+      - text: The trigger runs only once every 30 minutes
+        correct: false
+        why: The trigger interval is not given; the watermark explains the 30 minutes.
+      - text: The sink commits files only every half hour
+        correct: false
+        why: The sink commits each batch; the window was simply not final yet.
+      - text: The window needs 30 minutes of state cleanup
+        correct: false
+        why: Cleanup is quick; the wait is for late events.
+
+  - id: aqe-broadcast-switch
+    level: 3
+    type: single
+    prompt: >-
+      A join of `orders` to `merchants` filtered to 2 merchants shows `SortMergeJoin` in
+      `explain()`, but the Spark UI SQL tab shows `BroadcastHashJoin` after the run. A teammate
+      thinks the UI is wrong. What do you say?
+    hint: When does AQE re-plan?
+    options:
+      - text: AQE saw the small filtered side and switched
+        correct: true
+        why: explain() shows the plan before running; AQE switched once it measured the side.
+      - text: The UI shows the plan of a cached earlier run
+        correct: false
+        why: The SQL tab shows the plan of this run, including AQE's changes.
+      - text: explain() never shows broadcast join plans
+        correct: false
+        why: explain() shows broadcasts when sizes are known before the run.
+      - text: A hint in another job changed this join type
+        correct: false
+        why: Hints apply only to the query they are written in.
+
+  - id: driver-broadcast-oom
+    level: 3
+    type: single
+    prompt: >-
+      With `autoBroadcastJoinThreshold` raised to 2 GB, a job dies with `OutOfMemoryError` on
+      the driver while building a broadcast of `promotions` (1.8 GB). Executors are fine. What
+      do you change?
+    hint: Which process collects a broadcast first?
+    options:
+      - text: Lower the threshold back toward the default
+        correct: true
+        why: The driver collects every broadcast table first; 1.8 GB is too much for it.
+      - text: Give each executor more memoryOverhead
+        correct: false
+        why: The failure is in the driver, not the executors.
+      - text: Raise spark.sql.shuffle.partitions further
+        correct: false
+        why: Shuffle partitions do not affect a broadcast build.
+      - text: Turn on AQE so it handles the broadcast
+        correct: false
+        why: AQE can choose broadcast too; it does not make the driver bigger.
+
+  - id: small-files-stream
+    level: 3
+    type: single
+    prompt: >-
+      A streaming job writes `clickstream` to Parquet with a 10-second trigger. After a month the
+      table has 2.6 million files of about 200 kB and queries are slow. What do you change?
+    hint: Each micro-batch writes its own files.
+    options:
+      - text: Use a longer trigger and compact the files daily
+        correct: true
+        why: Fewer batches write fewer files, and compaction merges the rest.
+      - text: Raise the shuffle partitions in the query
+        correct: false
+        why: More partitions write more, smaller files per batch.
+      - text: Turn off the checkpoint to skip commit files
+        correct: false
+        why: The checkpoint is what makes the stream recoverable.
+      - text: Switch the job to complete mode for output
+        correct: false
+        why: Complete mode is for aggregations and would rewrite everything each batch.
+
+  - id: skew-after-filter
+    level: 3
+    type: single
+    prompt: >-
+      A join of `clickstream` to `products` became slow after a sale: one task holds 70 % of the
+      rows, all for one `product_id`. `products` is 5 MB but the plan shows a sort-merge join.
+      What do you check first?
+    hint: Why would Spark skip a broadcast of 5 MB?
+    options:
+      - text: Whether the broadcast threshold was turned off
+        correct: true
+        why: At 5 MB Spark broadcasts by default; a threshold of -1 in the job config disables it.
+      - text: Whether products has duplicate product_ids
+        correct: false
+        why: Duplicates would grow the output, not choose the join type.
+      - text: Whether AQE coalesced the skewed partition
+        correct: false
+        why: Coalescing merges small partitions; it does not pick the strategy.
+      - text: Whether clickstream was cached before the join
+        correct: false
+        why: Caching the big side does not stop a broadcast of the small side.
+
+  - id: lost-shuffle-files
+    level: 4
+    type: single
+    prompt: >-
+      A job logs `FetchFailedException` for stage 7, then reruns stage 5 before stage 7
+      continues. An executor was lost a minute earlier. What happened?
+    hint: Where are shuffle files stored?
+    options:
+      - text: Stage 5's shuffle files were on the lost executor
+        correct: true
+        why: Map output lives on executors; Spark recomputes the lost part before continuing.
+      - text: Stage 7 ran out of memory and restarted the job
+        correct: false
+        why: A fetch failure means missing map output, not a memory error.
+      - text: The driver lost its plan and replanned stage 5
+        correct: false
+        why: The driver kept the plan; only the shuffle output was missing.
+      - text: AQE re-planned stage 5 with new partitioning
+        correct: false
+        why: AQE does not rerun finished stages; the lost files did.
+
+  - id: executor-cores-gc
+    level: 4
+    type: single
+    prompt: >-
+      A team runs executors with 32 cores and 200 GB heap. Jobs show minute-long GC pauses and
+      executors sometimes time out. What change do you suggest?
+    hint: What does a huge heap shared by many tasks do to GC?
+    options:
+      - text: Use more, smaller executors of about 5 cores
+        correct: true
+        why: Smaller heaps collect faster, and a lost executor costs fewer tasks.
+      - text: Add more memory to each of the large executors
+        correct: false
+        why: A bigger heap makes full collections slower still.
+      - text: Raise spark.memory.fraction from 0.6 to 0.9
+        correct: false
+        why: More unified memory leaves less room for user objects and adds GC pressure.
+      - text: Turn off spill so that tasks stay in memory
+        correct: false
+        why: Spill cannot be turned off, and avoiding it would need more heap.
+
+  - id: checkpoint-shared
+    level: 4
+    type: single
+    prompt: >-
+      Two streaming queries were deployed with the same `checkpointLocation` by a copy-paste
+      mistake. One query now skips batches and the other fails with offset errors. Why?
+    hint: What does the checkpoint track?
+    options:
+      - text: Both queries write offsets and commits to one log
+        correct: true
+        why: Each query reads the other's progress as its own, so batches skip or clash.
+      - text: Checkpoints are locked to the first query's user
+        correct: false
+        why: There is no user lock; the logs themselves get mixed.
+      - text: Two queries split one Kafka partition between them
+        correct: false
+        why: Kafka partitions are not split; the shared checkpoint is the problem.
+      - text: The state store refuses a second open connection
+        correct: false
+        why: The failures come from mixed offset and commit logs.
+
+  - id: partition-by-hour
+    level: 5
+    type: single
+    prompt: >-
+      `clickstream` (3 GB a day) is partitioned by `event_date`. An analyst asks to switch to
+      `event_hour` so hourly dashboards read less. Most queries read a whole day. You own the
+      table. What do you decide?
+    hint: Weigh file sizes against the bytes saved.
+    options:
+      - text: Keep days and sort by event time within files
+        correct: true
+        why: Hourly queries skip row groups by time stats while files stay a healthy size.
+      - text: Switch to hours for every dashboard query
+        correct: false
+        why: About 125 MB per hour becomes many small files, and daily queries open 24× more folders.
+      - text: Partition by both date and hour to serve both
+        correct: false
+        why: The folder count is the same as hours alone, with the same small files.
+      - text: Cache the last day of clickstream in memory
+        correct: false
+        why: A cache lives in one application, not across dashboards.
+
+  - id: stream-or-batch
+    level: 5
+    type: single
+    prompt: >-
+      Finance needs `payments` totals in the warehouse by 06:00 each day. Today a Structured
+      Streaming job runs all day on a dedicated cluster. You review costs. What do you propose?
+    hint: Does the use case need data within seconds?
+    options:
+      - text: availableNow trigger, run by a scheduler before 06:00
+        correct: true
+        why: The same code and checkpoint, but the cluster runs only while catching up.
+      - text: Keep the stream running and shrink its cluster
+        correct: false
+        why: It still pays for a cluster all day for a daily need.
+      - text: Rewrite it as a batch job reading all of Kafka
+        correct: false
+        why: Without a checkpoint it rereads the topic or needs its own offset tracking.
+      - text: Move it to a 1-second trigger to finish sooner
+        correct: false
+        why: A shorter trigger keeps the cluster busier, not cheaper.

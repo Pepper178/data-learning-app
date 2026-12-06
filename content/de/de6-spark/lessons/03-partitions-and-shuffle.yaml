@@ -1,0 +1,294 @@
+id: de6-spark/03-partitions-and-shuffle
+title: Partitions, shuffles and AQE
+minutes: 18
+source: { id: learning-spark-2e, sections: ['ch. 7', 'ch. 12'] }
+steps:
+  - part: learn
+    title: Input partitions come from file sizes
+    body: |
+      When Spark reads files, it cuts them into **splits** of up to
+      `spark.sql.files.maxPartitionBytes` (128 MB by default) and packs splits into partitions.
+      Each partition becomes one scan task.
+
+      - Big splittable files (Parquet, ORC, plain CSV) are cut into many partitions.
+      - Small files are packed together; each file also counts as
+        `spark.sql.files.openCostInBytes` (4 MB) so that thousands of tiny files don't end up
+        in one task.
+      - Unsplittable files, such as one big `.csv.gz`, are read by a single task however large
+        they are.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A daily export lands as one 12 GB `orders.csv.gz`. The Spark job that reads it has a
+        single scan task that runs 40 minutes. Why one task?
+      hint: Can a reader start in the middle of a gzip stream?
+      options:
+        - text: A gzip file cannot be split, so one task reads it
+          correct: true
+          why: Gzip must be read from the start, so the whole file is one split.
+        - text: maxPartitionBytes is set too high for 12 GB files
+          correct: false
+          why: The limit only applies to files that can be split.
+        - text: CSV files are always read by a single scan task
+          correct: false
+          why: Uncompressed CSV is split into 128 MB pieces like Parquet.
+        - text: The cluster has only one core free for the scan
+          correct: false
+          why: The task count comes from splits, and there is only one.
+
+  - part: learn
+    title: Shuffle partitions are a setting you own
+    body: |
+      After a shuffle, the number of partitions is `spark.sql.shuffle.partitions`, 200 by
+      default, whatever the data size.
+
+      - **Too few** for the data: each task gets gigabytes, spills to disk or runs out of
+        memory.
+      - **Too many** for the data: thousands of tiny tasks, each with fixed scheduling and
+        shuffle-file overhead.
+
+      A common rule of thumb: aim for roughly 100–200 MB of shuffle data per task, and at least
+      as many tasks as cores. Divide the shuffle write size shown in the Spark UI by that
+      target to get a starting count.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A backfill's join stage writes 600 GB of shuffle data. With the default 200 shuffle
+        partitions, its tasks spill heavily. Roughly how much does each task process?
+      hint: Divide the shuffle size by the partition count.
+      options:
+        - text: About 3 GB each, far above a healthy size
+          correct: true
+          why: 600 GB / 200 = 3 GB per task, which rarely fits in a task's memory share.
+        - text: About 128 MB each, the default split size
+          correct: false
+          why: 128 MB applies to file splits on read, not shuffle partitions.
+        - text: About 64 MB each, AQE's advisory size
+          correct: false
+          why: AQE can merge partitions toward that size but cannot split big ones.
+        - text: About 600 MB each, one per executor core
+          correct: false
+          why: Shuffle partitions come from the setting, not from the core count.
+
+  - part: learn
+    title: repartition and coalesce
+    body: |
+      Two methods change the partition count by hand.
+
+      - `repartition(n)` or `repartition(n, "col")` does a full **shuffle**. Partitions come out
+        even (or grouped by the column). It can raise or lower the count.
+      - `coalesce(n)` **merges** partitions on the same executor without a shuffle. It is cheap
+        but can only lower the count. Partitions come out uneven, and because no shuffle
+        separates them, the work before it also runs with only n tasks.
+
+      Use `coalesce` to cut many small output files at the very end. Use `repartition` when you
+      need even partitions or more parallelism.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job does a heavy join, then `coalesce(1)` to write one CSV file for finance. The join
+        now runs as a single task for hours. Why?
+      hint: Does coalesce add a stage boundary?
+      options:
+        - text: coalesce(1) runs the join itself in one task
+          correct: true
+          why: coalesce fuses into the stage before it, so the join itself runs as one task.
+        - text: coalesce(1) sorts all rows before it writes them
+          correct: false
+          why: coalesce does no sorting; the parallelism is what is lost.
+        - text: CSV output needs one task per output file anyway
+          correct: false
+          why: Each task writes its own file; the problem is the join running in one task.
+        - text: coalesce shuffles every row to the driver first
+          correct: false
+          why: Rows never go through the driver; they are merged on an executor.
+
+  - part: learn
+    title: What AQE changes at run time
+    body: |
+      **Adaptive query execution** (AQE) re-plans between stages using the real sizes of the
+      shuffle output. It is on by default since Spark 3.2 (`spark.sql.adaptive.enabled`).
+
+      1. **Coalesce partitions**: merge small neighbouring shuffle partitions so fewer tasks run.
+         By default it keeps enough partitions to use the cluster's cores.
+      2. **Switch join strategy**: turn a sort-merge join into a broadcast join when one side
+         turns out to be small.
+      3. **Split skewed partitions** of a join into several tasks.
+
+      AQE cannot split a partition that is evenly too big, and it does not fix a skewed
+      aggregation. So set `spark.sql.shuffle.partitions` high enough for your biggest run and
+      let AQE merge it down on small days.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        AQE is on and the daily `payments` aggregation shuffles 3 GB on a 32-core cluster. The
+        UI shows 200 configured shuffle partitions but only 48 tasks next. A teammate asks why.
+      hint: What does AQE do with small partitions?
+      options:
+        - text: AQE merged small partitions into fewer tasks
+          correct: true
+          why: Coalescing combines small neighbouring partitions after measuring them.
+        - text: 150 partitions were empty and were dropped
+          correct: false
+          why: Empty partitions are merged too, but here AQE merged small, non-empty ones.
+        - text: The cluster had only 48 free cores at the time
+          correct: false
+          why: Tasks would wait in waves; the count would still be 200.
+        - text: Spark ignores the setting below 1 GB of data
+          correct: false
+          why: There is no such rule; AQE coalescing reduced the count.
+
+  - part: learn
+    title: Shuffle costs and how to cut them
+    body: |
+      A shuffle writes map output to local disk, sends it over the network and reads it back
+      in the next stage. It is usually the most expensive part of a job.
+
+      To shuffle less:
+
+      - **Filter and select early**, so fewer rows and columns cross the network.
+      - **Aggregate before joining** when the join only needs totals.
+      - **Broadcast** a small side instead of shuffling both sides (lesson 4).
+      - **Reuse partitioning**: if data is already partitioned by a key, a later step on the
+        same key may skip a new shuffle; check for a missing `Exchange` in the plan.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job joins `clickstream` (3 TB) to `orders`, then keeps only rows where `event_type =
+        'purchase'` (1 % of events). The join stage shuffles 3 TB. What is the cheapest win?
+      hint: Where should the filter sit?
+      options:
+        - text: Filter purchase events before the join
+          correct: true
+          why: Only 1 % of events then reach the shuffle. Catalyst often does this, but check the plan.
+        - text: Raise shuffle partitions to spread the 3 TB
+          correct: false
+          why: The same 3 TB still crosses the network.
+        - text: Cache clickstream before running the join
+          correct: false
+          why: The cache still holds 3 TB, and the join shuffles it all.
+        - text: Coalesce clickstream to fewer partitions first
+          correct: false
+          why: Fewer partitions shuffle the same bytes, more slowly.
+
+  - part: see
+    title: Size the shuffle
+    body: >-
+      Pick a daily run or a backfill, move the partition count, and turn AQE coalescing on.
+      Watch the data per task and when AQE can and cannot help.
+    visual: spark-partition-sizing
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          The `orders` job runs daily on 6 GB and monthly as a 600 GB backfill with the same
+          code. Shuffle partitions are 200, and the backfill spills. AQE is on. What do you set?
+        hint: AQE can merge but not split.
+        options:
+          - text: Shuffle partitions at 4,000, and let AQE merge
+            correct: true
+            why: The backfill gets about 150 MB per task; daily runs are merged down by AQE.
+          - text: Shuffle partitions at 50 to save task overhead
+            correct: false
+            why: Fewer partitions make the backfill's tasks even larger.
+          - text: Turn AQE off so the setting is kept as is
+            correct: false
+            why: That removes the merging that keeps the daily run efficient.
+          - text: A coalesce(4000) before the heavy shuffle
+            correct: false
+            why: coalesce can only lower the partition count, never raise it.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A job reads 80,000 small JSON files from `clickstream` (each about 50 kB) and the scan
+          stage takes 25 minutes, mostly opening files. What fixes it for good?
+        hint: Which side of the problem is cheapest to fix once?
+        options:
+          - text: Compact the input into files of about 256 MB
+            correct: true
+            why: Fewer, larger files remove the per-file open cost for every later reader.
+          - text: Raise maxPartitionBytes so each task reads more
+            correct: false
+            why: Tasks get more files, but each file is still opened one by one.
+          - text: Repartition to 80,000 after reading the files
+            correct: false
+            why: The slow part is the scan, which happens before the repartition.
+          - text: Lower shuffle partitions so the scan runs faster
+            correct: false
+            why: Shuffle partitions do not affect a scan stage.
+
+      - level: 4
+        type: single
+        prompt: >-
+          With AQE on, a stage has 200 tasks: 199 take 2 minutes and read about 3 GB each, and
+          one takes 3 minutes. Spill is high on all of them. A teammate says AQE should have
+          fixed this. Why didn't it?
+        hint: Is this skew or something else?
+        options:
+          - text: Partitions are evenly too big; AQE only merges
+            correct: true
+            why: AQE splits only skewed join partitions; even 3 GB tasks need a higher count.
+          - text: AQE splits skew only in aggregations, not joins
+            correct: false
+            why: It is the other way round, and this stage is not skewed anyway.
+          - text: AQE needs a broadcast hint before it can split
+            correct: false
+            why: Splitting does not depend on hints.
+          - text: AQE was turned off by the high spill on tasks
+            correct: false
+            why: Spill does not disable AQE.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A pipeline writes `orders` with `repartition(400)` before each of 5 joins on different
+          keys, "for balance". The job takes 2 hours, half of it in shuffles. You review it.
+          What do you advise?
+        hint: Each repartition is a full shuffle.
+        options:
+          - text: Remove them and let the joins and AQE partition
+            correct: true
+            why: Each join shuffles by its own key anyway; the extra repartitions double the shuffles.
+          - text: Use repartition(4000) to make every task smaller
+            correct: false
+            why: More partitions still shuffle everything again before every join.
+          - text: Replace each repartition with coalesce(400)
+            correct: false
+            why: coalesce only merges; it avoids a shuffle but adds nothing the join needs.
+          - text: Keep them and cache after each repartition
+            correct: false
+            why: Caching after each step adds memory pressure without removing a shuffle.
+
+  - part: recap
+    cards:
+      - title: Input partitions
+        items:
+          - '`spark.sql.files.maxPartitionBytes` = 128 MB'
+          - '`openCostInBytes` = 4 MB per file'
+          - Gzip files are one task each
+          - Compact small files at the source
+      - title: Shuffle partitions
+        items:
+          - '`spark.sql.shuffle.partitions` = 200'
+          - 'Aim for about 100–200 MB per task'
+          - At least as many tasks as cores
+          - Set for the biggest run, let AQE merge
+      - title: repartition vs coalesce
+        items:
+          - 'repartition: shuffle, even, up or down'
+          - 'coalesce: no shuffle, down only, uneven'
+          - coalesce also slows the work before it
+      - title: AQE (on since 3.2)
+        items:
+          - Coalesces small partitions
+          - Switches to broadcast joins
+          - Splits skewed join partitions
+          - Cannot split evenly large partitions

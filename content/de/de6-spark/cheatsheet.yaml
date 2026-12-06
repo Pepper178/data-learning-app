@@ -1,0 +1,51 @@
+cards:
+  - title: Architecture
+    items:
+      - 'Driver plans and schedules; executors run tasks; cluster manager starts executors'
+      - 'Transformations are lazy; actions (count, show, collect, write) run the plan'
+      - 'Job → stages (cut at each shuffle) → one task per partition'
+      - 'spark.task.maxFailures = 4; Spark Connect (3.4+) keeps the driver on the cluster'
+  - title: Catalyst and the plan
+    items:
+      - 'explain("formatted"): read bottom-up; Exchange = shuffle; * = codegen'
+      - 'Scan node: PartitionFilters, PushedFilters, ReadSchema'
+      - 'UDFs, casts and functions on a data column block pushdown'
+      - 'Built-in function > Python UDF (Arrow batches since 4.2) > row-by-row without PyArrow'
+      - 'Spark 4: ANSI mode on, so invalid casts fail (use try_cast)'
+  - title: Partitions and AQE
+    items:
+      - 'maxPartitionBytes 128 MB; openCostInBytes 4 MB; gzip = 1 task per file'
+      - 'shuffle.partitions 200; aim for about 100–200 MB per task'
+      - 'repartition: shuffle, up or down; coalesce: no shuffle, down only'
+      - 'AQE (on since 3.2): coalesces, switches to broadcast, splits skewed joins'
+      - 'AQE never splits evenly large partitions: set the count for the biggest run'
+  - title: Joins
+    items:
+      - 'Broadcast hash under autoBroadcastJoinThreshold (10 MB); maxBroadcastTableSize 8 GB'
+      - 'Sort-merge: both sides shuffled and sorted; default for big equi-joins'
+      - 'No equality key (OR, ranges) → nested loop join'
+      - 'Hints: BROADCAST, MERGE, SHUFFLE_HASH; recheck as data grows'
+      - 'Output far above input → duplicate keys on both sides'
+  - title: Skew
+    items:
+      - 'Spot: max task time or shuffle read far above the median'
+      - 'Fix order: AQE skew join, broadcast, split nulls, salt hot keys, fix the source'
+      - 'More shuffle partitions never split one hot key'
+  - title: Memory
+    items:
+      - '300 MB reserved; unified = 0.6 × rest (execution + storage); user = 0.4'
+      - 'Overhead = max(10 %, 384 MB) off heap (40 % PySpark on K8s); container killed → raise it'
+      - 'Each of N tasks gets 1/(2N) to 1/N of execution memory; excess spills'
+      - '4–5 cores per executor; cache only what several actions reuse'
+  - title: Writing files
+    items:
+      - 'Files = tasks × partition values they hold'
+      - 'repartition(partition column) before partitionBy; maxRecordsPerFile splits big days'
+      - 'partitionOverwriteMode: static (default) replaces all; dynamic only touched partitions'
+      - 'Files of 128 MB–1 GB; partition by a filtered, moderate-cardinality column'
+  - title: Structured Streaming
+    items:
+      - 'Triggers: processingTime, availableNow (catch up then stop), default'
+      - 'Checkpoint: offsets before each batch, state, commits; one per query'
+      - 'Watermark = max event time − delay; older rows dropped, closed windows removed'
+      - 'Exactly-once: replayable source + checkpoint + idempotent sink; Kafka sink is at-least-once'

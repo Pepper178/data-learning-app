@@ -1,0 +1,304 @@
+id: de6-spark/01-architecture
+title: Driver, executors and lazy plans
+minutes: 15
+source: { id: learning-spark-2e, sections: ['ch. 1', 'ch. 2'] }
+steps:
+  - part: learn
+    title: One driver plans, many executors work
+    body: |
+      A Spark application has one **driver** and many **executors**.
+
+      - The **driver** runs your program. It builds the plan, splits it into tasks and tracks
+        which task runs where. It holds no table data unless you pull data to it.
+      - **Executors** are JVM processes on the worker machines. Each runs tasks on its cores,
+        keeps shuffle files and cached blocks, and reports back to the driver.
+      - A **cluster manager** (standalone, YARN or Kubernetes) starts the executors. It hands out
+        machines and does not take part in the computation.
+
+      Since Spark 3.4, a client can also talk to a remote driver over **Spark Connect**. Spark 4
+      ships a light `pyspark-client` package for that. The driver still does the planning; the
+      client only sends plans and receives results.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A nightly job ends with `orders.collect()` on 2 TB of rows and dies with
+        `java.lang.OutOfMemoryError` in the driver log. Which process ran out of memory?
+      hint: Where do the rows of a collect() end up?
+      options:
+        - text: The driver, which received every row
+          correct: true
+          why: collect() copies every row from the executors into the driver's memory.
+        - text: Each executor, while reading files
+          correct: false
+          why: The executors read in partitions; the error is in the driver log.
+        - text: The cluster manager, while scheduling
+          correct: false
+          why: The cluster manager only starts executors and never handles rows.
+        - text: The Python client, while printing
+          correct: false
+          why: The JVM driver fails first; it has to hold the rows before any client gets them.
+
+  - part: learn
+    title: Transformations wait; actions run
+    body: |
+      DataFrame methods come in two kinds.
+
+      - **Transformations** such as `filter`, `select`, `join` and `groupBy` return a new
+        DataFrame at once. They only add a step to a **logical plan** on the driver.
+      - **Actions** such as `count`, `show`, `collect` and `write` need a result, so they make
+        Spark optimize the whole plan and run it.
+
+      Waiting has a purpose: with the whole plan in view, Spark can drop unused columns, push
+      filters into the scan and merge steps. The cost: an error in a transformation, such as a
+      bad column value, shows up only when an action runs.
+    diagram: spark-job-dag
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A notebook cell builds a filter, a join and a `groupBy` on the 2 TB `orders` table and
+        returns in 0.2 seconds. A teammate thinks the data is cached. What happened?
+      hint: Which of these steps need a result?
+      options:
+        - text: Spark only planned it; nothing has run yet
+          correct: true
+          why: All three are transformations, so Spark just extended the plan.
+        - text: Spark ran it on a sample of the input rows
+          correct: false
+          why: Spark does not sample unless you ask; it has not read any data yet.
+        - text: Spark read only the file footers of orders
+          correct: false
+          why: It may read footers for the schema, but it has not computed anything.
+        - text: Spark served the result from an old cache
+          correct: false
+          why: No action has run, so there is no result, cached or not.
+
+  - part: learn
+    title: Jobs, stages and tasks
+    body: |
+      When an action runs, Spark turns the plan into work.
+
+      1. A **job** runs the work one action needs. With adaptive query execution (AQE, on by
+         default), one query can show up as several small jobs in the UI.
+      2. A job splits into **stages** at every **shuffle**, where rows must move between
+         machines by key (`groupBy`, `join`, `distinct`, `repartition`). Steps between shuffles
+         are fused into one stage.
+      3. A stage runs one **task** per partition. A task is the unit that goes to an executor
+         core.
+
+      Reading `orders` (2 TB in 128 MB splits) gives about 16,000 scan tasks. A `groupBy` after
+      it adds a stage over 200 shuffle partitions by default; AQE often merges a small result
+      like a per-country total into one or a few tasks.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `orders.filter(...).withColumn(...).groupBy("country").count().show()`. You open the
+        job in the Spark UI. How many stages do you expect for this query?
+      hint: Count the steps that move rows between machines.
+      options:
+        - text: Two, split at the groupBy shuffle
+          correct: true
+          why: Filter and withColumn fuse with the scan; the groupBy shuffle starts stage two.
+        - text: Four, one for each transformation
+          correct: false
+          why: Narrow steps run together in one stage; only shuffles add stages.
+        - text: One, since there is a single action
+          correct: false
+          why: One action can still need several stages, one per shuffle boundary.
+        - text: Three, one per wide or narrow group
+          correct: false
+          why: Only the groupBy is wide, so the job has two stages.
+
+  - part: learn
+    title: Reading the Spark UI when a job is slow
+    body: |
+      The Spark UI (port 4040 on the driver, or the history server after the run) is the first
+      place to look.
+
+      - **Jobs** and **Stages** tabs: find the stage that took the time. Its DAG shows which
+        operations it runs.
+      - **Task summary** of that stage: compare max with median for duration, shuffle read and
+        spill. A big gap means a few tasks do most of the work.
+      - **Executors** tab: GC time, failed tasks and lost executors.
+      - **SQL / DataFrame** tab: the physical plan with row counts per operator.
+
+      A failed task is retried, 4 attempts by default (`spark.task.maxFailures`). The job fails
+      only when one task fails every attempt.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job finished, but the Stages tab shows `Tasks: 200/200 (3 failed)` for one stage.
+        A teammate asks whether the output is incomplete. What do you tell them?
+      hint: What does Spark do with a failed task?
+      options:
+        - text: It's complete; failed tasks were retried
+          correct: true
+          why: Spark reran the 3 failed tasks, and all 200 succeeded in the end.
+        - text: It's missing the rows of 3 partitions
+          correct: false
+          why: The stage needs every task to succeed; 200/200 means all did.
+        - text: It's complete, but has 3 duplicate parts
+          correct: false
+          why: Output of failed attempts is discarded by the commit protocol.
+        - text: It's unknown until you rerun the job
+          correct: false
+          why: The UI already shows that every task succeeded after retries.
+
+  - part: learn
+    title: Where your code runs
+    body: |
+      Code inside DataFrame operations runs on the **executors**. Plain Python or Scala around
+      it runs on the **driver**.
+
+      ```python
+      paid = orders.filter(F.col("status") == "paid")   # plan, runs later on executors
+      n = paid.count()                                  # action: executors count, driver gets n
+      if n == 0:                                        # plain Python on the driver
+          raise ValueError("no paid orders")
+      ```
+
+      Two common mistakes follow. A Python loop over `collect()` pulls all rows into the driver.
+      A variable changed inside a function that runs on executors changes only the executor's
+      copy; use the result of an action or an accumulator instead.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A teammate's job loops `for row in orders.collect():` to call a fraud API per order.
+        It ran fine on 10,000 test rows and fails on 50 million. Why?
+      hint: Where does the loop run?
+      options:
+        - text: The driver holds all rows and does every call
+          correct: true
+          why: collect() brings all 50 million rows to one process, which then calls the API alone.
+        - text: Each executor calls the API too many times
+          correct: false
+          why: The loop runs on the driver; executors only send it the rows.
+        - text: The fraud API calls run on the cluster manager
+          correct: false
+          why: The cluster manager never runs user code.
+        - text: The loop runs only on the first partition
+          correct: false
+          why: collect() returns every partition, so the loop sees all rows on the driver.
+
+  - part: see
+    title: Watch a plan grow, then run
+    body: >-
+      Step through a query on `orders` line by line. Watch the logical plan grow while the
+      executors stay idle, until the action runs it as two stages.
+    visual: spark-job-dag
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A job reads `clickstream`, runs three expensive transformations, then calls `count()`
+          to log the row count and `write.parquet()` to save. The Spark UI shows the input read
+          twice. What do you change?
+        hint: Each action runs the plan from the start.
+        options:
+          - text: Persist the result before the two actions
+            correct: true
+            why: Persisting keeps the computed partitions, so the second action reuses them.
+          - text: Remove count() and log the table size later
+            correct: false
+            why: It works, but you lose the row count the job needs to log.
+          - text: Raise spark.sql.shuffle.partitions to 2,000
+            correct: false
+            why: Partition count does not stop the second action from recomputing.
+          - text: Use collect() so the rows stay on the driver
+            correct: false
+            why: Pulling 3 TB to the driver fails long before it helps.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A transformation casts `amount` to decimal. The job fails 2 hours in, at the final
+          `write`, with `CAST_INVALID_INPUT`. A teammate asks why the cast step did not fail at
+          once. What do you say?
+        hint: When does the cast actually run?
+        options:
+          - text: The cast ran only when the write action ran
+            correct: true
+            why: Transformations are lazy; bad values are found only when rows are processed.
+          - text: The cast checked only the first 1,000 rows
+            correct: false
+            why: A transformation checks no rows at all when it is called.
+          - text: The write action re-cast the column again
+            correct: false
+            why: There is one cast in the plan; it simply ran late.
+          - text: The executors skipped the cast until the end
+            correct: false
+            why: Executors had nothing to run until the action submitted the job.
+
+      - level: 4
+        type: single
+        prompt: >-
+          The `payments` job fails with `Job aborted due to stage failure: Task 37 in stage 4.0
+          failed 4 times`. Other tasks of that stage succeeded. Where do you look first?
+        hint: Which task is the problem, and what does its error say?
+        options:
+          - text: The error of task 37's last attempt in stage 4
+            correct: true
+            why: The same task failed every attempt; its own error usually names the bad row or limit.
+          - text: The driver's GC log during the stage 4 run
+            correct: false
+            why: The driver only reports the failure; the cause is in the task's error.
+          - text: The cluster manager's log of executor starts
+            correct: false
+            why: Executor starts are fine, since the other tasks of the stage succeeded.
+          - text: The first stage of the job, as it read input
+            correct: false
+            why: Stages 0 to 3 succeeded; stage 4's task 37 is what failed.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Analysts run ad hoc PySpark from laptops against the cluster. Each laptop now starts
+          its own driver, and the VPN drops kill jobs mid-run. You run the platform. What do
+          you propose?
+        hint: Where should the driver live?
+        options:
+          - text: Spark Connect, with drivers on the cluster
+            correct: true
+            why: The driver and session no longer live on the laptop; the thin client only sends plans and can reattach.
+          - text: Bigger laptops, so the driver does not crash
+            correct: false
+            why: The VPN still drops, and the driver dies with the laptop's connection.
+          - text: One shared driver that all analysts log into
+            correct: false
+            why: A shared interactive login mixes users' sessions and gives no isolation.
+          - text: Cluster deploy mode for every notebook cell
+            correct: false
+            why: Cluster mode suits batch submits, not interactive notebooks.
+
+  - part: recap
+    cards:
+      - title: Roles
+        items:
+          - 'Driver: plans, schedules, collects results'
+          - 'Executors: run tasks, hold shuffle files and cache'
+          - 'Cluster manager: starts executors, nothing more'
+          - 'Spark Connect (3.4+): thin client, driver on the cluster'
+      - title: Lazy plans
+        items:
+          - Transformations add to the plan
+          - Actions (`count`, `show`, `collect`, `write`) run it
+          - Errors appear when the action runs
+          - Each action recomputes unless you persist
+      - title: Jobs, stages, tasks
+        items:
+          - Stage boundary = shuffle
+          - One task per partition
+          - Narrow steps fuse into one stage
+          - '`spark.task.maxFailures` = 4 attempts'
+      - title: Spark UI
+        items:
+          - Slowest stage first
+          - Task summary, max against median
+          - Executors tab for GC and lost executors
+          - SQL tab for the physical plan

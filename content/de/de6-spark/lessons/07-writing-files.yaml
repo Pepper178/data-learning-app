@@ -1,0 +1,299 @@
+id: de6-spark/07-writing-files
+title: Writing files that reads can use
+minutes: 16
+source: { id: learning-spark-2e, sections: ['ch. 4', 'ch. 7'] }
+steps:
+  - part: learn
+    title: Each task writes its own files
+    body: |
+      Spark writes in parallel: every task of the final stage writes **its own file**. Without
+      `partitionBy`, the number of files equals the number of tasks that hold data.
+
+      With `partitionBy("event_date")`, each task writes **one file per partition value it
+      holds**. So the file count can reach tasks × values:
+
+      - 400 tasks, each holding rows of 30 dates → up to 12,000 files.
+      - 90 GB spread over them → about 8 MB per file.
+
+      `spark.sql.files.maxRecordsPerFile` (or the `maxRecordsPerFile` write option) caps rows per
+      file; it can only add files, never merge them.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A job writes `clickstream` with `partitionBy("event_date")`. The last stage has 400
+        tasks and the data covers 30 days. How many files can one day's folder get?
+      hint: Which tasks hold rows of that day?
+      options:
+        - text: Up to 400, one from each task with that date
+          correct: true
+          why: Each task writes one file per date it holds, and rows of every day may sit in every task.
+        - text: Exactly 1, since Spark merges files per date
+          correct: false
+          why: Spark does not merge task outputs; each task writes its own.
+        - text: Exactly 30, one for each date in the data
+          correct: false
+          why: 30 is the folder count; the files per folder depend on tasks.
+        - text: Up to 200, the shuffle partition default
+          correct: false
+          why: The last stage has 400 tasks here; shuffle settings do not cap files.
+
+  - part: learn
+    title: Why small files hurt
+    body: |
+      Many small files slow down every reader, again and again.
+
+      - Each file costs a listing, an open and a footer read, whatever its size.
+      - Query engines plan per file, so the driver or coordinator spends time and memory on
+        file metadata.
+      - Parquet works best with row groups of about 128 MB; tiny files have tiny row groups and
+        weak statistics.
+
+      Aim for files of roughly 128 MB to 1 GB. Fix it at write time; it is much cheaper than
+      compacting later.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The `clickstream` table has 2 million files of about 1 MB. A Trino query on one day is
+        slow before reading, and the Spark driver needs 30 GB to plan a job. Why?
+      hint: What does each file cost before any data is read?
+      options:
+        - text: Each file adds listing, open and planning work
+          correct: true
+          why: Metadata work grows with the file count, not with the bytes.
+        - text: Small files compress worse, so more bytes are read
+          correct: false
+          why: Compression is a small effect; the delay is before any data is read.
+        - text: Small files are read by one task per byte range
+          correct: false
+          why: Small files are packed together; the cost is per-file metadata.
+        - text: Parquet files under 128 MB cannot be read in parallel
+          correct: false
+          why: Spark packs many small files into one task, so they can be read in parallel.
+
+  - part: learn
+    title: Shape the output before you write
+    body: |
+      Control the file layout with the partitioning of the last stage.
+
+      - `df.repartition("event_date")` puts each date in one task, so each folder gets one file.
+        Big days then mean big files and a few slow tasks.
+      - Add `maxRecordsPerFile` to split big days into several files of a set size.
+      - Add a random `salt` column from 0 to k−1 and `repartition("event_date", "salt")`: each
+        day is written by up to k tasks, as up to k files.
+      - Without `partitionBy`, `coalesce(n)` at the end reduces files cheaply.
+
+      AQE can coalesce the partitions of the final shuffle, which also reduces small files.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You add `repartition("event_date")` before `write.partitionBy("event_date")` on 30 days
+        of `clickstream`. The file count drops from 12,000 to 30. What new problem can appear?
+      hint: How many tasks write now?
+      options:
+        - text: Only 30 tasks write, so big days are slow
+          correct: true
+          why: Each date is one task, so write speed depends on the biggest day.
+        - text: Dates may be split across many tasks again
+          correct: false
+          why: repartition by date sends all rows of a date to one task.
+        - text: Spark refuses to write files over 1 GB each
+          correct: false
+          why: Spark has no file size limit; large files are written fine.
+        - text: The write needs a broadcast of the full table
+          correct: false
+          why: repartition is a shuffle, not a broadcast.
+
+  - part: learn
+    title: Overwrite modes can delete data
+    body: |
+      `mode("overwrite")` with `partitionBy` behaves according to
+      `spark.sql.sources.partitionOverwriteMode`.
+
+      - **static** (the default): a DataFrame write first deletes **all partitions** of the
+        target, then writes the new data. (SQL `INSERT OVERWRITE … PARTITION (d='…')` limits it
+        to the partitions you name.)
+      - **dynamic**: Spark replaces only the partitions present in the new data and leaves the
+        rest alone.
+
+      For a daily job that rewrites one day, set dynamic mode:
+
+      ```python
+      (df.write.mode("overwrite")
+         .option("partitionOverwriteMode", "dynamic")
+         .partitionBy("order_date").parquet(path))
+      ```
+
+      Table formats such as Iceberg and Delta replace partitions with an atomic commit instead
+      (lesson DE8).
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A daily job writes yesterday's `orders` with `mode("overwrite")` and
+        `partitionBy("order_date")` to a 2-year table. The next morning only one day is left.
+        What setting caused it?
+      hint: What does overwrite replace by default?
+      options:
+        - text: partitionOverwriteMode was static, the default
+          correct: true
+          why: Static mode deletes the whole target before writing the one day.
+        - text: maxRecordsPerFile was set lower than the day
+          correct: false
+          why: That splits files; it never deletes other folders.
+        - text: AQE coalesced the old date partitions away
+          correct: false
+          why: AQE changes how a query runs, not which folders are deleted.
+        - text: The write used append mode by mistake
+          correct: false
+          why: Append never deletes existing data.
+
+  - part: learn
+    title: Pick partition columns that reads can prune
+    body: |
+      A good partition column is one most queries filter on, with a **moderate number of
+      values**, and enough data per value for at least one right-sized file.
+
+      - `order_date` on a 2 TB table: 730 values, about 2.7 GB each. Good.
+      - `customer_id`: millions of values, a few KB each. Far too many tiny folders.
+      - `country`: a few values, very uneven sizes. Often too coarse and skewed.
+
+      For high-cardinality filters, sort the data within each partition by that column
+      instead; Parquet's min/max statistics then skip row groups.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A teammate wants to partition the 2 TB `orders` table by `customer_id` (12 million
+        values) because support looks up single customers. What do you recommend?
+      hint: How much data would each folder hold?
+      options:
+        - text: Partition by date and sort by customer_id inside
+          correct: true
+          why: Folders stay right-sized and sorted files let stats skip row groups per customer.
+        - text: Partition by customer_id, as support asked for
+          correct: false
+          why: 12 million folders of about 170 kB each would cripple listing and planning.
+        - text: Partition by country so folders are larger
+          correct: false
+          why: Support filters by customer, which country folders do not prune.
+        - text: Do not partition, so that all reads stay full
+          correct: false
+          why: Date queries would lose pruning, and customer lookups still read everything.
+
+  - part: see
+    title: Count the files a write makes
+    body: >-
+      Write 30 days of `clickstream` three ways and compare the number of files and their
+      average size.
+    visual: spark-small-files
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A daily job appends about 2 GB to `payments`, partitioned by `payment_date`. The final
+          stage has 200 tasks, so each day folder gets 200 files of about 10 MB. What do you
+          change in the job?
+        hint: How many tasks should hold one day?
+        options:
+          - text: Repartition to a few tasks by date before writing
+            correct: true
+            why: One day of 2 GB lands in a few tasks, giving a few files of several hundred MB.
+          - text: Raise shuffle partitions so each file gets smaller
+            correct: false
+            why: More tasks write more, smaller files.
+          - text: Set maxRecordsPerFile low to merge the small files
+            correct: false
+            why: It only splits files; it never merges them.
+          - text: Switch the write mode from append to overwrite
+            correct: false
+            why: The mode decides what is replaced, not how many files are written.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After a migration, a job that overwrites one day of `shipments` deleted 18 months of
+          data. It worked on the old cluster. What most likely differed?
+        hint: Which setting decides what an overwrite replaces?
+        options:
+          - text: The old cluster set partitionOverwriteMode dynamic
+            correct: true
+            why: The new cluster used the default, static, which replaces the whole table.
+          - text: The new cluster runs a newer Parquet writer
+            correct: false
+            why: The Parquet writer has no say in which folders are deleted.
+          - text: The new cluster has AQE turned on by default
+            correct: false
+            why: AQE does not change overwrite behaviour.
+          - text: The old cluster wrote with fewer shuffle tasks
+            correct: false
+            why: Task count changes file counts, not what is deleted.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A job writes `orders` with `partitionBy("order_date", "merchant_id")`. Listing the
+          table now takes 20 minutes and most files are under 100 kB. What is the cause?
+        hint: Multiply the values of both columns.
+        options:
+          - text: Days × merchants makes millions of tiny folders
+            correct: true
+            why: Each date gets a folder per merchant, so data is spread very thin.
+          - text: Two partition columns stop Spark from pruning
+            correct: false
+            why: Pruning still works; the folder count is the problem.
+          - text: merchant_id values are too few to prune well
+            correct: false
+            why: There are many merchants, which is what makes folders tiny.
+          - text: The writer compressed each file too aggressively
+            correct: false
+            why: Compression does not create the millions of folders.
+
+      - level: 5
+        type: single
+        prompt: >-
+          `clickstream` gets 3 GB per day, with sale days at 40 GB. Reads filter by day and often
+          by `user_id`. You design the write. What do you pick?
+        hint: Balance file size, task balance and pruning.
+        options:
+          - text: By date, sort by user_id, cap rows per file
+            correct: true
+            why: Day pruning works, sorted files skip row groups, and big days split into files.
+          - text: Partition by date and user_id for both filters
+            correct: false
+            why: Millions of user folders per day would be tiny.
+          - text: Partition by date and write a single file per day
+            correct: false
+            why: A 40 GB sale day becomes one huge file written by one task.
+          - text: No partitions, one file per task, no sorting
+            correct: false
+            why: Day filters would read the whole table.
+
+  - part: recap
+    cards:
+      - title: File counts
+        items:
+          - One file per task per partition value
+          - Up to tasks × values with partitionBy
+          - '`maxRecordsPerFile` splits, never merges'
+      - title: Right-size files
+        items:
+          - Aim for about 128 MB to 1 GB
+          - Repartition by the partition column before writing
+          - '`coalesce(n)` at the end without partitionBy'
+          - Fix at write time, not later
+      - title: Overwrite safely
+        items:
+          - '`partitionOverwriteMode` default: static'
+          - Static overwrite replaces the whole table
+          - Dynamic replaces only partitions in the new data
+          - Table formats commit atomically
+      - title: Partition columns
+        items:
+          - Filtered often, moderate values
+          - Enough data per value for real files
+          - High cardinality? Sort within files instead

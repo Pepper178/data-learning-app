@@ -1,0 +1,294 @@
+id: de6-spark/06-memory-and-spill
+title: Memory, spill and caching
+minutes: 18
+source: { id: learning-spark-2e, sections: ['ch. 7'] }
+steps:
+  - part: learn
+    title: How an executor's memory is divided
+    body: |
+      An executor's JVM heap (`spark.executor.memory`) is split into parts.
+
+      - **Reserved**: 300 MB for Spark itself.
+      - **Unified memory**: `spark.memory.fraction` (0.6) of the rest, shared by **execution**
+        (sorts, hash tables for joins and aggregations, shuffle buffers) and **storage**
+        (cached blocks, broadcast copies).
+      - **User memory**: the remaining 40 %, for your own objects and UDF data structures.
+
+      Outside the heap, **memory overhead** (`spark.executor.memoryOverhead`, by default 10 % of
+      executor memory, at least 384 MB; 40 % for PySpark on Kubernetes) covers JVM internals, network buffers and Python
+      workers. The container limit is heap plus overhead.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Executors have `spark.executor.memory=8g` and default settings. Roughly how much is the
+        unified region that sorts, joins and cached data share?
+      hint: Take out 300 MB, then take 60 %.
+      options:
+        - text: About 4.6 GB, 60 % of what remains
+          correct: true
+          why: (8 GB − 0.3 GB) × 0.6 ≈ 4.6 GB.
+        - text: About 8 GB, the whole executor heap
+          correct: false
+          why: Reserved and user memory come out of the heap first.
+        - text: About 2.3 GB, half of the 60 % share
+          correct: false
+          why: Half of it is the storage share that is protected from eviction, not the whole region.
+        - text: About 0.8 GB, the default overhead
+          correct: false
+          why: Overhead is outside the heap and is about 10 % of it.
+
+  - part: learn
+    title: Execution memory and spill
+    body: |
+      Execution and storage borrow from each other inside the unified region. Execution can
+      evict cached blocks, but only down to `spark.memory.storageFraction` (half the region by
+      default). Storage cannot evict execution memory.
+
+      Running tasks share execution memory: each of N tasks gets between 1/(2N) and 1/N of it.
+      More cores per executor means less memory per task.
+
+      When a sort or aggregation needs more than its share, it **spills**: it writes sorted
+      runs to local disk and merges them later. The task still finishes, only slower. The
+      Spark UI shows **Spill (Memory)** and **Spill (Disk)** per task.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A team doubles executor cores from 4 to 8 without changing executor memory. A sort-heavy
+        job now spills much more. Why?
+      hint: How is execution memory shared?
+      options:
+        - text: Each running task now gets about half the memory
+          correct: true
+          why: The same execution memory is shared by twice as many tasks.
+        - text: Spark keeps a fixed 8 GB of memory per core
+          correct: false
+          why: Memory per core is not fixed; tasks share the executor's pool.
+        - text: Spill is turned on once an executor has 8 cores
+          correct: false
+          why: Spill depends on memory per task, not on a core count.
+        - text: More cores mean more cached blocks are created
+          correct: false
+          why: Cores do not create cache; tasks share execution memory.
+
+  - part: learn
+    title: Out of memory, and which kind
+    body: |
+      Spill saves most jobs, but some memory errors still happen. Read where they come from.
+
+      | Symptom | Likely cause | First fix |
+      |---|---|---|
+      | `OutOfMemoryError` in the **driver** | `collect()`, `toPandas()`, a large broadcast | Do not pull big data to the driver |
+      | `OutOfMemoryError: Java heap space` in a task | One huge record, a skewed key, objects in user memory | Fix skew, more partitions |
+      | Container killed for exceeding memory limits | Off-heap use: Python workers, Arrow, native libraries | Raise `memoryOverhead` |
+      | Long **GC time** in the Executors tab | Heap nearly full of objects | More partitions, less caching |
+
+      Raising executor memory hides problems; finding the cause usually fixes them for good.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A PySpark job with pandas UDFs fails with `Container killed ... exceeding memory
+        limits`. The heap use in the UI looked fine. Which setting do you raise?
+      hint: Where do Python workers live?
+      options:
+        - text: spark.executor.memoryOverhead
+          correct: true
+          why: Python workers and Arrow buffers sit outside the JVM heap, in overhead.
+        - text: spark.memory.fraction to 0.8
+          correct: false
+          why: That shifts space within the heap; the heap was not the problem.
+        - text: spark.driver.memory to 16g
+          correct: false
+          why: The executors' containers were killed, not the driver.
+        - text: spark.sql.shuffle.partitions
+          correct: false
+          why: More partitions can help, but the limit was off-heap memory.
+
+  - part: learn
+    title: When cache() helps, and when it hurts
+    body: |
+      `df.cache()` keeps the computed partitions the first time an action runs; later actions
+      read them instead of recomputing. DataFrames cache in memory and spill what doesn't fit
+      to disk. `persist()` lets you choose another storage level.
+
+      It helps when the **same expensive result** is reused by **several actions** in one
+      application. It hurts when:
+
+      - the DataFrame is used once (you pay to store it for nothing);
+      - it is big, so cached blocks take execution memory and cause spill;
+      - a filter that could have been pushed to the files now runs on cached rows instead.
+
+      Call `unpersist()` when you are done.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job reads `orders`, calls `.cache()`, then filters one day and writes it once. It is
+        slower than without the cache. Why?
+      hint: How many times is the cached data used?
+      options:
+        - text: It stores all orders once and loses pushdown
+          correct: true
+          why: The cache reads and stores every row once, and the day filter can no longer prune.
+        - text: cache() writes the data to the driver's disk
+          correct: false
+          why: Cached blocks live on executors, not the driver.
+        - text: cache() runs the whole job a second time
+          correct: false
+          why: The cache is filled during the first action, not by a second run.
+        - text: Cached data cannot be written to Parquet files
+          correct: false
+          why: Cached DataFrames write like any other.
+
+  - part: learn
+    title: Sizing executors
+    body: |
+      A sound starting point for most jobs:
+
+      - **4–5 cores** per executor. More cores share one heap and one GC; one core wastes
+        per-executor overhead.
+      - **Heap per core** of about 3–8 GB for joins and sorts, more if tasks spill heavily.
+      - Leave room on each machine for overhead and the OS: heap + overhead per executor must
+        fit the node with some to spare.
+
+      Then tune from the Spark UI: spill and GC time say you need more memory per task (or more,
+      smaller partitions); idle cores say you have too few partitions.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A worker has 16 cores and 64 GB. You plan executors for a sort-heavy job and must leave
+        about 4 GB for the OS. Which layout is the sound starting point?
+      hint: Balance cores per executor with memory per core.
+      options:
+        - text: 3 executors × 5 cores, about 17 GB each
+          correct: true
+          why: About 3 GB of heap per core, 3 × 17 GB fits in 60 GB, and one core stays free for the OS.
+        - text: 1 executor × 16 cores, 60 GB with overhead
+          correct: false
+          why: One huge heap means long GC pauses and one failure loses all 16 tasks.
+        - text: 16 executors × 1 core, about 3.5 GB each
+          correct: false
+          why: Each executor pays its own overhead and broadcasts arrive 16 times.
+        - text: 2 executors × 8 cores, 30 GB, no overhead
+          correct: false
+          why: Without overhead the containers are killed when off-heap use grows.
+
+  - part: see
+    title: Watch memory per task
+    body: >-
+      Change the executor heap and cores, then cache 3 GB of `customers`. Watch how much
+      execution memory each task gets and how much a 2 GB sort spills.
+    visual: spark-memory-spill
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A join stage shows `Spill (Disk): 900 GB` over 200 tasks, evenly spread. Executors
+          have 8 GB and 4 cores. Shuffle read is 1.2 TB. What is the first change you try?
+        hint: How much data is each task holding?
+        options:
+          - text: Raise shuffle partitions so each task holds less
+            correct: true
+            why: About 6 GB per task cannot fit; 2,000+ partitions bring it to a few hundred MB.
+          - text: Add more executors with the same partition count
+            correct: false
+            why: Each of the 200 tasks still holds about 6 GB.
+          - text: Cache both join inputs before the join stage
+            correct: false
+            why: Cached blocks take memory away from the join.
+          - text: Raise spark.task.maxFailures to retry more often
+            correct: false
+            why: Spill is not a failure; retries change nothing.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Executors keep dying with `OutOfMemoryError: Java heap space` in one stage. Task
+          summary: median input 120 MB, max 14 GB. Spill is low elsewhere. What is the cause?
+        hint: Compare max with median.
+        options:
+          - text: A skewed key puts 14 GB into a single task
+            correct: true
+            why: One task far above the median points to skew, not to small executors.
+          - text: Executors are too small for any of the tasks
+            correct: false
+            why: The median task fits easily; only one is the problem.
+          - text: The driver collects that stage's output
+            correct: false
+            why: The error is in the executors, in one task.
+          - text: The cache took all of the storage memory
+            correct: false
+            why: Storage cannot take execution memory away from tasks.
+
+      - level: 4
+        type: multi
+        prompt: >-
+          A long job shows 40 % of executor time in GC in the Executors tab. Which changes are
+          likely to help?
+        hint: GC works hard when the heap is full of live objects.
+        options:
+          - text: Unpersist cached DataFrames that are no longer used
+            correct: true
+            why: Cached blocks no longer needed keep the heap full.
+          - text: Use more, smaller partitions in the heavy stage
+            correct: true
+            why: Each task holds fewer objects at once.
+          - text: Raise spark.task.maxFailures from 4 to 10
+            correct: false
+            why: Retries do not reduce heap pressure.
+          - text: Turn off AQE so plans stay fixed at runtime
+            correct: false
+            why: AQE does not cause GC pressure.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A daily job reuses a 200 GB `orders_enriched` result in 6 aggregations. Executors have
+          100 GB of unified memory in total, and the aggregations already spill. You decide how
+          to reuse the result. What do you pick?
+        hint: Compare memory, disk and recomputation.
+        options:
+          - text: Write it to Parquet once and read it 6 times
+            correct: true
+            why: Reads are columnar and pruned, and nothing competes with the aggregations' memory.
+          - text: cache() it in memory for all 6 aggregations
+            correct: false
+            why: 200 GB does not fit in 100 GB of unified memory and will take memory from the sorts.
+          - text: Recompute it in full for each aggregation
+            correct: false
+            why: Six full recomputes of the enrichment cost far more than one write.
+          - text: collect() it once and broadcast it back out
+            correct: false
+            why: 200 GB is far over the driver's memory and the default 8 GB broadcast limit.
+
+  - part: recap
+    cards:
+      - title: Executor memory
+        items:
+          - 300 MB reserved
+          - 'Unified: 0.6 of the rest, execution + storage'
+          - 'User: 0.4, your objects'
+          - 'Overhead: max(10 %, 384 MB), off heap'
+      - title: Spill
+        items:
+          - Each of N tasks gets 1/(2N) to 1/N of execution memory
+          - Spill is slower, not fatal
+          - More cores per executor = less memory per task
+          - 'Fix: more partitions, or more memory per core'
+      - title: OOM by location
+        items:
+          - 'Driver: collect, toPandas, big broadcast'
+          - 'Task heap: skew or huge records'
+          - 'Container killed: raise memoryOverhead'
+          - 'High GC: unpersist, smaller partitions'
+      - title: Caching
+        items:
+          - Only for results reused by several actions
+          - Caching blocks pushdown after it
+          - '`unpersist()` when done'
+          - Big reuse? Write to Parquet instead
