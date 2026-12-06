@@ -63,7 +63,10 @@ export function LabSteps({ lab }: { lab: Lab }) {
                 <span>Command</span>
                 <CopyButton text={step.command} label={`step ${i + 1} command`} />
               </div>
-              <pre>
+              {/* Focusable, so a long line can be scrolled with the arrow keys (axe
+                  scrollable-region-focusable, WCAG 2.1.1). */}
+              {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+              <pre tabIndex={0}>
                 <code>{step.command}</code>
               </pre>
             </div>
@@ -71,7 +74,8 @@ export function LabSteps({ lab }: { lab: Lab }) {
               <div className="lab__label">
                 <span>Expected output</span>
               </div>
-              <pre>
+              {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+              <pre tabIndex={0}>
                 <code>{step.expected}</code>
               </pre>
             </div>
