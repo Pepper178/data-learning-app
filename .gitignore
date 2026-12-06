@@ -38,3 +38,6 @@ __pycache__/
 deploy/keycloak/realm-export.json
 deploy/compose.local.yaml
 deploy/.image-tag
+
+# lab-runner logs (attach to the content PR)
+.lab-runner/

@@ -15,6 +15,7 @@
     "format": "prettier --write .",
     "typecheck": "pnpm --filter web typecheck",
     "content:check": "node scripts/content-check.ts",
+    "lab:run": "node scripts/lab-runner.ts",
     "e2e": "pnpm --filter web e2e"
   },
   "devDependencies": {
