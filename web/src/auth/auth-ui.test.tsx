@@ -45,6 +45,16 @@ test('signed in: the app bar links to the account, which names the learner', asy
   expect(value.signOut).toHaveBeenCalledOnce()
 })
 
+test('a hostile display name or email renders as plain text', async () => {
+  // Names come from GitHub through Keycloak (which also rejects < and > in names).
+  const name = '<img src=x onerror="window.__xss=1">'
+  const email = '"><script>window.__xss=2</script>@example.test'
+  const container = await renderAt('/account', auth({ account: { sub: 's1', name, email } }))
+  expect(screen.getByText(/Signed in as/)).toHaveTextContent(`${name} (${email})`)
+  expect(container.querySelector('img[src="x"], script')).toBeNull()
+  expect((window as { __xss?: number }).__xss).toBeUndefined()
+})
+
 test('deleting the account asks for confirmation first', async () => {
   const value = auth()
   await renderAt('/account', value)
