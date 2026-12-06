@@ -42,7 +42,7 @@ steps:
         `FailedScheduling` event.
       - **ImagePullBackOff**: wrong image name or tag, or no pull secret for a private registry.
       - **CrashLoopBackOff**: the container starts and exits again and again; Kubernetes waits
-        longer between restarts, up to 5 minutes. Read `logs --previous`.
+        longer between restarts, up to a cap of a few minutes. Read `logs --previous`.
       - **OOMKilled** in the last state: over the memory limit.
       - **Evicted**: the node ran short of memory or disk.
     check:

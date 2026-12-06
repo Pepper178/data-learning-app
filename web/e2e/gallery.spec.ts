@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
+import { visualIds } from '../src/visuals/registry.ts'
 import { layoutReport } from './visual-checks.ts'
 
 // Runs against the dev server: /dev/visuals shows every registered visual.
@@ -202,7 +203,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`no serious axe issues in the gallery (${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme })
     await page.goto(GALLERY)
-    for (const id of ids) await expect(page.locator(`[data-visual="${id}"]`)).toBeVisible()
+    for (const id of visualIds) await expect(page.locator(`[data-visual="${id}"]`)).toBeVisible()
     const results = await new AxeBuilder({ page }).include('.viz').analyze()
     const serious = results.violations.filter(
       (v) => v.impact === 'serious' || v.impact === 'critical',
@@ -231,7 +232,8 @@ for (const width of [360, 1024]) {
   test.describe(`${width} px wide`, () => {
     test.use({ viewport: { width, height: 800 } })
 
-    for (const id of ids) {
+    // Every registered visual, not only those with a keyboard flow above.
+    for (const id of visualIds) {
       test(`${id}: no overlapping labels, text at least 13 px, no sideways scroll`, async ({
         page,
       }, info) => {
