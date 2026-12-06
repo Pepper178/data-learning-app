@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -75,8 +75,10 @@ describe('final test', () => {
     const { router, progress, container } = await renderAt('/de/final')
     expect(await screen.findByText(/Recommended: finish the lessons first/)).toBeInTheDocument()
     await act(async () => user.click(screen.getByRole('button', { name: 'Start the test' })))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toMatch(/^\/de\/final\/[a-z0-9-]{8,}$/),
+    )
     const attemptId = router.state.location.pathname.split('/').at(-1) ?? ''
-    expect(router.state.location.pathname).toBe(`/de/final/${attemptId}`)
     await screen.findByRole('heading', { name: /Question 1 of 5/ })
     expect(await seriousViolations(container)).toEqual([])
 
@@ -138,8 +140,9 @@ describe('final test', () => {
     // A retake draws a new attempt with different questions (13 in the bank).
     const firstIds = progress.getState().finals?.[attemptId]?.questions.map((q) => q.id) ?? []
     await act(async () => user.click(screen.getByRole('button', { name: 'Take a new test' })))
+    await waitFor(() => expect(router.state.location.pathname).not.toContain(attemptId))
     const next = router.state.location.pathname.split('/').at(-1) ?? ''
-    expect(next).not.toBe(attemptId)
+    expect(next).toMatch(/^[a-z0-9-]{8,}$/)
     const nextIds = progress.getState().finals?.[next]?.questions.map((q) => q.id) ?? []
     expect(nextIds.filter((id) => firstIds.includes(id))).toEqual([])
   })
