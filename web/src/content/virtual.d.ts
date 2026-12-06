@@ -27,6 +27,11 @@ declare module 'virtual:content' {
   }
 
   export const contentIndex: ContentComponentSummary[]
+  export const finalIndex: import('../final/types').FinalSummary[]
+  export const loadFinal: Record<
+    SyllabusId,
+    () => Promise<{ default: import('../final/types').FinalBundle }>
+  >
   export const loadComponentContent: Record<
     string,
     () => Promise<{ default: import('./content-types').ComponentBundle }>
