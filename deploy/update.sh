@@ -31,6 +31,10 @@ IMAGE_TAG=$new compose run --rm --no-deps api-migrate
 echo "== start"
 if IMAGE_TAG=$new compose up -d --wait --wait-timeout 300 --remove-orphans; then
   echo "$new" > .image-tag
+  # The admin console signs in through the master realm, reachable only at ADMIN_URL.
+  COMPOSE="docker compose --env-file ${ENV_FILE:-.env} -f compose.yaml ${LOCAL[*]}" \
+    keycloak/set-admin-url.sh ||
+    echo "!! could not set the master realm address; run: make admin-url" >&2
   echo "== deployed $new"
   exit 0
 fi

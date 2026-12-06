@@ -58,15 +58,10 @@ realm-export:
 	  -q exportClients=true -q exportGroupsAndRoles=true -o' > keycloak/realm-export.json
 	@echo "wrote keycloak/realm-export.json"
 
-# Once per new database: the admin console signs in through the master realm, which is
-# blocked on the public URL. Give that realm the admin address (ADMIN_URL) instead.
+# Point the admin console's sign-in (master realm) at ADMIN_URL. `update` already runs
+# this after every deploy; run it by hand only after `make up`.
 admin-url:
-	$(COMPOSE) exec -T keycloak sh -c '/opt/keycloak/bin/kcadm.sh config credentials \
-	  --config /tmp/kcadm.config --server http://127.0.0.1:8080/auth --realm master \
-	  --user "$$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null && \
-	  /opt/keycloak/bin/kcadm.sh update realms/master --config /tmp/kcadm.config \
-	  -s "attributes.frontendUrl=$$KC_HOSTNAME_ADMIN"; rm -f /tmp/kcadm.config'
-	@echo "master realm address set to the admin URL"
+	COMPOSE="$(COMPOSE)" keycloak/set-admin-url.sh
 
 # Dev only: a password user for the end-to-end tests (make test-user TEST_USER=e2e TEST_PASS=...).
 test-user:
