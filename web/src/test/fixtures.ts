@@ -23,6 +23,7 @@ export const exam: Exam = {
 }
 
 export const lab: Lab = {
+  image: 'apache/spark:3.5.4',
   steps: [
     {
       title: 'Start a Spark shell',

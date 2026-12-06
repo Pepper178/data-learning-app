@@ -462,6 +462,17 @@ export function validateContent({
             })
           }
         })
+        if (c.outline) {
+          // The outline describes exactly the lessons listed, in the same order.
+          const outlined = c.outline.map((o) => o.id)
+          if (outlined.join('\n') !== c.lessons.join('\n')) {
+            errors.push({
+              file,
+              field: 'outline',
+              message: `outline ids (${outlined.join(', ')}) must match lessons, in the same order`,
+            })
+          }
+        }
         Object.assign(entry(where), { component: c, file })
         break
       }
@@ -497,7 +508,17 @@ export function validateContent({
       case 'lab': {
         const r = labSchema.safeParse(data)
         if (!r.success) errors.push(...zodErrors(file, r.error))
-        else entry(where).lab = r.data
+        else {
+          // Content guide § 4: the first step pins the tool version the learner runs.
+          if (!r.data.steps[0]?.command.includes(r.data.image)) {
+            errors.push({
+              file,
+              field: 'steps[0].command',
+              message: `the first step must use the lab image "${r.data.image}" so the learner pins the same version`,
+            })
+          }
+          entry(where).lab = r.data
+        }
         break
       }
       case 'cheatsheet': {
