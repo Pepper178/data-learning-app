@@ -1,0 +1,248 @@
+id: op4-kubernetes/05-services-and-rollouts
+title: Services, probes and rolling updates
+minutes: 16
+source: { id: k8s-patterns-2e, sections: ['ch. 3', 'ch. 4', 'ch. 13'] }
+steps:
+  - part: learn
+    title: A Service gives pods one stable address
+    body: |
+      Pods come and go with new IPs. A **Service** gives a set of pods (chosen by a label
+      selector) one stable virtual IP and a DNS name:
+
+      `orders-api.sales.svc.cluster.local`, or just `orders-api` from the same namespace.
+
+      Traffic goes only to pods that are **Ready**. Types: `ClusterIP` (inside the cluster, the
+      default), `NodePort` and `LoadBalancer` (from outside), or an Ingress or Gateway for HTTP
+      routes.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        An Airflow task in namespace `data` must call `orders-api` in namespace `sales`. Which
+        address should it use?
+      hint: Service DNS names include the namespace.
+      options:
+        - text: orders-api.sales.svc.cluster.local
+          correct: true
+          why: The full Service name works from any namespace.
+        - text: The IP of one of the orders-api pods
+          correct: false
+          why: Pod IPs change whenever pods are recreated.
+        - text: orders-api, the short name, from data
+          correct: false
+          why: The short name resolves only inside sales.
+        - text: The node IP where the pods run today
+          correct: false
+          why: Pods move between nodes.
+
+  - part: learn
+    title: Readiness, liveness and startup probes
+    body: |
+      - **Readiness probe**: is the pod ready for traffic? If it fails, the pod is taken out of
+        the Service, but **not restarted**.
+      - **Liveness probe**: is the process stuck? If it fails, the kubelet **restarts** the
+        container.
+      - **Startup probe**: holds off the other probes while a slow app starts.
+
+      A liveness probe that checks a dependency (the database) is a trap: when the database is
+      slow, every pod restarts at once.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The `orders-api` liveness probe calls `/health`, which queries Postgres. During a 2-minute
+        Postgres failover, all 6 pods restart in a loop. What do you change?
+      hint: Which probe should depend on the database?
+      options:
+        - text: Liveness on the process; readiness on the DB
+          correct: true
+          why: Pods leave the Service while Postgres is down but are not restarted.
+        - text: Remove every probe from the orders-api pods
+          correct: false
+          why: Then stuck pods and unready pods both keep traffic.
+        - text: Raise the liveness timeout to 10 minutes
+          correct: false
+          why: Stuck pods would then stay for 10 minutes.
+        - text: Point the liveness probe at Postgres directly
+          correct: false
+          why: The same trap, as a slow database restarts every pod.
+
+  - part: learn
+    title: Rolling updates
+    body: |
+      Changing a Deployment's pod template starts a **rolling update**: new pods come up, old
+      ones go down, a few at a time.
+
+      - `maxSurge` (default 25 %): extra pods allowed above the desired count.
+      - `maxUnavailable` (default 25 %): pods allowed below it.
+
+      An old pod is removed only when a new one is **Ready**. If new pods never become ready,
+      the rollout stalls and the old version keeps serving. Undo with `kubectl rollout undo`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A new image of `payments-api` fails its readiness probe. The rollout of 8 replicas has
+        stalled for 20 minutes. Are customers affected?
+      hint: When are old pods removed?
+      options:
+        - text: Little; most old pods keep serving traffic
+          correct: true
+          why: Old pods are removed only as new ones become ready, so most stay.
+        - text: Fully; all old pods were replaced at once
+          correct: false
+          why: Rolling updates replace pods a few at a time.
+        - text: Fully; failing pods receive all the traffic
+          correct: false
+          why: Unready pods get no traffic.
+        - text: Not at all; the rollout has not started
+          correct: false
+          why: It started; up to 25 % of pods can be unavailable.
+
+  - part: learn
+    title: Keep capacity during node drains
+    body: |
+      When an admin drains a node for maintenance, its pods are evicted. A
+      **PodDisruptionBudget** limits how many pods of an app may be down at once from such
+      voluntary disruptions:
+
+      ```yaml
+      spec:
+        minAvailable: 2
+        selector: { matchLabels: { app: kafka-connect } }
+      ```
+
+      A drain then waits instead of taking all replicas down together. A PDB does not protect
+      against node crashes.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        During a node upgrade, both replicas of `schema-registry` ran on the two drained nodes and
+        went down together for 4 minutes. What prevents a repeat?
+      hint: Limit voluntary disruptions per app.
+      options:
+        - text: A PodDisruptionBudget with minAvailable 1
+          correct: true
+          why: Drains then wait so that one replica stays up.
+        - text: A liveness probe on the registry pods
+          correct: false
+          why: Probes do not stop evictions during a drain.
+        - text: A higher maxSurge on the Deployment
+          correct: false
+          why: maxSurge applies to rollouts, not drains.
+        - text: A larger memory request on each replica
+          correct: false
+          why: Resources do not limit evictions from drains.
+
+  - part: see
+    title: Step through a rolling update
+    body: >-
+      Roll 4 replicas to a new version. Change maxSurge and maxUnavailable, make the new
+      version fail readiness, and watch old and new pods and the capacity serving traffic.
+    visual: k8s-rolling-update
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A Spark Thrift server takes 3 minutes to start. Its liveness probe allows 60 s, so it is
+          killed before it is up, again and again. What do you add?
+        hint: Which probe covers slow starts?
+        options:
+          - text: A startup probe that allows about 5 minutes
+            correct: true
+            why: Liveness checks wait until the startup probe has succeeded once.
+          - text: A readiness probe with a 3-minute delay
+            correct: false
+            why: Readiness does not stop liveness from killing the pod.
+          - text: More CPU so the server starts in 60 s
+            correct: false
+            why: It may not get that fast; the probe should fit the app.
+          - text: A restartPolicy of Never on the pod
+            correct: false
+            why: Deployment pods must use Always.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After a deploy, `kubectl get endpoints orders-api` lists no IPs, yet all pods are
+          `Running`. Their READY column shows `0/1`. What is the cause?
+        hint: Which pods does a Service send traffic to?
+        options:
+          - text: Readiness fails, so pods are not endpoints
+            correct: true
+            why: Only Ready pods are added to a Service's endpoints.
+          - text: Liveness fails, so pods are being restarted
+            correct: false
+            why: Restart counts would rise, and Running alone does not add endpoints.
+          - text: The Service type must be LoadBalancer
+            correct: false
+            why: The type does not change which pods are endpoints.
+          - text: Endpoints appear only after a full rollout
+            correct: false
+            why: Each Ready pod is added as soon as it is ready.
+
+      - level: 4
+        type: single
+        prompt: >-
+          You set `maxSurge: 0` and `maxUnavailable: 0` on a 10-replica Deployment so capacity
+          never changes. The apply is rejected: `may not be 0 when maxSurge is 0`. Why?
+        hint: How could any pod be replaced?
+        options:
+          - text: No pod could start or stop, so it could never roll
+            correct: true
+            why: With both at 0 a rollout cannot make progress, so the API refuses it.
+          - text: The image must be pulled on every node first
+            correct: false
+            why: The apply was refused before anything was created.
+          - text: Rollouts need a PodDisruptionBudget first
+            correct: false
+            why: Rollouts do not need a PDB.
+          - text: 10 replicas are too many for one rollout
+            correct: false
+            why: Rollouts handle any replica count.
+
+      - level: 5
+        type: single
+        prompt: >-
+          The `ingest-api` must stay at full capacity during deploys and node maintenance; the
+          cluster has spare room. You set rollout and disruption settings. What do you choose?
+        hint: Add before you remove; protect against drains.
+        options:
+          - text: maxSurge 25 %, maxUnavailable 0, and a PDB
+            correct: true
+            why: New pods come up before old ones go, and drains keep enough replicas.
+          - text: maxSurge 0, maxUnavailable 25 %, and no PDB
+            correct: false
+            why: Capacity drops during each deploy and drain.
+          - text: Recreate strategy with a fast image pull
+            correct: false
+            why: Recreate stops all old pods first, causing an outage.
+          - text: One replica with a liveness probe only
+            correct: false
+            why: Any restart or drain is an outage.
+
+  - part: recap
+    cards:
+      - title: Services
+        items:
+          - Stable IP and DNS for pods by selector
+          - '`name.namespace.svc.cluster.local`'
+          - Only Ready pods get traffic
+      - title: Probes
+        items:
+          - 'Readiness: out of traffic, no restart'
+          - 'Liveness: restart a stuck process'
+          - 'Startup: protect slow starts'
+          - No dependencies in liveness
+      - title: Rollouts
+        items:
+          - 'maxSurge and maxUnavailable default 25 %'
+          - Stalls safely if new pods are not ready
+          - '`kubectl rollout undo` to go back'
+      - title: Drains
+        items:
+          - PodDisruptionBudget limits voluntary disruption
+          - Spread replicas with anti-affinity too

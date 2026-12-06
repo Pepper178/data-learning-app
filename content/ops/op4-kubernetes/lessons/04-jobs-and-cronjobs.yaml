@@ -1,0 +1,246 @@
+id: op4-kubernetes/04-jobs-and-cronjobs
+title: Jobs and CronJobs for batch work
+minutes: 16
+source: { id: k8s-patterns-2e, sections: ['ch. 7', 'ch. 8'] }
+steps:
+  - part: learn
+    title: A Job runs pods until the work is done
+    body: |
+      A **Job** runs pods until a number of them **succeed**, then stops. Use it for batch work:
+      a nightly export, a migration, a backfill chunk.
+
+      - `restartPolicy` must be `OnFailure` (restart the container in place) or `Never` (start a
+        new pod).
+      - `backoffLimit` (default **6**): failed tries before the Job is marked failed; retries
+        wait longer each time.
+      - `activeDeadlineSeconds`: fail the whole Job after this long, whatever is running.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A Job that exports `inventory` fails on a wrong password. Nobody set `backoffLimit`. How
+        many times does it try before the Job is marked failed?
+      hint: What is the default backoffLimit?
+      options:
+        - text: About 7 times, the first try plus 6 retries
+          correct: true
+          why: backoffLimit defaults to 6 retries, with growing delays between them.
+        - text: Once, since Jobs do not retry by default
+          correct: false
+          why: Jobs retry up to backoffLimit, which defaults to 6.
+        - text: Forever, until someone deletes the Job
+          correct: false
+          why: After backoffLimit the Job is marked failed.
+        - text: 3 times, the same as a Deployment rollout
+          correct: false
+          why: Deployments do not set Job retry counts.
+
+  - part: learn
+    title: Parallel Jobs and indexed work
+    body: |
+      - `completions`: how many pods must succeed (for example 30, one per day of a backfill).
+      - `parallelism`: how many run at once (for example 5).
+      - `completionMode: Indexed`: each pod gets `JOB_COMPLETION_INDEX` (0 to 29), so it knows
+        which slice to process.
+
+      Each slice must be **idempotent**: a retried pod for day 12 must replace day 12's output,
+      not append to it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You backfill 30 days of `clickstream` with an Indexed Job, `completions: 30`,
+        `parallelism: 5`. How does each pod know which day to process?
+      hint: What does an Indexed Job give each pod?
+      options:
+        - text: From its JOB_COMPLETION_INDEX, 0 to 29
+          correct: true
+          why: Each pod gets a unique index that maps to one day.
+        - text: From the random suffix of its pod name
+          correct: false
+          why: Names are random; they do not map to days.
+        - text: From the order in which pods are scheduled
+          correct: false
+          why: Pods start in no fixed order.
+        - text: From a shared counter in a ConfigMap
+          correct: false
+          why: No such counter exists; the index is built in.
+
+  - part: learn
+    title: CronJobs and their concurrency policy
+    body: |
+      A **CronJob** creates a Job on a schedule (`schedule: "0 2 * * *"`, with `timeZone:
+      Asia/Ho_Chi_Minh`). If a run is still going when the next is due, `concurrencyPolicy`
+      decides:
+
+      - **Allow** (default): start another, so runs can overlap.
+      - **Forbid**: skip the new run.
+      - **Replace**: stop the old run and start the new one.
+
+      `startingDeadlineSeconds` sets how late a missed run may still start. Keep finished Jobs
+      in check with `successfulJobsHistoryLimit` (3) and `failedJobsHistoryLimit` (1).
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An hourly CronJob syncs `merchants` and usually takes 20 minutes. One slow night it took
+        3 hours, and four copies ran at once, locking the same rows. Which setting prevents it?
+      hint: What should happen when a run is still going?
+      options:
+        - text: concurrencyPolicy Forbid on the CronJob
+          correct: true
+          why: A new run is skipped while the old one still runs.
+        - text: A lower backoffLimit on the Job template
+          correct: false
+          why: It limits retries, not overlapping runs.
+        - text: concurrencyPolicy Allow, the default value
+          correct: false
+          why: Allow is why the runs overlapped.
+        - text: A higher successfulJobsHistoryLimit
+          correct: false
+          why: It only keeps more finished Jobs around.
+
+  - part: learn
+    title: Clean up finished Jobs
+    body: |
+      Finished Jobs and their pods stay until deleted, so logs can be read. Thousands of them
+      slow `kubectl get` and fill etcd.
+
+      - `ttlSecondsAfterFinished: 86400` deletes a Job and its pods one day after it ends.
+      - CronJobs keep only the history limits above.
+
+      Ship logs to a central store first, so cleanup does not remove the only copy.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A namespace has 40,000 finished Jobs from a script that creates one per file. `kubectl
+        get pods` takes a minute. What do you add to the Job spec?
+      hint: Which field deletes finished Jobs?
+      options:
+        - text: ttlSecondsAfterFinished, such as one day
+          correct: true
+          why: The TTL controller deletes each Job and its pods after it finishes.
+        - text: activeDeadlineSeconds of one day
+          correct: false
+          why: It fails running Jobs; it does not delete finished ones.
+        - text: backoffLimit of zero for every Job
+          correct: false
+          why: It changes retries, not cleanup.
+        - text: parallelism of one for every Job
+          correct: false
+          why: It changes how many run, not how many remain.
+
+  - part: see
+    title: Overlapping CronJob runs
+    body: >-
+      An hourly CronJob usually runs 20 minutes. Make one run slow, pick a concurrency policy,
+      and see which runs start, are skipped or are stopped.
+    visual: k8s-cronjob-concurrency
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A nightly CronJob loads `orders` into the warehouse with INSERTs. A node failure
+          killed its pod at 60 %, and the retry loaded the rows again. What do you fix?
+        hint: What must every retried pod be safe to do?
+        options:
+          - text: Make the load replace the day, not insert it
+            correct: true
+            why: An idempotent load gives the same result on every retry.
+          - text: Set backoffLimit to 0 so it never retries
+            correct: false
+            why: Node failures would then lose the night's load.
+          - text: Set concurrencyPolicy to Replace on it
+            correct: false
+            why: It is about overlapping runs, not retries in one run.
+          - text: Add a nodeSelector for more stable nodes
+            correct: false
+            why: Nodes still fail sometimes; the load must cope.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A CronJob shows no new Jobs for two days. Its events say `Cannot determine if job needs
+          to be started: too many missed start times`. The controller was down for a while. What
+          do you set?
+        hint: How late may a missed run start?
+        options:
+          - text: startingDeadlineSeconds, to skip old misses
+            correct: true
+            why: With a deadline, only misses within it are counted, so the CronJob recovers.
+          - text: concurrencyPolicy Forbid on the CronJob
+            correct: false
+            why: It handles overlap, not missed schedules.
+          - text: A higher backoffLimit on the Job template
+            correct: false
+            why: No Job was created, so retries are not involved.
+          - text: A shorter schedule interval for the CronJob
+            correct: false
+            why: More schedules would mean even more misses.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A nightly export Job has `backoffLimit: 4`. Last night its pod hung on a stuck network
+          call and was still `Running` at 11:00, blocking the next run. Why did the retries not
+          help?
+        hint: Does a hung pod ever fail?
+        options:
+          - text: It never failed; set activeDeadlineSeconds
+            correct: true
+            why: Retries follow failures; a deadline fails a Job that runs too long.
+          - text: backoffLimit counts only pods that fail to start
+            correct: false
+            why: It counts failed pods and container restarts, but nothing failed here.
+          - text: The kubelet pauses retries during the night
+            correct: false
+            why: There is no such pause.
+          - text: Jobs retry only when the node itself fails
+            correct: false
+            why: Any failure counts; this pod simply never failed.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Your team runs Airflow on Kubernetes. A new nightly export could be an Airflow task or a
+          Kubernetes CronJob. It depends on two other pipelines and needs alerts. What do you pick?
+        hint: Which tool knows about the dependencies?
+        options:
+          - text: An Airflow task that waits for upstreams
+            correct: true
+            why: Airflow can wait for the upstream pipelines and alert; a CronJob cannot see them.
+          - text: A CronJob that runs at a fixed late hour
+            correct: false
+            why: It guesses when upstreams are done and has no alerting.
+          - text: A Deployment that sleeps until 02:00 daily
+            correct: false
+            why: It wastes a pod all day and has no retries or history.
+          - text: A Job someone creates by hand each morning
+            correct: false
+            why: Manual steps get forgotten and leave no schedule.
+
+  - part: recap
+    cards:
+      - title: Jobs
+        items:
+          - Run pods until they succeed
+          - 'backoffLimit default 6; activeDeadlineSeconds caps time'
+          - 'restartPolicy OnFailure or Never'
+      - title: Parallel work
+        items:
+          - 'completions, parallelism'
+          - 'Indexed Jobs: JOB_COMPLETION_INDEX per pod'
+          - Every slice idempotent
+      - title: CronJobs
+        items:
+          - '`timeZone` for local schedules'
+          - 'concurrencyPolicy: Allow (default), Forbid, Replace'
+          - '`startingDeadlineSeconds` for missed runs'
+      - title: Cleanup
+        items:
+          - '`ttlSecondsAfterFinished` deletes finished Jobs'
+          - History limits 3 succeeded, 1 failed
+          - Ship logs before cleanup

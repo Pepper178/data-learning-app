@@ -1,0 +1,295 @@
+questions:
+  - id: kubelet-role
+    level: 1
+    type: single
+    prompt: >-
+      A node shows `NotReady`, and pods on it stop being updated. Which component on that node
+      stopped reporting to the API server?
+    hint: Which agent runs on every node?
+    options:
+      - text: The kubelet on that node
+        correct: true
+        why: The kubelet reports node and pod status; when it stops, the node is NotReady.
+      - text: The scheduler for the node
+        correct: false
+        why: The scheduler runs in the control plane, not per node.
+      - text: The etcd copy on the node
+        correct: false
+        why: Worker nodes do not run etcd.
+      - text: The Service for the node
+        correct: false
+        why: Services route traffic; they do not report status.
+
+  - id: namespace-dns
+    level: 1
+    type: single
+    prompt: >-
+      A pod in namespace `data` calls `http://minio:9000`. The MinIO Service lives in namespace
+      `storage`. The call fails with a DNS error. Why?
+    hint: Where does a short name resolve?
+    options:
+      - text: Short names resolve only in the same namespace
+        correct: true
+        why: Use minio.storage or the full name from another namespace.
+      - text: MinIO must use port 80 to be found by name
+        correct: false
+        why: DNS names do not depend on the port.
+      - text: Services resolve only from the node's network
+        correct: false
+        why: Pods resolve Service names through cluster DNS.
+      - text: DNS names work only for LoadBalancer types
+        correct: false
+        why: ClusterIP Services get DNS names too.
+
+  - id: pending-requests
+    level: 2
+    type: single
+    prompt: >-
+      A Spark driver requests 20Gi of memory. Each node has 16 GiB. The pod stays `Pending`
+      forever. What does `describe` show?
+    hint: Can any node fit the request?
+    options:
+      - text: FailedScheduling, Insufficient memory
+        correct: true
+        why: No node can fit a 20Gi request, so the scheduler cannot place it.
+      - text: OOMKilled with exit code 137 each time
+        correct: false
+        why: The pod never started, so it was never killed.
+      - text: ImagePullBackOff on every single node
+        correct: false
+        why: Images are pulled only after placement.
+      - text: CrashLoopBackOff after the first start
+        correct: false
+        why: The container never ran.
+
+  - id: guaranteed-qos
+    level: 2
+    type: single
+    prompt: >-
+      The `pg` pod sets `requests` equal to `limits` for both CPU and memory. Under memory
+      pressure, how does the kubelet treat it compared with the other pods?
+    hint: Equal requests and limits give a QoS class.
+    options:
+      - text: Guaranteed, so it is evicted last
+        correct: true
+        why: Guaranteed pods are the last candidates for eviction.
+      - text: BestEffort, so it is evicted first
+        correct: false
+        why: BestEffort pods set no requests or limits.
+      - text: Burstable, evicted by its usage
+        correct: false
+        why: Burstable pods have requests below their limits.
+      - text: Exempt, as it can never be evicted
+        correct: false
+        why: Even Guaranteed pods can be evicted in extreme cases.
+
+  - id: cronjob-forbid-skip
+    level: 2
+    type: single
+    prompt: >-
+      An hourly CronJob with `concurrencyPolicy: Forbid` takes 90 minutes one day. What happens
+      to the run due at the next hour?
+    hint: Forbid means no overlap.
+    options:
+      - text: It is skipped while the old run goes on
+        correct: true
+        why: Forbid skips a run when the previous one is still running.
+      - text: It starts next to the old run as usual
+        correct: false
+        why: That is Allow.
+      - text: It stops the old run and then starts
+        correct: false
+        why: That is Replace.
+      - text: It waits and starts as soon as it can
+        correct: false
+        why: Forbid skips it; it does not queue it.
+
+  - id: rwo-two-nodes
+    level: 3
+    type: single
+    prompt: >-
+      Two different Deployments on different nodes mount the same ReadWriteOnce PVC for shared
+      reports. The second hangs in `ContainerCreating`. What do you use instead?
+    hint: Which access mode allows many nodes?
+    options:
+      - text: A ReadWriteMany volume, or an object store
+        correct: true
+        why: RWX volumes (such as NFS) or a bucket can be shared across nodes.
+      - text: A bigger ReadWriteOnce volume for both
+        correct: false
+        why: Size does not change the access mode.
+      - text: A second PVC on the same disk for each one
+        correct: false
+        why: The disk still attaches to one node only.
+      - text: A liveness probe on the waiting pod
+        correct: false
+        why: The pod never starts, so probes do not run.
+
+  - id: probe-db-liveness
+    level: 3
+    type: single
+    prompt: >-
+      All 10 `catalog-api` pods restart at once whenever the metadata DB is slow for a minute.
+      Their liveness probe runs a SELECT on that DB. What do you change?
+    hint: Which probe may depend on the DB?
+    options:
+      - text: Move the DB check into the readiness probe
+        correct: true
+        why: Pods leave traffic while the DB is slow, without restarting.
+      - text: Add more replicas so some survive the loop
+        correct: false
+        why: Every replica runs the same failing probe.
+      - text: Remove the readiness probe from the pods
+        correct: false
+        why: That removes the safe place for the DB check.
+      - text: Raise the memory limit of the catalog pods
+        correct: false
+        why: The restarts come from the probe, not memory.
+
+  - id: pdb-drain-block
+    level: 3
+    type: single
+    prompt: >-
+      A drain hangs: `Cannot evict pod as it would violate the pod's disruption budget`. The
+      app has 2 replicas and a PDB with `minAvailable: 2`. What is wrong?
+    hint: Can any pod ever be evicted?
+    options:
+      - text: The PDB allows no pod to go, ever
+        correct: true
+        why: With minAvailable equal to replicas, no voluntary eviction is allowed.
+      - text: The node must be cordoned twice
+        correct: false
+        why: Cordoning once is enough; the PDB is blocking.
+      - text: Drains need the pods to be Ready
+        correct: false
+        why: The message names the disruption budget.
+      - text: Two replicas are too few for drains
+        correct: false
+        why: Two work with minAvailable 1.
+
+  - id: secret-in-env-log
+    level: 3
+    type: single
+    prompt: >-
+      A security review finds that a crash handler in `loader` dumps all environment variables
+      to its logs. The DB password comes from a Secret as an env var. What do you change?
+    hint: Where else could the password live?
+    options:
+      - text: Mount it as a file and stop dumping env
+        correct: true
+        why: A file is not in the environment, and the handler should not log env.
+      - text: Encode the password with base64 twice
+        correct: false
+        why: Encoding is reversible and still logged.
+      - text: Move the password into a ConfigMap
+        correct: false
+        why: It would still be an env var, and less protected.
+      - text: Restart the pod after every crash
+        correct: false
+        why: Each crash would still log the password.
+
+  - id: job-oom-backoff
+    level: 4
+    type: single
+    prompt: >-
+      A Job pod has `limits.memory: 2Gi` and is OOMKilled on every try. After 7 tries the Job is
+      `Failed`. What do you do?
+    hint: Retries repeat the same kill.
+    options:
+      - text: Raise the limit or reduce what it loads
+        correct: true
+        why: The pod needs more memory or less data per run; retries cannot fix it.
+      - text: Raise backoffLimit to 20 more tries
+        correct: false
+        why: Each try hits the same limit.
+      - text: Set restartPolicy to Always on it
+        correct: false
+        why: Jobs accept only OnFailure or Never.
+      - text: Add a readiness probe to the Job pod
+        correct: false
+        why: Readiness does not change memory use.
+
+  - id: rollout-stall-undo
+    level: 4
+    type: single
+    prompt: >-
+      A rollout of `pricing-api` is stuck: 2 new pods fail readiness, 6 old pods serve. The
+      on-call engineer must restore the last version fast and investigate later. What do they
+      run?
+    hint: Go back, then debug.
+    options:
+      - text: kubectl rollout undo for the Deployment
+        correct: true
+        why: It rolls back to the previous ReplicaSet and removes the failing pods.
+      - text: kubectl delete deployment and apply again
+        correct: false
+        why: Deleting it takes down the old pods too.
+      - text: kubectl scale the Deployment to zero pods
+        correct: false
+        why: That stops all traffic.
+      - text: kubectl edit to remove the readiness probe
+        correct: false
+        why: Broken pods would then get traffic.
+
+  - id: affinity-spread
+    level: 4
+    type: single
+    prompt: >-
+      All 3 Kafka broker pods were scheduled on the same node. When it failed, the cluster lost
+      every broker at once. What do you add to the StatefulSet?
+    hint: Keep replicas apart.
+    options:
+      - text: Pod anti-affinity or spread by hostname
+        correct: true
+        why: It places each broker on a different node.
+      - text: A PodDisruptionBudget for the brokers
+        correct: false
+        why: A PDB limits drains, not where pods are placed.
+      - text: Larger memory requests for each broker
+        correct: false
+        why: Big nodes could still fit all three together.
+      - text: A nodeSelector naming that single node
+        correct: false
+        why: That would pin them all to the same node.
+
+  - id: rbac-least
+    level: 5
+    type: single
+    prompt: >-
+      Airflow's KubernetesPodOperator runs task pods in namespace `jobs`. The team proposes giving
+      its service account `cluster-admin` to stop permission errors. What do you propose?
+    hint: Only what it needs, only where it needs it.
+    options:
+      - text: A Role in jobs for pods and pod logs only
+        correct: true
+        why: The operator needs to create, watch and delete pods and read their logs there.
+      - text: cluster-admin, but only during work hours
+        correct: false
+        why: Any task could still change the whole cluster.
+      - text: A ClusterRole to read secrets everywhere
+        correct: false
+        why: The operator does not need secrets in other namespaces.
+      - text: Run the tasks with the default account
+        correct: false
+        why: It has no rights to create pods either.
+
+  - id: batch-on-k8s-design
+    level: 5
+    type: single
+    prompt: >-
+      A daily 4-hour Spark batch runs on the same nodes as the customer-facing `orders-api`.
+      During the batch, API latency triples. What do you design?
+    hint: Separate them, and protect the API.
+    options:
+      - text: A tainted batch pool with honest requests
+        correct: true
+        why: Batch pods go to their own nodes, and the API keeps its capacity.
+      - text: Run the batch with no requests at all
+        correct: false
+        why: BestEffort pods still compete for the same nodes.
+      - text: Give the API pods a liveness probe
+        correct: false
+        why: Probes do not give back CPU or memory.
+      - text: Raise the batch's limits to finish faster
+        correct: false
+        why: It would take even more from the API.

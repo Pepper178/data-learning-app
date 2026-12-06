@@ -1,0 +1,243 @@
+id: op4-kubernetes/06-debugging-pods
+title: Debugging pods that will not run
+minutes: 16
+source: { id: k8s-patterns-2e, sections: ['ch. 2', 'ch. 4'] }
+steps:
+  - part: learn
+    title: Four commands, in order
+    body: |
+      1. `kubectl get pods`: the **status** (Pending, ContainerCreating, CrashLoopBackOff,
+         ImagePullBackOff, Running, Completed) and restart count.
+      2. `kubectl describe pod <name>`: **events** (scheduling, pulls, probe failures, kills)
+         and the last terminated state with its exit code.
+      3. `kubectl logs <name>`; add `--previous` for the container that just crashed.
+      4. `kubectl get events --sort-by=.lastTimestamp` for the namespace.
+
+      The status says which step failed: scheduling, starting, or running.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A pod restarts every minute. `kubectl logs` shows only the first lines of a fresh start.
+        How do you see why the last run crashed?
+      hint: Which flag shows the previous container's log?
+      options:
+        - text: kubectl logs with --previous
+          correct: true
+          why: It prints the log of the container instance that just ended.
+        - text: kubectl get pods with -o wide
+          correct: false
+          why: It adds node and IP columns, not logs.
+        - text: kubectl delete pod to stop the loop
+          correct: false
+          why: The new pod crashes the same way, and the log is gone.
+        - text: kubectl top pod for memory usage
+          correct: false
+          why: It shows current usage, not the crash reason.
+
+  - part: learn
+    title: Statuses and what they mean
+    body: |
+      - **Pending**: no node fits (requests, taints, affinity) or a PVC is not bound. Read the
+        `FailedScheduling` event.
+      - **ImagePullBackOff**: wrong image name or tag, or no pull secret for a private registry.
+      - **CrashLoopBackOff**: the container starts and exits again and again; Kubernetes waits
+        longer between restarts, up to 5 minutes. Read `logs --previous`.
+      - **OOMKilled** in the last state: over the memory limit.
+      - **Evicted**: the node ran short of memory or disk.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A new deployment of `fx-loader` shows `ImagePullBackOff`. The image is in the company's
+        private registry, and the tag exists. What is the likely cause?
+      hint: Private registries need credentials.
+      options:
+        - text: The pod has no imagePullSecret for the registry
+          correct: true
+          why: Without credentials the node cannot pull from a private registry.
+        - text: The container exits right after it starts
+          correct: false
+          why: That is CrashLoopBackOff; this pod never started.
+        - text: The node has too little memory for the pod
+          correct: false
+          why: That shows as Pending, before any pull.
+        - text: The liveness probe fails right on startup
+          correct: false
+          why: Probes run only after the container starts.
+
+  - part: learn
+    title: Exit codes tell you who stopped the process
+    body: |
+      `describe` shows the last state's **exit code**:
+
+      - **0**: finished normally (fine for Jobs; for a server it means it exited on its own).
+      - **1** or another small number: the app failed; read its log.
+      - **137** (128 + 9, SIGKILL): killed, usually **OOMKilled**, or after a missed grace
+        period.
+      - **143** (128 + 15, SIGTERM): asked to stop, for example during a rollout or drain.
+
+      On SIGTERM, a pod has `terminationGracePeriodSeconds` (30 s by default) to finish before
+      SIGKILL.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Kafka consumer pod shows `Last State: Terminated, Exit Code: 137, Reason: Error` after
+        each rollout, and some messages are processed twice. What is happening?
+      hint: 137 means SIGKILL. Why after a rollout?
+      options:
+        - text: It overran the grace period and was killed
+          correct: true
+          why: It got SIGTERM, kept running past 30 s, then got SIGKILL before committing offsets.
+        - text: It ran out of memory during every rollout
+          correct: false
+          why: OOM kills show Reason OOMKilled, not Error.
+        - text: The new image has a bug that exits with 137
+          correct: false
+          why: 137 comes from SIGKILL, not from the app.
+        - text: Kafka sends a kill signal to old consumers
+          correct: false
+          why: Kafka cannot send signals to pods.
+
+  - part: learn
+    title: Forbidden means RBAC
+    body: |
+      `Error from server (Forbidden): jobs.batch is forbidden: User "system:serviceaccount:
+      data:airflow-worker" cannot create resource "jobs"` comes from **RBAC**. A pod acts as
+      its **service account**, which needs a **Role** (what it may do) and a **RoleBinding**
+      (who gets the role).
+
+      Check with `kubectl auth can-i create jobs --as system:serviceaccount:data:airflow-worker
+      -n data`. Grant only the verbs and resources needed.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Airflow's KubernetesPodOperator fails with `pods is forbidden: User
+        "system:serviceaccount:data:airflow" cannot create resource "pods"`. What do you fix?
+      hint: Who is allowed to do what?
+      options:
+        - text: A Role to create pods, bound to that account
+          correct: true
+          why: The service account needs RBAC permission to create pods in that namespace.
+        - text: The pod's resource requests and limits
+          correct: false
+          why: The API refused the request before any scheduling.
+        - text: An imagePullSecret for the Airflow image
+          correct: false
+          why: The pod was never created, so nothing was pulled.
+        - text: A NetworkPolicy allowing traffic to the API
+          correct: false
+          why: The API answered; it said forbidden, which is RBAC.
+
+  - part: see
+    title: Debug a broken pod
+    body: >-
+      Pick a symptom, run the commands in order, and see what each one shows and which line
+      points to the cause.
+    visual: k8s-pod-debug
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A pod is `Pending`. `describe` shows `0/4 nodes are available: pod has unbound immediate
+          PersistentVolumeClaims`. What do you check next?
+        hint: The pod waits for its volume.
+        options:
+          - text: The PVC and its StorageClass (describe pvc)
+            correct: true
+            why: The claim is not bound, so the pod cannot be placed.
+          - text: The pod logs, with kubectl logs --previous
+            correct: false
+            why: The container never ran, so there are no logs.
+          - text: The node CPU use, with kubectl top nodes
+            correct: false
+            why: The event names the PVC, not CPU.
+          - text: The image tag set in the pod's template
+            correct: false
+            why: Images are pulled after scheduling.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A pod is in `CrashLoopBackOff`. `logs --previous` shows `FATAL: password authentication
+          failed for user "etl"`. The Secret was rotated yesterday. What is the fix?
+        hint: How does this pod read the password?
+        options:
+          - text: Restart the pods so env vars get the new Secret
+            correct: true
+            why: Env vars keep the old value until the pod restarts with the new Secret.
+          - text: Raise the memory limit of the crashing pod
+            correct: false
+            why: The log shows an auth error, not memory.
+          - text: Add a readiness probe to stop the restarts
+            correct: false
+            why: Readiness does not stop a crashing container.
+          - text: Pull the image again under a new tag name
+            correct: false
+            why: The image is fine; the credentials are not.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Several pods on one node show `Evicted` with `The node was low on resource: ephemeral-
+          storage`. They write temp files of 30 GB. What do you change?
+        hint: What filled the node?
+        options:
+          - text: Put temp files on a volume and set limits
+            correct: true
+            why: Temp files on the node's disk caused the pressure; a volume and limits contain it.
+          - text: Raise the pods' memory requests and limits
+            correct: false
+            why: The node ran out of disk, not memory.
+          - text: Add a liveness probe to restart the pods
+            correct: false
+            why: Restarts do not free the disk the pods fill again.
+          - text: Set restartPolicy to Never on the pods
+            correct: false
+            why: Evictions would still happen.
+
+      - level: 5
+        type: single
+        prompt: >-
+          An on-call runbook for "pod not running" is needed for a new team. You write the first
+          steps. What order do you give?
+        hint: From the broad status to the specific cause.
+        options:
+          - text: get pods, describe for events, then logs --previous
+            correct: true
+            why: Status narrows the stage, events show scheduling and kills, logs show app errors.
+          - text: Delete the pod, then wait to see if it returns
+            correct: false
+            why: It destroys the evidence and rarely fixes the cause.
+          - text: Restart the node, then check the pod again
+            correct: false
+            why: Heavy-handed, and it affects every pod on the node.
+          - text: Read the app's code before looking at the cluster
+            correct: false
+            why: Many causes are in scheduling or config, not code.
+
+  - part: recap
+    cards:
+      - title: Commands
+        items:
+          - '`get pods` → `describe pod` → `logs --previous` → `get events`'
+          - '`kubectl auth can-i` for permissions'
+      - title: Statuses
+        items:
+          - 'Pending: scheduling or PVC'
+          - 'ImagePullBackOff: name, tag or pull secret'
+          - 'CrashLoopBackOff: app exits; read previous logs'
+          - 'Evicted: node short of memory or disk'
+      - title: Exit codes
+        items:
+          - '137: SIGKILL (OOM or grace period over)'
+          - '143: SIGTERM, a polite stop'
+          - '1: the app failed'
+      - title: RBAC
+        items:
+          - 'Forbidden = missing Role or RoleBinding'
+          - Pods act as their service account

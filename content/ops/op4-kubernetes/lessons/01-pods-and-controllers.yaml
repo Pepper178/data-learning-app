@@ -1,0 +1,244 @@
+id: op4-kubernetes/01-pods-and-controllers
+title: Pods, controllers and the reconcile loop
+minutes: 15
+source: { id: k8s-patterns-2e, sections: ['ch. 1', 'ch. 3'] }
+steps:
+  - part: learn
+    title: You declare state; controllers make it true
+    body: |
+      In Kubernetes you do not start processes. You **declare** objects, such as "3 replicas of
+      the `orders-api` image", and send them to the **API server**, which stores them in
+      **etcd**.
+
+      **Controllers** watch the API and run a **reconcile loop**: compare desired state with
+      actual state, act on the difference, repeat. If a pod dies, the controller sees 2 instead
+      of 3 and creates a new one.
+
+      The **scheduler** picks a node for each new pod; the **kubelet** on that node starts its
+      containers.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A Deployment declares 3 replicas of `orders-api`. You delete one pod by hand to "restart"
+        it. A minute later there are 3 pods again. What brought it back?
+      hint: Who compares desired and actual state?
+      options:
+        - text: The controller saw 2 of 3 and created one
+          correct: true
+          why: The ReplicaSet controller reconciles the count back to 3.
+        - text: The kubelet restarted the same deleted pod
+          correct: false
+          why: A deleted pod is gone; a new pod with a new name is created.
+        - text: The scheduler keeps a copy of every pod
+          correct: false
+          why: The scheduler only picks nodes for new pods.
+        - text: etcd restores deleted objects after a minute
+          correct: false
+          why: etcd stores state; it does not undo deletes.
+
+  - part: learn
+    title: Pods, ReplicaSets and Deployments
+    body: |
+      - A **pod** is one or more containers that share a network address and volumes. Pods are
+        disposable: when one dies, a new one replaces it, with a new name and IP.
+      - A **ReplicaSet** keeps N identical pods running.
+      - A **Deployment** manages ReplicaSets, so you can roll out a new version and roll back.
+
+      You almost never create bare pods. A bare pod on a node that fails is simply gone.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A teammate runs a metrics exporter as a bare pod (`kind: Pod`). After a node failure it
+        is gone for good. Why did nothing restart it elsewhere?
+      hint: Which object keeps a pod count?
+      options:
+        - text: No controller owned it, so nothing recreated it
+          correct: true
+          why: A Deployment or ReplicaSet would have created a replacement.
+        - text: Pods are pinned to the node they started on
+          correct: false
+          why: A controller creates new pods on other nodes.
+        - text: The scheduler waits for the node to return
+          correct: false
+          why: The scheduler only places pods that exist.
+        - text: Exporters are excluded from restarts by default
+          correct: false
+          why: Kubernetes has no such rule.
+
+  - part: learn
+    title: Labels and selectors connect objects
+    body: |
+      Objects find each other by **labels**, not by name. A Deployment's `selector` says which
+      pods it owns; a Service's selector says which pods get traffic:
+
+      ```yaml
+      selector:
+        matchLabels:
+          app: orders-api
+      ```
+
+      A typo in a label means a Service with no endpoints, or a controller that does not see
+      its pods. `kubectl get pods -l app=orders-api` shows what a selector matches.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A new Service for `payments-api` returns connection refused. `kubectl get endpoints`
+        shows none. The pods are running with `app: payment-api`. What is wrong?
+      hint: Compare the selector with the pod labels.
+      options:
+        - text: The selector does not match the pods' label
+          correct: true
+          why: payments-api and payment-api differ, so the Service selects no pods.
+        - text: The pods need a restart to join the Service
+          correct: false
+          why: Matching is live; a restart does not fix a label mismatch.
+        - text: Services need a node port to reach any pod
+          correct: false
+          why: ClusterIP Services reach pods by selector.
+        - text: The Service must be in a different namespace
+          correct: false
+          why: It must be in the same namespace and match the labels.
+
+  - part: learn
+    title: Declarative files, not one-off commands
+    body: |
+      `kubectl scale` or `kubectl edit` changes the live object, but the YAML in Git still says
+      the old value. The next `kubectl apply` from Git silently undoes the change.
+
+      Keep manifests in Git and change them there; apply with `kubectl apply -f` or a GitOps
+      tool. The cluster then always matches a reviewed file.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        During an incident, someone ran `kubectl scale deployment ingest --replicas=10`. The next
+        morning there are 3 replicas again and lag is back. Nobody scaled down. Why?
+      hint: What did the next deploy apply?
+      options:
+        - text: The next apply from Git set replicas back to 3
+          correct: true
+          why: The manifest in Git still said 3, and apply made the cluster match it.
+        - text: Deployments forget manual scaling after a day
+          correct: false
+          why: Kubernetes keeps the value until something changes it.
+        - text: The scheduler removed pods it could not place
+          correct: false
+          why: Unplaced pods stay Pending; they are not removed.
+        - text: kubectl scale lasts only until a node restarts
+          correct: false
+          why: The value is stored in etcd and survives restarts.
+
+  - part: see
+    title: Watch the reconcile loop
+    body: >-
+      A Deployment wants 3 replicas. Delete a pod, lose a node, or change the replica count, and
+      step through how the controller, scheduler and kubelet bring the cluster back to the
+      declared state.
+    visual: k8s-reconcile
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          You need a small CDC connector to run on the cluster at all times, and to come back on
+          another node if its node fails. What do you create?
+        hint: Which object recreates pods anywhere?
+        options:
+          - text: A Deployment with 1 replica of the connector
+            correct: true
+            why: The controller recreates the pod on a healthy node.
+          - text: A bare Pod with restartPolicy set to Always
+            correct: false
+            why: restartPolicy restarts containers on the same node only.
+          - text: A Job with a backoffLimit of 100 attempts
+            correct: false
+            why: Jobs are for work that finishes, not for always-on services.
+          - text: A cron job that checks the pod every minute
+            correct: false
+            why: A controller already does this, continuously.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After editing a Deployment's `selector` and pod labels in one apply, the API rejects it:
+          `field is immutable`. What is going on?
+        hint: Can a Deployment change which pods it owns?
+        options:
+          - text: Its selector cannot change after it is created
+            correct: true
+            why: The selector is immutable; create a new Deployment for new labels.
+          - text: Labels may only be changed with kubectl label
+            correct: false
+            why: Labels can be changed in the manifest; the selector cannot.
+          - text: The pods must be deleted before the apply
+            correct: false
+            why: The Deployment itself rejects the selector change.
+          - text: The namespace is locked during deployments
+            correct: false
+            why: There is no such lock.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A Deployment shows `READY 2/3` for an hour. One pod is `Pending`. Nodes are healthy.
+          Which component has not done its job for that pod yet?
+        hint: Pending means no node was chosen.
+        options:
+          - text: The scheduler could not find a node that fits
+            correct: true
+            why: Pending pods wait for the scheduler to place them.
+          - text: The kubelet failed to pull the pod's image
+            correct: false
+            why: That happens after placement and shows ImagePullBackOff.
+          - text: The controller has not created the pod yet
+            correct: false
+            why: The pod exists; it is Pending.
+          - text: etcd has not saved the pod to disk yet
+            correct: false
+            why: The pod is visible, so it is stored.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Three teams change replica counts and images on the shared cluster with `kubectl edit`.
+          Nobody knows what runs, and changes get undone. What do you introduce?
+        hint: Make one reviewed source the truth.
+        options:
+          - text: Manifests in Git, applied by a pipeline or GitOps
+            correct: true
+            why: Every change is reviewed, recorded, and the cluster matches Git.
+          - text: A wiki page where teams log their kubectl edits
+            correct: false
+            why: The log drifts from reality and nothing enforces it.
+          - text: A rule that only the platform lead runs kubectl
+            correct: false
+            why: It creates a bottleneck and still leaves no record.
+          - text: Nightly exports of all objects to a backup
+            correct: false
+            why: Backups record drift; they do not prevent it.
+
+  - part: recap
+    cards:
+      - title: Control plane
+        items:
+          - 'API server: the only door; etcd: the state'
+          - 'Scheduler: picks nodes; controllers: reconcile'
+          - 'kubelet: runs containers on its node'
+      - title: Workloads
+        items:
+          - Pods are disposable, new name and IP each time
+          - ReplicaSet keeps N pods; Deployment rolls versions
+          - Never run bare pods for services
+      - title: Labels
+        items:
+          - Selectors connect Deployments and Services to pods
+          - '`kubectl get pods -l app=x` shows a match'
+          - Deployment selectors are immutable
+      - title: Declarative
+        items:
+          - Change manifests in Git, then apply
+          - kubectl edit and scale drift from Git

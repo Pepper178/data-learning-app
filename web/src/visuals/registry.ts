@@ -179,6 +179,36 @@ export const registry = {
     description:
       'A clickstream table that commits a 2 MB file every minute, run for up to 26 weeks. Without maintenance, data files and snapshots grow into the hundreds of thousands and planning slows. Daily compaction cuts the files, daily expiry caps snapshots and frees replaced files, and orphan cleanup removes leftovers of failed writes.',
   },
+  'k8s-reconcile': {
+    title: 'The reconcile loop brings pods back',
+    description:
+      'A Deployment wants 3 replicas of orders-api on three nodes. After a pod is deleted, a node is lost or replicas are raised to 5, the controller creates pods to close the gap, the scheduler places them, and the kubelet starts them until running matches desired.',
+  },
+  'k8s-requests-limits': {
+    title: 'Requests, limits and who gets killed',
+    description:
+      'A 48 GiB node runs Guaranteed Postgres, two Burstable Spark executors with an 8Gi request and 12Gi limit, and a BestEffort notebook. A slider sets how much memory each executor uses. Past the eviction threshold the notebook is evicted first; above 12 GiB each executor is OOMKilled whatever the node has free.',
+  },
+  'k8s-statefulset-volumes': {
+    title: 'Deployment and StatefulSet replacements',
+    description:
+      'Three MinIO members, each holding part of the data, run as a Deployment or as a StatefulSet. When the second member is deleted, the Deployment replacement gets a random name and an empty volume, so its data is lost. The StatefulSet replacement comes back as minio-1 with its own volume and data.',
+  },
+  'k8s-cronjob-concurrency': {
+    title: 'CronJob concurrency policies',
+    description:
+      'An hourly CronJob that usually takes 20 minutes has one slow run at 01:00 lasting 3 hours. With Allow the next runs overlap it; with Forbid the 02:00 and 03:00 runs are skipped; with Replace the slow run is stopped unfinished and later runs go ahead.',
+  },
+  'k8s-rolling-update': {
+    title: 'A rolling update, step by step',
+    description:
+      'Four replicas roll to a new version. Sliders set maxSurge and maxUnavailable from 0 to 2. Each step removes old pods while enough pods stay ready and adds new ones up to the surge limit. If the new version fails readiness, the rollout stalls and the old pods keep serving.',
+  },
+  'k8s-pod-debug': {
+    title: 'Debugging a pod in three commands',
+    description:
+      'Four broken pods: Pending, ImagePullBackOff, CrashLoopBackOff, and a pod that keeps restarting. For each, the output of kubectl get pods, kubectl describe pod and kubectl logs with previous, and the cause they point to: requests too high, a missing pull secret, a wrong password, and an OOM kill with exit code 137.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

@@ -1,0 +1,34 @@
+cards:
+  - title: Control plane
+    items:
+      - 'API server is the only door; etcd stores every object'
+      - 'Controllers reconcile desired and actual state; scheduler picks nodes'
+      - 'kubelet runs the containers on its node and reports status'
+  - title: Workloads
+    items:
+      - 'Deployment → ReplicaSet → pods; never bare pods for services'
+      - 'StatefulSet: stable names, one PVC per pod, ordered start and stop'
+      - 'Job: run until done, backoffLimit 6; CronJob: Allow (default), Forbid, Replace'
+      - 'ttlSecondsAfterFinished cleans up; activeDeadlineSeconds caps run time'
+  - title: Resources
+    items:
+      - 'Requests decide placement; limits cap use'
+      - 'CPU over limit is throttled; memory over limit is OOMKilled (137)'
+      - 'QoS: Guaranteed, Burstable, BestEffort (evicted first)'
+      - 'Placement: nodeSelector, affinity, taints and tolerations'
+  - title: Config and storage
+    items:
+      - 'Env vars fixed at start; mounted files refresh (not with subPath)'
+      - 'Secrets are base64, not encrypted: RBAC, encryption at rest, a vault'
+      - 'RWO attaches to one node; RWX to many'
+  - title: Traffic and rollouts
+    items:
+      - 'Service DNS: name.namespace.svc.cluster.local; only Ready pods get traffic'
+      - 'Readiness removes from traffic; liveness restarts; startup protects slow starts'
+      - 'maxSurge and maxUnavailable 25 %; rollout undo to go back'
+      - 'PodDisruptionBudget keeps replicas up during drains'
+  - title: Debugging
+    items:
+      - '`get pods` → `describe pod` → `logs --previous` → `get events`'
+      - 'Pending: scheduling or PVC; ImagePullBackOff: name or pull secret'
+      - 'Forbidden: RBAC; check with `kubectl auth can-i`'
