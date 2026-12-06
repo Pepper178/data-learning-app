@@ -50,6 +50,23 @@ for path in /auth/admin/ /auth/admin/master/console/ /auth/admin/realms/learn/us
 done
 if [ $fail -ne 0 ]; then echo "STOP: a Keycloak admin path is reachable from the edge" >&2; exit 1; fi
 
+# F-01: behind the tunnel, each visitor must get their own per-IP rate-limit bucket,
+# and X-Forwarded-For sent by the visitor must not change it. Requests come from
+# cloudflared's address (NET_EDGE.20) with Cloudflare's CF-Connecting-IP header.
+echo "== Per-IP rate limit behind the tunnel (F-01)"
+limit_check=$(docker run --rm --network "$edge_net" --ip "$NET_EDGE.20" --entrypoint sh \
+  curlimages/curl:8.17.0 -c '
+  c() { curl -s -o /dev/null -w "%{http_code}" -H "CF-Connecting-IP: $1" ${2:+-H "X-Forwarded-For: $2"} \
+    http://caddy:8080/api/healthz; }
+  a=198.18.$((RANDOM % 250)).$((RANDOM % 250)); b=198.19.$((RANDOM % 250)).$((RANDOM % 250))
+  for i in $(seq 1 310); do last=$(c "$a"); done
+  echo "$last $(c "$a" 203.0.113.9) $(c "$b")"')
+echo "client A after 310 requests, A with forged X-Forwarded-For, client B: $limit_check"
+if [ "$limit_check" != "429 429 200" ]; then
+  echo "STOP: per-IP rate limit is shared between visitors or bypassable (want 429 429 200)" >&2
+  exit 1
+fi
+
 pass=$(openssl rand -hex 12)
 make -s -C deploy test-user ENV_FILE=.env.e2e TEST_USER=e2e TEST_PASS="$pass" 2>/dev/null
 
