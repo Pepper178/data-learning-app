@@ -79,10 +79,8 @@ steps:
     body: |
       The isolation level decides **when** a snapshot is taken:
 
-      | Level | Snapshot |
-      |---|---|
-      | Read Committed (default) | new for every statement |
-      | Repeatable Read | one, at the first statement of the transaction |
+      - **Read Committed** (the default): a new snapshot for every statement.
+      - **Repeatable Read**: one snapshot, taken at the first statement of the transaction.
 
       Under Read Committed, two `SELECT`s in one transaction can see different data: a
       **non-repeatable read**. Repeatable Read sees one fixed state for the whole transaction,

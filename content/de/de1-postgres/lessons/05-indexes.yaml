@@ -42,11 +42,9 @@ steps:
     body: |
       The planner picks a scan by how many rows match (**selectivity**):
 
-      | Matching rows | Usual scan |
-      |---|---|
-      | a few | **Index Scan**: one heap visit per row, in key order |
-      | a few % | **Bitmap Heap Scan**: collect ctids, then read each page once in file order |
-      | a large share | **Seq Scan**: read every page in order, no index at all |
+      - **A few rows → Index Scan**: one heap visit per row, in key order.
+      - **A few % → Bitmap Heap Scan**: collect ctids, then read each page once in file order.
+      - **A large share → Seq Scan**: read every page in order, no index at all.
 
       Random page reads cost more than sequential ones: `random_page_cost` is 4 against
       `seq_page_cost` 1 by default. On SSDs, many teams set it near 1.1 so the planner uses

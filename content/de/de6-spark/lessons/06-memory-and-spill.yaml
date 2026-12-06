@@ -77,12 +77,14 @@ steps:
     body: |
       Spill saves most jobs, but some memory errors still happen. Read where they come from.
 
-      | Symptom | Likely cause | First fix |
-      |---|---|---|
-      | `OutOfMemoryError` in the **driver** | `collect()`, `toPandas()`, a large broadcast | Do not pull big data to the driver |
-      | `OutOfMemoryError: Java heap space` in a task | One huge record, a skewed key, objects in user memory | Fix skew, more partitions |
-      | Container killed for exceeding memory limits | Off-heap use: Python workers, Arrow, native libraries | Raise `memoryOverhead` |
-      | Long **GC time** in the Executors tab | Heap nearly full of objects | More partitions, less caching |
+      - **`OutOfMemoryError` in the driver.** Cause: `collect()`, `toPandas()` or a large
+        broadcast. Fix: don't pull big data to the driver.
+      - **`OutOfMemoryError: Java heap space` in a task.** Cause: one huge record, a skewed
+        key, or objects in user memory. Fix: fix the skew, use more partitions.
+      - **Container killed for exceeding memory limits.** Cause: off-heap use by Python
+        workers, Arrow or native libraries. Fix: raise `memoryOverhead`.
+      - **Long GC time in the Executors tab.** Cause: a heap nearly full of objects. Fix: more
+        partitions, less caching.
 
       Raising executor memory hides problems; finding the cause usually fixes them for good.
     check:

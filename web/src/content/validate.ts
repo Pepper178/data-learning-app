@@ -93,6 +93,10 @@ export const LIMITS = {
 
 const PART_ORDER = ['learn', 'see', 'check', 'recap'] as const
 const PDF_URL = /\b(?:https?:\/\/|www\.)\S+?\.pdf\b/i
+// A Markdown table's delimiter row (|---|---|), outside code fences. The lesson renderer
+// allows no tables (they do not fit 360 px), so table syntax would show as raw pipes.
+const TABLE_ROW = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/m
+const FENCE = /^\s*```[\s\S]*?^\s*```/gm
 const PATH_RE =
   /^(de|ops)\/([a-z0-9-]+)\/(component|exam|lab|cheatsheet|bank|lessons\/(\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*))\.yaml$/
 const SYLLABUS_PATH_RE = /^(de|ops)\/(final|bank-cross)\.yaml$/
@@ -475,6 +479,12 @@ export function validateContent({
           file,
           field,
           message: `links to a PDF (${m[0]}); link the official page instead`,
+        })
+      if (TABLE_ROW.test(value.replace(FENCE, '')))
+        errors.push({
+          file,
+          field,
+          message: 'has a Markdown table, which lessons do not render; use a list instead',
         })
     }
     docs.push({ rel, file, where, data })
