@@ -857,7 +857,7 @@ button {
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
-  transition: opacity 0.3s;
+  transition: background-color 0.3s;
 }
 
 .chip--wrap {
@@ -865,8 +865,13 @@ button {
   overflow-wrap: anywhere;
 }
 
-.chip--faded {
-  opacity: 0.45;
+.chip.chip--faded {
+  /* Faded = not there yet or gone: an outline only, so the label keeps full text contrast. */
+  padding: 0 6px;
+  border: 1px dashed var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 400;
 }
 
 .cat-1,
