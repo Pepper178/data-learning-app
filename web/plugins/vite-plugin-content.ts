@@ -24,6 +24,18 @@ const FINAL_PREFIX = 'virtual:final/'
 const RESOLVED_FINAL = '\0virtual:final/'
 const SYLLABI = ['de', 'ops'] as const
 
+/**
+ * A value as a JavaScript literal for generated module code. JSON.stringify alone leaves
+ * `<`, `>`, `/` and the line separators U+2028/U+2029 as they are; escaping them keeps the
+ * output safe wherever the code ends up, even though the values here come from our own
+ * validated content.
+ */
+export function jsLiteral(value: unknown): string {
+  return JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, (c) => {
+    return `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+  })
+}
+
 /** One syllabus's final test as the app needs it. */
 export function finalBundle(result: ValidationResult, syllabus: 'de' | 'ops'): FinalBundle {
   const questions: FinalQuestion[] = []
@@ -75,7 +87,7 @@ export function contentPlugin(): Plugin {
       if (id.startsWith(RESOLVED_FINAL)) {
         const syllabus = id.slice(RESOLVED_FINAL.length)
         if (syllabus !== 'de' && syllabus !== 'ops') this.error(`Unknown syllabus "${syllabus}"`)
-        return `export default ${JSON.stringify(finalBundle(load(), syllabus))};\n`
+        return `export default ${jsLiteral(finalBundle(load(), syllabus))};\n`
       }
       if (!id.startsWith(RESOLVED)) return undefined
       const result = load()
@@ -106,7 +118,7 @@ export function contentPlugin(): Plugin {
         const loaders = components
           .map(
             (c) =>
-              `  ${JSON.stringify(c.component.id)}: () => import(${JSON.stringify(COMPONENT_PREFIX + c.component.id)}),`,
+              `  ${jsLiteral(c.component.id)}: () => import(${jsLiteral(COMPONENT_PREFIX + c.component.id)}),`,
           )
           .join('\n')
         const finals: FinalSummary[] = SYLLABI.map((syllabus) => {
@@ -114,12 +126,12 @@ export function contentPlugin(): Plugin {
           return { syllabus, live: !!bundle.blueprint, bankSize: bundle.questions.length }
         })
         const finalLoaders = SYLLABI.map(
-          (s) => `  ${s}: () => import(${JSON.stringify(FINAL_PREFIX + s)}),`,
+          (s) => `  ${s}: () => import(${jsLiteral(FINAL_PREFIX + s)}),`,
         ).join('\n')
         return (
-          `export const contentIndex = ${JSON.stringify(index)};\n` +
+          `export const contentIndex = ${jsLiteral(index)};\n` +
           `export const loadComponentContent = {\n${loaders}\n};\n` +
-          `export const finalIndex = ${JSON.stringify(finals)};\n` +
+          `export const finalIndex = ${jsLiteral(finals)};\n` +
           `export const loadFinal = {\n${finalLoaders}\n};\n`
         )
       }
@@ -128,7 +140,7 @@ export function contentPlugin(): Plugin {
       const found = components.find((c) => c.component.id === componentId)
       if (!found) this.error(`Unknown content component "${componentId}"`)
       const { lessons, exam, lab, cheatsheet } = found
-      return `export default ${JSON.stringify({ lessons, exam, lab, cheatsheet })};\n`
+      return `export default ${jsLiteral({ lessons, exam, lab, cheatsheet })};\n`
     },
     configureServer(s) {
       server = s
