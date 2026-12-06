@@ -1,7 +1,7 @@
 # Pepper Learn
 
-A free, open theory-learning web app for data engineering and DataOps on an
-on-prem, open-source stack.
+A free, open theory-learning web app for DE and DataOps on an on-prem,
+open-source stack.
 
 - `web/`: React + TypeScript + Vite app
 - `api/`: FastAPI service (progress, review queue, account)
@@ -37,8 +37,9 @@ stack keeps running. Manage it with
 `make -C deploy <target> ENV_FILE=.env.e2e`, using `dev-up`, `dev-down`, `logs` or
 `test-user TEST_USER=me TEST_PASS=...`.
 
-GitHub sign-in needs a GitHub OAuth app. Put its client id and secret in
-`deploy/.env` (see `deploy/.env.example`). Without them, the login page offers
+GitHub sign-in needs a GitHub app: see
+[docs/runbooks/github-app.md](docs/runbooks/github-app.md). Put its client id and
+secret in `deploy/.env.e2e` for the local stack (`deploy/.env` on the VM). Without them, the login page offers
 only the password form, which is used for local test users.
 
 The local stack is the Compose project `learn-dev`; it shares fixed subnets with the
@@ -47,12 +48,14 @@ production stack, so run one of them at a time on a machine.
 ## Deploy
 
 Production is one Ubuntu VM running `deploy/compose.yaml`, reachable only through
-Cloudflare Tunnel. On every merge to `main`, CI pushes the images to GHCR, tagged with
+Cloudflare Tunnel. Step by step: [docs/runbooks/deploy.md](docs/runbooks/deploy.md),
+[cloudflare.md](docs/runbooks/cloudflare.md) (domain, tunnel, dashboard settings) and
+[github-app.md](docs/runbooks/github-app.md) (sign-in). On every merge to `main`, CI pushes the images to GHCR, tagged with
 the commit SHA.
 
 ```sh
 sudo LAN_CIDR=<lan>/24 deploy/vm-setup.sh   # once: Docker, firewall, updates (review it first)
-cp deploy/.env.example deploy/.env          # fill in the secrets and TUNNEL_TOKEN
+cp deploy/.env.example deploy/.env          # fill in the secrets, GitHub app and TUNNEL_TOKEN
 make -C deploy update                       # pull main, deploy its images, roll back on failure
 make -C deploy ps                           # health of every service
 ```
