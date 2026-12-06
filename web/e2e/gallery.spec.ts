@@ -164,6 +164,13 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
     await expect(figure.locator('.readout__value', { hasText: '12:11' })).toBeVisible()
   },
+  'k8s-network-policy': async (page, figure) => {
+    const deny = figure.getByRole('button', { name: 'Deny all ingress' })
+    await focusByTab(page, deny)
+    await page.keyboard.press('Enter')
+    await expect(deny).toHaveAttribute('aria-pressed', 'true')
+    await expect(figure.locator('.readout__value', { hasText: 'nobody' })).toBeVisible()
+  },
 }
 
 const ids = Object.keys(flows)
