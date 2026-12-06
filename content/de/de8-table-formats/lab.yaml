@@ -1,0 +1,131 @@
+image: spark:4.1.4-scala2.13-java17-python3-ubuntu
+steps:
+  - title: Start Spark 4.1 with Iceberg 1.12
+    purpose: Run a throwaway Spark container, load the Iceberg runtime, and print both versions.
+    command: |
+      docker pull -q spark:4.1.4-scala2.13-java17-python3-ubuntu > /dev/null
+      docker run -d --name ice spark:4.1.4-scala2.13-java17-python3-ubuntu sleep infinity > /dev/null
+      docker exec -i ice sh -c 'cat > /tmp/iceberg.conf' <<'EOF2'
+      spark.jars.packages org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.12.0
+      spark.jars.ivy /tmp/.ivy
+      spark.sql.extensions org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions
+      spark.sql.catalog.lake org.apache.iceberg.spark.SparkCatalog
+      spark.sql.catalog.lake.type hadoop
+      spark.sql.catalog.lake.warehouse /tmp/warehouse
+      spark.ui.enabled false
+      EOF2
+      docker exec -i ice sh -c 'cat > /tmp/run.sh && chmod +x /tmp/run.sh' <<'EOF2'
+      #!/bin/sh
+      # Runs a PySpark script from stdin with the Iceberg settings, printing only its output.
+      cat > /tmp/step.py
+      /opt/spark/bin/spark-submit --master 'local[2]' --properties-file /tmp/iceberg.conf /tmp/step.py 2>/dev/null
+      EOF2
+      docker exec -i ice /tmp/run.sh <<'EOF2'
+      from pyspark.sql import SparkSession
+      spark = SparkSession.builder.getOrCreate()
+      print("Spark", spark.version)
+      print("Iceberg", spark.sparkContext._jvm.org.apache.iceberg.IcebergBuild.version())
+      EOF2
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Create a partitioned orders table
+    purpose: Create orders partitioned by days(order_ts), load 30 days in one commit, and read the files and snapshots metadata tables.
+    command: |
+      docker exec -i ice /tmp/run.sh <<'EOF2'
+      from pyspark.sql import SparkSession
+      spark = SparkSession.builder.getOrCreate()
+      spark.sql("""CREATE TABLE lake.sales.orders (order_id bigint, customer_id bigint, total decimal(10,2), order_ts timestamp)
+                   USING iceberg PARTITIONED BY (days(order_ts))""")
+      spark.sql("""INSERT INTO lake.sales.orders
+                   SELECT id, id % 5000, CAST(id % 1000 / 10 + 1 AS decimal(10,2)),
+                          TIMESTAMP '2026-11-01 00:00:00' + make_interval(0, 0, 0, CAST(id % 30 AS int), CAST(id % 24 AS int))
+                   FROM range(300000)""")
+      spark.sql("SELECT count(*) AS files, count(DISTINCT partition) AS partitions FROM lake.sales.orders.files").show()
+      spark.sql("SELECT operation, summary['added-records'] AS added FROM lake.sales.orders.snapshots").show()
+      EOF2
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Time travel past a bad update
+    purpose: Zero out one day's totals by mistake, read the table as it was before, then roll back.
+    command: |
+      docker exec -i ice /tmp/run.sh <<'EOF2'
+      from pyspark.sql import SparkSession
+      spark = SparkSession.builder.getOrCreate()
+      good = spark.sql("SELECT snapshot_id FROM lake.sales.orders.snapshots ORDER BY committed_at DESC LIMIT 1").first()[0]
+      spark.sql("UPDATE lake.sales.orders SET total = 0 WHERE order_ts >= '2026-11-15' AND order_ts < '2026-11-16'")
+      q = "SELECT sum(total) AS revenue_15_nov FROM lake.sales.orders {} WHERE order_ts >= '2026-11-15' AND order_ts < '2026-11-16'"
+      spark.sql(q.format("")).show()
+      spark.sql(q.format(f"VERSION AS OF {good}")).show()
+      spark.sql(f"CALL lake.system.rollback_to_snapshot('sales.orders', {good})")
+      spark.sql(q.format("")).show()
+      EOF2
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Copy-on-write and merge-on-read deletes
+    purpose: Delete one customer with each mode and compare what the commit wrote.
+    command: |
+      docker exec -i ice /tmp/run.sh <<'EOF2'
+      from pyspark.sql import SparkSession
+      spark = SparkSession.builder.getOrCreate()
+      def last():
+          spark.sql("""SELECT summary['added-data-files'] AS added_data_files,
+                              summary['deleted-data-files'] AS removed_data_files,
+                              summary['added-position-delete-files'] AS added_delete_files
+                       FROM lake.sales.orders.snapshots ORDER BY committed_at DESC LIMIT 1""").show()
+      spark.sql("DELETE FROM lake.sales.orders WHERE customer_id = 42")
+      print("copy-on-write:"); last()
+      spark.sql("ALTER TABLE lake.sales.orders SET TBLPROPERTIES ('write.delete.mode' = 'merge-on-read')")
+      spark.sql("DELETE FROM lake.sales.orders WHERE customer_id = 43")
+      print("merge-on-read:"); last()
+      EOF2
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Compact many small files
+    purpose: Append 40 tiny batches like a streaming job, then run rewrite_data_files and count the files again.
+    command: |
+      docker exec -i ice /tmp/run.sh <<'EOF2'
+      from pyspark.sql import SparkSession
+      spark = SparkSession.builder.getOrCreate()
+      for i in range(40):
+          spark.sql(f"""INSERT INTO lake.sales.orders SELECT 1000000 + {i} * 100 + id, 7, 9.99,
+                        TIMESTAMP '2026-11-30 12:00:00' FROM range(100)""")
+      files = "SELECT count(*) AS files_on_30_nov FROM lake.sales.orders.files WHERE partition.order_ts_day = DATE '2026-11-30'"
+      spark.sql(files).show()
+      spark.sql("CALL lake.system.rewrite_data_files(table => 'sales.orders', where => \"order_ts >= '2026-11-30'\")") \
+           .select("rewritten_data_files_count", "added_data_files_count").show()
+      spark.sql(files).show()
+      EOF2
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Break it - expire snapshots, then time travel
+    purpose: Expire every snapshot but the latest, then try to read the first snapshot. It is gone.
+    fails: true
+    command: |
+      docker exec -i ice /tmp/run.sh <<'EOF2'
+      import sys
+      from pyspark.sql import SparkSession
+      spark = SparkSession.builder.getOrCreate()
+      first = spark.sql("SELECT snapshot_id FROM lake.sales.orders.snapshots ORDER BY committed_at LIMIT 1").first()[0]
+      print("snapshots before:", spark.sql("SELECT count(*) FROM lake.sales.orders.snapshots").first()[0])
+      spark.sql("CALL lake.system.expire_snapshots(table => 'sales.orders', older_than => current_timestamp(), retain_last => 1)")
+      print("snapshots after:", spark.sql("SELECT count(*) FROM lake.sales.orders.snapshots").first()[0])
+      try:
+          spark.sql(f"SELECT count(*) FROM lake.sales.orders VERSION AS OF {first}").show()
+      except Exception as e:
+          print("time travel failed:", str(e).splitlines()[0][:90])
+          sys.exit(1)
+      EOF2
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Clean up
+    purpose: Remove the lab container.
+    command: |
+      docker rm -f ice > /dev/null && echo removed
+    expected: |-
+      removed

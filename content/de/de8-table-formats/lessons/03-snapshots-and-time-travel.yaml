@@ -1,0 +1,260 @@
+id: de8-table-formats/03-snapshots-and-time-travel
+title: Snapshots, time travel and table maintenance
+minutes: 16
+source: { id: iceberg-tdg, sections: ['ch. 2', 'ch. 4', 'ch. 10'] }
+steps:
+  - part: learn
+    title: Every commit is a snapshot
+    body: |
+      Each commit adds a **snapshot**: the complete list of files that made up the table at that
+      moment. Old snapshots stay until you expire them, so you can read the past:
+
+      ```sql
+      SELECT * FROM lake.orders VERSION AS OF 8744129370128302;
+      SELECT * FROM lake.orders TIMESTAMP AS OF '2026-12-05 06:00:00';
+      ```
+
+      A bad load can be undone in one metadata step:
+
+      ```sql
+      CALL lake.system.rollback_to_snapshot('sales.orders', 8744129370128302);
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        At 03:00 a buggy job overwrote today's partition of `orders` with wrong prices. The 01:00
+        snapshot is still there. What is the fastest safe fix?
+      hint: Which operation changes only metadata?
+      options:
+        - text: Roll the table back to the 01:00 snapshot
+          correct: true
+          why: Rollback moves the current pointer back; no data is rewritten.
+        - text: Rerun yesterday's jobs to rebuild the table
+          correct: false
+          why: Slow, and the old snapshot already has the right data.
+        - text: Restore the data folder from last night's backup
+          correct: false
+          why: The table's own snapshot is newer and needs no copy.
+        - text: Delete the wrong rows with a DELETE statement
+          correct: false
+          why: You would also need to put the right rows back.
+
+  - part: learn
+    title: Why storage keeps growing
+    body: |
+      An overwrite or delete does not remove the old files: older snapshots still need them.
+      A table that is fully rewritten every night holds **one copy per snapshot kept**.
+
+      **Expiring snapshots** removes old snapshots, then deletes the files no remaining
+      snapshot uses:
+
+      ```sql
+      CALL lake.system.expire_snapshots(table => 'sales.orders', older_than => TIMESTAMP '2026-11-28 00:00:00', retain_last => 10);
+      ```
+
+      Defaults when you run it: snapshots older than **5 days** go, at least **1** stays. Time
+      travel works only within what you keep.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A 200 GB `inventory` table is overwritten every night. Six months later the bucket holds
+        36 TB for it. Nobody runs maintenance. Why?
+      hint: What keeps old files alive?
+      options:
+        - text: Every old snapshot still references its files
+          correct: true
+          why: Without expiry, each night's 200 GB stays for time travel.
+        - text: Overwrites append, and the rows are duplicated
+          correct: false
+          why: Readers see one copy; the old files belong to old snapshots.
+        - text: Parquet files grow as they are rewritten
+          correct: false
+          why: Each file is written once; old ones simply stay.
+        - text: MinIO keeps a version of every object by default
+          correct: false
+          why: The growth comes from snapshots, not from storage versions.
+
+  - part: learn
+    title: Orphan files are a different cleanup
+    body: |
+      Files of **failed writes** were never in any snapshot, so expiry cannot see them. Remove
+      them with:
+
+      ```sql
+      CALL lake.system.remove_orphan_files(table => 'sales.orders');
+      ```
+
+      It lists the table's location and deletes files no metadata references, if they are older
+      than **3 days** by default. The SQL procedure refuses ages under 24 hours; the Java and
+      Spark action API allows any age. Never go shorter than your longest write: a running job's
+      new files are not referenced yet and would be deleted.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        To save space, a teammate calls the orphan-file action from Scala with `olderThan` set to
+        1 minute while the 2-hour nightly load is running. What can happen?
+      hint: Are the running job's new files referenced yet?
+      options:
+        - text: The running load loses files it has just written
+          correct: true
+          why: Its files are not committed yet, so they look like orphans and get deleted.
+        - text: Nothing; orphan removal skips running jobs
+          correct: false
+          why: It cannot tell new files from orphans; only the age protects them.
+        - text: The action refuses any age under 3 days
+          correct: false
+          why: The action API accepts any age; that is why it is dangerous.
+        - text: Old snapshots become unreadable for time travel
+          correct: false
+          why: Files of snapshots are referenced and are kept.
+
+  - part: learn
+    title: Branches to check data before publishing
+    body: |
+      A **branch** is a named line of snapshots next to `main`. A job can write to a branch,
+      run checks there, then publish by fast-forwarding `main`:
+
+      ```sql
+      ALTER TABLE lake.orders SET TBLPROPERTIES ('write.wap.enabled' = 'true');
+      ALTER TABLE lake.orders CREATE BRANCH audit;
+      -- the job writes with spark.wap.branch = audit, checks run on the branch
+      CALL lake.system.fast_forward('sales.orders', 'main', 'audit');
+      ```
+
+      Readers of `main` never see data that failed the checks. This pattern is called
+      write-audit-publish. A **tag** is a named snapshot kept for as long as you set.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Finance wants new `payments` data to pass quality checks before any dashboard sees it.
+        Today checks run after the load, on the live table. What do you set up?
+      hint: Where can the load write without readers seeing it?
+      options:
+        - text: Write to a branch, check, then fast-forward main
+          correct: true
+          why: Readers on main see the data only after the checks pass.
+        - text: Run the checks faster right after each load
+          correct: false
+          why: Readers still see bad data until the checks end.
+        - text: Write to a temp table, then copy into payments
+          correct: false
+          why: It works but copies data; a branch needs no copy.
+        - text: Tag each load so dashboards can skip bad ones
+          correct: false
+          why: Dashboards read main; a tag does not hide data.
+
+  - part: see
+    title: Watch snapshots pile up and expire
+    body: >-
+      Overwrite `inventory` night after night. Watch snapshots and storage grow, then expire
+      old snapshots and see what time travel can still reach.
+    visual: iceberg-snapshot-expiry
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Auditors need to query `orders` as it was at any time in the last 30 days. Storage must
+          stay bounded. What maintenance do you schedule?
+        hint: How much history must remain?
+        options:
+          - text: Daily expire_snapshots, keeping 30 days
+            correct: true
+            why: Time travel covers 30 days, and older files are deleted.
+          - text: Expire everything but the last snapshot daily
+            correct: false
+            why: Auditors could not reach any earlier state.
+          - text: Never expire, so time travel always works
+            correct: false
+            why: Storage grows without limit.
+          - text: Remove orphan files daily, without expiry
+            correct: false
+            why: Orphan cleanup leaves every snapshot's files in place.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A query `TIMESTAMP AS OF` 9 days ago fails with `Cannot find a snapshot older than`.
+          Last week it worked. A maintenance DAG was added on Monday. What happened?
+        hint: What does expiry remove by default?
+        options:
+          - text: Default expiry dropped snapshots past 5 days
+            correct: true
+            why: The default age is 5 days, so the 9-day-old state is gone.
+          - text: Orphan cleanup deleted the old manifest files
+            correct: false
+            why: It only deletes files no metadata references.
+          - text: Time travel works only within one partition
+            correct: false
+            why: Time travel works on the whole table.
+          - text: The catalog lost its history of pointers
+            correct: false
+            why: Snapshots live in metadata, not in the catalog.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After `expire_snapshots`, the snapshots table shows 7 snapshots, but the bucket did not
+          shrink. The table had 3,000 failed writes from a broken streaming job. Why?
+        hint: Were those files ever in a snapshot?
+        options:
+          - text: Failed writes left orphans that expiry ignores
+            correct: true
+            why: Expiry deletes only files of removed snapshots; orphans need remove_orphan_files.
+          - text: Expiry only marks files and deletes them later
+            correct: false
+            why: Expiry deletes unreferenced files of the snapshots it removes.
+          - text: The 7 kept snapshots reference all the files
+            correct: false
+            why: Failed writes were never referenced.
+          - text: MinIO needs a restart to free the space
+            correct: false
+            why: Deleted objects free space without a restart.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A nightly job rebuilds the 500 GB `customers_gold` table. Analysts need yesterday's
+          version for a month-end comparison, and storage is tight. You set the retention. What
+          do you choose?
+        hint: Keep what is needed without keeping every night.
+        options:
+          - text: Expire after 2 days and tag each month-end
+            correct: true
+            why: Daily copies go fast, while tagged month-end snapshots stay for comparisons.
+          - text: Keep 30 days of snapshots for everything
+            correct: false
+            why: About 15 TB of nightly copies for one comparison a month.
+          - text: Keep only the latest snapshot at all times
+            correct: false
+            why: Yesterday's version would be gone.
+          - text: Copy the table to a dated table every night
+            correct: false
+            why: Same storage as keeping snapshots, plus copy time.
+
+  - part: recap
+    cards:
+      - title: Snapshots
+        items:
+          - One per commit, the full file list
+          - '`VERSION AS OF` and `TIMESTAMP AS OF`'
+          - '`rollback_to_snapshot` undoes a bad load'
+      - title: Expiry
+        items:
+          - Old snapshots keep old files alive
+          - '`expire_snapshots`: default older than 5 days, keep 1'
+          - Retention decides how far time travel reaches
+      - title: Orphans
+        items:
+          - Files of failed writes, never referenced
+          - '`remove_orphan_files`: older than 3 days by default, 24 h minimum in SQL'
+          - Never shorter than your longest write
+      - title: Branches and tags
+        items:
+          - Write, audit, then fast-forward main
+          - Tags keep chosen snapshots

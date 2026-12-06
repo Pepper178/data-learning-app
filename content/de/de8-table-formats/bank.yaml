@@ -1,0 +1,294 @@
+questions:
+  - id: manifest-stats
+    level: 1
+    type: single
+    prompt: >-
+      A query on `orders` with `WHERE total > 5000` skips 90 % of the files without opening
+      them. Where did Iceberg find the information to skip them?
+    hint: Which metadata keeps values per column per file?
+    options:
+      - text: In the manifests' min and max per column
+        correct: true
+        why: Manifests store column ranges for each data file.
+      - text: In the catalog's index of every column value
+        correct: false
+        why: The catalog holds only the metadata pointer.
+      - text: In each Parquet footer, opened one by one
+        correct: false
+        why: Footers would require opening the files.
+      - text: In a separate index table built nightly
+        correct: false
+        why: Iceberg needs no extra index for this.
+
+  - id: rename-column
+    level: 1
+    type: single
+    prompt: >-
+      A product manager wants `cust_id` renamed to `customer_id` in the 2 TB Iceberg `orders`
+      table today. How much data must be rewritten?
+    hint: How does Iceberg track columns?
+    options:
+      - text: None; a rename changes only the metadata
+        correct: true
+        why: Columns are tracked by id, so the name is just metadata.
+      - text: The whole 2 TB, since files store the name
+        correct: false
+        why: Iceberg maps by column id, not by the name in files.
+      - text: Only the files written in the last snapshot
+        correct: false
+        why: No files are rewritten at all.
+      - text: Only the manifests of the current snapshot
+        correct: false
+        why: The rename is in metadata.json, not in manifests.
+
+  - id: append-no-conflict
+    level: 2
+    type: single
+    prompt: >-
+      Two Flink jobs append to `clickstream` at the same moment. Both get their pointer swap
+      refused once. Both end up committed. Why?
+    hint: Do two appends touch the same files?
+    options:
+      - text: Appends never conflict, so each retry succeeds
+        correct: true
+        why: On retry each job adds its files on top of the other's commit.
+      - text: The catalog queued the second job behind a lock
+        correct: false
+        why: There is no lock; the second job retried.
+      - text: Flink merged both commits into one snapshot
+        correct: false
+        why: Each job made its own commit.
+      - text: One job wrote to a branch and was merged later
+        correct: false
+        why: Both wrote to main and retried.
+
+  - id: partition-evolution-old-files
+    level: 2
+    type: single
+    prompt: >-
+      You changed `orders` from `months(order_ts)` to `days(order_ts)` last week. A query for one
+      day of last year reads a whole month of files. Why?
+    hint: Which spec do last year's files use?
+    options:
+      - text: Old files keep the monthly spec they used
+        correct: true
+        why: Evolution changes new writes only; old files prune by month.
+      - text: The daily spec breaks pruning on older data
+        correct: false
+        why: Pruning still works, at the old granularity.
+      - text: Partition evolution needs a rewrite to take effect
+        correct: false
+        why: It takes effect for new data at once.
+      - text: Iceberg reads full months for any old query
+        correct: false
+        why: It reads the month because those files are monthly.
+
+  - id: time-travel-audit
+    level: 2
+    type: single
+    prompt: >-
+      An auditor asks what `customers` looked like at 09:00 on Monday, before a bad update at
+      10:00. Snapshots are kept 7 days. What do you run?
+    hint: Read the past without changing the table.
+    options:
+      - text: A query with TIMESTAMP AS OF Monday 09:00
+        correct: true
+        why: Time travel reads the snapshot current at that moment.
+      - text: A rollback to the snapshot from Monday 09:00
+        correct: false
+        why: That changes the live table for everyone.
+      - text: A restore from the nightly backup into a copy
+        correct: false
+        why: Slow, and the snapshot is already in the table.
+      - text: A query on the history table for the old rows
+        correct: false
+        why: history lists snapshots, not row data.
+
+  - id: orphan-age-guard
+    level: 3
+    type: single
+    prompt: >-
+      A weekly Airflow task runs `remove_orphan_files` on `orders`. The longest job writing to
+      the table runs up to 30 hours. Which age setting do you choose?
+    hint: A running job's files are not referenced yet.
+    options:
+      - text: The default of 3 days, longer than any job
+        correct: true
+        why: Files of a running job are never old enough to be removed.
+      - text: 1 hour, to free space as soon as possible
+        correct: false
+        why: It would delete files of jobs still running.
+      - text: 12 hours, half of a typical daily cycle
+        correct: false
+        why: A 30-hour job's early files would be deleted.
+      - text: 24 hours, the smallest the SQL allows
+        correct: false
+        why: Still shorter than the 30-hour job.
+
+  - id: cdc-dedup-merge
+    level: 3
+    type: single
+    prompt: >-
+      A MERGE of the last hour's CDC events into `customers` fails because a customer appears
+      three times in the source. What do you add before the MERGE?
+    hint: The source needs one change per key.
+    options:
+      - text: Keep the latest event per customer_id
+        correct: true
+        why: One row per key lets each target row match once.
+      - text: Run three MERGEs, one per duplicate event
+        correct: false
+        why: Slow, and order mistakes would apply old values.
+      - text: Switch the customers table to merge-on-read
+        correct: false
+        why: The write mode does not allow duplicate matches.
+      - text: Partition customers by updated_at hour
+        correct: false
+        why: Partitioning does not deduplicate the source.
+
+  - id: rest-catalog-choice
+    level: 3
+    type: single
+    prompt: >-
+      You add Flink streaming to a lakehouse where Spark and Trino already share a REST catalog.
+      How should Flink write to `clickstream`?
+    hint: Every writer must swap the same pointer.
+    options:
+      - text: Through the same REST catalog as the others
+        correct: true
+        why: All engines then see and build on the same commits.
+      - text: Through its own new JDBC catalog for safety
+        correct: false
+        why: Its commits would be invisible to Spark and Trino.
+      - text: Straight to the table's metadata file path
+        correct: false
+        why: Without the catalog there is no atomic swap with others.
+      - text: As Parquet folders that Spark imports later
+        correct: false
+        why: It adds a copy step and loses streaming freshness.
+
+  - id: manifest-rewrite
+    level: 3
+    type: single
+    prompt: >-
+      Planning on `payments` takes 20 s. Data files are 400 MB each, but `payments.manifests`
+      shows 60,000 tiny manifests from frequent commits. What do you run?
+    hint: Which metadata is fragmented?
+    options:
+      - text: rewrite_manifests to merge them into fewer
+        correct: true
+        why: Planning reads every manifest; fewer manifests plan faster.
+      - text: rewrite_data_files across the whole table
+        correct: false
+        why: Data files are already a good size.
+      - text: remove_orphan_files on the payments location
+        correct: false
+        why: Orphans are not read during planning.
+      - text: expire_snapshots keeping only the newest one
+        correct: false
+        why: Current manifests stay; it also kills time travel.
+
+  - id: expiry-breaks-reader
+    level: 4
+    type: single
+    prompt: >-
+      A 6-hour Spark report on `orders` fails with `FileNotFoundException` on nights when an
+      hourly maintenance task runs `expire_snapshots` with `retain_last => 1`. Why?
+    hint: Which snapshot was the report reading?
+    options:
+      - text: Its snapshot expired mid-run and files went away
+        correct: true
+        why: The report read an older snapshot whose files expiry deleted.
+      - text: Expiry locks the table and blocks the report
+        correct: false
+        why: Expiry takes no lock; files disappeared.
+      - text: The report read orphan files that were removed
+        correct: false
+        why: Readers never read orphan files.
+      - text: Spark cannot read tables during maintenance
+        correct: false
+        why: Reads and maintenance run side by side normally.
+
+  - id: v3-reader-support
+    level: 4
+    type: single
+    prompt: >-
+      After `ALTER TABLE orders SET TBLPROPERTIES ('format-version' = '3')`, Spark and Trino read
+      fine, but a Python notebook with an old library fails to load the table. What is the fix?
+    hint: What must every reader support?
+    options:
+      - text: Upgrade the notebook's library to read v3
+        correct: true
+        why: Every reader must support the table's format version.
+      - text: Run compaction so the files are v2 again
+        correct: false
+        why: The format version is table metadata, not per file.
+      - text: Expire the snapshots written before the upgrade
+        correct: false
+        why: The reader fails on the format version, not on old snapshots.
+      - text: Register the table again in a new catalog
+        correct: false
+        why: The catalog does not change the format version.
+
+  - id: drop-add-column
+    level: 4
+    type: single
+    prompt: >-
+      A migration dropped `discount` from `orders` and added it again as `discount decimal(10,2)`.
+      Dashboards now show zero discounts for all past orders. What happened?
+    hint: Is it the same column for Iceberg?
+    options:
+      - text: The new column has a new id and no past data
+        correct: true
+        why: Iceberg tracks ids; the old values belonged to the dropped column.
+      - text: The type change cleared all old values
+        correct: false
+        why: Even with the same type, a new column starts empty.
+      - text: Past files were rewritten without the column
+        correct: false
+        why: Nothing was rewritten; metadata changed.
+      - text: Dashboards cache the dropped column's values
+        correct: false
+        why: They read the new, empty column.
+
+  - id: lakehouse-layers-replay
+    level: 5
+    type: single
+    prompt: >-
+      You design `clickstream` ingestion. The source keeps 3 days of events; analysts need two
+      years. A bug could corrupt the cleaned table. Which layout do you choose?
+    hint: Where would you replay from after a bug?
+    options:
+      - text: Bronze raw events kept, silver cleaned on top
+        correct: true
+        why: Bronze lets you rebuild silver after a bug, long after the source forgot.
+      - text: Only a cleaned table, loaded straight from source
+        correct: false
+        why: After 3 days you cannot rebuild from the source.
+      - text: Two cleaned copies built by different code
+        correct: false
+        why: Both could share the bug, and neither keeps raw data.
+      - text: Raw events only; clean them in every query
+        correct: false
+        why: Every analyst repeats the cleaning logic.
+
+  - id: maintenance-plan
+    level: 5
+    type: single
+    prompt: >-
+      A new lakehouse has 40 Iceberg tables with streaming and batch writers. Time travel must
+      reach 7 days. You plan maintenance in Airflow. What do you schedule?
+    hint: Cover small files, snapshots and orphans.
+    options:
+      - text: Compaction, 7-day expiry, weekly orphan cleanup
+        correct: true
+        why: Each job fixes one way tables decay, and 7 days of time travel stays.
+      - text: Daily expiry keeping 1 snapshot, nothing else
+        correct: false
+        why: Time travel would be lost and small files would remain.
+      - text: Weekly full rewrites of all the 40 tables
+        correct: false
+        why: Very costly, and snapshots and orphans still pile up.
+      - text: Orphan cleanup hourly with a 1-hour age limit
+        correct: false
+        why: It would delete files of running writes.

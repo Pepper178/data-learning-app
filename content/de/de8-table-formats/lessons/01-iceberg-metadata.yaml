@@ -1,0 +1,252 @@
+id: de8-table-formats/01-iceberg-metadata
+title: Why table formats exist, and Iceberg's metadata tree
+minutes: 16
+source: { id: iceberg-tdg, sections: ['ch. 1', 'ch. 2'] }
+steps:
+  - part: learn
+    title: A folder of files is not a table
+    body: |
+      The old way to build a table in a data lake is a folder per partition:
+      `orders/order_date=2026-12-05/part-0001.parquet`. The engine finds the data by
+      **listing folders**. That breaks down at scale:
+
+      - **No atomic commit**: readers see files appear one by one during a write.
+      - **Slow planning**: listing 100,000 files in object storage takes minutes.
+      - **Unsafe changes**: renaming a column or changing partitions means rewriting data.
+
+      A **table format** such as Apache Iceberg keeps the list of files, the schema and the
+      partitioning in **metadata files**, so engines never list folders.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A Spark job writes 400 files into a folder-based `clickstream` table. A Trino query
+        during the write returns a count that is too low. Why?
+      hint: What does the reader see while files are still arriving?
+      options:
+        - text: It listed the folder before all files were written
+          correct: true
+          why: Without a commit, any listing sees whatever files exist at that moment.
+        - text: Trino caches old counts for folder-based tables
+          correct: false
+          why: The query read the files that were there; nothing was cached.
+        - text: Parquet files cannot be read while being written
+          correct: false
+          why: Finished files are readable; the problem is the missing ones.
+        - text: The Spark job deletes old files before writing
+          correct: false
+          why: It was adding files, so the reader saw only some of them.
+
+  - part: learn
+    title: The metadata tree
+    body: |
+      Iceberg tracks a table with a tree of files:
+
+      1. The **catalog** stores one pointer: the current `metadata.json`.
+      2. **metadata.json**: schema, partition spec, properties and the list of snapshots.
+      3. Each **snapshot** points to a **manifest list**: the manifests in that version.
+      4. Each **manifest** lists data files, with their partition values and column
+         statistics (row count, min and max per column).
+      5. **Data files**: Parquet (by default), ORC or Avro.
+
+      A reader follows the pointer down the tree and uses the statistics to skip files before
+      opening any of them.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A query on the Iceberg `orders` table filters on one day. It plans in 2 seconds, while the
+        old folder-based table took 3 minutes. Where does Iceberg find the files to read?
+      hint: Which file lists data files with their partition values?
+      options:
+        - text: In manifests, reached from the current snapshot
+          correct: true
+          why: Manifests list files and their partitions, so no folder listing is needed.
+        - text: By listing the partition folder of that day
+          correct: false
+          why: Iceberg never lists folders to plan a query.
+        - text: In the catalog, which stores every file path
+          correct: false
+          why: The catalog stores only the pointer to metadata.json.
+        - text: In each Parquet footer, read one by one
+          correct: false
+          why: Footers are read only for files that survive pruning.
+
+  - part: learn
+    title: A commit swaps one pointer
+    body: |
+      A write in Iceberg:
+
+      1. Writes new data files. Readers do not see them yet.
+      2. Writes new manifests, a manifest list and a new `metadata.json`.
+      3. Asks the catalog to **swap the pointer** from the old metadata file to the new one,
+         only if the pointer has not changed meanwhile.
+
+      Step 3 is atomic. Readers see the old version or the new one, never half. A failed job
+      leaves unreferenced files behind; they are invisible and are cleaned up later.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Spark write to the Iceberg `payments` table crashes after writing 300 data files but
+        before its commit. What do readers see?
+      hint: Which step makes new files visible?
+      options:
+        - text: The table as it was, without the 300 files
+          correct: true
+          why: Files become visible only through the pointer swap, which never happened.
+        - text: The 300 files, since they are in the folder
+          correct: false
+          why: Iceberg reads files listed in metadata, not files in folders.
+        - text: An error until someone repairs the table
+          correct: false
+          why: The current metadata is untouched, so reads work.
+        - text: Half the rows, from the files that finished
+          correct: false
+          why: Nothing of an uncommitted write is visible.
+
+  - part: learn
+    title: Look inside with metadata tables
+    body: |
+      Every Iceberg table has **metadata tables** you can query like any table:
+
+      - `orders.snapshots`: each commit, its time and operation (append, overwrite, delete).
+      - `orders.files`: data files with sizes, row counts and statistics.
+      - `orders.history`, `orders.manifests`, `orders.partitions`.
+
+      ```sql
+      SELECT count(*), avg(file_size_in_bytes) / 1e6 AS avg_mb FROM orders.files;
+      ```
+
+      They answer "how many small files?" or "who wrote last night?" without touching data.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Reads of the Iceberg `clickstream` table got slower over a month. You suspect small files
+        from a streaming job. How do you check quickly?
+      hint: Which table lists data files and their sizes?
+      options:
+        - text: Query clickstream.files for counts and sizes
+          correct: true
+          why: The files metadata table lists every data file with its size.
+        - text: List the table's folder in object storage
+          correct: false
+          why: The folder also holds unreferenced files, and listing is slow.
+        - text: Count the rows of the clickstream table
+          correct: false
+          why: Row counts say nothing about file sizes.
+        - text: Read the newest metadata.json file by hand
+          correct: false
+          why: It lists snapshots, not every data file.
+
+  - part: see
+    title: Follow one commit through the tree
+    body: >-
+      Step through an append to `orders`: new data files, a manifest, a manifest list, a new
+      metadata file, and the pointer swap that makes it all visible at once.
+    visual: iceberg-commit
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          The team migrates the 2 TB folder-based `orders` table to Iceberg. Planning one-day
+          queries took 3 minutes, mostly listing. What gives the planning speed-up?
+        hint: What replaces the folder listing?
+        options:
+          - text: Reading manifests instead of listing folders
+            correct: true
+            why: Manifests already list files with partition values and statistics.
+          - text: Converting the data files from Parquet to Avro
+            correct: false
+            why: The file format does not change how files are found.
+          - text: Storing every row inside the metadata.json
+            correct: false
+            why: Metadata holds file lists and stats, not rows.
+          - text: Caching the folder listing in the catalog
+            correct: false
+            why: The catalog stores only a pointer, not listings.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `orders.files` shows 12,000 files, but the table's folder in MinIO holds 19,000 Parquet
+          files. Nobody deleted anything by hand. What are the extra 7,000?
+        hint: Which files does the current metadata not reference?
+        options:
+          - text: Files of failed writes and of expired snapshots
+            correct: true
+            why: Uncommitted or no-longer-referenced files stay until orphan cleanup removes them.
+          - text: Files hidden from the table by a bad partition
+            correct: false
+            why: All referenced files appear in the files table.
+          - text: Copies MinIO makes to keep the data durable
+            correct: false
+            why: Storage copies are not visible as extra objects.
+          - text: Files that a reader is reading at the moment
+            correct: false
+            why: Reads do not create files.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Two hours after a nightly load, an analyst still gets yesterday's `payments` numbers from
+          Iceberg. The load log says it wrote all files but ends with a catalog timeout. Why?
+        hint: Which step makes data visible?
+        options:
+          - text: The pointer swap never succeeded, so no commit
+            correct: true
+            why: Files were written, but the catalog never moved the pointer.
+          - text: The analyst's engine caches tables for two hours
+            correct: false
+            why: A cache would not match a failed commit in the log.
+          - text: Iceberg delays new snapshots until compaction
+            correct: false
+            why: Commits are visible at once; compaction is separate.
+          - text: The data files need a refresh of statistics
+            correct: false
+            why: Statistics are part of the commit; it never happened.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A team asks whether to keep folder-based Parquet tables or move to Iceberg. Their data
+          is 40 TB, jobs overwrite days, and readers complain of half-written data. What do you
+          recommend?
+        hint: Which problems are about commits and planning?
+        options:
+          - text: Move to Iceberg for atomic commits and fast plans
+            correct: true
+            why: Readers stop seeing partial writes, and manifests replace slow listings.
+          - text: Keep folders and write each day twice as fast
+            correct: false
+            why: Faster writes shrink the window but never close it.
+          - text: Keep folders and add a lock file during writes
+            correct: false
+            why: Readers must all honour the lock, and it is not atomic.
+          - text: Move all 40 TB into Postgres to get transactions
+            correct: false
+            why: Postgres is not built for 40 TB analytic scans.
+
+  - part: recap
+    cards:
+      - title: Why a table format
+        items:
+          - Folders give no atomic commit
+          - Listing object storage is slow
+          - Schema and partition changes are unsafe
+      - title: Metadata tree
+        items:
+          - Catalog → metadata.json → snapshot → manifest list → manifests → data files
+          - Manifests hold partition values and column stats
+      - title: Commits
+        items:
+          - Write files, then metadata, then swap the pointer
+          - Readers see old or new, never half
+          - Failed writes leave invisible orphan files
+      - title: Metadata tables
+        items:
+          - '`t.snapshots`, `t.files`, `t.history`, `t.manifests`, `t.partitions`'
+          - Check file counts and sizes without reading data

@@ -1,0 +1,36 @@
+cards:
+  - title: Metadata and commits
+    items:
+      - 'Catalog → metadata.json → snapshot → manifest list → manifests → data files'
+      - 'Commit = write files, write metadata, swap the catalog pointer (atomic)'
+      - 'Optimistic concurrency: retry 4 times; appends never conflict'
+      - 'Metadata tables: t.snapshots, t.files, t.manifests, t.history, t.partitions'
+  - title: Partitions and pruning
+    items:
+      - 'Transforms: years, months, days, hours, bucket(N, col), truncate(W, col)'
+      - 'Hidden partitioning: filter the source column; casts and functions block pruning'
+      - 'REPLACE PARTITION FIELD changes new writes only'
+      - 'Manifests hold min/max per column; WRITE ORDERED BY clusters lookups'
+  - title: Snapshots
+    items:
+      - 'VERSION AS OF / TIMESTAMP AS OF; rollback_to_snapshot'
+      - 'expire_snapshots: default older than 5 days, retain 1'
+      - 'remove_orphan_files: older than 3 days by default; 24 h minimum in SQL'
+      - 'Branches + write.wap.enabled: write, audit, fast_forward main'
+  - title: Row-level changes
+    items:
+      - 'Copy-on-write (default): rewrite touched files'
+      - 'Merge-on-read: position deletes (v2), deletion vectors (v3), equality deletes'
+      - 'MERGE needs one source row per key; add a partition filter in ON'
+      - 'rewrite_data_files (target 512 MB), rewrite_position_delete_files, rewrite_manifests'
+  - title: Catalogs and engines
+    items:
+      - 'One shared catalog (REST, Hive Metastore, JDBC) for every engine'
+      - 'Columns tracked by id: rename and reorder are metadata-only; drop + add = new column'
+      - 'Format version limited by the oldest reader (v2 default, v3 adds deletion vectors)'
+  - title: Lakehouse
+    items:
+      - 'MinIO + Iceberg + REST catalog + Spark, Flink, Trino, DuckDB; Airflow orchestrates'
+      - 'Bronze raw, silver cleaned, gold business tables'
+      - 'Schedule compaction, expiry and orphan cleanup'
+      - 'Not for OLTP or sub-second key serving'

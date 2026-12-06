@@ -149,6 +149,36 @@ export const registry = {
     description:
       'Three DAGs each have 12 ready tasks that use the postgres_orders pool. Sliders set the pool size, max_active_tasks and parallelism. The readouts show how many tasks run, how many wait in scheduled, and which limit holds them.',
   },
+  'iceberg-commit': {
+    title: 'One Iceberg commit, step by step',
+    description:
+      'An append to orders. The writer writes 40 data files, a manifest with their partitions and statistics, a manifest list for snapshot 4 and a new metadata file, none of them visible. Then the catalog swaps its pointer from v3 to v4.metadata.json, and readers see 2,440 files instead of 2,400, all at once.',
+  },
+  'iceberg-pruning': {
+    title: 'How partitions and sort order skip files',
+    description:
+      '30 days of clickstream in 9,000 files, queried for one day and one user. Partitioned by days and in random order, the query opens the 300 files of that day. Adding a sort order on user_id brings it to one file. Without partitions and sorting, all 9,000 files are opened.',
+  },
+  'iceberg-snapshot-expiry': {
+    title: 'Snapshots, storage and time travel',
+    description:
+      'The 200 GB inventory table is overwritten every night. Without expiry each snapshot keeps its 200 GB, so storage grows night after night. Daily expiry keeps a chosen number of days: storage stays bounded, and time travel reaches back only that far.',
+  },
+  'iceberg-cow-mor': {
+    title: 'Copy-on-write and merge-on-read',
+    description:
+      'Daily updates of 2,000 orders rows spread over 120 files of 512 MB. Copy-on-write rewrites those files, 60 GB per update, and full scans stay at 100 s. Merge-on-read writes a few MB of delete files per update, but they pile up and slow every scan until weekly compaction folds them in.',
+  },
+  'iceberg-concurrent-commit': {
+    title: 'Two writers commit at once',
+    description:
+      'A compaction of the 5 Dec files and a second job both start from snapshot 10. The second job commits first. The compaction finds the pointer moved, re-reads, and retries on top when the other job appended rows or changed other files. When the other job deleted rows in the same files, the compaction fails with a ValidationException.',
+  },
+  'lakehouse-maintenance': {
+    title: 'A streaming table with and without maintenance',
+    description:
+      'A clickstream table that commits a 2 MB file every minute, run for up to 26 weeks. Without maintenance, data files and snapshots grow into the hundreds of thousands and planning slows. Daily compaction cuts the files, daily expiry caps snapshots and frees replaced files, and orphan cleanup removes leftovers of failed writes.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

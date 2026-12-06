@@ -1,0 +1,254 @@
+id: de8-table-formats/04-row-level-changes
+title: Updates, deletes and MERGE
+minutes: 17
+source: { id: iceberg-tdg, sections: ['ch. 3', 'ch. 4'] }
+steps:
+  - part: learn
+    title: Files are immutable, so changes rewrite or record
+    body: |
+      Parquet files are never edited in place. To change rows, Iceberg has two strategies:
+
+      - **Copy-on-write** (COW, the default): every data file that holds a changed row is
+        **rewritten** without it (or with the new version). Reads stay fast; writes rewrite a lot.
+      - **Merge-on-read** (MOR): the write adds small **delete files** that say which rows are
+        gone, plus new rows in new files. Writes are cheap; readers merge deletes on the fly.
+
+      Set it per operation: `write.delete.mode`, `write.update.mode`, `write.merge.mode`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A GDPR job deletes one customer's 40 rows from the 2 TB `orders` table. With default
+        settings it rewrites 300 GB. Why so much?
+      hint: What does the default mode do with files that hold a deleted row?
+      options:
+        - text: Copy-on-write rewrites every file holding a row
+          correct: true
+          why: The 40 rows sit in many 512 MB files, and each one is rewritten.
+        - text: Iceberg rewrites the whole partition per delete
+          correct: false
+          why: Only files with matching rows are rewritten, but they are many.
+        - text: Deletes always rewrite the full table in Iceberg
+          correct: false
+          why: Files without matching rows are kept as they are.
+        - text: The delete also compacts the table as it runs
+          correct: false
+          why: Compaction is a separate procedure.
+
+  - part: learn
+    title: Delete files and deletion vectors
+    body: |
+      In merge-on-read, deletes are recorded next to the data:
+
+      - **Position deletes** (format v2): "file X, row 1,042 is deleted".
+      - **Deletion vectors** (format v3): a compact bitmap per data file, stored in a Puffin
+        file. At most one per data file, so readers merge less.
+      - **Equality deletes**: "rows where order_id = 42 are deleted", written by streaming
+        engines such as Flink. Cheap to write, costly to read.
+
+      Every delete file adds work to each read until **compaction** applies it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A merge-on-read `orders` table got 200,000 small updates in a week. Scans are now 4×
+        slower, though the row count barely changed. Why?
+      hint: What must every reader do with delete files?
+      options:
+        - text: Readers merge many delete files on every scan
+          correct: true
+          why: Each delete file is read and applied until compaction removes them.
+        - text: Updates doubled the size of every data file
+          correct: false
+          why: Data files are immutable; updates add delete files and new rows.
+        - text: Merge-on-read turns off column statistics
+          correct: false
+          why: Statistics still work; the extra delete files cost time.
+        - text: The catalog slows down with each update
+          correct: false
+          why: The catalog holds one pointer, whatever the update count.
+
+  - part: learn
+    title: MERGE for upserts
+    body: |
+      `MERGE INTO` applies a batch of changes in one commit:
+
+      ```sql
+      MERGE INTO lake.customers t
+      USING updates u ON t.customer_id = u.customer_id
+      WHEN MATCHED THEN UPDATE SET *
+      WHEN NOT MATCHED THEN INSERT *;
+      ```
+
+      Two rules keep it fast and correct:
+
+      - The source must have **one row per key**, or the merge fails (or would update a row
+        twice).
+      - Add a filter on the partition column to the `ON` clause when changes touch only
+        recent data, so Iceberg reads fewer files.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A `MERGE INTO customers` fails: a target row matched more than one source row. The
+        source is the last hour of CDC events. What do you fix?
+      hint: How many changes per key does the source hold?
+      options:
+        - text: Keep only the latest source event per key
+          correct: true
+          why: Deduplicating by key leaves one change per customer.
+        - text: Switch the table to merge-on-read mode now
+          correct: false
+          why: The write mode does not allow duplicate matches.
+        - text: Run the MERGE twice so both events apply
+          correct: false
+          why: The same duplicate match fails again.
+        - text: Partition the customers table by customer_id
+          correct: false
+          why: Partitioning does not remove duplicates in the source.
+
+  - part: learn
+    title: Compaction keeps reads fast
+    body: |
+      Streaming writes and MOR changes leave many small files and delete files. **Compaction**
+      rewrites them into right-sized files (target 512 MB by default) with deletes applied:
+
+      ```sql
+      CALL lake.system.rewrite_data_files(table => 'sales.orders', where => 'order_ts >= TIMESTAMP ''2026-12-01''');
+      CALL lake.system.rewrite_position_delete_files('sales.orders');
+      ```
+
+      Compaction is a normal commit, so readers are never disturbed. Run it on recent
+      partitions, where changes land, on a schedule.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Flink job writes `clickstream` every minute. A week later each day has 1,440 files of
+        about 2 MB, and queries are slow. What do you schedule?
+      hint: Which procedure rewrites small files into big ones?
+      options:
+        - text: rewrite_data_files on recent days, every hour
+          correct: true
+          why: Compaction turns the many small files into a few large ones.
+        - text: expire_snapshots every minute after commits
+          correct: false
+          why: Expiry removes old snapshots; current small files stay.
+        - text: remove_orphan_files on the whole table
+          correct: false
+          why: The small files are referenced, so they are not orphans.
+        - text: rewrite_manifests once a day at midnight
+          correct: false
+          why: It tidies metadata but keeps the small data files.
+
+  - part: see
+    title: Compare copy-on-write and merge-on-read
+    body: >-
+      Apply daily updates to `orders` with each mode. Watch bytes written per update, delete
+      files piling up, scan time, and what compaction does.
+    visual: iceberg-cow-mor
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A CDC pipeline upserts `customers` (50 GB) every 5 minutes, about 2,000 changed rows
+          each time. Each MERGE rewrites 6 GB. What do you change?
+        hint: Frequent small changes favour which mode?
+        options:
+          - text: Merge-on-read for MERGE, plus regular compaction
+            correct: true
+            why: Each upsert writes small delete files; compaction folds them in later.
+          - text: Keep copy-on-write and run the MERGE hourly
+            correct: false
+            why: Fewer rewrites, but freshness drops from 5 minutes to an hour.
+          - text: Partition customers by customer_id first
+            correct: false
+            why: Millions of tiny partitions would slow everything.
+          - text: Turn off column statistics to write faster
+            correct: false
+            why: Stats are cheap and needed for pruning.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A MERGE on `orders` takes 40 minutes, though updates only touch the last 2 days.
+          `EXPLAIN` shows it reads all 730 days. What is missing?
+        hint: How does Iceberg know the target rows are recent?
+        options:
+          - text: A date condition in the ON clause of the MERGE
+            correct: true
+            why: With it, Iceberg prunes the target to recent partitions.
+          - text: A sort order on order_id in the orders table
+            correct: false
+            why: Sorting helps skipping but does not tell the merge to look at 2 days.
+          - text: A bigger target file size for the orders table
+            correct: false
+            why: File size does not limit which partitions are read.
+          - text: A switch to equality deletes in the writer
+            correct: false
+            why: The scan of the target is the cost, not how deletes are written.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Trino reads of an Iceberg table written by Flink are slow; the files table shows
+          120,000 equality delete files. Compaction ran only on data files. What do you add?
+        hint: Who applies the equality deletes for good?
+        options:
+          - text: Compaction that applies and drops the deletes
+            correct: true
+            why: Rewriting data files with deletes applied removes the delete files from reads.
+          - text: More Trino workers to apply deletes faster
+            correct: false
+            why: It spreads the cost but every read still pays it.
+          - text: expire_snapshots to drop the delete files
+            correct: false
+            why: Current deletes are referenced; expiry keeps them.
+          - text: A switch of Flink to copy-on-write writes
+            correct: false
+            why: Flink streaming writes use equality deletes for upserts.
+
+      - level: 5
+        type: single
+        prompt: >-
+          `orders` gets a nightly batch of 5 million updates, and dashboards scan it all day.
+          Another team's `sessions` gets small upserts every minute and is read hourly. You pick
+          the modes. What do you choose?
+        hint: Who pays the cost in each mode, and how often?
+        options:
+          - text: COW for orders; MOR with compaction for sessions
+            correct: true
+            why: One big rewrite a night keeps scans fast; tiny upserts stay cheap until compaction.
+          - text: MOR for orders; COW for the sessions table
+            correct: false
+            why: Dashboards would merge deletes all day; sessions would rewrite files every minute.
+          - text: COW for both, since reads are what matter
+            correct: false
+            why: Sessions would rewrite large files every minute.
+          - text: MOR for both, without any compaction jobs
+            correct: false
+            why: Delete files pile up and reads get slower every day.
+
+  - part: recap
+    cards:
+      - title: Two strategies
+        items:
+          - 'Copy-on-write (default): rewrite files; fast reads'
+          - 'Merge-on-read: delete files; cheap writes'
+          - '`write.delete.mode`, `write.update.mode`, `write.merge.mode`'
+      - title: Delete files
+        items:
+          - 'Position deletes (v2), deletion vectors (v3)'
+          - Equality deletes from streaming writers
+          - Each one costs every read until compaction
+      - title: MERGE
+        items:
+          - One source row per key
+          - Partition filter in ON prunes the target
+      - title: Compaction
+        items:
+          - '`rewrite_data_files`, target 512 MB'
+          - '`rewrite_position_delete_files` for delete files'
+          - Schedule it on recent partitions

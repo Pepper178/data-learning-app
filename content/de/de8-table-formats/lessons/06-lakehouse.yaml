@@ -1,0 +1,251 @@
+id: de8-table-formats/06-lakehouse
+title: Designing and running a lakehouse
+minutes: 17
+source: { id: iceberg-tdg, sections: ['ch. 1', 'ch. 10', 'ch. 11'] }
+steps:
+  - part: learn
+    title: The layers of a lakehouse
+    body: |
+      A **lakehouse** keeps data in open files on cheap storage and adds what a warehouse gives:
+      tables, transactions, schemas and fast SQL. On your own servers it is four layers:
+
+      1. **Storage**: object storage such as MinIO (S3 API), or HDFS.
+      2. **Table format**: Iceberg, for commits, snapshots and schemas.
+      3. **Catalog**: a REST catalog shared by all engines.
+      4. **Engines**: Spark and Flink to write, Trino and DuckDB to query, Airflow to orchestrate.
+
+      Each layer can be replaced without moving the data.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Your company wants to drop a proprietary warehouse but keep SQL on 60 TB of `orders` and
+        `clickstream`, on its own servers. Which stack fits a lakehouse?
+      hint: Open files, a table format, a catalog and engines.
+      options:
+        - text: MinIO, Iceberg, a REST catalog, Spark and Trino
+          correct: true
+          why: Open storage and format, a shared catalog, and engines to write and query.
+        - text: MinIO with folders of CSV files read by Python
+          correct: false
+          why: No table format, no commits, slow reads.
+        - text: One large Postgres server for all 60 TB of data
+          correct: false
+          why: Postgres is not built for 60 TB of analytic scans.
+        - text: Spark alone, writing Parquet folders to disk
+          correct: false
+          why: No commits or catalog, so the folder-table problems return.
+
+  - part: learn
+    title: Bronze, silver, gold
+    body: |
+      Organise tables by how refined they are:
+
+      - **Bronze**: raw data as it arrived (CDC events, API dumps), append-only, kept for
+        replay.
+      - **Silver**: cleaned, deduplicated and typed tables, such as `orders` with one row per
+        order.
+      - **Gold**: business tables for dashboards: `daily_revenue`, `merchant_kpis`.
+
+      Each layer is rebuilt from the one below. A bug in silver is fixed by rerunning from
+      bronze, not by asking the source again.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A bug in the dedup logic corrupted silver `orders` for a month. The source Postgres keeps
+        only 7 days of changes. How do you recover?
+      hint: Which layer kept the raw history?
+      options:
+        - text: Rebuild silver for the month from bronze
+          correct: true
+          why: Bronze keeps the raw CDC events, so silver can be recomputed.
+        - text: Re-extract the month from source Postgres
+          correct: false
+          why: The source has only 7 days of changes left.
+        - text: Fix gold by hand and leave silver as is
+          correct: false
+          why: Gold is built from silver; the error would return.
+        - text: Roll back silver one month with time travel
+          correct: false
+          why: Default expiry is 5 days, and rollback also drops a month of good loads.
+
+  - part: learn
+    title: Maintenance is part of the design
+    body: |
+      A lakehouse slows down and fills up unless jobs keep it tidy. Schedule them, for example
+      in Airflow:
+
+      - **Compaction** (`rewrite_data_files`): hourly or daily on recent partitions.
+      - **Expire snapshots**: daily, keeping what time travel needs.
+      - **Remove orphan files**: weekly, older than a few days.
+      - **Rewrite manifests**: when planning slows because of many small manifests.
+
+      Monitor file counts, average file size and snapshot counts from the metadata tables.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Six months after launch, the lakehouse bucket grew 5×, dashboards got slower, and query
+        plans take 30 s. Nobody added maintenance jobs. What do you set up?
+      hint: Which three problems does each job fix?
+      options:
+        - text: Compaction, snapshot expiry and orphan cleanup
+          correct: true
+          why: They fix small files, old snapshots and leftovers from failed writes.
+        - text: More Trino workers and a bigger MinIO cluster
+          correct: false
+          why: It pays for the mess instead of cleaning it up.
+        - text: Convert every table back to plain Parquet
+          correct: false
+          why: You lose commits, snapshots and the catalog.
+        - text: A nightly full rewrite of every table
+          correct: false
+          why: Expensive, and it still keeps every old snapshot.
+
+  - part: learn
+    title: When a lakehouse fits
+    body: |
+      A lakehouse fits **large analytic data** read by many engines: scans, aggregations, ML
+      features, history.
+
+      It does not fit:
+
+      - **OLTP**: many small reads and writes of single rows (orders being placed). Use Postgres.
+      - **Sub-second serving** of a few keys to an app. Use a database or a cache.
+      - **Small data** that fits one machine: DuckDB on Parquet or Postgres is simpler.
+
+      Each commit takes seconds and adds metadata, so thousands of tiny commits a minute hurt.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A product team wants the checkout service to write each new order straight into the
+        Iceberg `orders` table, 300 commits a second. What do you advise?
+      hint: How heavy is one Iceberg commit?
+      options:
+        - text: Write orders to Postgres; load Iceberg by CDC
+          correct: true
+          why: Postgres handles single-row writes; CDC batches them into a few commits.
+        - text: Write to Iceberg with merge-on-read mode on
+          correct: false
+          why: Each commit still writes metadata; 300 a second overwhelms it.
+        - text: Write to Iceberg and compact every minute
+          correct: false
+          why: Compaction cannot keep up with 300 commits a second.
+        - text: Write to Iceberg through 10 catalogs at once
+          correct: false
+          why: Several catalogs break the single pointer per table.
+
+  - part: see
+    title: Skip maintenance and watch the table decay
+    body: >-
+      Run a streaming `clickstream` table for weeks. Turn compaction, expiry and orphan cleanup
+      on and off, and watch file counts, storage and planning time.
+    visual: lakehouse-maintenance
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Analysts query bronze `clickstream` directly and complain about duplicates and odd
+          types. Gold tables exist only for revenue. What do you add?
+        hint: Which layer is meant for cleaned, typed data?
+        options:
+          - text: A silver clickstream table they can query
+            correct: true
+            why: Silver is deduplicated and typed, built from bronze.
+          - text: Dedup logic in every analyst's own queries
+            correct: false
+            why: Everyone repeats the logic, differently.
+          - text: Deletion of duplicates from the bronze table
+            correct: false
+            why: Bronze is the raw replay copy; it should stay as it arrived.
+          - text: A gold table copied from bronze unchanged
+            correct: false
+            why: Copying bronze keeps the same problems.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Query planning on `clickstream` takes 25 s, but the files table shows 512 MB files. The
+          manifests table shows 90,000 manifests of 10 kB. What do you run?
+        hint: Which part of the metadata is fragmented?
+        options:
+          - text: rewrite_manifests to merge small manifests
+            correct: true
+            why: Planning reads every manifest; fewer, larger ones plan faster.
+          - text: rewrite_data_files to compact the data
+            correct: false
+            why: The data files are already right-sized.
+          - text: remove_orphan_files on the table location
+            correct: false
+            why: Orphans are not read during planning.
+          - text: A larger write.target-file-size-bytes
+            correct: false
+            why: The problem is the manifests, not data file size.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A maintenance DAG runs `expire_snapshots` with `retain_last => 1` every hour. Since then,
+          a long Spark job that reads `orders` sometimes fails with missing files. Why?
+        hint: Which snapshot was the long job reading?
+        options:
+          - text: Expiry deleted files of the snapshot it read
+            correct: true
+            why: The job's snapshot was expired mid-run, and its files were deleted.
+          - text: Hourly expiry locks the table for writers
+            correct: false
+            why: Expiry takes no lock.
+          - text: The job reads orphans that cleanup removed
+            correct: false
+            why: Readers never use orphan files.
+          - text: The catalog was busy and dropped the pointer
+            correct: false
+            why: The pointer is fine; files of an old snapshot are gone.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You plan the lakehouse for 80 TB, 30 pipelines and 3 engines, on-prem. A manager asks
+          for "the Iceberg setup" in one sentence. What do you propose?
+        hint: Name storage, format, catalog, layers and maintenance.
+        options:
+          - text: MinIO, Iceberg, a REST catalog, layers and upkeep
+            correct: true
+            why: It covers storage, format, a shared catalog, bronze to gold and maintenance jobs.
+          - text: MinIO and Iceberg, with each engine's own catalog
+            correct: false
+            why: Separate catalogs lose commits between engines.
+          - text: Iceberg on local disks of the Spark workers
+            correct: false
+            why: Data tied to compute nodes is hard to share and scale.
+          - text: Iceberg with no maintenance, to keep it simple
+            correct: false
+            why: Without maintenance it slows down and fills up.
+
+  - part: recap
+    cards:
+      - title: Layers
+        items:
+          - 'Storage: MinIO or HDFS'
+          - 'Format: Iceberg'
+          - 'Catalog: one REST catalog for all engines'
+          - 'Engines: Spark, Flink, Trino, DuckDB; Airflow orchestrates'
+      - title: Medallion
+        items:
+          - 'Bronze: raw, append-only, kept for replay'
+          - 'Silver: cleaned, deduplicated, typed'
+          - 'Gold: business tables'
+      - title: Maintenance
+        items:
+          - Compaction on recent partitions
+          - Daily snapshot expiry, longer than your longest read
+          - Weekly orphan cleanup; manifests when planning slows
+      - title: Fit
+        items:
+          - Large analytic data, many engines
+          - Not OLTP, not sub-second key serving
+          - Small data? DuckDB or Postgres

@@ -1,0 +1,249 @@
+id: de8-table-formats/02-partitions-and-pruning
+title: Hidden partitioning and file pruning
+minutes: 16
+source: { id: iceberg-tdg, sections: ['ch. 2', 'ch. 4'] }
+steps:
+  - part: learn
+    title: Partition transforms
+    body: |
+      Iceberg partitions by a **transform** of a column, not by an extra column you fill in:
+
+      - `days(event_time)`, `hours(...)`, `months(...)`: time buckets of a timestamp.
+      - `bucket(16, customer_id)`: a hash into 16 buckets, for even spreading.
+      - `truncate(4, zip_code)`: the first characters or a rounded number.
+
+      ```sql
+      CREATE TABLE lake.clickstream (event_time timestamp, user_id bigint, url string)
+      USING iceberg PARTITIONED BY (days(event_time));
+      ```
+
+      The engine computes the partition of each row while writing.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You create `clickstream` with `PARTITIONED BY (days(event_time))`. A loader inserts rows
+        with only `event_time`, `user_id` and `url`. What does it need to add for the partition?
+      hint: Who computes the partition value?
+      options:
+        - text: Nothing; Iceberg derives the day from event_time
+          correct: true
+          why: The transform computes the partition from the column at write time.
+        - text: An event_date column filled by the loader
+          correct: false
+          why: That is the folder-table habit; Iceberg needs no extra column.
+        - text: A folder path that names the day for each file
+          correct: false
+          why: Iceberg tracks partitions in metadata, not in paths you choose.
+        - text: A partition hint on every INSERT statement
+          correct: false
+          why: Writes need no hints; the spec in metadata is used.
+
+  - part: learn
+    title: Hidden partitioning prunes plain filters
+    body: |
+      Readers filter on the **source column**: `WHERE event_time >= '2026-12-05'`. Iceberg
+      applies the transform to the filter and skips partitions that cannot match. Users never
+      need to know how the table is partitioned.
+
+      With folder tables, the same query had to repeat the partition column
+      (`AND event_date = '2026-12-05'`), or it read every partition.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An analyst moves a query from the old folder table to Iceberg `clickstream`. They drop
+        the extra `event_date = ...` filter and keep `event_time >= '2026-12-05'`. Does it prune?
+      hint: What does Iceberg do with a filter on the source column?
+      options:
+        - text: Yes, Iceberg maps the filter to day partitions
+          correct: true
+          why: Hidden partitioning turns the timestamp filter into a partition filter.
+        - text: No, it must also filter on a partition column
+          correct: false
+          why: That was needed for folder tables, not for Iceberg.
+        - text: No, pruning only works on bucket partitions
+          correct: false
+          why: All transforms support pruning on their source column.
+        - text: Yes, but only after the table is compacted
+          correct: false
+          why: Pruning works from metadata at any time.
+
+  - part: learn
+    title: Partition evolution
+    body: |
+      Data grows, and the right partitioning changes. In Iceberg you can **change the
+      partition spec** without rewriting old data:
+
+      ```sql
+      ALTER TABLE lake.clickstream REPLACE PARTITION FIELD days(event_time) WITH hours(event_time);
+      ```
+
+      Old files keep their daily partitions; new files use hourly ones. Each manifest records
+      which spec its files use, so queries prune both. Rewrite old data only if you need it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `clickstream` grew to 80 GB a day, so you switch from `days` to `hours`. A teammate plans
+        a weekend job to rewrite 2 years of data first. What do you tell them?
+      hint: What happens to old files when the spec changes?
+      options:
+        - text: Not needed; old files keep the daily spec
+          correct: true
+          why: Partition evolution is a metadata change; queries handle both specs.
+        - text: Needed; old files become unreadable after it
+          correct: false
+          why: Old files stay readable under their own spec.
+        - text: Needed; queries scan all old data otherwise
+          correct: false
+          why: Old files still prune by day.
+        - text: Not needed; Iceberg rewrites the files itself
+          correct: false
+          why: Iceberg does not rewrite files on a spec change.
+
+  - part: learn
+    title: Column statistics and sort order skip files
+    body: |
+      Manifests keep **min and max per column** for each data file. A filter
+      `WHERE user_id = 42` skips every file whose range cannot hold 42.
+
+      This works only if values are **clustered**. Random order gives every file the full
+      range, and nothing is skipped. Set a sort order so writes cluster the data:
+
+      ```sql
+      ALTER TABLE lake.clickstream WRITE ORDERED BY user_id;
+      ```
+
+      Partition by low-cardinality time; sort by the high-cardinality filter column.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A lookup `WHERE user_id = 42` on one day of `clickstream` opens all 300 files of that
+        day. Each file's stats show user_id from 1 to 9,000,000. Why?
+      hint: What do the min and max say when rows are in random order?
+      options:
+        - text: Rows are not clustered, so every file's range fits
+          correct: true
+          why: Each file spans all ids, so no file can be skipped.
+        - text: Iceberg keeps no statistics for bigint columns
+          correct: false
+          why: Statistics exist; they just cover every value.
+        - text: Equality filters never use column statistics
+          correct: false
+          why: Equality filters use min and max to skip files.
+        - text: The day has too few files for pruning to work
+          correct: false
+          why: File count does not stop pruning; the ranges do.
+
+  - part: see
+    title: Watch filters skip files
+    body: >-
+      Run a one-day, one-user query on `clickstream`. Change the partitioning and turn on a sort
+      order, and count the files Iceberg must open.
+    visual: iceberg-pruning
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Support looks up single `customer_id`s in the 2 TB `orders` table. Queries also filter
+          by date. A teammate proposes `PARTITIONED BY (customer_id)`. What do you suggest?
+        hint: How many partitions would that make?
+        options:
+          - text: days(order_ts) and a sort order on customer_id
+            correct: true
+            why: Partitions stay large, and sorted files let stats skip most files per customer.
+          - text: Partition by customer_id as the team proposed
+            correct: false
+            why: Millions of tiny partitions and files would slow every query.
+          - text: bucket(16, customer_id) with no date partition
+            correct: false
+            why: Date filters would no longer prune.
+          - text: Keep it unpartitioned and add more executors
+            correct: false
+            why: Both filters would read the whole table.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After `REPLACE PARTITION FIELD days(ts) WITH hours(ts)`, a query for one hour of last
+          month reads a whole day of files. Is something broken?
+        hint: Which spec do last month's files use?
+        options:
+          - text: No; old files are daily, so the day is read
+            correct: true
+            why: Old files keep the daily spec; only new files are hourly.
+          - text: Yes; evolution corrupted the old manifests
+            correct: false
+            why: The old manifests are intact and prune by day.
+          - text: Yes; hourly filters cannot use daily files
+            correct: false
+            why: They can; the day containing the hour is read.
+          - text: No; Iceberg ignores hours in the first month
+            correct: false
+            why: There is no such rule; the old spec explains it.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A Trino query on `orders` with `WHERE CAST(order_ts AS varchar) LIKE '2026-12-05%'`
+          reads every file. The table is partitioned by `days(order_ts)`. Why?
+        hint: Can Iceberg map that filter to a day?
+        options:
+          - text: The cast hides the column, so nothing is pruned
+            correct: true
+            why: Pruning needs a filter on the column itself, such as a range on order_ts.
+          - text: Trino does not support Iceberg partition pruning
+            correct: false
+            why: Trino prunes Iceberg partitions with plain filters.
+          - text: The table must be partitioned by a date column
+            correct: false
+            why: days(order_ts) is exactly that; the filter is the problem.
+          - text: LIKE filters prune only after compaction
+            correct: false
+            why: Compaction does not make wrapped filters prunable.
+
+      - level: 5
+        type: single
+        prompt: >-
+          `clickstream` is 3 GB a day and 40 GB on sale days. Queries filter by time and often by
+          `user_id`. You design the table. What do you choose?
+        hint: Balance partition size and skipping.
+        options:
+          - text: days(event_time), ordered by user_id
+            correct: true
+            why: Day pruning, sorted files for user filters, and right-sized partitions.
+          - text: hours(event_time) and bucket(1024, user_id)
+            correct: false
+            why: About 24,000 tiny partitions a day on normal days.
+          - text: Partition by user_id, ordered by event_time
+            correct: false
+            why: Millions of partitions, and time filters prune badly.
+          - text: No partitions, ordered by event_time only
+            correct: false
+            why: Works with stats, but loses cheap partition pruning and user skipping.
+
+  - part: recap
+    cards:
+      - title: Transforms
+        items:
+          - 'years, months, days, hours of a timestamp'
+          - 'bucket(N, col) for even spread'
+          - 'truncate(W, col) for prefixes and ranges'
+      - title: Hidden partitioning
+        items:
+          - No extra partition column to fill or filter
+          - Filters on the source column prune
+          - Wrapping the column in a cast or function blocks it
+      - title: Evolution
+        items:
+          - '`REPLACE PARTITION FIELD` is metadata only'
+          - Old files keep their old spec
+      - title: Skipping files
+        items:
+          - Min and max per column in manifests
+          - Cluster with `WRITE ORDERED BY`
+          - Partition by time; sort by the lookup column
