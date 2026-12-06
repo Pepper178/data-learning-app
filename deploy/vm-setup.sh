@@ -6,7 +6,8 @@
 #
 # What it does:
 #   1. Docker Engine + Compose plugin from Docker's apt repository (skipped if present)
-#   2. ufw: deny all inbound, allow SSH from LAN_CIDR only
+#   2. ufw: deny all inbound, allow SSH from LAN_CIDR only (if k3s runs here: also its
+#      pod/service networks, and its API + NodePorts from the LAN unless K3S_LAN_ACCESS=no)
 #   3. Published container ports: only LAN_CIDR may reach them (DOCKER-USER chain;
 #      Docker's own rules bypass ufw). Prod publishes 127.0.0.1:80 only; this also
 #      covers owner-only ports from compose.local.yaml.
@@ -43,14 +44,40 @@ if [ ! -f "$daemon" ]; then
   echo "   wrote $daemon; restarting Docker (running containers restart with it)"
   systemctl restart docker
 elif ! grep -q '"max-size"' "$daemon"; then
-  echo "   $daemon exists without log rotation: add this by hand, then restart Docker:"
-  echo "   $want"
+  # Keep the existing settings; add only the log options.
+  cp -p "$daemon" "$daemon.bak.$(date +%Y%m%d%H%M%S)"
+  python3 - "$daemon" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path) as f:
+    conf = json.load(f)
+conf.setdefault("log-driver", "json-file")
+conf.setdefault("log-opts", {}).update({"max-size": "10m", "max-file": "5"})
+with open(path, "w") as f:
+    json.dump(conf, f, indent=2)
+    f.write("\n")
+PY
+  echo "   added log rotation to $daemon (backup kept); restarting Docker"
+  systemctl restart docker
 fi
 
 echo "== firewall (ufw)"
 ufw default deny incoming
 ufw default allow outgoing
 ufw allow from "$LAN_CIDR" to any port 22 proto tcp comment 'SSH from LAN'
+
+# k3s on the same VM (owner's other workloads): its pods and services must reach the
+# host (API server, kubelet, DNS), as k3s documents for ufw. K3S_LAN_ACCESS=yes (the
+# default when k3s runs) also keeps the API server and NodePorts reachable from the LAN.
+if systemctl is-active --quiet k3s; then
+  echo "   k3s detected: allowing its pod and service networks"
+  ufw allow from "${K3S_POD_CIDR:-10.42.0.0/16}" comment 'k3s pods'
+  ufw allow from "${K3S_SERVICE_CIDR:-10.43.0.0/16}" comment 'k3s services'
+  if [ "${K3S_LAN_ACCESS:-yes}" = yes ]; then
+    ufw allow from "$LAN_CIDR" to any port 6443 proto tcp comment 'k3s API from LAN'
+    ufw allow from "$LAN_CIDR" to any port 30000:32767 proto tcp comment 'k3s NodePorts from LAN'
+  fi
+fi
 ufw --force enable
 
 echo "== published container ports: LAN only"
