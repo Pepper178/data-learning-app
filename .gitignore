@@ -14,7 +14,8 @@ CLAUDE.md
 CLAUDE.local.md
 .claude/
 tasks/
-docs/
+docs/*
+!docs/runbooks/
 
 # Build output and caches
 node_modules/
