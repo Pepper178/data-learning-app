@@ -44,6 +44,11 @@ and `learn-cloudflared`.
    On an empty database, Keycloak imports the realm `learn` with the GitHub app from
    `.env`, and the API's migrations create the `app` schema.
 
+   Then, once: `make -C deploy admin-url`. The admin console signs in through the
+   `master` realm, which is blocked on the public address; this gives that realm the
+   admin address from `ADMIN_URL`. Without it the console shows *Timeout when waiting
+   for 3rd party check iframe message*.
+
 7. **Cloudflare dashboard settings and the outside checks**: [cloudflare.md](cloudflare.md),
    sections 3–6.
 
