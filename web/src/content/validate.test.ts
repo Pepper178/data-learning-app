@@ -323,6 +323,121 @@ describe('content guide § 8 failure rules', () => {
     expect(run({ [COMPONENT]: c, [LESSON]: lessonYaml }).errors).toEqual([])
   })
 
+  describe('final-test banks', () => {
+    const bankQ = (id: string, level: number, extra: Record<string, unknown> = {}) => ({
+      id,
+      ...question(level, { prompt: `Bank case ${id} at level ${level}?` }),
+      ...extra,
+    })
+    const BANK = 'de/de6-spark/bank.yaml'
+    const BANK_FILE = `content/${BANK}`
+
+    test('a valid bank with a case passes', () => {
+      const result = run({
+        [COMPONENT]: componentYaml,
+        [LESSON]: lessonYaml,
+        [BANK]: {
+          cases: [{ id: 'late-job', title: 'The late nightly job', body: 'A job ran 3 h.' }],
+          questions: [
+            bankQ('a', 1),
+            bankQ('b', 3, { case: 'late-job' }),
+            bankQ('c', 4, { case: 'late-job' }),
+            bankQ('d', 5, { case: 'late-job' }),
+          ],
+        },
+      })
+      expect(result.errors).toEqual([])
+      expect(result.components[0]?.bank?.questions).toHaveLength(4)
+    })
+
+    test('duplicate ids, unknown or short cases and falling case levels', () => {
+      const result = run({
+        [COMPONENT]: componentYaml,
+        [BANK]: {
+          cases: [{ id: 'k', title: 'K', body: 'Body.' }],
+          questions: [
+            bankQ('a', 1),
+            bankQ('a', 2),
+            bankQ('b', 4, { case: 'k' }),
+            bankQ('c', 3, { case: 'k' }),
+            bankQ('d', 3, { case: 'nope' }),
+          ],
+        },
+      })
+      expectError(result, {
+        file: BANK_FILE,
+        field: 'questions[1].id',
+        message: expect.stringContaining('duplicate id "a"'),
+      })
+      expectError(result, { field: 'questions[4].case', message: 'case "nope" is not in cases' })
+      expectError(result, { field: 'cases[0]', message: 'case "k" needs 3–4 questions, found 2' })
+      expectError(result, {
+        field: 'questions[3].level',
+        message: expect.stringContaining('order a case'),
+      })
+    })
+
+    test('a bank question that copies a lesson question', () => {
+      const l = lesson()
+      const copied = learnAt(l, 0).check.prompt
+      const result = run({
+        [COMPONENT]: componentYaml,
+        [LESSON]: l,
+        [BANK]: { questions: [bankQ('a', 1, { prompt: copied })] },
+      })
+      expectError(result, {
+        field: 'questions[0].prompt',
+        message: expect.stringContaining('copies'),
+      })
+    })
+
+    test('final.yaml levels must add up', () => {
+      const result = run({
+        'de/final.yaml': { questions: 50, levels: [5, 10, 15, 12, 9], cross: 10, passPercent: 70 },
+      })
+      expectError(result, {
+        file: 'content/de/final.yaml',
+        field: 'levels',
+        message: expect.stringContaining('add up to 51'),
+      })
+    })
+
+    test('a live final test fails when the bank cannot fill three attempts', () => {
+      const result = run({
+        [COMPONENT]: componentYaml,
+        [BANK]: { questions: [bankQ('a', 1), bankQ('b', 2)] },
+        'de/bank-cross.yaml': { questions: [bankQ('x', 3)] },
+        'de/final.yaml': { questions: 50, levels: [5, 10, 15, 12, 8], cross: 10, passPercent: 70 },
+      })
+      expectError(result, {
+        file: 'content/de/final.yaml',
+        message: 'de6-spark: 2 bank questions; 3 attempts need about 120',
+      })
+      expectError(result, { message: 'cross-topic: 1 questions; 3 attempts need 30' })
+      expectError(result, { message: 'level 1: 1 questions; 3 attempts need 15' })
+    })
+
+    test('a live final test passes with a big enough bank', () => {
+      const levels = [5, 10, 15, 12, 8].flatMap((n, i) => Array<number>(n * 3).fill(i + 1))
+      const comp = levels.slice(0, 120).sort()
+      const cross = levels.slice(120).sort()
+      // Every question needs its own prompt; levels go up within the file is not required.
+      const result = run({
+        [COMPONENT]: componentYaml,
+        [BANK]: { questions: comp.map((l, i) => bankQ(`q${i}`, l)) },
+        'de/bank-cross.yaml': { questions: cross.map((l, i) => bankQ(`x${i}`, l)) },
+        'de/final.yaml': { questions: 50, levels: [5, 10, 15, 12, 8], cross: 10, passPercent: 70 },
+      })
+      expect(result.errors).toEqual([])
+      expect(result.finals).toEqual([
+        expect.objectContaining({
+          syllabus: 'de',
+          blueprint: expect.objectContaining({ questions: 50 }),
+        }),
+      ])
+    })
+  })
+
   test('any text contains a URL to a PDF', () => {
     const result = runLesson((l) => {
       learnAt(l, 2).body += '\nSee https://example.com/books/spark.pdf for more.'

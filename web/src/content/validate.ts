@@ -4,14 +4,20 @@
 import { parseDocument } from 'yaml'
 import type { z } from 'zod'
 
+import { checkBank, CROSS, type BankItem } from '../final/draw.ts'
+import { bankQuestionId, crossQuestionId } from './ids.ts'
 import {
+  bankSchema,
   cheatsheetSchema,
+  finalSchema,
   componentSchema,
   examSchema,
   labSchema,
   lessonSchema,
+  type Bank,
   type Cheatsheet,
   type Component,
+  type FinalBlueprint,
   type Exam,
   type Lab,
   type Lesson,
@@ -37,11 +43,21 @@ export interface ComponentContent {
   exam?: Exam
   lab?: Lab
   cheatsheet?: Cheatsheet
+  /** Final-test questions from this component (bank.yaml). */
+  bank?: Bank
+}
+
+/** A syllabus's final test: the blueprint (once it is live) and cross-topic bank. */
+export interface FinalContent {
+  syllabus: 'de' | 'ops'
+  blueprint?: FinalBlueprint
+  cross?: Bank
 }
 
 export interface ValidationResult {
   errors: ContentError[]
   components: ComponentContent[]
+  finals: FinalContent[]
 }
 
 export interface ValidateInput {
@@ -72,15 +88,17 @@ export const LIMITS = {
   optionLengthSlack: 6,
   checkLevels: [3, 5],
   examPerLevel: 3,
+  caseQuestions: [3, 4],
 } as const
 
 const PART_ORDER = ['learn', 'see', 'check', 'recap'] as const
 const PDF_URL = /\b(?:https?:\/\/|www\.)\S+?\.pdf\b/i
 const PATH_RE =
-  /^(de|ops)\/([a-z0-9-]+)\/(component|exam|lab|cheatsheet|lessons\/(\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*))\.yaml$/
+  /^(de|ops)\/([a-z0-9-]+)\/(component|exam|lab|cheatsheet|bank|lessons\/(\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*))\.yaml$/
+const SYLLABUS_PATH_RE = /^(de|ops)\/(final|bank-cross)\.yaml$/
 const COMPONENT_ID_RE = /^(de|op)\d+-[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-type Kind = 'component' | 'exam' | 'lab' | 'cheatsheet' | 'lesson'
+type Kind = 'component' | 'exam' | 'lab' | 'cheatsheet' | 'bank' | 'lesson' | 'final' | 'cross'
 
 interface ParsedPath {
   syllabus: 'de' | 'ops'
@@ -90,6 +108,15 @@ interface ParsedPath {
 }
 
 function parsePath(rel: string): ParsedPath | undefined {
+  const top = SYLLABUS_PATH_RE.exec(rel)
+  if (top) {
+    const [, syllabus, what] = top
+    return {
+      syllabus: syllabus as 'de' | 'ops',
+      componentId: '',
+      kind: what === 'final' ? 'final' : 'cross',
+    }
+  }
   const m = PATH_RE.exec(rel)
   if (!m) return undefined
   const [, syllabus, componentId, what, lessonSlug] = m
@@ -342,6 +369,61 @@ function checkExam(exam: Exam, file: string): ContentError[] {
   return errors
 }
 
+/** Bank rules (content guide § 3.5): every question rule, unique ids, whole cases. */
+function checkBankFile(bank: Bank, file: string): ContentError[] {
+  const errors: ContentError[] = []
+  const add = (field: string, message: string) => errors.push({ file, field, message })
+  const keys = new Map<string, number>()
+  bank.questions.forEach((q, i) => {
+    errors.push(...checkQuestion(q, file, `questions[${i}]`))
+    const first = keys.get(q.id)
+    if (first !== undefined)
+      add(`questions[${i}].id`, `duplicate id "${q.id}" (also questions[${first}])`)
+    else keys.set(q.id, i)
+  })
+  const cases = new Map<string, number>()
+  ;(bank.cases ?? []).forEach((c, i) => {
+    if (cases.has(c.id)) add(`cases[${i}].id`, `duplicate case id "${c.id}"`)
+    cases.set(c.id, i)
+  })
+  bank.questions.forEach((q, i) => {
+    if (q.case && !cases.has(q.case))
+      add(`questions[${i}].case`, `case "${q.case}" is not in cases`)
+  })
+  for (const [id, i] of cases) {
+    const members = bank.questions.flatMap((q, k) => (q.case === id ? [k] : []))
+    if (!count(LIMITS.caseQuestions, members.length)) {
+      add(
+        `cases[${i}]`,
+        `case "${id}" needs ${rangeText(LIMITS.caseQuestions)} questions, found ${members.length}`,
+      )
+    }
+    const levels = members.map((k) => bank.questions[k]?.level ?? 0)
+    const down = levels.findIndex((l, k) => k > 0 && l < (levels[k - 1] ?? 0))
+    if (down > 0) {
+      add(
+        `questions[${members[down]}].level`,
+        `case "${id}": level ${levels[down]} comes after level ${levels[down - 1]}; order a case from easy to challenging`,
+      )
+    }
+  }
+  return errors
+}
+
+/** Lesson and exam prompts as plain text, to catch bank questions that copy them. */
+function promptsOf(c: { lessons: Lesson[]; exam?: Exam }): Set<string> {
+  const norm = (p: string) => plainText(p).toLowerCase()
+  const out = new Set<string>()
+  for (const l of c.lessons) {
+    for (const step of l.steps) {
+      if (step.part === 'learn') out.add(norm(step.check.prompt))
+      if (step.part === 'check') for (const q of step.questions) out.add(norm(q.prompt))
+    }
+  }
+  for (const q of c.exam?.questions ?? []) out.add(norm(q.prompt))
+  return out
+}
+
 /** Every string anywhere in the document, with its field path. */
 function* strings(value: unknown, path: PropertyKey[] = []): Generator<[string, string]> {
   if (typeof value === 'string') yield [formatField(path), value]
@@ -376,7 +458,7 @@ export function validateContent({
         file,
         field: '',
         message:
-          'unexpected file; expected <de|ops>/<componentId>/{component,exam,lab,cheatsheet}.yaml or lessons/<nn>-<slug>.yaml',
+          'unexpected file; expected <de|ops>/{final,bank-cross}.yaml, <de|ops>/<componentId>/{component,exam,lab,cheatsheet,bank}.yaml or lessons/<nn>-<slug>.yaml',
       })
       continue
     }
@@ -399,7 +481,7 @@ export function validateContent({
   }
 
   // 2. Schemas and per-file rules.
-  const byComponent = new Map<string, ComponentContent & { file?: string }>()
+  const byComponent = new Map<string, ComponentContent & { file?: string; bankFile?: string }>()
   const lessonFiles: { file: string; where: ParsedPath; lesson: Lesson }[] = []
   const seenIds = new Map<string, string>()
   const claim = (id: string, file: string, field: string) => {
@@ -414,6 +496,16 @@ export function validateContent({
       byComponent.set(where.componentId, e)
     }
     return e
+  }
+
+  const finalsBySyllabus = new Map<'de' | 'ops', FinalContent & { file?: string }>()
+  const finalEntry = (syllabus: 'de' | 'ops') => {
+    let f = finalsBySyllabus.get(syllabus)
+    if (!f) {
+      f = { syllabus }
+      finalsBySyllabus.set(syllabus, f)
+    }
+    return f
   }
 
   for (const { file, where, data } of docs) {
@@ -527,6 +619,47 @@ export function validateContent({
         else entry(where).cheatsheet = r.data
         break
       }
+      case 'bank': {
+        const r = bankSchema.safeParse(data)
+        if (!r.success) errors.push(...zodErrors(file, r.error))
+        else {
+          errors.push(...checkBankFile(r.data, file))
+          Object.assign(entry(where), { bank: r.data, bankFile: file })
+        }
+        break
+      }
+      case 'cross': {
+        const r = bankSchema.safeParse(data)
+        if (!r.success) errors.push(...zodErrors(file, r.error))
+        else {
+          errors.push(...checkBankFile(r.data, file))
+          finalEntry(where.syllabus).cross = r.data
+        }
+        break
+      }
+      case 'final': {
+        const r = finalSchema.safeParse(data)
+        if (!r.success) {
+          errors.push(...zodErrors(file, r.error))
+          break
+        }
+        const f = r.data
+        const sum = f.levels.reduce((a, b) => a + b, 0)
+        if (sum !== f.questions)
+          errors.push({
+            file,
+            field: 'levels',
+            message: `levels add up to ${sum}, not the ${f.questions} questions per attempt`,
+          })
+        if (f.cross > f.questions)
+          errors.push({
+            file,
+            field: 'cross',
+            message: 'more cross-topic questions than questions',
+          })
+        Object.assign(finalEntry(where.syllabus), { blueprint: f, file })
+        break
+      }
     }
   }
 
@@ -565,11 +698,73 @@ export function validateContent({
       ...(e.exam && { exam: e.exam }),
       ...(e.lab && { lab: e.lab }),
       ...(e.cheatsheet && { cheatsheet: e.cheatsheet }),
+      ...(e.bank && { bank: e.bank }),
     })
   }
   components.sort((a, b) => a.component.order - b.component.order)
 
-  return { errors, components }
+  // Bank questions are new, never copies of the component's lesson or exam questions.
+  for (const e of byComponent.values()) {
+    if (!e.bank || !e.bankFile || !e.component) continue
+    const files = new Map(lessonFiles.map((l) => [l.lesson.id, l.lesson]))
+    const prompts = promptsOf({
+      lessons: e.component.lessons.flatMap((id) => files.get(id) ?? []),
+      ...(e.exam && { exam: e.exam }),
+    })
+    e.bank.questions.forEach((q, i) => {
+      if (prompts.has(plainText(q.prompt).toLowerCase()))
+        errors.push({
+          file: e.bankFile as string,
+          field: `questions[${i}].prompt`,
+          message: 'copies a lesson or exam question; bank questions must be new',
+        })
+    })
+  }
+
+  // A live final test (final.yaml exists) must fill three attempts without repeats.
+  const finals: FinalContent[] = []
+  for (const f of finalsBySyllabus.values()) {
+    if (f.blueprint && f.file) {
+      const report = checkBank(f.blueprint, bankItems(f.syllabus, components, f.cross))
+      for (const message of report.problems) errors.push({ file: f.file, field: '', message })
+    }
+    finals.push({
+      syllabus: f.syllabus,
+      ...(f.blueprint && { blueprint: f.blueprint }),
+      ...(f.cross && { cross: f.cross }),
+    })
+  }
+
+  return { errors, components, finals }
+}
+
+/** A syllabus's bank as the draw sees it: ids, groups, levels and cases. */
+export function bankItems(
+  syllabus: 'de' | 'ops',
+  components: readonly ComponentContent[],
+  cross: Bank | undefined,
+): BankItem[] {
+  const items: BankItem[] = []
+  for (const c of components) {
+    if (c.syllabus !== syllabus) continue
+    for (const q of c.bank?.questions ?? []) {
+      items.push({
+        id: bankQuestionId(c.component.id, q.id),
+        group: c.component.id,
+        level: q.level,
+        ...(q.case && { caseId: q.case }),
+      })
+    }
+  }
+  for (const q of cross?.questions ?? []) {
+    items.push({
+      id: crossQuestionId(syllabus, q.id),
+      group: CROSS,
+      level: q.level,
+      ...(q.case && { caseId: q.case }),
+    })
+  }
+  return items
 }
 
 export function formatError(e: ContentError): string {

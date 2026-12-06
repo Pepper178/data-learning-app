@@ -120,6 +120,43 @@ export const cheatsheetSchema = z.strictObject({
   cards: z.array(cardSchema).min(1).max(20),
 })
 
+/** Short ids chosen by the writer: stable when the bank is reordered or grows. */
+export const bankKey = z
+  .string()
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'must be kebab-case')
+  .max(60)
+
+/** A final-test question (content guide § 3.5): a question with an id, maybe in a case. */
+export const bankQuestionSchema = z.strictObject({
+  id: bankKey,
+  ...questionSchema.shape,
+  /** Case study it belongs to; its questions are always drawn together. */
+  case: bankKey.optional(),
+})
+
+/** A case study: the shared scenario its 3–4 questions build on. */
+export const caseSchema = z.strictObject({
+  id: bankKey,
+  title: text(120),
+  body: text(3000),
+})
+
+/** bank.yaml of a component, or bank-cross.yaml of a syllabus. */
+export const bankSchema = z.strictObject({
+  cases: z.array(caseSchema).max(60).optional(),
+  questions: z.array(bankQuestionSchema).min(1).max(400),
+})
+
+/** final.yaml: the blueprint of one attempt (content guide § 3.5). */
+export const finalSchema = z.strictObject({
+  questions: z.number().int().min(10).max(100),
+  /** Questions at levels 1–5, in that order. */
+  levels: z.array(z.number().int().min(0).max(100)).length(5),
+  /** Cross-topic questions per attempt. */
+  cross: z.number().int().min(0).max(50),
+  passPercent: z.number().int().min(1).max(100),
+})
+
 export type Option = z.infer<typeof optionSchema>
 export type Question = z.infer<typeof questionSchema>
 export type LearnStep = z.infer<typeof learnStepSchema>
@@ -134,3 +171,7 @@ export type OutlineLesson = z.infer<typeof outlineLessonSchema>
 export type Exam = z.infer<typeof examSchema>
 export type Lab = z.infer<typeof labSchema>
 export type Cheatsheet = z.infer<typeof cheatsheetSchema>
+export type BankQuestion = z.infer<typeof bankQuestionSchema>
+export type Case = z.infer<typeof caseSchema>
+export type Bank = z.infer<typeof bankSchema>
+export type FinalBlueprint = z.infer<typeof finalSchema>

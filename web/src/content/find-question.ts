@@ -17,7 +17,8 @@ export function findQuestion(
   questionId: string,
 ): FoundQuestion | undefined {
   const parsed = parseQuestionId(questionId)
-  if (!parsed) return undefined
+  // Final-test questions live in the syllabus's final bundle (final/bundle.ts).
+  if (!parsed || parsed.kind === 'bank' || parsed.kind === 'cross') return undefined
   if (parsed.kind === 'exam') {
     const question = bundle.exam?.questions[parsed.index]
     return question ? { question } : undefined
