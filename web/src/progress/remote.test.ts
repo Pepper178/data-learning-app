@@ -231,3 +231,48 @@ test('server documents with null milestones parse as browser state', () => {
     updatedAt: '2026-03-01T10:00:00.123456Z',
   })
 })
+
+test('final attempts sync as whole attempts; submit also sends the review items', async () => {
+  const { api, calls, server, setRespond } = fakeApi()
+  // The server keeps what it is sent, so its copy (loaded after each batch) has the attempt.
+  setRespond((call) => {
+    if (call.method === 'PUT') {
+      const body = call.body as Partial<ProgressState>
+      server.state = { ...server.state, finals: { ...server.state.finals, ...body.finals } }
+    }
+    const data = call.method === 'GET' ? { progress: server.state } : {}
+    return { ok: true, status: 200, data }
+  })
+  const remote = new RemoteProgress(catalog, api, 'u1')
+  remote.start()
+  await idle(remote)
+  const questions = [
+    { id: 'de6-spark/bank#q1', order: [1, 0, 2] },
+    { id: 'de6-spark/bank#q2', order: [0, 2, 1] },
+  ]
+  remote.startFinal({ id: 'attempt-0001', syllabus: 'de', questions })
+  remote.answerFinal('attempt-0001', 'de6-spark/bank#q1', [1])
+  remote.flagFinal('attempt-0001', 'de6-spark/bank#q2', true)
+  await idle(remote)
+  const puts = calls.filter((c) => c.method === 'PUT').map((c) => c.body as Partial<ProgressState>)
+  const last = puts.at(-1)?.finals?.['attempt-0001']
+  expect(last?.questions).toEqual(questions)
+  expect(last?.answers['de6-spark/bank#q1']?.answer).toEqual([1])
+  expect(last?.flags).toEqual(['de6-spark/bank#q2'])
+
+  remote.submitFinal('attempt-0001', {
+    correct: 0,
+    total: 2,
+    passed: false,
+    wrong: ['de6-spark/bank#q1', 'de6-spark/bank#q2'],
+  })
+  await idle(remote)
+  const submit = calls.filter((c) => c.method === 'PUT').at(-1)?.body as Partial<ProgressState>
+  expect(submit.finals?.['attempt-0001']?.submittedAt).toEqual(expect.any(String))
+  expect(Object.keys(submit.review ?? {}).sort()).toEqual([
+    'de6-spark/bank#q1',
+    'de6-spark/bank#q2',
+  ])
+  expect(submit.days).toHaveLength(1)
+  remote.stop()
+})
