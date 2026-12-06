@@ -5,3 +5,15 @@ peerDependencyRules:
   allowedVersions:
     # eslint-plugin-jsx-a11y 6.10.2 (last release Oct 2024) declares eslint <=9 but works on 10.
     eslint-plugin-jsx-a11y>eslint: '10'
+
+# Supply chain: install only versions published at least a day ago (enforced; Dependabot
+# waits 7 days before proposing one), refuse a package whose publishing trust got weaker,
+# and no git/tarball sources below direct dependencies.
+minimumReleaseAge: 1440
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  # Dev only (Lighthouse -> puppeteer-core 26). Since the Chrome-milestone version scheme
+  # (157.x), releases come from Google's chrome-devtools-npm account without npm
+  # provenance; the 17.x line had GitHub trusted publishing. Checked 2026-12-06.
+  - 'chromium-bidi@157.0.8090-0'
+blockExoticSubdeps: true

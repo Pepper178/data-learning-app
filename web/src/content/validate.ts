@@ -18,6 +18,9 @@ import {
   type Question,
 } from './schema.ts'
 
+/** The part of a lesson id after `<componentId>/`: `<nn>-<slug>`. */
+const LESSON_SLUG = /^\d{2}-[a-z0-9]+(-[a-z0-9]+)*$/
+
 export interface ContentError {
   /** Path relative to the repository root, e.g. content/de/de6-spark/lessons/05-data-skew.yaml */
   file: string
@@ -451,7 +454,7 @@ export function validateContent({
             })
           }
           listed.add(id)
-          if (!new RegExp(`^${c.id}/\\d{2}-[a-z0-9]+(-[a-z0-9]+)*$`).test(id)) {
+          if (!id.startsWith(`${c.id}/`) || !LESSON_SLUG.test(id.slice(c.id.length + 1))) {
             errors.push({
               file,
               field: `lessons[${i}]`,
