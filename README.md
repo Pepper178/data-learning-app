@@ -69,3 +69,15 @@ Grafana) are Compose profiles: [backup-restore.md](docs/runbooks/backup-restore.
 every healthcheck; if the new release is not healthy, it starts the previous one again.
 Migrations must stay compatible with the previous release, because a rollback does not
 undo them.
+
+## Licence
+
+- **Code** (everything except `content/`) is licensed under the
+  [Apache License 2.0](LICENSE).
+- **Lessons** (`content/`: lessons, exams, labs, cheat sheets, question banks) are licensed under
+  [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](content/LICENSE)
+  (CC BY-NC-SA 4.0): share and adapt them for non-commercial use, credit Pepper Learn, and share
+  your changes under the same licence.
+
+The books and documents listed on the site's Sources page belong to their authors and
+publishers; they are not part of this repository.
