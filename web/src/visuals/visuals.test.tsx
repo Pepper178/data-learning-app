@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test } from 'vitest'
 
@@ -12,6 +12,13 @@ import PgVacuumHorizon from './pg-vacuum-horizon'
 import PgWalCheckpoint from './pg-wal-checkpoint'
 import { registry } from './registry'
 import SparkShuffle from './spark-shuffle'
+import SparkJobDag from './spark-job-dag'
+import SparkCatalystPushdown from './spark-catalyst-pushdown'
+import SparkPartitionSizing from './spark-partition-sizing'
+import SparkJoinStrategy from './spark-join-strategy'
+import SparkMemorySpill from './spark-memory-spill'
+import SparkSmallFiles from './spark-small-files'
+import SparkWatermark from './spark-watermark'
 import SparkSkewSim from './spark-skew-sim'
 
 const real = [
@@ -24,6 +31,13 @@ const real = [
   ['pg-vacuum-horizon', PgVacuumHorizon],
   ['pg-btree-lookup', PgBtreeLookup],
   ['pg-plan-estimates', PgPlanEstimates],
+  ['spark-job-dag', SparkJobDag],
+  ['spark-catalyst-pushdown', SparkCatalystPushdown],
+  ['spark-partition-sizing', SparkPartitionSizing],
+  ['spark-join-strategy', SparkJoinStrategy],
+  ['spark-memory-spill', SparkMemorySpill],
+  ['spark-small-files', SparkSmallFiles],
+  ['spark-watermark', SparkWatermark],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -132,4 +146,72 @@ test('pg-plan-estimates: fresh statistics switch the nested loop to a hash join'
   await user.click(screen.getByRole('radio', { name: 'After ANALYZE' }))
   expect(readout('join chosen')).toBe('Hash Join')
   expect(readout('runtime')).toBe('11 s')
+})
+
+test('spark-job-dag: nothing runs until the action', async () => {
+  const user = userEvent.setup()
+  render(<SparkJobDag />)
+  await forward(user, 3)
+  expect(readout('stages run')).toBe('0')
+  await forward(user, 1)
+  expect(readout('stages run')).toBe('2')
+  expect(readout('tasks run')).toBe('16,001')
+})
+
+test('spark-catalyst-pushdown: a Python UDF filter reads every folder', async () => {
+  const user = userEvent.setup()
+  render(<SparkCatalystPushdown />)
+  expect(readout('date folders read')).toBe('1 of 730')
+  await user.click(screen.getByRole('radio', { name: 'Python UDF' }))
+  expect(readout('date folders read')).toBe('730 of 730')
+  expect(screen.getByText(/ArrowEvalPython/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Select 2 columns' }))
+  expect(readout('bytes read, at most')).toBe('300 GB')
+})
+
+test('spark-partition-sizing: AQE cannot split the backfill tasks', async () => {
+  const user = userEvent.setup()
+  render(<SparkPartitionSizing />)
+  await user.click(screen.getByRole('radio', { name: 'Backfill, 600 GB' }))
+  await user.click(screen.getByRole('button', { name: 'AQE coalescing' }))
+  expect(readout('data per task')).toBe('3.0 GB')
+  expect(readout('task size')).toBe('spill risk')
+})
+
+test('spark-join-strategy: a broadcast hint on 40 GB fails the job', async () => {
+  const user = userEvent.setup()
+  render(<SparkJoinStrategy />)
+  expect(readout('join strategy')).toBe('BroadcastHashJoin')
+  const slider = screen.getByRole('slider', { name: 'Smaller side' })
+  fireEvent.change(slider, { target: { value: '3' } })
+  expect(readout('join strategy')).toBe('SortMergeJoin')
+  await user.click(screen.getByRole('button', { name: 'broadcast() hint' }))
+  expect(readout('join strategy')).toBe('job fails')
+})
+
+test('spark-memory-spill: caching takes memory from the sorts', async () => {
+  const user = userEvent.setup()
+  render(<SparkMemorySpill />)
+  expect(readout('execution memory per task')).toBe('1.2 GB')
+  await user.click(screen.getByRole('button', { name: 'Cache customers' }))
+  expect(readout('execution memory per task')).toBe('0.6 GB')
+})
+
+test('spark-small-files: repartition by date turns 12,000 files into 30', async () => {
+  const user = userEvent.setup()
+  render(<SparkSmallFiles />)
+  expect(readout('files written')).toBe('12,000')
+  await user.click(screen.getByRole('radio', { name: 'Repartition by date' }))
+  expect(readout('files written')).toBe('30')
+})
+
+test('spark-watermark: a late event is dropped only with a watermark', async () => {
+  const user = userEvent.setup()
+  render(<SparkWatermark />)
+  await forward(user, 2)
+  expect(readout('late events dropped')).toBe('1')
+  expect(readout('watermark')).toBe('12:03')
+  await user.click(screen.getByRole('button', { name: 'Watermark 10 minutes' }))
+  expect(readout('late events dropped')).toBe('0')
+  expect(readout('windows in state')).toBe('4')
 })
