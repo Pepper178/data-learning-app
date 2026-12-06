@@ -5,8 +5,8 @@ source: k8s-patterns-2e
 summary: >-
   How Kubernetes keeps declared state true, how requests and limits decide where pods run and
   why they are killed, how config, secrets and volumes reach pods, how Jobs and CronJobs run
-  batch work, how services, probes and rollouts keep apps reachable, and how to debug a pod
-  that will not run. Checked against Kubernetes 1.37.
+  batch work, how services, probes and rollouts keep apps reachable, how to debug a pod
+  that will not run, and how network policies control traffic between pods. Checked against Kubernetes 1.37.
 lessons:
   - op4-kubernetes/01-pods-and-controllers
   - op4-kubernetes/02-requests-and-limits
@@ -14,6 +14,7 @@ lessons:
   - op4-kubernetes/04-jobs-and-cronjobs
   - op4-kubernetes/05-services-and-rollouts
   - op4-kubernetes/06-debugging-pods
+  - op4-kubernetes/07-network-policies
 outline:
   - id: op4-kubernetes/01-pods-and-controllers
     title: Pods, controllers and the reconcile loop
@@ -63,3 +64,11 @@ outline:
       - Read exit codes such as 137 and 1
       - Check permissions when the API says forbidden
     visuals: [k8s-pod-debug]
+  - id: op4-kubernetes/07-network-policies
+    title: Network policies between pods
+    goals:
+      - Explain the default allow-all network and what a NetworkPolicy selects
+      - Allow traffic with pod, namespace and IP block selectors
+      - Start a namespace from deny-all and avoid the empty-rule trap
+      - Restrict egress without breaking DNS
+    visuals: [k8s-network-policy]
