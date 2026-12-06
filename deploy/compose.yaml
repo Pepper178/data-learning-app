@@ -53,7 +53,7 @@ services:
       KC_HOSTNAME_ADMIN: ${ADMIN_URL:-http://127.0.0.1:8080}/auth
       KC_HTTP_ENABLED: 'true'
       KC_PROXY_HEADERS: xforwarded
-      KC_PROXY_TRUSTED_ADDRESSES: 172.30.250.10
+      KC_PROXY_TRUSTED_ADDRESSES: ${NET_INTERNAL:-172.30.250}.10
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?set KEYCLOAK_ADMIN_USER}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}
       JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=70
@@ -94,6 +94,8 @@ services:
       API_DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@postgres:5432/app
       API_OIDC_ISSUER: ${PUBLIC_URL}/auth/realms/learn
       API_OIDC_JWKS_URL: http://keycloak:8080/auth/realms/learn/protocol/openid-connect/certs
+      # uvicorn trusts X-Forwarded-For only from Caddy's fixed address.
+      FORWARDED_ALLOW_IPS: ${NET_INTERNAL:-172.30.250}.10
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -131,6 +133,9 @@ services:
     depends_on:
       api: { condition: service_healthy }
       keycloak: { condition: service_healthy }
+    environment:
+      CLOUDFLARED_IP: ${NET_EDGE:-172.31.250}.20
+      ADMIN_SOURCE_IP: ${NET_EDGE:-172.31.250}.1
     # Local checks only (curl -I http://127.0.0.1/); the public path is cloudflared.
     ports:
       - 127.0.0.1:80:8080
@@ -147,8 +152,8 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      internal: { ipv4_address: 172.30.250.10 }
-      edge: { ipv4_address: 172.31.250.10 }
+      internal: { ipv4_address: '${NET_INTERNAL:-172.30.250}.10' }
+      edge: { ipv4_address: '${NET_EDGE:-172.31.250}.10' }
 
   cloudflared:
     # Outbound-only tunnel to Cloudflare; public requests reach caddy:8080 through it.
@@ -179,7 +184,7 @@ services:
       start_period: 20s
     # edge: reaches caddy and the internet. Fixed address: Caddy trusts its CF-Connecting-IP.
     networks:
-      edge: { ipv4_address: 172.31.250.20 }
+      edge: { ipv4_address: '${NET_EDGE:-172.31.250}.20' }
 
   backup:
     # Nightly pg_dump of app and keycloak + realm export, encrypted with age to the
@@ -351,11 +356,11 @@ networks:
   internal:
     internal: true
     ipam:
-      config: [{ subnet: 172.30.250.0/24 }]
+      config: [{ subnet: '${NET_INTERNAL:-172.30.250}.0/24' }]
   egress: {}
   edge:
     ipam:
-      config: [{ subnet: 172.31.250.0/24, gateway: 172.31.250.1 }]
+      config: [{ subnet: '${NET_EDGE:-172.31.250}.0/24', gateway: '${NET_EDGE:-172.31.250}.1' }]
 
   monitoring:
     internal: true

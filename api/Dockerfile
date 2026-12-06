@@ -22,6 +22,8 @@ COPY --from=build /app/alembic /app/alembic
 ENV PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001
 EXPOSE 8000
-# Forwarded headers are trusted only from Caddy (fixed address on the internal network).
+# Forwarded headers are trusted only from Caddy: uvicorn reads its address from
+# FORWARDED_ALLOW_IPS (compose.yaml). The default trusts nobody.
+ENV FORWARDED_ALLOW_IPS=""
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", \
-     "--proxy-headers", "--forwarded-allow-ips", "172.30.250.10", "--no-server-header"]
+     "--proxy-headers", "--no-server-header"]

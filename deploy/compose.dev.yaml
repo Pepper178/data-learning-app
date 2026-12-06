@@ -1,7 +1,8 @@
 # Local development: make dev-up (project learn-dev, so it never touches prod data).
 # Use with compose.build.yaml. Postgres is reachable from this machine only, for
 # `uv run alembic` and the API; the app is served on http://localhost:8080.
-# Dev and prod use the same fixed subnets: run one stack at a time on a machine.
+# Its own subnets (NET_INTERNAL/NET_EDGE, set by the Makefile and scripts/e2e-auth.sh),
+# so it can run next to prod on the same machine.
 name: learn-dev
 
 services:
