@@ -16,6 +16,7 @@ CLAUDE.local.md
 tasks/
 docs/*
 !docs/runbooks/
+!docs/security/
 
 # Build output and caches
 node_modules/
