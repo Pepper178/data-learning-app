@@ -67,6 +67,19 @@ if [ "$limit_check" != "429 429 200" ]; then
   exit 1
 fi
 
+# F-07: no CORS on Keycloak (same origin as the app); Keycloak itself reflects any Origin.
+echo "== No CORS on Keycloak or the API (F-07)"
+for path in /auth/realms/learn /auth/realms/learn/.well-known/openid-configuration \
+  /auth/realms/learn/protocol/openid-connect/certs /auth/realms/learn/protocol/openid-connect/userinfo \
+  /api/healthz; do
+  if curl -s -D - -o /dev/null -H "Origin: https://evil.example" "http://localhost:8080$path" |
+    grep -qi '^access-control-allow'; then
+    echo "STOP: $path sends CORS headers to a foreign origin" >&2
+    exit 1
+  fi
+  echo "$path: no CORS headers"
+done
+
 pass=$(openssl rand -hex 12)
 make -s -C deploy test-user ENV_FILE=.env.e2e TEST_USER=e2e TEST_PASS="$pass" 2>/dev/null
 
