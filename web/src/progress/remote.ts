@@ -14,11 +14,17 @@ import type { AnswerEvent, ExamAttempt, ImportResult, Progress, StorageStatus } 
 import {
   applyAnswer,
   applyExamAttempt,
+  applyFinalAnswer,
+  applyFinalFlag,
+  applyFinalStart,
+  applyFinalSubmit,
   applyLessonComplete,
   applyPosition,
   emptyState,
   mergeStates,
   parseState,
+  type FinalScore,
+  type NewFinal,
   type ProgressState,
 } from './state'
 import { exportDocument, parseExport } from './store'
@@ -35,6 +41,7 @@ interface PartialDoc {
   questions?: ProgressState['questions']
   days?: ProgressState['days']
   xp?: number
+  finals?: ProgressState['finals']
 }
 
 export type OutboxOp =
@@ -86,6 +93,8 @@ function mergePut(a: PartialDoc, b: PartialDoc): PartialDoc {
     questions: { ...a.questions, ...b.questions },
     days: [...new Set([...(a.days ?? []), ...(b.days ?? [])])],
     xp: Math.max(a.xp ?? 0, b.xp ?? 0),
+    // Each entry is the whole attempt as last saved here, so the later one is complete.
+    finals: { ...a.finals, ...b.finals },
   }
 }
 
@@ -201,6 +210,41 @@ export class RemoteProgress implements Progress {
     this.enqueue({ kind: 'put', doc: { version: 1, exams: [attempt] } })
   }
 
+  startFinal(attempt: NewFinal): void {
+    this.changeFinal(applyFinalStart(this.state, attempt, this.now()), attempt.id)
+  }
+
+  answerFinal(attemptId: string, questionId: string, answer: readonly number[]): void {
+    this.changeFinal(
+      applyFinalAnswer(this.state, attemptId, questionId, answer, this.now()),
+      attemptId,
+    )
+  }
+
+  flagFinal(attemptId: string, questionId: string, flagged: boolean): void {
+    this.changeFinal(
+      applyFinalFlag(this.state, attemptId, questionId, flagged, this.now()),
+      attemptId,
+    )
+  }
+
+  submitFinal(attemptId: string, score: FinalScore): void {
+    const prev = this.state
+    const next = applyFinalSubmit(prev, attemptId, score, this.now())
+    if (next === prev) return
+    this.change(next)
+    const attempt = next.finals?.[attemptId]
+    this.enqueue({
+      kind: 'put',
+      doc: {
+        version: 1,
+        ...(attempt && { finals: { [attemptId]: attempt } }),
+        review: changed(prev.review, next.review),
+        days: next.days.filter((d) => !prev.days.includes(d)),
+      },
+    })
+  }
+
   exportData(): string {
     return exportDocument(this.state, this.now())
   }
@@ -217,6 +261,15 @@ export class RemoteProgress implements Progress {
   acceptServerState(data: unknown): void {
     const state = fromServer(data)
     if (state && this.outbox.length === 0) this.change(state)
+  }
+
+  /** Send the whole attempt: it is small, and the server merges it per answer. */
+  private changeFinal(next: ProgressState, attemptId: string): void {
+    if (next === this.state) return
+    this.change(next)
+    const attempt = next.finals?.[attemptId]
+    if (attempt)
+      this.enqueue({ kind: 'put', doc: { version: 1, finals: { [attemptId]: attempt } } })
   }
 
   private changeLessons(next: ProgressState): void {

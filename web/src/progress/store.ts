@@ -5,11 +5,17 @@ import type { AnswerEvent, ExamAttempt, ImportResult, Progress, StorageStatus } 
 import {
   applyAnswer,
   applyExamAttempt,
+  applyFinalAnswer,
+  applyFinalFlag,
+  applyFinalStart,
+  applyFinalSubmit,
   applyLessonComplete,
   applyPosition,
   emptyState,
   mergeStates,
   parseState,
+  type FinalScore,
+  type NewFinal,
   type ProgressState,
 } from './state'
 
@@ -155,6 +161,22 @@ export class ProgressStore implements Progress {
 
   recordExamAttempt(attempt: ExamAttempt): void {
     this.replace(applyExamAttempt(this.state, attempt))
+  }
+
+  startFinal(attempt: NewFinal): void {
+    this.replace(applyFinalStart(this.state, attempt, this.now()))
+  }
+
+  answerFinal(attemptId: string, questionId: string, answer: readonly number[]): void {
+    this.replace(applyFinalAnswer(this.state, attemptId, questionId, answer, this.now()))
+  }
+
+  flagFinal(attemptId: string, questionId: string, flagged: boolean): void {
+    this.replace(applyFinalFlag(this.state, attemptId, questionId, flagged, this.now()))
+  }
+
+  submitFinal(attemptId: string, score: FinalScore): void {
+    this.replace(applyFinalSubmit(this.state, attemptId, score, this.now()))
   }
 
   exportData(): string {
