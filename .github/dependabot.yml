@@ -17,7 +17,8 @@ updates:
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directories: [/deploy/postgres, /deploy/keycloak, /deploy/caddy, /deploy/cloudflared, /api]
+    directories:
+      [/deploy/postgres, /deploy/keycloak, /deploy/caddy, /deploy/cloudflared, /deploy/backup, /api]
     schedule: { interval: weekly }
     ignore:
       # Owner decision: the API stays on Python 3.12 (a 3.x bump is a "minor" tag here).
@@ -29,3 +30,7 @@ updates:
       # The Caddy image's build stage follows the Node major the web app pins.
       - dependency-name: node
         update-types: [version-update:semver-major]
+  # Image tags in compose.yaml (Prometheus, Grafana, exporters).
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: { interval: weekly }

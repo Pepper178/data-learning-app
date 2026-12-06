@@ -154,7 +154,8 @@ jobs:
           for spec in postgres:deploy/postgres:deploy/postgres/Dockerfile \
             keycloak:deploy/keycloak:deploy/keycloak/Dockerfile \
             caddy:.:deploy/caddy/Dockerfile api:api:api/Dockerfile \
-            cloudflared:deploy/cloudflared:deploy/cloudflared/Dockerfile; do
+            cloudflared:deploy/cloudflared:deploy/cloudflared/Dockerfile \
+            backup:deploy/backup:deploy/backup/Dockerfile; do
             IFS=: read -r name context file <<< "$spec"
             tag="learn-$name:ci"
             echo "::group::$name"
@@ -195,7 +196,8 @@ jobs:
           for spec in postgres:deploy/postgres:deploy/postgres/Dockerfile \
             keycloak:deploy/keycloak:deploy/keycloak/Dockerfile \
             caddy:.:deploy/caddy/Dockerfile api:api:api/Dockerfile \
-            cloudflared:deploy/cloudflared:deploy/cloudflared/Dockerfile; do
+            cloudflared:deploy/cloudflared:deploy/cloudflared/Dockerfile \
+            backup:deploy/backup:deploy/backup/Dockerfile; do
             IFS=: read -r name context file <<< "$spec"
             image="$registry/learn-$name:$GITHUB_SHA"
             echo "::group::$image"
