@@ -1,0 +1,325 @@
+id: de1-postgres/05-indexes
+title: B-tree and other indexes
+minutes: 20
+source: { id: postgres-14-internals, sections: ['ch. 19', 'ch. 20', 'ch. 25', 'ch. 28', 'ch. 29'] }
+steps:
+  - part: learn
+    title: A B-tree is shallow and sorted
+    body: |
+      The default index type is a **B-tree**: a balanced tree of 8 kB pages. Each page holds
+      hundreds of keys, so the tree stays shallow: 3 or 4 levels cover hundreds of millions of
+      rows.
+
+      - A lookup reads one page per level, root to **leaf**. The leaf holds the key and the
+        row's ctid; then the heap page is read.
+      - Leaves are linked in key order, so range scans (`BETWEEN`, `>`, `ORDER BY`) walk along
+        the leaves.
+      - The upper levels are few pages and stay in shared buffers; the leaf and heap pages are
+        what usually cost I/O.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `orders` grew from 2 million to 200 million rows. Lookups by `id` on the primary key got
+        only slightly slower. Why?
+      hint: How does a B-tree's height grow with its size?
+      options:
+        - text: Its height grew by one level at most
+          correct: true
+          why: Each level multiplies capacity by a few hundred, so 100 times more rows adds about one.
+        - text: Its leaves are scanned in parallel now
+          correct: false
+          why: A single-key lookup follows one path; parallelism is for large scans.
+        - text: Its keys are hashed to the right page
+          correct: false
+          why: A B-tree navigates by comparing keys level by level; it does not hash them.
+        - text: Its pages are larger for larger tables
+          correct: false
+          why: Index pages are 8 kB whatever the table size.
+
+  - part: learn
+    title: Index, bitmap or sequential scan
+    body: |
+      The planner picks a scan by how many rows match (**selectivity**):
+
+      | Matching rows | Usual scan |
+      |---|---|
+      | a few | **Index Scan**: one heap visit per row, in key order |
+      | a few % | **Bitmap Heap Scan**: collect ctids, then read each page once in file order |
+      | a large share | **Seq Scan**: read every page in order, no index at all |
+
+      Random page reads cost more than sequential ones: `random_page_cost` is 4 against
+      `seq_page_cost` 1 by default. On SSDs, many teams set it near 1.1 so the planner uses
+      indexes more readily. A table whose physical order matches the key (high correlation)
+      makes index scans cheaper.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `SELECT * FROM orders WHERE status = 'paid'` does a Seq Scan although `status` has an
+        index. 85 % of orders are paid. Why does the planner skip the index?
+      hint: How many pages would an index path visit here?
+      options:
+        - text: Reading the whole table in order is cheaper here
+          correct: true
+          why: With 85 % matching, the index would visit almost every page anyway, in random order.
+        - text: The status index is invalid and must be rebuilt
+          correct: false
+          why: The planner skips a valid index when its cost estimate is higher.
+        - text: Indexes are ignored when a query selects every column
+          correct: false
+          why: SELECT * still uses indexes for selective filters; it rules out index-only scans.
+        - text: Text columns cannot be used by a B-tree index
+          correct: false
+          why: B-trees index text and many other sortable types.
+
+  - part: learn
+    title: Column order in a multicolumn index
+    body: |
+      A B-tree on `(customer_id, created_at)` is sorted by `customer_id`, then by `created_at`
+      within each customer. It serves:
+
+      - `WHERE customer_id = 42` and `WHERE customer_id = 42 AND created_at > '2026-11-01'`;
+      - `WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 10`, with no sort.
+
+      Put **equality** columns first and the **range** or sort column last. A filter on
+      `created_at` alone cannot jump to the matches. Since PostgreSQL 18, **skip scan** can still
+      use the index then, probing each `customer_id`, but it pays off only when the leading
+      column has few distinct values.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The app runs `WHERE merchant_id = $1 AND created_at >= $2 ORDER BY created_at` on
+        `orders`. Which index serves it best?
+      hint: Equality first, then the range.
+      options:
+        - text: An index on (merchant_id, created_at)
+          correct: true
+          why: It jumps to the merchant, then reads its rows already sorted by created_at.
+        - text: An index on (created_at, merchant_id)
+          correct: false
+          why: It scans every merchant's rows in the date range and filters most of them out.
+        - text: Two indexes, one on each of the columns
+          correct: false
+          why: A bitmap can combine them, but the result still needs a separate sort.
+        - text: A hash index on merchant_id, created_at
+          correct: false
+          why: Hash indexes cover one column and equality only; they cannot serve a range or sort.
+
+  - part: learn
+    title: Partial, expression and covering indexes
+    body: |
+      Three ways to make an index smaller or more useful:
+
+      - **Partial:** index only rows that queries look for.
+        `CREATE INDEX ON orders (created_at) WHERE status = 'pending'` stays tiny when 1 % of
+        orders are pending. The query must repeat the condition.
+      - **Expression:** index a computed value.
+        `CREATE INDEX ON customers (lower(email))` serves `WHERE lower(email) = $1`.
+      - **Covering:** `INCLUDE` extra columns in the leaves.
+        `CREATE INDEX ON orders (customer_id) INCLUDE (total)` lets
+        `SELECT total ... WHERE customer_id = 42` be an **Index Only Scan**, skipping the heap
+        for pages that the visibility map marks all-visible.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Login runs `WHERE lower(email) = lower($1)` on 10 million `customers`. There is an index
+        on `email`, yet each login does a Seq Scan. What do you add?
+      hint: Does the index hold the value the query compares?
+      options:
+        - text: An index on the expression lower(email)
+          correct: true
+          why: The query compares lower(email), so only an index on that expression can serve it.
+        - text: A partial index on email for non-null rows
+          correct: false
+          why: It still holds raw email values, which the lowered comparison cannot use.
+        - text: A covering index on id INCLUDE (email)
+          correct: false
+          why: It is ordered by id, so it cannot find a row by email at all.
+        - text: A second plain B-tree index on email
+          correct: false
+          why: A copy of the existing index fails for the same reason.
+
+  - part: learn
+    title: Every index has a write cost
+    body: |
+      Each index is updated on every `INSERT`, on every `DELETE` cleanup, and on every update
+      that is not HOT. An index on a frequently changed column rules out HOT updates (lesson 1).
+      Indexes also use disk and cache.
+
+      - Find unused ones: `idx_scan = 0` in `pg_stat_user_indexes` over a full business cycle.
+      - Build on a live table with `CREATE INDEX CONCURRENTLY`: slower, but it does not block
+        writes. If it fails, it leaves an `INVALID` index to drop.
+      - Unique and primary-key indexes enforce rules; keep them even with few scans.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `payments` has 11 indexes and inserts are slow. `pg_stat_user_indexes` shows 5 of them
+        with `idx_scan = 0` over 3 months. None of the 5 is unique. What do you do?
+      hint: What does an unused index still cost?
+      options:
+        - text: Drop the 5 unused indexes, one at a time
+          correct: true
+          why: Each one is written on every insert while no query reads it.
+        - text: Rebuild all 11 indexes to make them smaller
+          correct: false
+          why: Smaller indexes still need an entry per insert; the unused ones still cost writes.
+        - text: Raise shared_buffers to cache all 11 indexes
+          correct: false
+          why: Caching helps reads. Every insert must still write to all 11 indexes.
+        - text: Mark the 5 indexes INVALID to pause them
+          correct: false
+          why: INVALID marks a failed concurrent build; it is not a pause switch you set.
+
+  - part: learn
+    title: GIN and BRIN for other shapes of data
+    body: |
+      - **GIN** (generalized inverted index) maps each element to the rows that hold it: keys in
+        `jsonb`, elements of arrays, words in full-text search. It serves `@>`, `?` and `@@`.
+        Writes are costlier; a pending list batches them.
+      - **BRIN** (block range index) stores the min and max of a column for each range of pages
+        (128 by default). It is tiny, and works when the column follows the physical order, such
+        as `created_at` on an append-only table.
+
+      A BRIN on a 2 TB `clickstream` table can be a few MB where a B-tree is tens of GB, but it
+      only skips ranges; it cannot find one row quickly.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `clickstream` is 2 TB, append-only, and queried by `event_time` ranges of a day. A
+        B-tree on `event_time` would be 60 GB. What fits better?
+      hint: Rows arrive in time order.
+      options:
+        - text: A BRIN index on event_time
+          correct: true
+          why: Time follows the physical order, so a few MB of min and max per range skips the rest.
+        - text: A GIN index on event_time
+          correct: false
+          why: GIN serves element lookups in jsonb, arrays and text, not time ranges.
+        - text: A hash index on event_time
+          correct: false
+          why: Hash indexes serve equality only, not ranges.
+        - text: A partial index on event_time
+          correct: false
+          why: It would need a fixed condition, and still be a large B-tree over the matches.
+
+  - part: see
+    title: Count the pages of one lookup
+    body: >-
+      Step through a primary-key lookup on 200 million orders. Then add `total` to the index
+      with `INCLUDE` and step again.
+    visual: pg-btree-lookup
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          The support tool runs `SELECT * FROM orders WHERE status = 'pending' ORDER BY
+          created_at LIMIT 50` every few seconds. 1 % of 200 million orders are pending. What
+          index do you add?
+        hint: Only a small, fixed subset is ever searched.
+        options:
+          - text: (created_at) WHERE status = 'pending'
+            correct: true
+            why: Tiny, already in created_at order, and the query's condition matches it.
+          - text: (status) for every order in the table
+            correct: false
+            why: It finds pending rows but they still need a sort by created_at.
+          - text: (created_at) for every order in the table
+            correct: false
+            why: It walks orders by date and filters out the 99 % that are not pending.
+          - text: BRIN on status, created_at for all rows
+            correct: false
+            why: Status does not follow the physical order, so BRIN ranges cannot skip much.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `EXPLAIN (ANALYZE, BUFFERS)` for a query on `orders` shows `Index Only Scan ... Heap
+          Fetches: 1843211`, and it is slow. What is the likely cause?
+        hint: When can an index-only scan skip the heap?
+        options:
+          - text: The visibility map is stale, so most pages need a visit
+            correct: true
+            why: Pages not marked all-visible must be checked in the heap. A vacuum updates the map.
+          - text: The index lacks the columns that the query returns
+            correct: false
+            why: Then the plan would be an Index Scan, not an Index Only Scan.
+          - text: The index is corrupt and must be rebuilt at once
+            correct: false
+            why: Heap fetches are normal behaviour for pages not known to be all-visible.
+          - text: The query uses a range, which index-only scans avoid
+            correct: false
+            why: Index-only scans serve ranges well when the pages are all-visible.
+
+      - level: 4
+        type: multi
+        prompt: >-
+          After adding 4 indexes to `inventory` to speed up reports, stock updates got 3 times
+          slower and the table bloats. Updates change `qty` and `updated_at`. What explains it?
+        hint: Check what each update must now write.
+        options:
+          - text: Indexes on qty or updated_at prevent HOT updates
+            correct: true
+            why: Changing an indexed column makes every update write new entries in every index.
+          - text: Each non-HOT update now writes 4 more index entries
+            correct: true
+            why: Every index gets an entry for the new tuple, so writes grow with the index count.
+          - text: The report indexes lock the table during updates
+            correct: false
+            why: Index maintenance takes no table lock that blocks other updates.
+          - text: Indexes force updates to rewrite the whole page
+            correct: false
+            why: Only the new tuple and index entries are written, never a whole page rewrite.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Product search filters `products.attributes` (jsonb) with `@>` on keys that vary by
+          category. There are 40,000 products, changing a few times a day. Which index fits?
+        hint: Keys vary, the table is small and read-heavy.
+        options:
+          - text: A GIN index on the attributes column
+            correct: true
+            why: >-
+              GIN indexes every key and value, so any `@>` filter can use it. Its write cost
+              hardly matters for a few changes a day.
+          - text: A B-tree index on the attributes column
+            correct: false
+            why: A B-tree compares whole jsonb values; it cannot serve containment on inner keys.
+          - text: Expression indexes on each known key
+            correct: false
+            why: Keys vary by category, so you would chase new keys with new indexes.
+          - text: A BRIN index on the attributes column
+            correct: false
+            why: BRIN keeps min and max per page range, which says nothing about inner keys.
+
+  - part: recap
+    cards:
+      - title: B-tree
+        items:
+          - 3–4 levels for hundreds of millions of rows
+          - Leaves linked in key order serve ranges and sorts
+          - 'Equality columns first, range or sort last'
+          - 'Skip scan (18+) helps when the leading column has few values'
+      - title: Scans
+        items:
+          - 'Few rows: Index Scan; some: Bitmap; many: Seq Scan'
+          - random_page_cost ~1.1 on SSD
+          - 'Index Only Scan needs all-visible pages: check Heap Fetches'
+      - title: Special indexes
+        items:
+          - "Partial: WHERE status = 'pending'"
+          - 'Expression: lower(email)'
+          - 'Covering: INCLUDE (total)'
+          - 'GIN: jsonb, arrays, text; BRIN: big append-only tables'
+      - title: Costs
+        items:
+          - Every index is written on insert and non-HOT update
+          - Drop idx_scan = 0 indexes that are not unique
+          - CREATE INDEX CONCURRENTLY on live tables

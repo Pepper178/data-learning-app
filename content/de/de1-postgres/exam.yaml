@@ -1,0 +1,309 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      A new analyst asks why `SELECT count(*) FROM orders` (80 GB) takes minutes even though
+      the result is one number. What do you explain?
+    hint: What must PostgreSQL look at to count rows?
+    options:
+      - text: It reads every page to find the visible rows
+        correct: true
+        why: There is no stored row count; every heap page (or a whole index) is read and each tuple checked for visibility.
+      - text: It sorts every row before it can count them
+        correct: false
+        why: Counting needs no sort; the time goes into reading pages.
+      - text: It locks every page so no row changes meanwhile
+        correct: false
+        why: Readers take no page locks under MVCC; a snapshot keeps the count consistent.
+      - text: It reads the WAL to count rows not yet on disk
+        correct: false
+        why: Queries read pages through shared buffers, never from the WAL.
+
+  - level: 1
+    type: single
+    prompt: >-
+      Two sessions update the same `inventory` row at the same moment. The second `UPDATE` hangs
+      until the first commits. What is happening?
+    hint: Which pairs of operations wait for each other under MVCC?
+    options:
+      - text: Writers on the same row wait for each other
+        correct: true
+        why: The second writer waits for the first to commit or roll back, then continues.
+      - text: Readers of the row block the second writer
+        correct: false
+        why: Readers never block writers under MVCC.
+      - text: Vacuum holds a lock on the row it is cleaning
+        correct: false
+        why: Vacuum does not lock rows against updates.
+      - text: The first update holds a lock on the table
+        correct: false
+        why: UPDATE locks only the rows it changes, not the whole table.
+
+  - level: 1
+    type: single
+    prompt: >-
+      You run `EXPLAIN SELECT * FROM customers WHERE id = 7` and see `rows=1`, but no `actual`
+      numbers. A teammate asks why. What do you tell them?
+    hint: Which form of EXPLAIN runs the query?
+    options:
+      - text: Plain EXPLAIN shows estimates without running it
+        correct: true
+        why: Only EXPLAIN ANALYZE executes the query and reports actual rows and times.
+      - text: The query was cached, so no actual numbers exist
+        correct: false
+        why: Caching does not hide numbers; EXPLAIN alone never runs the query.
+      - text: Actual numbers appear only for slow queries
+        correct: false
+        why: EXPLAIN ANALYZE reports them for every query, fast or slow.
+      - text: The id index hides actual counts from the plan
+        correct: false
+        why: Indexes change the plan, not what EXPLAIN reports.
+
+  - level: 2
+    type: single
+    prompt: >-
+      Disk usage of `pg_wal` jumps every few minutes, right after each checkpoint, then falls
+      slowly. Load is steady. A teammate suspects a leak. What do you say?
+    hint: What is logged on a page's first change after a checkpoint?
+    options:
+      - text: It is full page images, normal after checkpoints
+        correct: true
+        why: With full_page_writes, each page's first change after a checkpoint logs the whole page.
+      - text: It is a leak in a replication slot, growing over time
+        correct: false
+        why: A slot pins WAL steadily; it does not make a spike after every checkpoint.
+      - text: It is the checkpoint copying data files into the WAL
+        correct: false
+        why: Checkpoints write dirty pages to data files, not into the WAL.
+      - text: It is vacuum writing its dead tuple list to the WAL
+        correct: false
+        why: Vacuum's work is not tied to checkpoints and its list stays in memory.
+
+  - level: 2
+    type: single
+    prompt: >-
+      `pg_stat_user_tables` shows `inventory` with `n_dead_tup = 9000000` and `n_live_tup =
+      2000000`. Queries on it got slower over the week. Why?
+    hint: What do scans have to read?
+    options:
+      - text: Scans read pages full of dead versions they must skip
+        correct: true
+        why: Dead tuples take space on pages, so scans read more pages for the same live rows.
+      - text: The dead versions are returned and filtered by the app
+        correct: false
+        why: Invisible versions are filtered inside PostgreSQL, never sent to the app.
+      - text: Each dead version holds a lock that queries must wait on
+        correct: false
+        why: Dead tuples hold no locks; they only take space.
+      - text: The planner counts dead rows as live and picks bad plans
+        correct: false
+        why: Statistics track live rows separately; the main cost is the extra pages.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A query on `orders` filters `WHERE created_at > now() - interval '1 hour'` and uses an
+      index, but `WHERE created_at > now() - interval '1 year'` does a Seq Scan. Why?
+    hint: How many rows does each filter match?
+    options:
+      - text: A year matches a large share of rows, so a scan is cheaper
+        correct: true
+        why: With many matches, reading pages in order beats one random heap visit per row.
+      - text: The index only holds the most recent month of orders
+        correct: false
+        why: A plain index covers every row of the table.
+      - text: The interval function cannot use an index for years
+        correct: false
+        why: The filter value is computed once; the index can serve any range.
+      - text: Seq Scans are forced for ranges longer than 30 days
+        correct: false
+        why: There is no such rule; the choice comes from the estimated cost.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A batch updates `last_login` in `customers` for 3 million rows each night. The table has
+      indexes on `id`, `email` and `last_login`. Updates are slow and the table bloats. What
+      helps most?
+    hint: Which update path is cheapest, and what blocks it?
+    options:
+      - text: Drop the last_login index if nothing needs it
+        correct: true
+        why: Without an index on the changed column, and with room on the page, updates can be HOT.
+      - text: Add an index on (id, last_login) to cover them
+        correct: false
+        why: Another index on the changed column adds write work and still blocks HOT.
+      - text: Run the batch at Serializable to avoid conflicts
+        correct: false
+        why: Isolation does not change how much each update writes.
+      - text: Raise shared_buffers so the updates stay in memory
+        correct: false
+        why: Every update still writes new tuples and index entries.
+
+  - level: 3
+    type: single
+    prompt: >-
+      An app hangs mid-transaction and leaves its connection `idle in transaction` for days.
+      Autovacuum runs, but dead tuples pile up everywhere. What do you set to stop it recurring?
+    hint: Make the server end such sessions on its own.
+    options:
+      - text: idle_in_transaction_session_timeout, e.g. 10min
+        correct: true
+        why: The server ends sessions idle inside a transaction, releasing their snapshots.
+      - text: statement_timeout, e.g. 10min, for all sessions
+        correct: false
+        why: An idle session runs no statement, so a statement timeout never fires.
+      - text: autovacuum_naptime, e.g. 10s, for more vacuums
+        correct: false
+        why: More vacuums still cannot remove what the open snapshot may need.
+      - text: tcp_keepalives_idle, e.g. 10min, for all clients
+        correct: false
+        why: The hung app's connection is alive, just idle in a transaction, so keepalives succeed.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A report runs `SELECT ... WHERE lower(sku) = 'ab-123'` on `products` (40,000 rows) in
+      0.5 s, called 50 times per page view. `products` has a B-tree on `sku`. What do you add?
+    hint: Which value does the query compare?
+    options:
+      - text: A B-tree index on the expression lower(sku)
+        correct: true
+        why: The query compares lower(sku), so an index on that expression serves it directly.
+      - text: A BRIN index on sku for the whole product table
+        correct: false
+        why: SKUs do not follow the physical order, and BRIN cannot find single rows fast.
+      - text: A GIN index on sku to cover all text searches
+        correct: false
+        why: A plain GIN on text does not serve equality on lower(sku).
+      - text: A partial index on sku for non-null products
+        correct: false
+        why: It still holds raw sku values, which the lowered comparison cannot use.
+
+  - level: 4
+    type: single
+    prompt: >-
+      After a failover, the new primary keeps a replication slot named `old_standby` with
+      `active = f`. A week later `pg_wal` fills the disk and the server stops. What is the
+      root cause?
+    hint: Who confirms WAL for that slot?
+    options:
+      - text: The unused slot kept every WAL segment since failover
+        correct: true
+        why: A slot holds WAL until its consumer confirms it; no consumer means nothing is freed.
+      - text: Checkpoints stopped running after the failover
+        correct: false
+        why: Checkpoints ran, but they cannot recycle WAL that a slot still needs.
+      - text: The failover turned off WAL recycling for a week
+        correct: false
+        why: There is no such mode; the slot is what kept the WAL.
+      - text: max_wal_size was raised too high during failover
+        correct: false
+        why: It is a soft target for checkpoints, not a reason to keep a week of WAL.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A `jsonb` search on `products` became slow after a large catalogue import. `EXPLAIN
+      ANALYZE` shows `Bitmap Heap Scan (rows=40) (actual rows=21000)` on a GIN index. The import
+      finished 10 minutes ago; `last_autoanalyze` is from before it. What's the likely cause?
+    hint: Is the estimate or the index the problem?
+    options:
+      - text: Statistics predate the import, so estimates are too low
+        correct: true
+        why: Until ANALYZE runs, the planner bases estimates on the old catalogue.
+      - text: The GIN index cannot serve the jsonb filter at all
+        correct: false
+        why: The plan uses it; the problem is the 500× row misestimate.
+      - text: The import corrupted the GIN index entries for jsonb
+        correct: false
+        why: A corrupt index would give wrong results or errors, not a misestimate.
+      - text: The bitmap is lossy because work_mem is far too high
+        correct: false
+        why: A lossy bitmap comes from too little work_mem, and it does not change estimates.
+
+  - level: 4
+    type: multi
+    prompt: >-
+      Recovery after a crash took 40 minutes. The logs show `checkpoint starting: wal` every
+      30 minutes and `max_wal_size = 50GB`, `checkpoint_timeout = 1h`. Which statements are true?
+    hint: What sets the amount of WAL to replay?
+    options:
+      - text: Up to about 50 GB of WAL could need replaying
+        correct: true
+        why: max_wal_size bounds the WAL kept across checkpoints, so up to about that much can follow the redo point.
+      - text: Lower max_wal_size would shorten recovery
+        correct: true
+        why: Checkpoints would come sooner, leaving less WAL to replay after a crash.
+      - text: Raising checkpoint_timeout would shorten recovery
+        correct: false
+        why: A longer timeout allows more WAL between checkpoints, not less.
+      - text: synchronous_commit = off would shorten recovery
+        correct: false
+        why: It changes what a crash can lose, not how much WAL recovery replays.
+
+  - level: 5
+    type: single
+    prompt: >-
+      `orders` takes 2 million inserts a day, and old orders are deleted after 2 years. Daily
+      deletes of 2 million rows bloat the table and run for hours. Which design fits best?
+    hint: Make removing old data cheap and vacuum-free.
+    options:
+      - text: Partition by month and drop old partitions whole
+        correct: true
+        why: >-
+          Dropping a partition removes its files at once, with no dead tuples and no vacuum
+          work. New months start compact.
+      - text: Keep daily deletes and run VACUUM FULL every weekend
+        correct: false
+        why: The weekend rewrite locks the table for hours, and the week's deletes still bloat.
+      - text: Keep daily deletes and lower fillfactor to 70 for orders
+        correct: false
+        why: Fillfactor helps updates, not deletes, and makes the table bigger.
+      - text: Mark old orders archived with an UPDATE instead
+        correct: false
+        why: Each update writes a new version, so the table grows instead of shrinking.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Analysts run long reports on the primary and they hold back vacuum for hours. Reports
+      can be up to 1 hour stale. Which setup fits best?
+    hint: Move the long snapshots away without letting them hold the primary back.
+    options:
+      - text: A standby for reports, feedback off, with a replay delay limit
+        correct: true
+        why: >-
+          The primary's horizon is no longer held. The standby may cancel or delay a report
+          when replay conflicts, which suits slightly stale reporting.
+      - text: Keep reports on the primary and raise autovacuum workers
+        correct: false
+        why: More workers still cannot remove versions the reports may need.
+      - text: A standby for reports, with hot_standby_feedback turned on
+        correct: false
+        why: Feedback sends the reports' xmin to the primary, which holds vacuum back again.
+      - text: Run reports at Read Committed on the primary to free versions
+        correct: false
+        why: Each long statement still holds its snapshot until it ends.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A `customers` lookup by `email` must answer in under 5 ms. There are 10 million rows and
+      200 signups a minute. Emails are unique and compared case-insensitively. Which design fits?
+    hint: Enforce the rule and serve the lookup with one structure.
+    options:
+      - text: A unique index on lower(email), queried with lower()
+        correct: true
+        why: >-
+          It enforces case-insensitive uniqueness and serves the lookup in a few page reads;
+          200 inserts a minute barely notice it.
+      - text: A plain index on email and lower() checks in the app
+        correct: false
+        why: The lookup compares a different value than the index, and the app cannot enforce uniqueness.
+      - text: A hash index on email, with case folded by the app
+        correct: false
+        why: Hash indexes cannot enforce uniqueness, and every writer must fold case correctly.
+      - text: A GIN index on email to support any text matching
+        correct: false
+        why: Large and slow to update, and it cannot enforce uniqueness either.
