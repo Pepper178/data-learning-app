@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test'
 const PORT = 4173
 // The visuals gallery (/dev/visuals) exists only in the dev server.
 const DEV_PORT = 5174
+// A build with a fixture final-test bank (e2e/fixtures/final-content.ts).
+const FINAL_PORT = 4175
 // The full stack (Caddy, Keycloak, API) for the sign-in tests: scripts/e2e-auth.sh.
 const STACK_URL = process.env.STACK_URL ?? 'http://localhost:8080'
 
@@ -19,13 +21,18 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: /(gallery|auth)\.spec\.ts$/,
+      testIgnore: /(gallery|auth|final)\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'gallery',
       testMatch: /gallery\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${DEV_PORT}` },
+    },
+    {
+      name: 'final',
+      testMatch: /final\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${FINAL_PORT}` },
     },
     {
       name: 'auth',
@@ -42,6 +49,15 @@ export default defineConfig({
           url: `http://localhost:${PORT}`,
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
+        },
+        {
+          command:
+            'node e2e/fixtures/final-content.ts e2e/.final-content && ' +
+            'CONTENT_DIR=e2e/.final-content pnpm exec vite build --outDir dist-final && ' +
+            `pnpm exec vite preview --outDir dist-final --port ${FINAL_PORT} --strictPort --bypass-lock`,
+          url: `http://localhost:${FINAL_PORT}`,
+          reuseExistingServer: !process.env.CI,
+          timeout: 180_000,
         },
         {
           command: `pnpm dev --port ${DEV_PORT} --strictPort`,
