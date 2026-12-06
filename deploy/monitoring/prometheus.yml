@@ -1,0 +1,45 @@
+# Prometheus for the learn stack. __PUBLIC_URL__ is replaced at start (compose.yaml).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files: [/etc/prometheus/rules.yml]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs: [{ targets: ['localhost:9090'] }]
+
+  - job_name: api
+    metrics_path: /api/metrics
+    static_configs: [{ targets: ['api:8000'] }]
+
+  - job_name: node
+    static_configs: [{ targets: ['node-exporter:9100'] }]
+
+  - job_name: postgres
+    static_configs: [{ targets: ['postgres-exporter:9187'] }]
+
+  - job_name: cloudflared
+    static_configs: [{ targets: ['cloudflared:20241'] }]
+
+  # Checks from outside in: the public URL goes out to Cloudflare and back through the
+  # tunnel, so it also covers DNS, TLS and cloudflared.
+  - job_name: probe-public
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs:
+      - targets: ['__PUBLIC_URL__/', '__PUBLIC_URL__/api/healthz']
+    relabel_configs: &probe
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  - job_name: probe-internal
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs:
+      - targets: ['http://keycloak:9000/auth/health/ready', 'http://api:8000/api/healthz']
+    relabel_configs: *probe
