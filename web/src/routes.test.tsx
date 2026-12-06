@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 
 import { routes } from './routes'
+import { seriousViolations } from './test/axe'
 
 // Awaited act() lets React 19 finish rendering components that suspend on lazy content.
 async function renderAt(path: string) {
@@ -92,4 +93,40 @@ test('sources are grouped by syllabus', async () => {
   expect(tables[0]).not.toHaveTextContent('Linux')
   expect(tables[1]).toHaveTextContent('Linux')
   expect(tables[1]).not.toHaveTextContent('Spark')
+})
+
+test('sources list all 19 components, each linking to an https page, and no private reference', async () => {
+  await renderAt('/sources')
+  const rows = screen.getAllByRole('row').filter((r) => r.querySelector('td'))
+  expect(rows).toHaveLength(19)
+  for (const row of rows) {
+    expect(row.querySelector('a')?.getAttribute('href')).toMatch(/^https:\/\//)
+  }
+  expect(document.body.textContent).not.toMatch(/REF-|ddia/i)
+})
+
+test('every footer link opens a real page', async () => {
+  const router = await renderAt('/')
+  const footer = screen.getByRole('contentinfo')
+  const internal = [...footer.querySelectorAll('a')]
+    .map((a) => a.getAttribute('href') ?? '')
+    .filter((href) => href.startsWith('/'))
+  expect(internal).toEqual(['/sources', '/privacy', '/terms', '/account'])
+  for (const href of internal) {
+    await act(async () => {
+      await router.navigate(href)
+    })
+    expect(heading()).not.toHaveTextContent(/not found/i)
+  }
+  const external = [...footer.querySelectorAll('a[target="_blank"]')]
+  expect(external.map((a) => a.getAttribute('href'))).toEqual([
+    'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+    'https://github.com/Pepper178/data-learning-app/blob/main/LICENSE',
+  ])
+  for (const a of external) expect(a.getAttribute('rel')).toContain('noopener')
+})
+
+test.each(['/privacy', '/terms'])('%s has no serious accessibility violations', async (path) => {
+  await renderAt(path)
+  expect(await seriousViolations(document.body)).toEqual([])
 })
