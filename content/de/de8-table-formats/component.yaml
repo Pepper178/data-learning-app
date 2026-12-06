@@ -1,0 +1,64 @@
+id: de8-table-formats
+title: Iceberg table format and lakehouse
+order: 8
+source: iceberg-tdg
+summary: >-
+  How Apache Iceberg turns files in object storage into tables with atomic commits, hidden
+  partitions, snapshots and row-level changes, how catalogs let several engines share them,
+  and how to build and maintain a lakehouse on top. Checked against Iceberg 1.12 on Spark 4.1.
+lessons:
+  - de8-table-formats/01-iceberg-metadata
+  - de8-table-formats/02-partitions-and-pruning
+  - de8-table-formats/03-snapshots-and-time-travel
+  - de8-table-formats/04-row-level-changes
+  - de8-table-formats/05-catalogs-and-engines
+  - de8-table-formats/06-lakehouse
+outline:
+  - id: de8-table-formats/01-iceberg-metadata
+    title: Why table formats exist, and Iceberg's metadata tree
+    goals:
+      - Explain what breaks when a table is only a folder of files
+      - Walk the metadata tree from catalog pointer to data files
+      - Explain how one commit becomes atomic
+      - Read the snapshots and files metadata tables
+    visuals: [iceberg-commit]
+  - id: de8-table-formats/02-partitions-and-pruning
+    title: Hidden partitioning and file pruning
+    goals:
+      - Choose partition transforms such as days, bucket and truncate
+      - Explain why queries need no partition column with hidden partitioning
+      - Evolve a partition spec without rewriting old data
+      - Use column statistics and sort order to skip files
+    visuals: [iceberg-pruning]
+  - id: de8-table-formats/03-snapshots-and-time-travel
+    title: Snapshots, time travel and table maintenance
+    goals:
+      - Query and roll back to an earlier snapshot
+      - Explain why storage grows until snapshots expire
+      - Expire snapshots and remove orphan files safely
+      - Use branches to check data before it is published
+    visuals: [iceberg-snapshot-expiry]
+  - id: de8-table-formats/04-row-level-changes
+    title: Updates, deletes and MERGE
+    goals:
+      - Compare copy-on-write and merge-on-read for a workload
+      - Explain delete files and deletion vectors
+      - Compact data and delete files to keep reads fast
+      - Pick write modes for streaming and batch upserts
+    visuals: [iceberg-cow-mor]
+  - id: de8-table-formats/05-catalogs-and-engines
+    title: Catalogs, concurrent writers and many engines
+    goals:
+      - Explain what the catalog does in every commit
+      - Predict what happens when two writers commit at once
+      - Share one table between Spark, Trino and Flink
+      - Evolve a schema safely by column id
+    visuals: [iceberg-concurrent-commit]
+  - id: de8-table-formats/06-lakehouse
+    title: Designing and running a lakehouse
+    goals:
+      - Lay out storage, format, catalog and engines on your own servers
+      - Organise data in bronze, silver and gold layers
+      - Schedule compaction, expiry and orphan cleanup
+      - Decide when a lakehouse fits and when it does not
+    visuals: [lakehouse-maintenance]

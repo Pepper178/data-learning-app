@@ -10,6 +10,12 @@ import AirflowTriggerRules from './airflow-trigger-rules'
 import AirflowXcomSize from './airflow-xcom-size'
 import AirflowSensorSlots from './airflow-sensor-slots'
 import AirflowPoolSlots from './airflow-pool-slots'
+import IcebergCommit from './iceberg-commit'
+import IcebergPruning from './iceberg-pruning'
+import IcebergSnapshotExpiry from './iceberg-snapshot-expiry'
+import IcebergCowMor from './iceberg-cow-mor'
+import IcebergConcurrentCommit from './iceberg-concurrent-commit'
+import LakehouseMaintenance from './lakehouse-maintenance'
 import ParquetExplorer from './parquet-explorer'
 import PgBtreeLookup from './pg-btree-lookup'
 import PgMvccSnapshots from './pg-mvcc-snapshots'
@@ -52,6 +58,12 @@ const real = [
   ['airflow-xcom-size', AirflowXcomSize],
   ['airflow-sensor-slots', AirflowSensorSlots],
   ['airflow-pool-slots', AirflowPoolSlots],
+  ['iceberg-commit', IcebergCommit],
+  ['iceberg-pruning', IcebergPruning],
+  ['iceberg-snapshot-expiry', IcebergSnapshotExpiry],
+  ['iceberg-cow-mor', IcebergCowMor],
+  ['iceberg-concurrent-commit', IcebergConcurrentCommit],
+  ['lakehouse-maintenance', LakehouseMaintenance],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -280,4 +292,55 @@ test('airflow-data-intervals and airflow-xcom-size explain their choices', async
   expect(readout('metadata DB per day')).toBe('28.8 GB')
   render(<AirflowDataIntervals />)
   expect(screen.getAllByText(/\(empty\)/)).toHaveLength(4)
+})
+
+test('iceberg-commit: new files appear only at the pointer swap', async () => {
+  const user = userEvent.setup()
+  render(<IcebergCommit />)
+  await forward(user, 4)
+  expect(readout('files readers see')).toBe('2,400')
+  await forward(user, 1)
+  expect(readout('files readers see')).toBe('2,440')
+  expect(readout('catalog pointer')).toBe('v4.metadata.json')
+})
+
+test('iceberg-pruning: a sort order takes the day from 300 files to 1', async () => {
+  const user = userEvent.setup()
+  render(<IcebergPruning />)
+  expect(readout('files opened')).toBe('300')
+  await user.click(screen.getByRole('button', { name: 'Write ordered by user_id' }))
+  expect(readout('files opened')).toBe('1')
+})
+
+test('iceberg-snapshot-expiry: expiry bounds storage', async () => {
+  const user = userEvent.setup()
+  render(<IcebergSnapshotExpiry />)
+  expect(readout('storage for a 200 GB table')).toBe('6.0 TB')
+  await user.click(screen.getByRole('button', { name: 'Expire snapshots daily' }))
+  expect(readout('storage for a 200 GB table')).toBe('1.0 TB')
+})
+
+test('iceberg-cow-mor: merge-on-read writes little but piles up delete files', async () => {
+  const user = userEvent.setup()
+  render(<IcebergCowMor />)
+  expect(readout('written per update')).toBe('60 GB')
+  await user.click(screen.getByRole('radio', { name: 'Merge-on-read' }))
+  expect(readout('written per update')).toBe('6 MB')
+  expect(readout('delete files')).toBe('840')
+})
+
+test('iceberg-concurrent-commit: a delete on the same files fails the compaction', async () => {
+  const user = userEvent.setup()
+  render(<IcebergConcurrentCommit />)
+  await user.click(screen.getByRole('radio', { name: 'B deletes rows in 5 Dec files' }))
+  await forward(user, 3)
+  expect(readout('outcome')).toBe('A fails')
+})
+
+test('lakehouse-maintenance: compaction cuts the file count', async () => {
+  const user = userEvent.setup()
+  render(<LakehouseMaintenance />)
+  expect(readout('data files')).toBe('80,640')
+  await user.click(screen.getByRole('button', { name: 'Daily compaction' }))
+  expect(readout('data files')).toBe('336')
 })

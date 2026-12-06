@@ -151,8 +151,8 @@ export const components: readonly ComponentInfo[] = [
     id: 'de8-table-formats',
     code: 'DE8',
     syllabus: 'de',
-    title: 'Table formats and lakehouse',
-    lessonCount: 8,
+    title: 'Iceberg table format and lakehouse',
+    lessonCount: 6,
     source: {
       id: 'iceberg-tdg',
       title: 'Apache Iceberg: The Definitive Guide',

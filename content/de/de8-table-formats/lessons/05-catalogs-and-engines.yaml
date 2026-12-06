@@ -1,0 +1,250 @@
+id: de8-table-formats/05-catalogs-and-engines
+title: Catalogs, concurrent writers and many engines
+minutes: 16
+source: { id: iceberg-tdg, sections: ['ch. 5', 'ch. 6'] }
+steps:
+  - part: learn
+    title: The catalog holds the current pointer
+    body: |
+      The **catalog** maps a table name (`sales.orders`) to its current `metadata.json` and
+      performs the atomic pointer swap of each commit. Common choices:
+
+      - **REST catalog**: an HTTP service with an open API (Apache Polaris, Lakekeeper, Nessie).
+        Engines need only a URL and credentials.
+      - **Hive Metastore**: the older shared service many tools already know.
+      - **JDBC catalog**: pointers in a Postgres table; simple for small setups.
+
+      Every engine that writes a table must use **the same catalog**, or they each move their own
+      pointer and lose each other's commits.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Spark writes `orders` through a REST catalog. A teammate points Trino at the same bucket
+        with a different JDBC catalog and registers the table there. Days later, Trino misses
+        Spark's newest data. Why?
+      hint: Which pointer does each engine follow?
+      options:
+        - text: Each catalog keeps its own pointer to metadata
+          correct: true
+          why: Spark commits move the REST pointer; Trino's JDBC pointer stays old.
+        - text: Trino cannot read files that Spark wrote
+          correct: false
+          why: Both read Parquet; the pointer is the issue.
+        - text: Iceberg tables refresh only once a day
+          correct: false
+          why: A shared catalog shows commits at once.
+        - text: The bucket replicates new files slowly
+          correct: false
+          why: Both use the same bucket; the metadata pointers differ.
+
+  - part: learn
+    title: Two writers at once
+    body: |
+      Iceberg uses **optimistic concurrency**. Each writer prepares its commit based on the
+      snapshot it read. At swap time the catalog checks that the pointer has not moved:
+
+      - Not moved: the commit wins.
+      - Moved: the writer re-reads, checks that the other commit does not **conflict** with its
+        own, and retries (4 times by default, `commit.retry.num-retries`).
+
+      Two appends never conflict. A compaction and a delete that touch the **same files** do,
+      and one of them fails with `ValidationException` or `CommitFailedException`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Two Spark jobs append different days to `clickstream` at the same second. Both succeed,
+        and the data of both is there. How?
+      hint: What does the loser of the pointer swap do?
+      options:
+        - text: The second job retried on top of the first commit
+          correct: true
+          why: Appends do not conflict, so the retry simply adds its files to the new snapshot.
+        - text: Iceberg locks the table for the first job's write
+          correct: false
+          why: There is no write lock; concurrency is optimistic.
+        - text: The catalog merged both metadata files into one
+          correct: false
+          why: The catalog only swaps pointers; the writer redoes its commit.
+        - text: Each job wrote into its own branch of the table
+          correct: false
+          why: Both wrote to main; the retry handled the race.
+
+  - part: learn
+    title: Many engines, one table
+    body: |
+      A table in an open format is not owned by one engine. The same `orders` table can be:
+
+      - written by Spark batch jobs and Flink streams;
+      - queried by Trino for dashboards and DuckDB on a laptop;
+      - maintained by Spark procedures run from Airflow.
+
+      Check what each engine supports before you use a feature: format version (v3 deletion
+      vectors), merge-on-read writes, branches. A table is only as modern as the oldest engine
+      that must read it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You upgrade `orders` to format v3 for deletion vectors. The next morning, a reporting tool
+        that uses an old Iceberg library cannot open the table. What went wrong?
+      hint: What must every reader support?
+      options:
+        - text: The old library cannot read format v3 tables
+          correct: true
+          why: Every engine that reads the table must support its format version.
+        - text: Deletion vectors corrupted the data files
+          correct: false
+          why: Data files are untouched; the reader is too old.
+        - text: The upgrade changed the table's catalog
+          correct: false
+          why: Format version is in metadata; the catalog is the same.
+        - text: Only Spark can read format v3 tables yet
+          correct: false
+          why: Any engine with v3 support can read them.
+
+  - part: learn
+    title: Schema evolution by column id
+    body: |
+      Iceberg tracks columns by **id**, not by name or position. So these are safe, metadata-only
+      changes:
+
+      - add, drop, rename and reorder columns;
+      - widen types (`int` to `bigint`, `float` to `double`).
+
+      A renamed column keeps its data; a dropped and re-added column with the same name is a
+      **new** column and starts empty. Folder tables that match columns by name or position get
+      both of these wrong.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You rename `amount` to `total_amount` in the Iceberg `payments` table. A teammate fears
+        old files now return nulls for it. What happens?
+      hint: How does Iceberg match columns in old files?
+      options:
+        - text: Old rows show their values under the new name
+          correct: true
+          why: The column id is unchanged, so old files map to the renamed column.
+        - text: Old rows show nulls until the data is rewritten
+          correct: false
+          why: That happens when matching by name, which Iceberg does not do.
+        - text: The rename fails while old files use the name
+          correct: false
+          why: Renames are metadata-only and always allowed.
+        - text: Old files are rewritten with the new column name
+          correct: false
+          why: Nothing is rewritten.
+
+  - part: see
+    title: Race two commits
+    body: >-
+      Start an append and a compaction on `orders` at the same moment. Choose what each touches,
+      and see which commit wins, which retries, and which fails.
+    visual: iceberg-concurrent-commit
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          You build an on-prem lakehouse: MinIO, Spark for jobs, Trino for dashboards, Flink for
+          streams. Which catalog setup do you choose?
+        hint: All engines must share the pointers.
+        options:
+          - text: One REST catalog that all three engines use
+            correct: true
+            why: A shared catalog means every engine sees every commit.
+          - text: A separate JDBC catalog for each engine
+            correct: false
+            why: Each would keep its own pointer and miss the others' commits.
+          - text: No catalog, with paths to metadata files
+            correct: false
+            why: Without a catalog there is no atomic swap between writers.
+          - text: Spark's catalog only, Trino and Flink read files
+            correct: false
+            why: Reading files without metadata loses commits and deletes.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A nightly compaction of `orders` fails with `ValidationException: found conflicting
+          files` on nights when a GDPR delete job runs at the same time. What is happening?
+        hint: Do the two jobs touch the same files?
+        options:
+          - text: Both change the same files, so one must fail
+            correct: true
+            why: The delete removed rows from files that compaction was rewriting.
+          - text: The catalog lost the lock during the night
+            correct: false
+            why: There is no lock; the conflict check found overlapping changes.
+          - text: Compaction does not work on v2 tables
+            correct: false
+            why: It works; it failed only on conflict nights.
+          - text: The retries are set too low for compaction
+            correct: false
+            why: Retrying cannot fix a real conflict on the same files.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After `ALTER TABLE customers DROP COLUMN segment` and `ADD COLUMN segment string`, all
+          old rows show `segment` as null. A teammate calls it a bug. What do you say?
+        hint: Is the new column the same column?
+        options:
+          - text: It is a new column with a new id, so it is empty
+            correct: true
+            why: Iceberg tracks ids; the old data belonged to the dropped column.
+          - text: It is a bug; old files should map by the name
+            correct: false
+            why: Mapping by name is what Iceberg avoids on purpose.
+          - text: The data will return after the next compaction
+            correct: false
+            why: Compaction keeps the dropped column's data out.
+          - text: The column was added with a different type
+            correct: false
+            why: Same type; it is still a different column id.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Five teams want to write `orders` from different tools. Conflicts and broken reads have
+          started. You set the rules for the table. What do you decide?
+        hint: Think of one writer per concern and a shared catalog.
+        options:
+          - text: Shared catalog, one owner job per change type
+            correct: true
+            why: Fewer concurrent writers on the same files means fewer conflicts.
+          - text: Let each team write to its own copy of orders
+            correct: false
+            why: Copies drift and nobody knows which is right.
+          - text: Raise commit retries to 100 for every writer
+            correct: false
+            why: Real conflicts still fail; retries only hide contention.
+          - text: Ban all writes except a weekly full rebuild
+            correct: false
+            why: Data would be up to a week old.
+
+  - part: recap
+    cards:
+      - title: Catalog
+        items:
+          - Maps a name to the current metadata.json
+          - Performs the atomic pointer swap
+          - 'REST (Polaris, Lakekeeper, Nessie), Hive Metastore, JDBC'
+          - All engines must use the same one
+      - title: Concurrent commits
+        items:
+          - Optimistic; retry 4 times by default
+          - Appends do not conflict
+          - Changes to the same files do
+      - title: Engines
+        items:
+          - Spark, Trino, Flink, DuckDB on one table
+          - Features limited by the oldest reader
+      - title: Schema evolution
+        items:
+          - Columns tracked by id
+          - Rename, add, drop, reorder, widen safely
+          - Drop then add = a new, empty column

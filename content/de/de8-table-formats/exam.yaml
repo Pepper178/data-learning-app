@@ -1,0 +1,301 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      A teammate asks what the catalog stores for the Iceberg `orders` table. The table has
+      30,000 data files. What do you answer?
+    hint: How much does the catalog need to know?
+    options:
+      - text: One pointer to the current metadata.json file
+        correct: true
+        why: Everything else is found by following that pointer.
+      - text: The paths and sizes of all 30,000 data files
+        correct: false
+        why: Manifests list data files; the catalog does not.
+      - text: The full schema history and all snapshots
+        correct: false
+        why: Those live in metadata.json.
+      - text: A copy of every manifest file for fast reads
+        correct: false
+        why: Manifests stay in storage next to the data.
+
+  - level: 1
+    type: single
+    prompt: >-
+      The Iceberg `clickstream` table is `PARTITIONED BY (days(event_time))`. An analyst asks
+      which column to filter on to read just one day. What do you tell them?
+    hint: Which column does the transform use?
+    options:
+      - text: Filter event_time; Iceberg maps it to the day
+        correct: true
+        why: Hidden partitioning prunes from a filter on the source column.
+      - text: Filter on a separate event_date partition column
+        correct: false
+        why: The table has no such column; partitions are hidden.
+      - text: Filter on the folder name in object storage
+        correct: false
+        why: Iceberg queries never use folder names.
+      - text: Add a partition hint in a SQL comment to the query
+        correct: false
+        why: No hint is needed; the filter is enough.
+
+  - level: 1
+    type: single
+    prompt: >-
+      At 04:00 a job loaded duplicate rows into `payments`. The 03:00 snapshot is good, and no
+      writes came after the bad load. What do you run?
+    hint: Undo by moving the pointer back.
+    options:
+      - text: rollback_to_snapshot to the 03:00 snapshot
+        correct: true
+        why: The table returns to the good state without rewriting data.
+      - text: remove_orphan_files on the payments table
+        correct: false
+        why: The duplicates are committed, not orphans.
+      - text: rewrite_data_files to merge the duplicates
+        correct: false
+        why: Compaction keeps every row, duplicates included.
+      - text: expire_snapshots to drop the newest snapshot
+        correct: false
+        why: Expiry removes old snapshots, never the current one.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A job crashed halfway through writing 500 files to the Iceberg `orders` table. A Trino
+      query right after shows the table unchanged. Why?
+    hint: What makes new files visible?
+    options:
+      - text: The pointer swap never happened, so no commit
+        correct: true
+        why: Files become visible only through a committed snapshot.
+      - text: Trino hides files that are less than an hour old
+        correct: false
+        why: Trino reads what the current snapshot lists.
+      - text: Iceberg deleted the 500 files when the job crashed
+        correct: false
+        why: They stay as orphans until cleanup.
+      - text: Trino reads only compacted files from Iceberg
+        correct: false
+        why: Trino reads any committed file.
+
+  - level: 2
+    type: single
+    prompt: >-
+      The `products` table (5 MB) is rewritten hourly. After a year it uses 45 GB of storage. Why
+      is it so large?
+    hint: What keeps each hour's old files?
+    options:
+      - text: Unexpired snapshots keep every hour's files
+        correct: true
+        why: About 8,760 snapshots of 5 MB each stay until they are expired.
+      - text: Each rewrite appends rows to the old files
+        correct: false
+        why: Files are immutable; old files belong to old snapshots.
+      - text: Hourly writes fill MinIO with versioned copies
+        correct: false
+        why: The growth is Iceberg snapshots, not storage versions.
+      - text: Small tables are padded to 512 MB file size
+        correct: false
+        why: The target file size is a maximum, not padding.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A GDPR delete of one customer from the 2 TB copy-on-write `orders` table rewrites 250 GB.
+      A teammate expected a few MB. Why the difference?
+    hint: How does copy-on-write remove a row?
+    options:
+      - text: Each file holding a matching row is rewritten
+        correct: true
+        why: The customer's rows sit in many large files, and all of them are rewritten.
+      - text: Deletes in Iceberg rewrite the whole partition
+        correct: false
+        why: Only files with matching rows are rewritten.
+      - text: The delete wrote a backup of the whole table
+        correct: false
+        why: Iceberg makes no backups during a delete.
+      - text: Copy-on-write also compacts every file it reads
+        correct: false
+        why: It rewrites touched files, not all files read.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Support looks up single orders by `order_id` in the 2 TB `orders` table, partitioned by
+      `days(order_ts)`. Each lookup opens all files of the day. What do you add?
+    hint: Make each file hold a narrow range of ids.
+    options:
+      - text: A write sort order on order_id, then compact
+        correct: true
+        why: Sorted files get narrow min and max ranges, so most files are skipped.
+      - text: A partition on order_id next to the day
+        correct: false
+        why: Millions of tiny partitions would hurt every query.
+      - text: A bigger target file size for orders files
+        correct: false
+        why: Bigger files still span all ids in random order.
+      - text: More frequent snapshot expiry for orders
+        correct: false
+        why: Expiry does not change how current files are laid out.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A streaming job commits to `clickstream` every 30 seconds. After a month, queries plan
+      slowly and each day has 2,880 files. What do you schedule?
+    hint: Which procedure merges small files?
+    options:
+      - text: Hourly rewrite_data_files on recent days
+        correct: true
+        why: Compaction turns many small files into a few large ones.
+      - text: Hourly remove_orphan_files on the table
+        correct: false
+        why: The small files are committed, not orphans.
+      - text: A switch from Parquet to Avro data files
+        correct: false
+        why: The file count stays the same.
+      - text: A longer snapshot retention on the table
+        correct: false
+        why: Retention does not merge current files.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Finance wants each night's `payments` load checked before dashboards can see it. Today the
+      checks run on the live table after the load. What do you set up?
+    hint: Where can data wait before it is published?
+    options:
+      - text: Write to a branch, check, then fast-forward main
+        correct: true
+        why: Dashboards read main, which moves only after the checks pass.
+      - text: Run the checks first on yesterday's snapshot
+        correct: false
+        why: Yesterday's data says nothing about tonight's load.
+      - text: Tag each load and hide tagged snapshots
+        correct: false
+        why: Tags name snapshots; they do not hide data from main.
+      - text: Write to MinIO first, then copy the folder
+        correct: false
+        why: Copying folders brings back the folder-table problems.
+
+  - level: 4
+    type: single
+    prompt: >-
+      After `expire_snapshots`, the snapshots table is small, but the bucket barely shrank. The
+      table had months of crashed streaming writes. What explains it?
+    hint: Were the crashed writes ever in a snapshot?
+    options:
+      - text: Crashed writes left orphans that expiry skips
+        correct: true
+        why: Expiry deletes only files of expired snapshots; orphans need remove_orphan_files.
+      - text: Expiry deletes files only on its next run
+        correct: false
+        why: It deletes unreferenced files of the expired snapshots right away.
+      - text: MinIO frees deleted space only after a week
+        correct: false
+        why: The files were never deleted; they are orphans.
+      - text: The current snapshot still references them
+        correct: false
+        why: Crashed writes are never referenced.
+
+  - level: 4
+    type: single
+    prompt: >-
+      Spark writes `orders` through a REST catalog. Trino reads it through a Hive Metastore
+      where someone registered it once. Trino shows data from three weeks ago. Why?
+    hint: Which pointer does each engine follow?
+    options:
+      - text: Trino follows a pointer that never moved
+        correct: true
+        why: Spark's commits move the REST pointer; the Metastore entry is stale.
+      - text: Trino caches Iceberg tables for three weeks
+        correct: false
+        why: There is no such cache; it reads an old pointer.
+      - text: Spark writes a format that Trino cannot read
+        correct: false
+        why: Trino reads the files; it just sees an old snapshot.
+      - text: Snapshot expiry hid the newer data from Trino
+        correct: false
+        why: Expiry removes old snapshots, not new ones.
+
+  - level: 4
+    type: single
+    prompt: >-
+      Scans of a merge-on-read `customers` table slowed from 20 s to 3 minutes over a month of
+      hourly upserts. Compaction runs weekly on data files only. What do you add?
+    hint: What else piles up in merge-on-read?
+    options:
+      - text: Compaction that also applies the delete files
+        correct: true
+        why: Readers merge every delete file until compaction applies and drops them.
+      - text: More frequent expiry of old snapshots
+        correct: false
+        why: Current delete files are referenced and stay.
+      - text: A bigger target file size for the table
+        correct: false
+        why: Delete files, not data file size, slow the scans.
+      - text: A partition on customer_id for the table
+        correct: false
+        why: Millions of partitions would make it worse.
+
+  - level: 5
+    type: single
+    prompt: >-
+      `orders` gets a nightly batch of 8 million updates and is scanned by dashboards all day.
+      `sessions` gets upserts every minute and is read twice a day. You choose write modes. What
+      do you pick?
+    hint: Put the cost where it is paid least often.
+    options:
+      - text: COW on orders; MOR, compacted, on sessions
+        correct: true
+        why: One nightly rewrite keeps scans fast; minute upserts stay cheap until compaction.
+      - text: MOR for orders; COW for the sessions table
+        correct: false
+        why: Dashboards would merge deletes all day; sessions would rewrite files every minute.
+      - text: COW for both, so all reads stay fast
+        correct: false
+        why: Sessions would rewrite large files every minute.
+      - text: MOR for both, and no compaction at all
+        correct: false
+        why: Delete files would pile up and slow every read.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Auditors need `payments` as of any day in the last 90 days. The table is 1 TB and changes
+      about 2 % a day. Storage is tight. What retention do you set?
+    hint: Snapshots share unchanged files.
+    options:
+      - text: Expire snapshots older than 90 days, daily
+        correct: true
+        why: Snapshots share unchanged files, so 90 days costs about the changed data, not 90 TB.
+      - text: Keep only the latest snapshot, plus backups
+        correct: false
+        why: Auditors could not time travel; restores are slow and manual.
+      - text: Never expire any snapshots, to be safe
+        correct: false
+        why: Storage would grow forever for no audit need.
+      - text: Copy the table to a new table every night
+        correct: false
+        why: 90 full copies cost about 90 TB.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A team wants to put the checkout service's writes (500 single-row inserts a second)
+      straight into the Iceberg `orders` table, to drop Postgres. What do you decide?
+    hint: What does each Iceberg commit cost?
+    options:
+      - text: Keep Postgres for checkout; load Iceberg by CDC
+        correct: true
+        why: Postgres handles single-row writes; CDC batches them into a few commits.
+      - text: Write to Iceberg with merge-on-read mode set
+        correct: false
+        why: Each commit still writes metadata; 500 a second overwhelms it.
+      - text: Write to Iceberg and compact every 10 seconds
+        correct: false
+        why: Commits and compaction would conflict constantly.
+      - text: Write to Iceberg through several catalogs
+        correct: false
+        why: Several catalogs break the one pointer per table.
