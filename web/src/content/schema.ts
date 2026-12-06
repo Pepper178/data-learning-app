@@ -70,6 +70,15 @@ export const lessonSchema = z.strictObject({
   steps: z.array(stepSchema).min(1).max(20),
 })
 
+/** One planned lesson in a component's outline (task 12, written before the lessons). */
+export const outlineLessonSchema = z.strictObject({
+  id: text(120),
+  title: text(120),
+  goals: z.array(text(200)).min(2).max(6),
+  /** Planned See visuals; they need not exist until the lesson is written. */
+  visuals: z.array(visualId).min(1).max(3),
+})
+
 export const componentSchema = z.strictObject({
   id: text(60),
   title: text(120),
@@ -77,6 +86,7 @@ export const componentSchema = z.strictObject({
   source: text(60),
   summary: text(600),
   lessons: z.array(text(120)).max(20),
+  outline: z.array(outlineLessonSchema).max(20).optional(),
 })
 
 export const examSchema = z.strictObject({
@@ -88,9 +98,21 @@ export const labStepSchema = z.strictObject({
   purpose: text(300),
   command: text(4000),
   expected: text(8000),
+  /** The command is meant to exit non-zero (a "break it" step); scripts/lab-runner checks it. */
+  fails: z.boolean().optional(),
 })
 
+/** An image reference pinned to an exact tag (never `latest`), optionally with a digest. */
+export const pinnedImage = z
+  .string()
+  .regex(
+    /^[a-z0-9]+(?:[._/-][a-z0-9]+)*:(?!latest(?:@|$))[A-Za-z0-9_][A-Za-z0-9._-]{0,127}(?:@sha256:[a-f0-9]{64})?$/,
+    'must be an image pinned to an exact tag, e.g. postgres:17.6 (never latest)',
+  )
+
 export const labSchema = z.strictObject({
+  /** The main tool image; the first step must use it, so the learner runs the same version. */
+  image: pinnedImage,
   steps: z.array(labStepSchema).min(1).max(30),
 })
 
@@ -108,6 +130,7 @@ export type Step = z.infer<typeof stepSchema>
 export type Card = z.infer<typeof cardSchema>
 export type Lesson = z.infer<typeof lessonSchema>
 export type Component = z.infer<typeof componentSchema>
+export type OutlineLesson = z.infer<typeof outlineLessonSchema>
 export type Exam = z.infer<typeof examSchema>
 export type Lab = z.infer<typeof labSchema>
 export type Cheatsheet = z.infer<typeof cheatsheetSchema>

@@ -276,6 +276,53 @@ describe('content guide § 8 failure rules', () => {
     })
   })
 
+  test('a lab image is not pinned, or the first step does not use it', () => {
+    const step = { title: 'Start', purpose: 'Get a shell.', expected: 'ok' }
+    const latest = run({
+      [COMPONENT]: componentYaml,
+      'de/de6-spark/lab.yaml': {
+        image: 'apache/spark:latest',
+        steps: [{ ...step, command: 'docker run apache/spark:latest' }],
+      },
+    })
+    expectError(latest, { field: 'image', message: expect.stringContaining('never latest') })
+    const unused = run({
+      [COMPONENT]: componentYaml,
+      'de/de6-spark/lab.yaml': {
+        image: 'apache/spark:3.5.4',
+        steps: [{ ...step, command: 'docker run apache/spark:3.5.3' }],
+      },
+    })
+    expectError(unused, {
+      field: 'steps[0].command',
+      message: expect.stringContaining('apache/spark:3.5.4'),
+    })
+    const good = run({
+      [COMPONENT]: componentYaml,
+      'de/de6-spark/lab.yaml': {
+        image: 'apache/spark:3.5.4',
+        steps: [{ ...step, command: 'docker run apache/spark:3.5.4', fails: false }],
+      },
+    })
+    expect(good.errors.filter((e) => e.file.endsWith('lab.yaml'))).toEqual([])
+  })
+
+  test('an outline does not match the lessons list', () => {
+    const c = component()
+    const entry = {
+      title: 'Data skew',
+      goals: ['Spot skew in the Spark UI', 'Pick a fix'],
+      visuals: ['spark-skew-sim'],
+    }
+    c.outline = [{ id: 'de6-spark/06-other', ...entry }]
+    expectError(run({ [COMPONENT]: c, [LESSON]: lessonYaml }), {
+      field: 'outline',
+      message: expect.stringContaining('must match lessons'),
+    })
+    c.outline = [{ id: 'de6-spark/05-data-skew', ...entry }]
+    expect(run({ [COMPONENT]: c, [LESSON]: lessonYaml }).errors).toEqual([])
+  })
+
   test('any text contains a URL to a PDF', () => {
     const result = runLesson((l) => {
       learnAt(l, 2).body += '\nSee https://example.com/books/spark.pdf for more.'
