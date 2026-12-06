@@ -4,7 +4,7 @@
 import { parseDocument } from 'yaml'
 import type { z } from 'zod'
 
-import { checkBank, CROSS, type BankItem } from '../final/draw.ts'
+import { checkBank, CROSS, fitBlueprint, type BankItem } from '../final/draw.ts'
 import { bankQuestionId, crossQuestionId } from './ids.ts'
 import {
   bankSchema,
@@ -97,6 +97,38 @@ const PDF_URL = /\b(?:https?:\/\/|www\.)\S+?\.pdf\b/i
 // allows no tables (they do not fit 360 px), so table syntax would show as raw pipes.
 const TABLE_ROW = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/m
 const FENCE = /^\s*```[\s\S]*?^\s*```/gm
+const INLINE_CODE = /`[^`\n]*`/g
+// Fields the app renders as Markdown (lesson bodies, questions, lab purposes, card items).
+// Inline fields drop the paragraph element, so a blank line would run two paragraphs together.
+const BLOCK_MD = new Set(['body', 'purpose'])
+const INLINE_MD = new Set(['prompt', 'text', 'why', 'hint', 'items'])
+
+/**
+ * Markdown the lesson renderer cannot show (components/Markdown.tsx allows p, strong, em,
+ * code, pre, ul, ol, li, a and br): it would reach learners as raw marks or vanish. One
+ * message per problem, worded for the writer.
+ */
+export function unrenderedMarkdown(value: string, inline: boolean): string[] {
+  const text = value.replace(FENCE, '').replace(INLINE_CODE, '')
+  const out: string[] = []
+  if (TABLE_ROW.test(text))
+    out.push('has a Markdown table, which lessons do not render; use a list instead')
+  if (/^ {0,3}#{1,6}\s/m.test(text))
+    out.push('has a Markdown heading, which lessons do not render; use **bold** text or a new step')
+  if (/!\[[^\]]*\]\(/.test(text))
+    out.push('has a Markdown image, which lessons do not render; use a diagram or visual id')
+  if (/^ {0,3}>\s/m.test(text))
+    out.push('has a block quote, which lessons do not render; write it as a plain paragraph')
+  if (/^ {0,3}([-*_])(?: *\1){2,} *$/m.test(text))
+    out.push('has a horizontal rule, which lessons do not render; start a new step instead')
+  if ((text.match(/\*\*/g) ?? []).length % 2 === 1)
+    out.push('has an unclosed ** (bold), which would show as raw asterisks')
+  if (inline && /\n[ \t]*\n/.test(text))
+    out.push(
+      'has a blank line in an inline field, which runs the paragraphs together; keep it to one paragraph',
+    )
+  return out
+}
 const PATH_RE =
   /^(de|ops)\/([a-z0-9-]+)\/(component|exam|lab|cheatsheet|bank|lessons\/(\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*))\.yaml$/
 const SYLLABUS_PATH_RE = /^(de|ops)\/(final|bank-cross)\.yaml$/
@@ -480,12 +512,14 @@ export function validateContent({
           field,
           message: `links to a PDF (${m[0]}); link the official page instead`,
         })
-      if (TABLE_ROW.test(value.replace(FENCE, '')))
-        errors.push({
-          file,
-          field,
-          message: 'has a Markdown table, which lessons do not render; use a list instead',
-        })
+      const key =
+        field
+          .replace(/\[\d+\]$/, '')
+          .split('.')
+          .pop() ?? ''
+      if (BLOCK_MD.has(key) || INLINE_MD.has(key))
+        for (const message of unrenderedMarkdown(value, INLINE_MD.has(key)))
+          errors.push({ file, field, message })
     }
     docs.push({ rel, file, where, data })
   }
@@ -731,11 +765,16 @@ export function validateContent({
     })
   }
 
-  // A live final test (final.yaml exists) must fill three attempts without repeats.
+  // A live final test (final.yaml exists) with a full bank must fill three attempts
+  // without repeats. While the bank is still growing the test runs at the size the bank
+  // can fill (fitBlueprint), and one attempt of that size must be drawable.
   const finals: FinalContent[] = []
   for (const f of finalsBySyllabus.values()) {
     if (f.blueprint && f.file) {
-      const report = checkBank(f.blueprint, bankItems(f.syllabus, components, f.cross))
+      const items = bankItems(f.syllabus, components, f.cross)
+      const fitted = fitBlueprint(f.blueprint, items)
+      const report =
+        fitted === f.blueprint ? checkBank(f.blueprint, items) : checkBank(fitted, items, 1)
       for (const message of report.problems) errors.push({ file: f.file, field: '', message })
     }
     finals.push({

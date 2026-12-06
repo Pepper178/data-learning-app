@@ -4,7 +4,8 @@ import { Link, useNavigate } from 'react-router'
 import { componentsOf, getSyllabus, lessonsOf, type SyllabusId } from '../content/syllabus'
 import { finalBundle, finalSummary } from '../final/bundle'
 import { formatDate } from '../final/format'
-import { newAttempt, openAttempt } from '../final/scoring'
+import { fitBlueprint } from '../final/draw'
+import { bankItems, newAttempt, openAttempt } from '../final/scoring'
 import { useProgress, useProgressState } from '../progress/context'
 import type { FinalAttempt } from '../progress/state'
 
@@ -78,13 +79,23 @@ function LiveFinal({ syllabus }: { syllabus: SyllabusId }) {
   }
 
   if (!blueprint) return null
+  const size = fitBlueprint(blueprint, bankItems(bundle)).questions
+  const growing = size < blueprint.questions || bundle.questions.length < BANK_TARGET
   return (
     <>
       <p className="page__lead">
-        {blueprint.questions} real-case questions drawn fresh for every attempt, from warm-up to
-        design decisions. No time limit. You see which answers were right, and why, only after you
-        submit. Pass mark: {blueprint.passPercent}%.
+        {size} real-case questions drawn fresh for every attempt, from warm-up to design decisions.
+        No time limit. You see which answers were right, and why, only after you submit. Pass mark:{' '}
+        {blueprint.passPercent}%.
       </p>
+      {growing && (
+        <p className="final__growing">
+          The question bank is still growing: <strong>{bundle.questions.length}</strong> of{' '}
+          {BANK_TARGET} questions are written, from the components that are ready. Each new
+          component adds questions, until a test has {blueprint.questions} and every retake is a
+          different test.
+        </p>
+      )}
       {done < lessons.length && (
         <p className="final__advice">
           Recommended: finish the lessons first ({done} of {lessons.length} done). The test is open

@@ -5,6 +5,7 @@ import {
   CROSS,
   drawFinal,
   DrawError,
+  fitBlueprint,
   quotas,
   seededRandom,
   seenFrom,
@@ -189,5 +190,57 @@ describe('checkBank', () => {
     expect(report.ok).toBe(false)
     expect(report.problems).toContain('c1: 14 bank questions; 3 attempts need about 15')
     expect(report.problems).toContain('cross-topic: 1 questions; 3 attempts need 30')
+  })
+})
+
+describe('fitBlueprint (a bank that is still growing)', () => {
+  /** `n` questions per component with the DE component mix 2/3/4/3/2 per 14. */
+  const growing = (components: number): BankItem[] =>
+    Array.from({ length: components }, (_, c) =>
+      [2, 3, 4, 3, 2].flatMap((count, l) =>
+        Array.from({ length: count }, (_, k) => ({
+          id: `c${c}/bank#l${l + 1}-${k}`,
+          group: `c${c}`,
+          level: l + 1,
+        })),
+      ),
+    ).flat()
+
+  test('a full bank keeps the blueprint as it is', () => {
+    const bank = makeBank({ components: 10, perComponent: 12, cross: 30 })
+    expect(fitBlueprint(BLUEPRINT, bank)).toBe(BLUEPRINT)
+  })
+
+  test('two components: the test is the whole bank of 28, without cross-topic questions', () => {
+    const bank = growing(2)
+    const fitted = fitBlueprint(BLUEPRINT, bank)
+    expect(fitted).toEqual({ questions: 28, levels: [4, 6, 8, 6, 4], cross: 0 })
+    const ids = drawFinal(fitted, bank, new Map(), seededRandom('two'))
+    expect(new Set(ids).size).toBe(28)
+    const levels = ids.map((id) => bank.find((i) => i.id === id)?.level ?? 0)
+    expect(levels).toEqual([...levels].sort())
+  })
+
+  test('four components (56 questions): 50 questions with the full level mix', () => {
+    const bank = growing(4)
+    const fitted = fitBlueprint(BLUEPRINT, bank)
+    expect(fitted).toEqual({ questions: 50, levels: [5, 10, 15, 12, 8], cross: 0 })
+    for (const seed of ['a', 'b', 'c', 'd']) {
+      const ids = drawFinal(fitted, bank, new Map(), seededRandom(seed))
+      expect(new Set(ids).size).toBe(50)
+      const mix = [1, 2, 3, 4, 5].map(
+        (l) => ids.filter((id) => bank.find((i) => i.id === id)?.level === l).length,
+      )
+      expect(mix).toEqual([5, 10, 15, 12, 8])
+    }
+  })
+
+  test('levels the bank lacks are filled from the levels it has', () => {
+    const bank = growing(3).filter((i) => i.level !== 5)
+    const fitted = fitBlueprint(BLUEPRINT, bank)
+    expect(fitted.questions).toBe(36)
+    expect(fitted.levels[4]).toBe(0)
+    expect(fitted.levels.reduce((a, b) => a + b, 0)).toBe(36)
+    expect(checkBank(fitted, bank, 1).ok).toBe(true)
   })
 })
