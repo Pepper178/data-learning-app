@@ -182,6 +182,58 @@ const DEVIATION_COST = 100
 const LEVELS = [1, 2, 3, 4, 5] as const
 
 /**
+ * The blueprint the bank can fill today. While the bank is still growing (content guide
+ * § 3.5 asks for 150 questions), an attempt takes as many questions as the bank holds, up
+ * to the blueprint's count: the level mix is scaled down and capped at what each level
+ * has, and cross-topic questions at what the cross-topic bank has. A full bank returns
+ * the blueprint unchanged.
+ */
+export function fitBlueprint(blueprint: Blueprint, bank: readonly BankItem[]): Blueprint {
+  const crossHave = bank.filter((i) => i.group === CROSS).length
+  const cross = Math.min(blueprint.cross, crossHave)
+  const have = LEVELS.map((l) => bank.filter((i) => i.level === l).length)
+  const questions = Math.min(
+    blueprint.questions,
+    bank.length - (crossHave - cross),
+    have.reduce((a, b) => a + b, 0),
+  )
+  const fits = LEVELS.every((l) => (blueprint.levels[l - 1] ?? 0) <= (have[l - 1] ?? 0))
+  if (questions === blueprint.questions && cross === blueprint.cross && fits) return blueprint
+
+  // Largest remainder over the blueprint's mix, then capped at what each level has; any
+  // shortfall goes to the levels with questions to spare, nearest to the mix first.
+  const total = blueprint.levels.reduce((a, b) => a + b, 0) || 1
+  const exact = LEVELS.map((l) => ((blueprint.levels[l - 1] ?? 0) * questions) / total)
+  const levels = exact.map(Math.floor)
+  const byRemainder = LEVELS.map((_, i) => i).sort(
+    (a, b) => (exact[b] ?? 0) - (levels[b] ?? 0) - ((exact[a] ?? 0) - (levels[a] ?? 0)),
+  )
+  let left = questions - levels.reduce((a, b) => a + b, 0)
+  for (const i of byRemainder) {
+    if (left <= 0) break
+    levels[i] = (levels[i] ?? 0) + 1
+    left--
+  }
+  for (const i of LEVELS.map((_, k) => k)) {
+    const over = (levels[i] ?? 0) - (have[i] ?? 0)
+    if (over > 0) {
+      levels[i] = have[i] ?? 0
+      left += over
+    }
+  }
+  while (left > 0) {
+    const spare = LEVELS.map((_, k) => k)
+      .filter((k) => (levels[k] ?? 0) < (have[k] ?? 0))
+      .sort((a, b) => (exact[b] ?? 0) - (levels[b] ?? 0) - ((exact[a] ?? 0) - (levels[a] ?? 0)))
+    const k = spare[0]
+    if (k === undefined) break
+    levels[k] = (levels[k] ?? 0) + 1
+    left--
+  }
+  return { questions: questions - left, levels, cross }
+}
+
+/**
  * The question ids of one attempt, in display order. Throws DrawError when the bank
  * cannot meet the blueprint at all (repeats are allowed when unseen ones run out).
  */
@@ -191,6 +243,18 @@ export function drawFinal(
   seen: SeenHistory,
   random: () => number,
 ): string[] {
+  // A bank no larger than one attempt (while it is still growing) is the whole test.
+  if (
+    bank.length === blueprint.questions &&
+    blueprint.cross === bank.filter((i) => i.group === CROSS).length
+  ) {
+    return LEVELS.flatMap((l) =>
+      shuffled(
+        bank.filter((i) => i.level === l),
+        random,
+      ).map((i) => i.id),
+    )
+  }
   const groups = groupsOf(bank)
   // Recency rank of every seen question: the least recently seen gets 1.
   const seenTimes = [...new Set(bank.flatMap((i) => seen.get(i.id) ?? []))].sort()

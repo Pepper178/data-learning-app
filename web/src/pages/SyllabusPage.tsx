@@ -102,7 +102,9 @@ export function SyllabusPage({ syllabus }: { syllabus: SyllabusId }) {
 }
 
 function FinalCard({ syllabus }: { syllabus: SyllabusId }) {
-  const live = finalSummary(syllabus).live
+  const { live, bankSize } = finalSummary(syllabus)
+  // While the bank grows, a test holds every question written so far (up to 50).
+  const size = Math.min(50, bankSize)
   return (
     <section className="continue final-card" aria-labelledby="final-card-title">
       <div>
@@ -111,7 +113,9 @@ function FinalCard({ syllabus }: { syllabus: SyllabusId }) {
           Final test
         </h2>
         <p className="muted">
-          50 real-case questions, drawn fresh for every attempt.{live ? '' : ' Coming soon.'}
+          {live && size < 50
+            ? `${size} real-case questions for now, from the components written so far.`
+            : `50 real-case questions, drawn fresh for every attempt.${live ? '' : ' Coming soon.'}`}
         </p>
       </div>
       <Link className="btn" to={`/${syllabus}/final`}>

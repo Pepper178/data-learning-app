@@ -1,0 +1,4 @@
+questions: 50
+levels: [5, 10, 15, 12, 8]
+cross: 10
+passPercent: 70

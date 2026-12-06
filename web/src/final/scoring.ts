@@ -2,7 +2,7 @@
 import type { Question } from '../content/schema'
 import { optionOrder } from '../player/shuffle'
 import type { FinalAttempt, FinalScore, NewFinal } from '../progress/state'
-import { CROSS, drawFinal, seededRandom, seenFrom, type BankItem } from './draw'
+import { CROSS, drawFinal, fitBlueprint, seededRandom, seenFrom, type BankItem } from './draw'
 import type { FinalBundle, FinalQuestion } from './types'
 
 /** The bank as the draw sees it. */
@@ -16,7 +16,7 @@ export function bankItems(bundle: FinalBundle): BankItem[] {
 }
 
 /**
- * A new attempt: 50 questions drawn fresh (unseen first, given the learner's earlier
+ * A new attempt: up to 50 questions (what the bank can fill) drawn fresh (unseen first, given the learner's earlier
  * attempts in this syllabus) and a shuffled option order for each.
  */
 export function newAttempt(
@@ -27,7 +27,8 @@ export function newAttempt(
   if (!bundle.blueprint) throw new Error('This final test is not available yet.')
   const random = seededRandom(id)
   const earlier = Object.values(finals).filter((a) => a.syllabus === bundle.syllabus)
-  const ids = drawFinal(bundle.blueprint, bankItems(bundle), seenFrom(earlier), random)
+  const bank = bankItems(bundle)
+  const ids = drawFinal(fitBlueprint(bundle.blueprint, bank), bank, seenFrom(earlier), random)
   const byId = new Map(bundle.questions.map((q) => [q.id, q]))
   return {
     id,

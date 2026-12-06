@@ -403,19 +403,33 @@ describe('content guide § 8 failure rules', () => {
       })
     })
 
-    test('a live final test fails when the bank cannot fill three attempts', () => {
+    test('a growing bank runs a smaller test and passes', () => {
       const result = run({
         [COMPONENT]: componentYaml,
         [BANK]: { questions: [bankQ('a', 1), bankQ('b', 2)] },
         'de/bank-cross.yaml': { questions: [bankQ('x', 3)] },
         'de/final.yaml': { questions: 50, levels: [5, 10, 15, 12, 8], cross: 10, passPercent: 70 },
       })
+      expect(result.errors).toEqual([])
+    })
+
+    test('a bank big enough for one full test must fill three attempts', () => {
+      const mix = [5, 10, 15, 12, 8]
+      const component = mix.flatMap((n, l) =>
+        Array.from({ length: n }, (_, k) => bankQ(`c${l + 1}-${k}`, l + 1)),
+      )
+      const cross = Array.from({ length: 10 }, (_, k) => bankQ(`x${k}`, 3))
+      const result = run({
+        [COMPONENT]: componentYaml,
+        [BANK]: { questions: component },
+        'de/bank-cross.yaml': { questions: cross },
+        'de/final.yaml': { questions: 50, levels: mix, cross: 10, passPercent: 70 },
+      })
       expectError(result, {
         file: 'content/de/final.yaml',
-        message: 'de6-spark: 2 bank questions; 3 attempts need about 120',
+        message: 'de6-spark: 50 bank questions; 3 attempts need about 120',
       })
-      expectError(result, { message: 'cross-topic: 1 questions; 3 attempts need 30' })
-      expectError(result, { message: 'level 1: 1 questions; 3 attempts need 15' })
+      expectError(result, { message: 'cross-topic: 10 questions; 3 attempts need 30' })
     })
 
     test('a live final test passes with a big enough bank', () => {
@@ -461,6 +475,33 @@ test('a Markdown table is rejected, but pipes in code are fine', () => {
   })
   const code = runLesson((l) => {
     learnAt(l, 0).body += '\n\n```text\n| a | b |\n|---|---|\n```\n'
+  })
+  expect(code.errors).toEqual([])
+})
+
+test.each([
+  ['## Heading', 'has a Markdown heading'],
+  ['![orders](orders.png)', 'has a Markdown image'],
+  ['> quoted', 'has a block quote'],
+  ['---', 'has a horizontal rule'],
+  ['**bold', 'has an unclosed ** (bold)'],
+])('Markdown the renderer drops is rejected: %s', (md, start) => {
+  const result = runLesson((l) => {
+    learnAt(l, 0).body += `\n\n${md}\n`
+  })
+  expect(result.errors.map((e) => e.message).some((m) => m.startsWith(start))).toBe(true)
+})
+
+test('a blank line in an inline field is rejected, but not in a body or code', () => {
+  const inline = runLesson((l) => {
+    const check = learnAt(l, 0).check
+    if (check) check.prompt = 'First paragraph.\n\nSecond paragraph.'
+  })
+  expect(inline.errors.map((e) => e.message)).toContainEqual(
+    'has a blank line in an inline field, which runs the paragraphs together; keep it to one paragraph',
+  )
+  const code = runLesson((l) => {
+    learnAt(l, 0).body += '\n\n```text\n## not a heading\n> not a quote\n```\n\nThen `**` in code.'
   })
   expect(code.errors).toEqual([])
 })
