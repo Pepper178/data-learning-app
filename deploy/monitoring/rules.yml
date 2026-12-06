@@ -1,0 +1,80 @@
+groups:
+  - name: learn
+    rules:
+      - alert: SiteDown
+        expr: probe_success{job="probe-public"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Public check failing: {{ $labels.instance }}'
+
+      - alert: ApiDown
+        expr: up{job="api"} == 0 or probe_success{job="probe-internal", instance=~".*api.*"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: 'API is down'
+
+      - alert: KeycloakDown
+        expr: probe_success{job="probe-internal", instance=~".*keycloak.*"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Keycloak (sign-in) is not ready'
+
+      - alert: ApiErrorRate
+        expr: |
+          sum(rate(api_requests_total{status=~"5.."}[5m]))
+            / sum(rate(api_requests_total[5m])) > 0.02
+          and sum(rate(api_requests_total[5m])) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'API 5xx rate above 2% ({{ $value | humanizePercentage }})'
+
+      - alert: DiskAlmostFull
+        expr: |
+          1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs", mountpoint=~"/|/data"}
+            / node_filesystem_size_bytes > 0.80
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Disk {{ $labels.mountpoint }} is {{ $value | humanizePercentage }} full'
+
+      - alert: BackupMissing
+        expr: |
+          time() - learn_backup_last_success_timestamp_seconds > 26 * 3600
+          or absent_over_time(learn_backup_last_success_timestamp_seconds[26h])
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: 'No successful backup in the last 26 hours'
+
+      - alert: BackupOffsiteMissing
+        # 0 = never copied (R2 not configured yet): also an alert.
+        expr: time() - learn_backup_offsite_last_success_timestamp_seconds > 26 * 3600
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'No backup copied to R2 in the last 26 hours'
+
+      - alert: TunnelDown
+        expr: up{job="cloudflared"} == 0 or cloudflared_tunnel_ha_connections < 1
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Cloudflare Tunnel has no connection'
+
+      - alert: CertificateExpiringSoon
+        expr: probe_ssl_earliest_cert_expiry{job="probe-public"} - time() < 14 * 86400
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: 'TLS certificate for {{ $labels.instance }} expires in under 14 days'
+
+      - alert: MonitoringTargetDown
+        expr: up{job=~"node|postgres"} == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Monitoring target {{ $labels.job }} is down'
