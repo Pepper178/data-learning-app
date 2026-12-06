@@ -294,7 +294,7 @@ questions:
         why: The asset fires when orders is done; a deferrable sensor waits for the outside file.
       - text: Asset schedules on both orders and fx_rates
         correct: false
-        why: Airflow never records an event for a file dropped outside it.
+        why: Nothing reports a file dropped outside Airflow, so that asset never updates.
       - text: Keep the 09:00 cron and add 6 hourly retries
         correct: false
         why: It still guesses, holds slots in retries and reports late.

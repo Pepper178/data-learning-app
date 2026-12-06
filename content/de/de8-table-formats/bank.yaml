@@ -193,7 +193,8 @@ questions:
     type: single
     prompt: >-
       A 6-hour Spark report on `orders` fails with `FileNotFoundException` on nights when an
-      hourly maintenance task runs `expire_snapshots` with `retain_last => 1`. Why?
+      hourly maintenance task runs `expire_snapshots` with `older_than` one hour ago and
+      `retain_last => 1`. Why?
     hint: Which snapshot was the report reading?
     options:
       - text: Its snapshot expired mid-run and files went away

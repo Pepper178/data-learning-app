@@ -193,10 +193,10 @@ questions:
     type: single
     prompt: >-
       Tasks of `inventory_sync` stay `scheduled` for an hour while 30 worker slots are free.
-      The UI shows its pool `erp_api` with 2 slots, both used by a sensor in poke mode. Why?
+      The UI shows its pool `erp_api` with 2 slots, both held by sensors in poke mode. Why?
     hint: Which limit is full?
     options:
-      - text: The poking sensor holds both pool slots
+      - text: The poking sensors hold both pool slots
         correct: true
         why: Tasks in the erp_api pool wait until a pool slot frees up.
       - text: The worker queue is broken and drops tasks
