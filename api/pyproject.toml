@@ -1,7 +1,8 @@
 [project]
 name = "api"
 version = "0.1.0"
-description = "Add your description here"
+description = "Pepper Learn API: progress, review queue, account export and deletion"
+license = "Apache-2.0"
 readme = "README.md"
 authors = [
     { name = "Pepper178", email = "279889779+Pepper178@users.noreply.github.com" }

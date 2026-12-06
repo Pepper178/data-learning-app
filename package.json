@@ -1,6 +1,7 @@
 {
   "name": "data-learning-app",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "engines": {
