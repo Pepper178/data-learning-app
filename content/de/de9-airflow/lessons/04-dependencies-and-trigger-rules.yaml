@@ -1,0 +1,259 @@
+id: de9-airflow/04-dependencies-and-trigger-rules
+title: Dependencies, trigger rules and branching
+minutes: 17
+source: { id: airflow-pipelines-2e, sections: ['ch. 5'] }
+steps:
+  - part: learn
+    title: A task runs when its trigger rule is met
+    body: |
+      `extract >> transform >> load` sets the order. Whether `load` runs depends on its
+      **trigger rule**, checked against the states of its direct upstream tasks.
+
+      - `all_success` (default): every upstream succeeded.
+      - `all_done`: every upstream finished, whatever the result. Good for cleanup.
+      - `one_failed`: at least one upstream failed. Good for an alert task.
+      - `none_failed`: no upstream failed; skipped ones are fine.
+      - `none_failed_min_one_success`: as above, and at least one succeeded.
+      - `always`: run no matter what.
+
+      When the rule can no longer be met, the task becomes `upstream_failed` or `skipped`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A DAG creates a temporary table, loads `orders` into it, then drops it with a
+        `cleanup` task. When the load fails, the temp table is left behind. Which trigger rule
+        does `cleanup` need?
+      hint: Cleanup should run whatever happened before it.
+      options:
+        - text: all_done, to run after the load in any state
+          correct: true
+          why: all_done waits for upstreams to finish, whether they failed or not.
+        - text: all_success, the default rule for every task
+          correct: false
+          why: That is why cleanup was skipped; the load did not succeed.
+        - text: one_success, to run when any task succeeds
+          correct: false
+          why: If the only upstream fails, one_success is never met.
+        - text: none_skipped, to run unless a task skipped
+          correct: false
+          why: It runs only if no upstream skipped; it is not about cleanup.
+
+  - part: learn
+    title: Branching and the skip that spreads
+    body: |
+      A **branch** task (`@task.branch`) returns the id of the task to follow; the other
+      direct downstream tasks are **skipped**. With the default rule, a skip spreads: a task
+      whose upstream was skipped is skipped too.
+
+      So a task where branches meet again (a **join**) must not use `all_success`:
+
+      ```python
+      @task(trigger_rule="none_failed_min_one_success")
+      def publish(): ...
+      ```
+
+      It then runs when the chosen branch succeeds and the other was skipped.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A branch picks `full_load` on Sundays and `delta_load` on other days. Both lead to
+        `publish`, which is skipped every day. Why?
+      hint: What state does the unchosen branch end in?
+      options:
+        - text: The unchosen branch skips, and all_success follows
+          correct: true
+          why: The default rule needs every upstream to succeed; a skipped one spreads the skip.
+        - text: The branch task returned the wrong task id
+          correct: false
+          why: One load runs each day, so the branch returns a valid id.
+        - text: publish needs depends_on_past to be turned on
+          correct: false
+          why: depends_on_past is about yesterday's run, not the branch.
+        - text: Both branches failed, so publish was skipped
+          correct: false
+          why: Failed upstreams make publish upstream_failed, not skipped.
+
+  - part: learn
+    title: Fan out with dynamic task mapping
+    body: |
+      When the list of work is known only at run time (the merchants that sent files today),
+      use **dynamic task mapping**:
+
+      ```python
+      files = list_new_files()
+      load.expand(path=files)
+      ```
+
+      Airflow creates one **mapped task instance** per item when the upstream finishes. Each
+      retries on its own, and the UI shows them as `load [0]`, `load [1]` and so on.
+
+      Limits: at most 1,024 items by default (`max_map_length`). Use
+      `max_active_tis_per_dagrun` to cap how many run at once.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A DAG loads one file per merchant. A teammate builds the task list at the top level
+        from a directory listing, and new merchants appear only after the next parse. What fits?
+      hint: When should the list be read?
+      options:
+        - text: Map a load task over a list made at run time
+          correct: true
+          why: expand creates one instance per file found during the run.
+        - text: Lower the parse interval so new files show up sooner
+          correct: false
+          why: It still builds tasks at parse time, and parses cost more.
+        - text: Create 1,024 load tasks up front and skip spares
+          correct: false
+          why: That clutters every run and still has a fixed upper limit.
+        - text: Load every merchant file in one task, in a loop
+          correct: false
+          why: One failure would rerun them all; mapping retries each file alone.
+
+  - part: learn
+    title: Waiting on yesterday with depends_on_past
+    body: |
+      `depends_on_past=True` makes a task wait until **the same task in the previous run**
+      succeeded (or was skipped). It fits loads where each day builds on the day before, such
+      as a running balance.
+
+      The cost: one failed day blocks every later day until someone fixes it, and backfills
+      must run in order. Use it only when the order truly matters; otherwise, make each run
+      independent.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A DAG that loads independent daily `clickstream` partitions has `depends_on_past=True`.
+        One day failed on Monday; on Friday, nothing since Monday has loaded. Why?
+      hint: What does each later run wait for?
+      options:
+        - text: Each run waits for yesterday's task to succeed
+          correct: true
+          why: Monday's failure blocks Tuesday, which blocks Wednesday, and so on.
+        - text: The scheduler pauses a DAG after its first failure
+          correct: false
+          why: Airflow does not pause on one failure by default.
+        - text: The workers are still retrying Monday's task
+          correct: false
+          why: Retries end after the set count; the block is from depends_on_past.
+        - text: Catchup is off, so missed days are dropped
+          correct: false
+          why: The runs exist; their tasks wait on the day before.
+
+  - part: see
+    title: Watch trigger rules decide
+    body: >-
+      Set each upstream task to success, failed or skipped, then pick a trigger rule for the
+      downstream task. See whether it runs, skips or becomes upstream_failed.
+    visual: airflow-trigger-rules
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          You want a Slack alert task that fires only when any of 5 load tasks fails, and stays
+          quiet otherwise. Which trigger rule do you give it?
+        hint: It should run as soon as there is a failure.
+        options:
+          - text: one_failed on the alert task
+            correct: true
+            why: It runs once any upstream fails; with no failure it is skipped.
+          - text: all_failed on the alert task
+            correct: false
+            why: It would fire only if all 5 loads failed.
+          - text: all_done on the alert task
+            correct: false
+            why: It would run every night, failure or not.
+          - text: always on the alert task
+            correct: false
+            why: It would alert even on nights with no failure.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `load_eu` fails. Downstream, `report` (default rule) shows `upstream_failed` and
+          `cleanup` (all_done) ran. The on-call engineer asks why `report` never ran. What do you
+          explain?
+        hint: What does the default rule need?
+        options:
+          - text: Its all_success rule cannot be met after a failure
+            correct: true
+            why: An upstream failed, so report is marked upstream_failed instead of running.
+          - text: cleanup removed the data that report needed
+            correct: false
+            why: report was never started; cleanup did not stop it.
+          - text: The scheduler skips tasks after any DAG failure
+            correct: false
+            why: Each task is decided by its own trigger rule.
+          - text: report ran out of retries before it could start
+            correct: false
+            why: Retries apply to failed runs of a task; report never ran.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A DAG with `load.expand(path=files)` parses fine. On a day with 3,000 new files, the
+          upstream task fails: `pushed value is too large to map as a downstream's dependency`. Why?
+        hint: How many mapped instances are allowed by default?
+        options:
+          - text: The list passed the 1,024-item mapping limit
+            correct: true
+            why: max_map_length defaults to 1,024, so 3,000 items fail the mapping.
+          - text: The files were too large for XCom to store
+            correct: false
+            why: XCom held the list of paths, not the files.
+          - text: Mapped tasks cannot run more than 16 at once
+            correct: false
+            why: Concurrency limits queue instances; they do not fail the mapping.
+          - text: The task returned a dict instead of a list
+            correct: false
+            why: The error names the length, not the type.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A finance DAG computes a running account balance per day; each day uses the day
+          before. Another team wants faster backfills by running days in parallel. What do you
+          decide?
+        hint: Can day N be right without day N−1?
+        options:
+          - text: Keep depends_on_past; days must run in order
+            correct: true
+            why: Each balance needs the previous day, so parallel days would be wrong.
+          - text: Remove depends_on_past to run days in parallel
+            correct: false
+            why: Days would read balances that are not computed yet.
+          - text: Run the backfill with run_backwards for speed
+            correct: false
+            why: Backwards breaks the order, and it is not allowed with depends_on_past.
+          - text: Raise max_active_runs so more days run at once
+            correct: false
+            why: The days still wait on each other; more slots change nothing.
+
+  - part: recap
+    cards:
+      - title: Trigger rules
+        items:
+          - 'all_success: default'
+          - 'all_done: cleanup'
+          - 'one_failed: alerts'
+          - 'none_failed_min_one_success: joins after a branch'
+      - title: Branching
+        items:
+          - '@task.branch returns the task id to follow'
+          - The other branch is skipped
+          - Skips spread under all_success
+      - title: Dynamic mapping
+        items:
+          - '`task.expand(arg=list)` at run time'
+          - 'Up to 1,024 items by default'
+          - '`max_active_tis_per_dagrun` caps parallel instances'
+      - title: depends_on_past
+        items:
+          - Waits for the same task in the previous run
+          - One failure blocks all later runs
+          - Only when days build on each other

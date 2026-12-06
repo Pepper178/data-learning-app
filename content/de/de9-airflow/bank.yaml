@@ -1,0 +1,296 @@
+questions:
+  - id: parse-loop-api-calls
+    level: 1
+    type: single
+    prompt: >-
+      A partner says your Airflow server calls their status API every 30 seconds, all day. The
+      only call is in a DAG file, at the top level. Why so often?
+    hint: When does top-level code run?
+    options:
+      - text: The DAG processor runs it on every parse
+        correct: true
+        why: Top-level code runs each time the file is parsed, about every 30 seconds.
+      - text: The scheduler polls each API in its loop
+        correct: false
+        why: The scheduler does not call your APIs; your file does.
+      - text: The DAG has a sensor poking every 30 s
+        correct: false
+        why: The call is at the top level, not in a sensor.
+      - text: The UI refreshes the DAG page every 30 s
+        correct: false
+        why: The UI reads the stored DAG, not the file.
+
+  - id: retries-default
+    level: 1
+    type: single
+    prompt: >-
+      A new DAG's extract task failed once on a network blip and the whole run failed. Nobody
+      set retries. A teammate expected Airflow to retry. What happened?
+    hint: What is the default number of retries?
+    options:
+      - text: Tasks retry 0 times unless you set retries
+        correct: true
+        why: default_task_retries is 0, so one failure fails the task.
+      - text: Airflow retries only tasks that time out
+        correct: false
+        why: Retries apply to any failure, but only when set.
+      - text: The retry ran but hit the same blip again
+        correct: false
+        why: With retries at 0, no retry ran.
+      - text: Retries apply only to sensors by default
+        correct: false
+        why: Sensors and other tasks share the same default of 0.
+
+  - id: interval-template
+    level: 2
+    type: single
+    prompt: >-
+      A run loads `orders` for 4 Dec and its log shows `data_interval_start = 2026-12-04
+      02:00`, `data_interval_end = 2026-12-05 02:00`. A rerun next week uses which window?
+    hint: Is the interval tied to the run or to the clock?
+    options:
+      - text: The same window, 4 Dec 02:00 to 5 Dec 02:00
+        correct: true
+        why: The interval belongs to the run, so reruns load the same rows.
+      - text: The window from next week's rerun time
+        correct: false
+        why: The clock does not change a run's interval.
+      - text: An empty window, since the run is old
+        correct: false
+        why: Old runs keep their intervals.
+      - text: The window from the last run to the rerun
+        correct: false
+        why: Intervals are fixed per run, not stretched to now.
+
+  - id: branch-join-skip
+    level: 2
+    type: single
+    prompt: >-
+      A branch picks `small_refresh` or `full_refresh`. The `notify` task after both is always
+      skipped. It uses the default trigger rule. What is going on?
+    hint: What happens to the branch that is not chosen?
+    options:
+      - text: The unchosen branch skips, and that skip spreads
+        correct: true
+        why: all_success needs every upstream to succeed, so a skipped one skips notify.
+      - text: The branch task returned no id, so all skipped
+        correct: false
+        why: One refresh runs each time, so the branch returned an id.
+      - text: notify waits for yesterday's run to succeed
+        correct: false
+        why: That is depends_on_past, which is not set.
+      - text: notify is skipped since it has no retries set
+        correct: false
+        why: Retries have nothing to do with skips.
+
+  - id: xcom-dataframe-ui
+    level: 2
+    type: single
+    prompt: >-
+      The Airflow UI takes 20 s to open any task. The metadata database's xcom table is 80 GB.
+      A DAG returns pandas DataFrames from its tasks. What is the cause?
+    hint: Where are default XComs stored?
+    options:
+      - text: Large DataFrames stored as XComs in the database
+        correct: true
+        why: Default XComs live in the metadata database, so big values bloat it.
+      - text: Task logs that the UI stores in the xcom table
+        correct: false
+        why: Logs are kept in files or remote storage.
+      - text: Too many DAG versions kept by the processor
+        correct: false
+        why: DAG versions are small; 80 GB of xcom is data.
+      - text: The DAG's tasks run on too few workers now
+        correct: false
+        why: Worker count does not grow the xcom table.
+
+  - id: atomic-file-publish
+    level: 3
+    type: single
+    prompt: >-
+      A daily task rewrites `s3://lake/gold/daily_revenue/` in place. Dashboards sometimes read
+      it mid-write and show partial totals. What do you change?
+    hint: Make the new data appear in one step.
+    options:
+      - text: Write to a new path, then switch readers to it
+        correct: true
+        why: Readers see the old data until one switch, then the full new data.
+      - text: Write the files faster with more Spark tasks
+        correct: false
+        why: A shorter window is still a window with partial data.
+      - text: Schedule the task when nobody uses dashboards
+        correct: false
+        why: Someone will read at that time eventually, and reruns can happen anytime.
+      - text: Retry the task when readers report partial data
+        correct: false
+        why: The problem is what readers see during a write, not a failure.
+
+  - id: pool-for-warehouse
+    level: 3
+    type: single
+    prompt: >-
+      Your Postgres warehouse slows down when more than 6 heavy queries run. Four DAGs send
+      queries. Some tasks are twice as heavy as others. How do you cap the load?
+    hint: A pool can count heavy tasks more than once.
+    options:
+      - text: A 6-slot pool; heavy tasks use pool_slots=2
+        correct: true
+        why: The pool caps the load across DAGs, and heavy tasks count double.
+      - text: max_active_tasks of 1 on each of the 4 DAGs
+        correct: false
+        why: It caps tasks per DAG, ignores weight, and slows every DAG.
+      - text: parallelism of 6 for the whole scheduler
+        correct: false
+        why: It caps every task in Airflow, not only the warehouse ones.
+      - text: Lower priority_weight on the heaviest tasks
+        correct: false
+        why: Priority changes order, not how many run at once.
+
+  - id: deferrable-needs-triggerer
+    level: 3
+    type: single
+    prompt: >-
+      You move Airflow to a new cluster and copy the scheduler, API server, DAG processor and
+      workers. Deferrable tasks now stay `deferred` forever. What is missing?
+    hint: Which component waits on deferred tasks?
+    options:
+      - text: The triggerer was not deployed on the new cluster
+        correct: true
+        why: Deferred tasks resume only through the triggerer.
+      - text: The new workers have too few free task slots
+        correct: false
+        why: Deferred tasks hold no slots until they resume.
+      - text: The DAG processor parses the DAGs too slowly
+        correct: false
+        why: Parsing does not wake deferred tasks.
+      - text: The metadata database lost the trigger rules
+        correct: false
+        why: Trigger rules are about upstream states, not deferral.
+
+  - id: catchup-surprise
+    level: 3
+    type: single
+    prompt: >-
+      You unpause an old DAG with `catchup=True` and `start_date` in 2025. Within minutes, 16
+      runs hammer the `payments` API. You need to stop it now. What do you do first?
+    hint: Stop new runs from starting.
+    options:
+      - text: Pause the DAG, then set catchup=False
+        correct: true
+        why: Pausing stops new task instances; catchup off prevents the flood on unpause.
+      - text: Clear all the runs that are now running
+        correct: false
+        why: Clearing reruns them; it does not stop the flood.
+      - text: Lower the retries on the API task to 0
+        correct: false
+        why: The runs keep starting; retries are not the cause.
+      - text: Restart the scheduler to drop the runs
+        correct: false
+        why: The runs are in the database and resume after a restart.
+
+  - id: scheduled-not-queued
+    level: 4
+    type: single
+    prompt: >-
+      Tasks of `inventory_sync` stay `scheduled` for an hour while 30 worker slots are free.
+      The UI shows its pool `erp_api` with 2 slots, both used by a sensor in poke mode. Why?
+    hint: Which limit is full?
+    options:
+      - text: The poking sensor holds both pool slots
+        correct: true
+        why: Tasks in the erp_api pool wait until a pool slot frees up.
+      - text: The worker queue is broken and drops tasks
+        correct: false
+        why: Tasks never reached the workers; they are not queued.
+      - text: parallelism is reached across all DAGs
+        correct: false
+        why: 30 free slots mean parallelism is not the limit.
+      - text: The DAG file failed to parse after a change
+        correct: false
+        why: The run and its instances exist, so the DAG parsed.
+
+  - id: duplicate-after-clear
+    level: 4
+    type: single
+    prompt: >-
+      A task runs `DELETE … WHERE day = '{{ ds }}'`, then `INSERT … WHERE day = current_date - 1`.
+      After clearing last Monday's run, Monday still has its old rows and yesterday has
+      duplicates. Why?
+    hint: Which day does each statement work on during a rerun?
+    options:
+      - text: The delete follows the run; the insert, the clock
+        correct: true
+        why: The delete removed Monday, but the insert loaded yesterday again.
+      - text: DELETE statements do not run inside Airflow tasks
+        correct: false
+        why: Tasks can run any SQL; the delete ran.
+      - text: Clearing a run skips the first SQL statement
+        correct: false
+        why: Clearing reruns the whole task.
+      - text: The INSERT ran on a replica and not the primary
+        correct: false
+        why: A replica refuses writes; it would not add rows.
+
+  - id: heartbeat-timeout
+    level: 4
+    type: single
+    prompt: >-
+      Every night at 02:00 the node pool scales down, and 3 long Spark-submit tasks end up
+      `failed` 5 minutes later with no error in their logs. What is happening?
+    hint: What happens to a task whose worker disappears?
+    options:
+      - text: Their worker pods die and heartbeats stop
+        correct: true
+        why: After the heartbeat timeout of 300 s the scheduler fails them.
+      - text: Spark kills the tasks at 02:00 for maintenance
+        correct: false
+        why: There would be a Spark error in the task logs.
+      - text: Their execution_timeout is set to 02:00
+        correct: false
+        why: execution_timeout is a duration and logs a timeout error.
+      - text: The DAG processor reloads the DAG at 02:00
+        correct: false
+        why: Reparsing does not fail running tasks.
+
+  - id: backfill-reprocess-choice
+    level: 5
+    type: single
+    prompt: >-
+      A bad merchant mapping corrupted `daily_sales` for 10–20 Nov; some of those runs failed,
+      others succeeded with bad data. The fix is merged. You plan the backfill. What do you run?
+    hint: Which runs must be redone?
+    options:
+      - text: 10–20 Nov with reprocess behaviour completed
+        correct: true
+        why: Both failed and successful runs need a rerun, so all runs are recreated.
+      - text: 10–20 Nov with reprocess behaviour failed
+        correct: false
+        why: The successful runs with bad data would be left as they are.
+      - text: 10–20 Nov with the default reprocess setting
+        correct: false
+        why: The default only creates missing runs; none are missing.
+      - text: Turn catchup on and unpause the DAG again
+        correct: false
+        why: Catchup creates only runs that never existed.
+
+  - id: sensor-or-asset
+    level: 5
+    type: single
+    prompt: >-
+      Three teams' DAGs need `customers` refreshed by the CRM DAG in Airflow. Each runs its own
+      sensor that pokes the CRM DAG's state every minute. You review the design. What do you
+      recommend?
+    hint: The producer runs inside Airflow.
+    options:
+      - text: Schedule all three on the asset CRM updates
+        correct: true
+        why: They start on the asset event, with no sensors holding slots.
+      - text: Keep sensors, but switch them to reschedule mode
+        correct: false
+        why: Better for slots, but still polls for an event Airflow already knows.
+      - text: Run all three at a fixed time after the CRM DAG
+        correct: false
+        why: Fixed times guess and break when CRM is late.
+      - text: Merge the three teams' DAGs into the CRM DAG
+        correct: false
+        why: It couples teams and makes one huge DAG to own and deploy.

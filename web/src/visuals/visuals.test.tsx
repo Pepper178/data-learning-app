@@ -3,6 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, test } from 'vitest'
 
 import { seriousViolations } from '../test/axe'
+import AirflowTaskLifecycle from './airflow-task-lifecycle'
+import AirflowDataIntervals from './airflow-data-intervals'
+import AirflowIdempotentRerun from './airflow-idempotent-rerun'
+import AirflowTriggerRules from './airflow-trigger-rules'
+import AirflowXcomSize from './airflow-xcom-size'
+import AirflowSensorSlots from './airflow-sensor-slots'
+import AirflowPoolSlots from './airflow-pool-slots'
 import ParquetExplorer from './parquet-explorer'
 import PgBtreeLookup from './pg-btree-lookup'
 import PgMvccSnapshots from './pg-mvcc-snapshots'
@@ -38,6 +45,13 @@ const real = [
   ['spark-memory-spill', SparkMemorySpill],
   ['spark-small-files', SparkSmallFiles],
   ['spark-watermark', SparkWatermark],
+  ['airflow-task-lifecycle', AirflowTaskLifecycle],
+  ['airflow-data-intervals', AirflowDataIntervals],
+  ['airflow-idempotent-rerun', AirflowIdempotentRerun],
+  ['airflow-trigger-rules', AirflowTriggerRules],
+  ['airflow-xcom-size', AirflowXcomSize],
+  ['airflow-sensor-slots', AirflowSensorSlots],
+  ['airflow-pool-slots', AirflowPoolSlots],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -214,4 +228,56 @@ test('spark-watermark: a late event is dropped only with a watermark', async () 
   await user.click(screen.getByRole('button', { name: 'Watermark 10 minutes' }))
   expect(readout('late events dropped')).toBe('0')
   expect(readout('windows in state')).toBe('4')
+})
+
+test('airflow-task-lifecycle: a failing load leaves report upstream_failed', async () => {
+  const user = userEvent.setup()
+  render(<AirflowTaskLifecycle />)
+  await user.click(screen.getByRole('button', { name: 'Make load fail' }))
+  await forward(user, 8)
+  expect(readout('load state')).toBe('failed')
+  expect(readout('report state')).toBe('upstream_failed')
+})
+
+test('airflow-idempotent-rerun: append doubles the day, a transaction does not', async () => {
+  const user = userEvent.setup()
+  render(<AirflowIdempotentRerun />)
+  await forward(user, 3)
+  expect(readout('rows readers see')).toBe('2,400')
+  await user.click(screen.getByRole('radio', { name: 'One transaction' }))
+  expect(readout('rows readers see')).toBe('1,200')
+})
+
+test('airflow-trigger-rules: a skipped branch skips all_success but not the join rule', async () => {
+  const user = userEvent.setup()
+  render(<AirflowTriggerRules />)
+  expect(readout('downstream task')).toBe('skipped')
+  await user.click(screen.getByRole('radio', { name: 'none_failed_min_one_success' }))
+  expect(readout('downstream task')).toBe('runs')
+})
+
+test('airflow-sensor-slots: deferrable frees every slot', async () => {
+  const user = userEvent.setup()
+  render(<AirflowSensorSlots />)
+  expect(readout('slots free for other DAGs')).toBe('4')
+  await user.click(screen.getByRole('radio', { name: 'Deferrable' }))
+  expect(readout('slots free for other DAGs')).toBe('24')
+})
+
+test('airflow-pool-slots: the pool of 10 holds 26 tasks', () => {
+  render(<AirflowPoolSlots />)
+  expect(readout('running')).toBe('10')
+  expect(readout('limit that holds them')).toBe('the pool')
+  fireEvent.change(screen.getByRole('slider', { name: 'Pool slots' }), { target: { value: '40' } })
+  expect(readout('running')).toBe('32')
+  expect(readout('limit that holds them')).toBe('parallelism')
+})
+
+test('airflow-data-intervals and airflow-xcom-size explain their choices', async () => {
+  const user = userEvent.setup()
+  render(<AirflowXcomSize />)
+  await user.click(screen.getByRole('radio', { name: 'The rows' }))
+  expect(readout('metadata DB per day')).toBe('28.8 GB')
+  render(<AirflowDataIntervals />)
+  expect(screen.getAllByText(/\(empty\)/)).toHaveLength(4)
 })

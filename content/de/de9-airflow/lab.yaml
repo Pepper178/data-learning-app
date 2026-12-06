@@ -1,0 +1,131 @@
+image: apache/airflow:3.4.0
+steps:
+  - title: Start Airflow 3.4
+    purpose: Run a throwaway Airflow 3.4 container with a local SQLite metadata database and print the version.
+    command: |
+      docker pull -q apache/airflow:3.4.0 > /dev/null
+      docker run -d --name af --entrypoint sleep -e AIRFLOW__CORE__LOAD_EXAMPLES=False apache/airflow:3.4.0 infinity > /dev/null
+      docker exec af airflow db migrate > /dev/null 2>&1
+      docker exec af airflow version 2>/dev/null
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: See the data interval of each schedule
+    purpose: Ask three timetables for their first run after 1 Dec. A plain cron string gives a zero-length interval in Airflow 3.
+    command: |
+      docker exec -i af python - 2>/dev/null <<'EOF2'
+      from datetime import timedelta
+      import pendulum
+      from airflow.timetables.base import TimeRestriction
+      from airflow.timetables.interval import CronDataIntervalTimetable
+      from airflow.timetables.trigger import CronTriggerTimetable
+      r = TimeRestriction(earliest=pendulum.datetime(2026, 12, 1, tz="UTC"), latest=None, catchup=True)
+      for name, tt in [
+          ("cron string", CronTriggerTimetable("0 2 * * *", timezone="UTC")),
+          ("cron + interval", CronTriggerTimetable("0 2 * * *", timezone="UTC", interval=timedelta(days=1))),
+          ("data interval", CronDataIntervalTimetable("0 2 * * *", timezone="UTC")),
+      ]:
+          i = tt.next_dagrun_info(last_automated_data_interval=None, restriction=r)
+          fmt = lambda d: d.strftime("%d %b %H:%M")
+          print(f"{name:16} runs {fmt(i.run_after)}  loads {fmt(i.data_interval.start)} -> {fmt(i.data_interval.end)}")
+      EOF2
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Break it - an appending load run twice
+    purpose: Load one day of payments (1,200 rows) by appending, then rerun the same day as a retry or a clear would. The day doubles.
+    command: |
+      docker exec -i af sh -c 'cat > /opt/airflow/dags/payments_append.py' <<'EOF2'
+      import sqlite3
+      from airflow.sdk import dag, task
+
+      @dag(schedule=None, catchup=False)
+      def payments_append():
+          @task
+          def load(ds=None):
+              db = sqlite3.connect("/tmp/lab.db")
+              db.execute("CREATE TABLE IF NOT EXISTS payments (day TEXT, id INT, amount REAL)")
+              db.execute("CREATE TABLE IF NOT EXISTS payments_daily (day TEXT, id INT, amount REAL)")
+              if db.execute("SELECT count(*) FROM payments").fetchone()[0] == 0:
+                  db.executemany("INSERT INTO payments VALUES (?, ?, ?)",
+                                 [(ds, i, i % 97 + 1.5) for i in range(1200)])
+              db.execute("INSERT INTO payments_daily SELECT * FROM payments WHERE day = ?", (ds,))
+              db.commit()
+
+          load()
+
+      payments_append()
+      EOF2
+      docker exec af airflow dags reserialize > /dev/null 2>&1
+      for run in 1 2; do docker exec af airflow dags test payments_append 2026-12-04 > /dev/null 2>&1; done
+      docker exec af python -c "import sqlite3; print('rows for 2026-12-04:', sqlite3.connect('/tmp/lab.db').execute(\"SELECT count(*) FROM payments_daily WHERE day = '2026-12-04'\").fetchone()[0])"
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Fix it - replace the day in one transaction
+    purpose: Delete and insert the day inside one transaction. Running it twice leaves 1,200 rows.
+    command: |
+      docker exec -i af sh -c 'cat > /opt/airflow/dags/payments_replace.py' <<'EOF2'
+      import sqlite3
+      from airflow.sdk import dag, task
+
+      @dag(schedule=None, catchup=False)
+      def payments_replace():
+          @task
+          def load(ds=None):
+              db = sqlite3.connect("/tmp/lab.db")
+              with db:  # one transaction: commit at the end, roll back on error
+                  db.execute("DELETE FROM payments_daily WHERE day = ?", (ds,))
+                  db.execute("INSERT INTO payments_daily SELECT * FROM payments WHERE day = ?", (ds,))
+
+          load()
+
+      payments_replace()
+      EOF2
+      docker exec af airflow dags reserialize > /dev/null 2>&1
+      for run in 1 2; do docker exec af airflow dags test payments_replace 2026-12-04 > /dev/null 2>&1; done
+      docker exec af python -c "import sqlite3; print('rows for 2026-12-04:', sqlite3.connect('/tmp/lab.db').execute(\"SELECT count(*) FROM payments_daily WHERE day = '2026-12-04'\").fetchone()[0])"
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Watch trigger rules react to a failure
+    purpose: A load fails on purpose. See which downstream tasks run, skip or become upstream_failed under four trigger rules.
+    command: |
+      docker exec -i af sh -c 'cat > /opt/airflow/dags/rules.py' <<'EOF2'
+      from airflow.sdk import dag, task
+
+      @dag(schedule=None, catchup=False)
+      def rules():
+          @task
+          def load():
+              raise ValueError("column discount does not exist")
+
+          @task
+          def report(): print("report")
+
+          @task(trigger_rule="all_done")
+          def cleanup(): print("cleanup")
+
+          @task(trigger_rule="one_failed")
+          def alert(): print("alert")
+
+          @task(trigger_rule="none_failed")
+          def publish(): print("publish")
+
+          l = load()
+          l >> [report(), cleanup(), alert(), publish()]
+
+      rules()
+      EOF2
+      docker exec af airflow dags reserialize > /dev/null 2>&1
+      docker exec af airflow dags test rules 2026-12-04 > /dev/null 2>&1
+      docker exec af airflow tasks states-for-dag-run rules "$(docker exec af airflow dags list-runs rules -o plain 2>/dev/null | awk 'NR==2 {print $2}')" -o plain 2>/dev/null | awk '{print $3, $6}' | sort
+    expected: |-
+      (recorded by the lab runner)
+
+  - title: Clean up
+    purpose: Remove the lab container.
+    command: |
+      docker rm -f af > /dev/null && echo removed
+    expected: |-
+      removed

@@ -1,0 +1,73 @@
+id: de9-airflow
+title: Orchestration with Airflow
+order: 9
+source: airflow-pipelines-2e
+summary: >-
+  How Airflow schedules pipelines as DAGs, why every run owns a data interval, how to write
+  tasks that are safe to retry and backfill, and how sensors, assets, executors and pools
+  decide when and where work runs. Checked against Airflow 3.4.
+lessons:
+  - de9-airflow/01-architecture
+  - de9-airflow/02-data-intervals
+  - de9-airflow/03-idempotent-tasks
+  - de9-airflow/04-dependencies-and-trigger-rules
+  - de9-airflow/05-taskflow-and-xcom
+  - de9-airflow/06-sensors-and-assets
+  - de9-airflow/07-concurrency-and-pools
+outline:
+  - id: de9-airflow/01-architecture
+    title: DAGs, the scheduler and the components around it
+    goals:
+      - Name what the scheduler, DAG processor, API server, executor, workers and metadata database do
+      - Explain why top-level DAG code runs on every parse, and what that costs
+      - Follow a task instance through its states from scheduled to success
+      - Find where a stuck or failed task is stuck from its state
+    visuals: [airflow-task-lifecycle]
+  - id: de9-airflow/02-data-intervals
+    title: Schedules, data intervals and backfills
+    goals:
+      - Work out the data interval of a run and when the run starts
+      - Use the data interval, not the clock, to choose what a task loads
+      - Decide when catchup and backfills should create runs
+      - Pick a cron, timedelta or asset schedule for a pipeline
+    visuals: [airflow-data-intervals]
+  - id: de9-airflow/03-idempotent-tasks
+    title: Idempotent tasks, retries and timeouts
+    goals:
+      - Write tasks that give the same result when run twice
+      - Replace a partition atomically instead of appending
+      - Set retries, back-off and timeouts that fit the failure
+      - Tell a transient failure from one that retries cannot fix
+    visuals: [airflow-idempotent-rerun]
+  - id: de9-airflow/04-dependencies-and-trigger-rules
+    title: Dependencies, trigger rules and branching
+    goals:
+      - Predict which tasks run, skip or wait from upstream states and trigger rules
+      - Use branching and skips without blocking the tasks after them
+      - Fan out over a list with dynamic task mapping
+      - Choose when depends_on_past is worth its cost
+    visuals: [airflow-trigger-rules]
+  - id: de9-airflow/05-taskflow-and-xcom
+    title: TaskFlow, XCom and passing data
+    goals:
+      - Write tasks with the TaskFlow API and read what passes between them
+      - Keep XCom small by passing references, not data
+      - Keep secrets in connections and out of DAG code
+      - Keep DAG files fast to parse
+    visuals: [airflow-xcom-size]
+  - id: de9-airflow/06-sensors-and-assets
+    title: Sensors, deferrable operators and assets
+    goals:
+      - Explain what a waiting sensor costs in poke and reschedule mode
+      - Use deferrable operators so waiting holds no worker slot
+      - Trigger a DAG from an asset update instead of a time guess
+      - Choose between a sensor, a deferrable operator and an asset schedule
+    visuals: [airflow-sensor-slots]
+  - id: de9-airflow/07-concurrency-and-pools
+    title: Executors, concurrency limits and pools
+    goals:
+      - Pick the Local, Celery or Kubernetes executor for a workload
+      - Find which limit holds a task in the queued or scheduled state
+      - Protect a shared database with a pool
+      - Order work with priority weights when slots are short
+    visuals: [airflow-pool-slots]

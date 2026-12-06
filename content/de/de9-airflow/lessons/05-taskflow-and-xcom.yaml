@@ -1,0 +1,225 @@
+id: de9-airflow/05-taskflow-and-xcom
+title: TaskFlow, XCom and passing data
+minutes: 15
+source: { id: airflow-pipelines-2e, sections: ['ch. 6', 'ch. 7'] }
+steps:
+  - part: learn
+    title: TaskFlow turns functions into tasks
+    body: |
+      The **TaskFlow API** writes tasks as Python functions:
+
+      ```python
+      from airflow.sdk import dag, task
+
+      @dag(schedule=None)
+      def orders_report():
+          @task
+          def extract() -> str:
+              return "s3://lake/raw/orders/2026-12-05/"
+
+          @task
+          def load(path: str) -> None: ...
+
+          load(extract())
+      orders_report()
+      ```
+
+      Calling `load(extract())` sets the dependency **and** passes the return value. The value
+      travels through **XCom** (cross-communication), stored by Airflow between the tasks.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        In a TaskFlow DAG, `extract()` returns a file path and `load(extract())` receives it.
+        The tasks run on different workers. How does the path reach `load`?
+      hint: Where does Airflow keep values passed between tasks?
+      options:
+        - text: Through XCom, stored between the two tasks
+          correct: true
+          why: The return value is saved as an XCom and read when load starts.
+        - text: Through a Python variable shared in memory
+          correct: false
+          why: The tasks run in different processes, often on different machines.
+        - text: Through an environment variable on the worker
+          correct: false
+          why: Workers do not share environment variables between tasks.
+        - text: Through the DAG file, rewritten after extract
+          correct: false
+          why: DAG files are never rewritten at run time.
+
+  - part: learn
+    title: Pass references, not data
+    body: |
+      By default XComs are stored in the **metadata database**. They are meant for small
+      values: a path, a row count, an id list.
+
+      - Returning a 2 GB DataFrame puts 2 GB into the database, slows the scheduler and the UI,
+        and can fail outright.
+      - Write the data to object storage or a table, and pass its **path** or **name**.
+      - A custom **XCom backend** can store values in object storage, but the habit of passing
+        references still holds.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A task returns a pandas DataFrame of 4 million `clickstream` rows to the next task.
+        Since then, the metadata database has grown 30 GB and the UI is slow. What do you change?
+      hint: What should travel between tasks?
+      options:
+        - text: Write the rows to storage and pass the path
+          correct: true
+          why: Only a short string goes through XCom; the data lives in storage.
+        - text: Compress the DataFrame before it is returned
+          correct: false
+          why: Smaller, but still large data inside the metadata database.
+        - text: Give the metadata database a larger disk
+          correct: false
+          why: The database keeps growing, and the UI stays slow.
+        - text: Split it into 40 XComs of 100,000 rows each
+          correct: false
+          why: Same data in the database, just in more rows.
+
+  - part: learn
+    title: Connections and variables keep config out of code
+    body: |
+      - A **connection** holds how to reach a system: host, port, login, password, extras. Tasks
+        refer to it by id (`postgres_orders`).
+      - A **variable** holds a small setting, such as a bucket name.
+
+      Both can come from a **secrets backend** (Vault, environment variables) instead of the
+      database. Passwords then never sit in DAG files or Git.
+
+      Read variables **inside tasks** or with templates (`{{ var.value.bucket }}`), not at the
+      top level, where each parse would fetch them.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A DAG file has the `payments` database password in a Python string. Security asks you to
+        fix it before the repo goes to a wider team. What do you do?
+      hint: Where should the credentials live?
+      options:
+        - text: Move it into a connection from the secrets backend
+          correct: true
+          why: The DAG refers to a connection id; the password stays in the secrets store.
+        - text: Encode the password in base64 in the DAG file
+          correct: false
+          why: Base64 is not encryption; anyone can decode it.
+        - text: Keep it in a variable read at the top of the file
+          correct: false
+          why: It leaves Git, but each parse fetches it; a connection is the right place.
+        - text: Remove the file from Git and copy it by hand
+          correct: false
+          why: Manual copies drift, and the secret still sits in a plain file.
+
+  - part: see
+    title: See what goes into XCom
+    body: >-
+      Pick what the extract task returns: a path, a row count, or the rows themselves. Watch the
+      size that lands in the metadata database and what it does to the UI.
+    visual: airflow-xcom-size
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A transform task needs the list of `merchant_id` values that changed today, usually
+          about 300 ids. How should the extract task hand them over?
+        hint: Is this list small or large?
+        options:
+          - text: Return the id list; XCom is fine for that size
+            correct: true
+            why: A few hundred ids is a small value, which is what XCom is for.
+          - text: Write the ids to a Parquet file in the lake
+            correct: false
+            why: It works, but adds a file and a read for a tiny list.
+          - text: Store the ids in an Airflow variable each run
+            correct: false
+            why: Variables are shared config; concurrent runs would overwrite each other.
+          - text: Put the ids into the next task's DAG file
+            correct: false
+            why: DAG files are not changed at run time.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After moving a DAG to Airflow 3, a task that called `session.query(TaskInstance)` on the
+          metadata database fails. It worked in Airflow 2. What changed?
+        hint: How do tasks talk to Airflow in version 3?
+        options:
+          - text: Tasks now use the API server, not the database
+            correct: true
+            why: Airflow 3 workers reach Airflow through the task execution API only.
+          - text: The TaskInstance table was renamed in Airflow 3
+            correct: false
+            why: The change is about access, not a table name.
+          - text: Airflow 3 moved the metadata database to SQLite
+            correct: false
+            why: Production Airflow still uses Postgres or MySQL.
+          - text: Sessions in tasks now need a retry policy
+            correct: false
+            why: Direct sessions are not available to task code at all.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A DAG reads `Variable.get("bucket")` at the top level. The secrets backend bills per
+          request, and the bill shows 90,000 reads a day for a DAG that runs hourly. Why?
+        hint: How often does the top level run?
+        options:
+          - text: Each parse of the file reads the variable again
+            correct: true
+            why: Top-level code runs on every parse, every 30 seconds or so.
+          - text: Each of 24 runs reads the variable 3,750 times
+            correct: false
+            why: The read is at the top level, not inside the tasks.
+          - text: The scheduler reads every variable each loop
+            correct: false
+            why: Variables are read only when code asks for them.
+          - text: The UI reads the variable for every page view
+            correct: false
+            why: The UI shows serialized DAGs and does not run the file.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A pipeline passes a 300 MB intermediate result between 4 tasks. You can return it via an
+          object-storage XCom backend, or write a table and pass its name. The team values
+          debugging and reruns. What do you pick?
+        hint: Which one can you query and reuse after a failure?
+        options:
+          - text: Write a named table and pass the table name
+            correct: true
+            why: You can inspect it, rerun from it and see it in lineage.
+          - text: The object-storage XCom backend for the result
+            correct: false
+            why: It works, but the data is hidden behind XCom keys and harder to inspect.
+          - text: Return it through the default database XCom
+            correct: false
+            why: 300 MB in the metadata database slows all of Airflow.
+          - text: Merge the 4 tasks into one to avoid passing data
+            correct: false
+            why: A failure then reruns all the work, and you lose visibility.
+
+  - part: recap
+    cards:
+      - title: TaskFlow
+        items:
+          - '`@task` functions; calling them sets dependencies'
+          - Return values travel as XCom
+          - 'Import from `airflow.sdk`'
+      - title: XCom
+        items:
+          - Stored in the metadata DB by default
+          - Small values only; pass paths and names
+          - Custom backends can use object storage
+      - title: Config and secrets
+        items:
+          - Connections for systems, variables for settings
+          - Secrets backend keeps passwords out of Git
+          - Read them inside tasks, not at the top level
+      - title: Airflow 3
+        items:
+          - Tasks talk to the API server, not the DB
+          - No direct database sessions in task code
