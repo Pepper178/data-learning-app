@@ -1,7 +1,7 @@
 id: op4-kubernetes/06-debugging-pods
 title: Debugging pods that will not run
 minutes: 16
-source: { id: k8s-patterns-2e, sections: ['ch. 2', 'ch. 4'] }
+source: { id: k8s-patterns-2e, sections: ['ch. 2', 'ch. 4', 'ch. 5', 'ch. 26'] }
 steps:
   - part: learn
     title: Four commands, in order
