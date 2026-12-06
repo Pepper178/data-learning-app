@@ -1,0 +1,252 @@
+id: de9-airflow/03-idempotent-tasks
+title: Idempotent tasks, retries and timeouts
+minutes: 16
+source: { id: airflow-pipelines-2e, sections: ['ch. 3', 'ch. 13'] }
+steps:
+  - part: learn
+    title: Every task will run more than once
+    body: |
+      Retries, backfills, a "Clear" in the UI and a worker that dies halfway all run a task
+      **again** for the same interval. So every task must be **idempotent**: running it twice
+      for the same interval leaves the same result as running it once.
+
+      - `INSERT INTO orders_daily SELECT …` is not idempotent: a rerun adds the rows twice.
+      - Delete-then-insert for the interval, `MERGE` on a key, or overwriting the partition is.
+
+      Write each task so a rerun **replaces** its output instead of adding to it.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A task appends yesterday's `payments` to `payments_daily`. After someone clears the
+        task in the UI to rerun it, revenue for that day doubles. Why?
+      hint: What did the second run do with the first run's rows?
+      options:
+        - text: The rerun appended the same rows a second time
+          correct: true
+          why: Appending is not idempotent, so each run adds a copy.
+        - text: Clearing the task also reran the upstream tasks
+          correct: false
+          why: Upstream reruns would not double rows if the load replaced its output.
+        - text: The UI clear copied the task's earlier output
+          correct: false
+          why: Clearing only resets state; the task itself wrote the rows again.
+        - text: Airflow merged both runs into one XCom value
+          correct: false
+          why: XCom holds small values; the rows went straight to the table.
+
+  - part: learn
+    title: Replace the interval atomically
+    body: |
+      The safe pattern is to replace exactly the rows of the run's interval, in **one
+      transaction** or one atomic swap:
+
+      ```sql
+      BEGIN;
+      DELETE FROM orders_daily WHERE order_date = '{{ ds }}';
+      INSERT INTO orders_daily SELECT … WHERE order_date = '{{ ds }}';
+      COMMIT;
+      ```
+
+      - For files, write to a temporary path, then rename or commit (table formats do this,
+        lesson DE8).
+      - For Spark, use dynamic partition overwrite on the date partition.
+
+      A crash in the middle then leaves either the old data or the new data, never half.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A task runs `DELETE` for the day and then `INSERT` for the day as two separate
+        autocommitted statements. A dashboard showed zero orders for 3 minutes during a run. Why?
+      hint: What did readers see between the two statements?
+      options:
+        - text: Readers saw the table after the delete, before the insert
+          correct: true
+          why: Without one transaction, the empty state between the statements is visible.
+        - text: The insert rolled back the delete when it failed
+          correct: false
+          why: With autocommit, each statement commits on its own; nothing rolls back.
+        - text: The dashboard read from a replica that is lagging
+          correct: false
+          why: A lag shows older data, not an empty day.
+        - text: Airflow locks the table while a task is running
+          correct: false
+          why: Airflow takes no locks on your tables.
+
+  - part: learn
+    title: Retries for failures that pass
+    body: |
+      Retries help with **transient** failures: a network blip, a database failover, a busy
+      API. They make things worse for **permanent** ones: bad data, a wrong column, a bug.
+
+      - Default `retries` is 0. Set it per task or in `default_args` (for example 3).
+      - `retry_delay` (default 5 minutes) sets the wait; `retry_exponential_backoff` makes
+        each wait longer, up to `max_retry_delay`.
+      - Raise `AirflowFailException` for an error that retrying cannot fix: the task fails
+        at once, without using its retries.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An extract task calls a partner API that returns `503` for a minute or two a few times
+        a week. The task has `retries=0`. What do you set?
+      hint: Is this failure going to pass on its own?
+      options:
+        - text: Retries with a delay that lets the API recover
+          correct: true
+          why: A short outage passes, so a retry a few minutes later succeeds.
+        - text: An AirflowFailException on every 503 reply
+          correct: false
+          why: That fails at once, for an error that would pass.
+        - text: A shorter execution_timeout on the task
+          correct: false
+          why: The task fails quickly already; it needs another try.
+        - text: depends_on_past so the next run waits for it
+          correct: false
+          why: That blocks tomorrow's run; it does not retry today's.
+
+  - part: learn
+    title: Timeouts stop runs that hang
+    body: |
+      A task with no timeout can hang for days on a lock or a dead connection, holding a slot.
+
+      - `execution_timeout` on a task: fail it if it runs longer (no default).
+      - `dagrun_timeout` on a DAG: fail the run if it is not done in time.
+      - Sensors have their own `timeout` (default 7 days).
+
+      Set `execution_timeout` from the task's normal duration with room for slow days, for
+      example 3× the median. A timed-out task fails and can retry like any other.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The nightly `inventory` export usually takes 10 minutes. Last night it hung on a
+        database lock for 9 hours and blocked the morning reports. What prevents a repeat?
+      hint: What stops a task that runs far too long?
+      options:
+        - text: An execution_timeout of about 30 minutes
+          correct: true
+          why: The task then fails after 30 minutes and can retry or alert.
+        - text: Three retries with a 5-minute retry delay
+          correct: false
+          why: Retries start only after a failure; a hang never fails.
+        - text: A lower priority_weight for the export task
+          correct: false
+          why: Priority orders queued tasks; it does not stop a running one.
+        - text: A pool of one slot shared by both DAGs
+          correct: false
+          why: That makes the reports wait even longer behind the export.
+
+  - part: see
+    title: Rerun an appending task and an idempotent one
+    body: >-
+      Run the `payments_daily` load, then clear it and run it again. Compare the row count with
+      append, with delete and insert, and with one transaction.
+    visual: airflow-idempotent-rerun
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A Spark task writes each day's `clickstream` with `mode("append")` to a date-partitioned
+          table. Retries after executor loss leave duplicate rows. Which change makes it safe?
+        hint: How can a rerun replace only its own day?
+        options:
+          - text: Overwrite the day's partition with dynamic overwrite
+            correct: true
+            why: A rerun replaces the day's folder, so duplicates cannot pile up.
+          - text: Turn retries off so the write happens only once
+            correct: false
+            why: Clears and backfills still rerun it; and transient failures go unhandled.
+          - text: Deduplicate the whole table in a weekly job
+            correct: false
+            why: Readers see duplicates until then, and the job reads all history.
+          - text: Append with more shuffle partitions per day
+            correct: false
+            why: The partition count does not stop a rerun from appending again.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A task fails with `column "discount" does not exist`. It has `retries=5` and a 10-minute
+          delay, so the alert arrives 50 minutes later. What do you change?
+        hint: Can this error pass on its own?
+        options:
+          - text: Raise AirflowFailException on schema errors
+            correct: true
+            why: A missing column will not appear by retrying, so failing at once alerts sooner.
+          - text: Cut the retry delay from 10 minutes to 1 minute
+            correct: false
+            why: It still burns 5 useless retries before failing.
+          - text: Set an execution_timeout of 10 minutes on it
+            correct: false
+            why: The task fails fast already; the delay comes from retries.
+          - text: Raise the retries so the column has time to appear
+            correct: false
+            why: A schema mismatch needs a fix, not more attempts.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A DAG emails a PDF report to finance after loading data. A worker died after the email
+          was sent; the retry sent it again. Finance got two copies. What is the best fix?
+        hint: Which step is not idempotent, and how can it become so?
+        options:
+          - text: Record each sent report and skip if already sent
+            correct: true
+            why: A check on a sent-log keyed by the interval makes the step safe to rerun.
+          - text: Set retries to 0 on every task of the DAG
+            correct: false
+            why: Load tasks would lose their retries for transient errors.
+          - text: Move the email before the data load in the DAG
+            correct: false
+            why: The report would go out before its data is ready.
+          - text: Raise the worker memory so it does not die
+            correct: false
+            why: Workers fail for many reasons; the step must survive reruns.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A load writes 200 GB of `orders` files to object storage each night, then updates a
+          `latest` pointer. Readers sometimes see half a night's files. You redesign the write.
+          What do you choose?
+        hint: How do you make the new data appear all at once?
+        options:
+          - text: Write to a new path, then switch the pointer last
+            correct: true
+            why: Readers keep the old path until the switch, which happens in one step.
+          - text: Write straight into the live path but faster
+            correct: false
+            why: Faster still leaves a window where half the files are visible.
+          - text: Lock the bucket for readers during the write
+            correct: false
+            why: Object storage has no such lock, and readers would fail.
+          - text: Delete the old files first, then write the new
+            correct: false
+            why: Readers then see an empty or partial table.
+
+  - part: recap
+    cards:
+      - title: Idempotent tasks
+        items:
+          - Same interval twice = same result
+          - Replace the interval; never append blindly
+          - Delete and insert in one transaction, or MERGE
+      - title: Atomic output
+        items:
+          - Write to a new path, then switch or commit
+          - Dynamic partition overwrite in Spark
+          - Table formats commit atomically
+      - title: Retries
+        items:
+          - 'retries default 0; retry_delay 5 min'
+          - '`retry_exponential_backoff` up to `max_retry_delay`'
+          - '`AirflowFailException` skips retries'
+      - title: Timeouts
+        items:
+          - '`execution_timeout`: none by default'
+          - '`dagrun_timeout` for the whole run'
+          - 'Sensor timeout: 7 days by default'

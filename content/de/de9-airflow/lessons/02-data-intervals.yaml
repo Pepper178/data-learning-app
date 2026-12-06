@@ -1,0 +1,295 @@
+id: de9-airflow/02-data-intervals
+title: Schedules, data intervals and backfills
+minutes: 18
+source: { id: airflow-pipelines-2e, sections: ['ch. 3', 'ch. 4'] }
+steps:
+  - part: learn
+    title: A run is about a slice of time
+    body: |
+      A batch pipeline does not process "now". It processes a **slice of time**: yesterday's
+      `orders`, the last hour of `clickstream`. Airflow calls that slice the run's **data
+      interval**, from `data_interval_start` to `data_interval_end`.
+
+      Each run also has a **logical date**, the timestamp that identifies it. Tasks read these
+      values from the context or from templates such as `{{ data_interval_start }}`.
+
+      A task that loads `WHERE created_at >= start AND created_at < end` loads the same rows
+      whether it runs on time, a day late, or again next month.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A task loads `orders` with `WHERE created_at >= now() - interval '1 day'`. It ran 3 hours
+        late after an outage. What did it load?
+      hint: What does now() mean for a late run?
+      options:
+        - text: The wrong window, shifted by the 3-hour delay
+          correct: true
+          why: now() moves with the clock, so a late run misses 3 hours and adds 3 others.
+        - text: Exactly the day it was meant to load, no more
+          correct: false
+          why: Only the data interval stays fixed; now() does not.
+        - text: Nothing, since late runs are skipped by default
+          correct: false
+          why: Airflow runs late tasks; it does not skip them.
+        - text: Every order, because the filter is ignored
+          correct: false
+          why: The filter runs, but against the wrong time window.
+
+  - part: learn
+    title: Cron schedules in Airflow 3
+    body: |
+      In Airflow 3, `schedule="0 2 * * *"` runs the DAG **at** 02:00 each day, like cron. The run's
+      logical date is that 02:00, and its data interval has **zero length** (start = end).
+
+      For a daily load you want a real window. Two ways:
+
+      - `CronTriggerTimetable("0 2 * * *", timezone="Asia/Ho_Chi_Minh", interval=timedelta(days=1))`:
+        the run at 02:00 on 2 Dec covers 02:00 on 1 Dec to 02:00 on 2 Dec.
+      - `CronDataIntervalTimetable`, the Airflow 2 behaviour: the run for 1 Dec starts only when
+        the day is over.
+
+      Airflow 2 used data-interval schedules by default, so old DAGs may load a different window
+      after an upgrade.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After an upgrade from Airflow 2 to 3, a daily DAG with `schedule="0 2 * * *"` filters by
+        `data_interval_start` and `data_interval_end`. It now loads zero rows. Why?
+      hint: How long is the interval of a plain cron schedule in Airflow 3?
+      options:
+        - text: The interval now has zero length, start equals end
+          correct: true
+          why: Airflow 3 cron schedules trigger at a time; their interval is empty unless set.
+        - text: The scheduler now runs the DAG one day late
+          correct: false
+          why: Trigger schedules run at the cron time, not later.
+        - text: Airflow 3 removed the data interval variables
+          correct: false
+          why: The variables exist; they hold the same timestamp.
+        - text: The timezone changed from local time to UTC
+          correct: false
+          why: A timezone shift moves the window; it does not empty it.
+
+  - part: learn
+    title: Timezones and the hour that repeats
+    body: |
+      Give every schedule a timezone (`timezone=` on the timetable, or a timezone-aware start
+      date). Without one, Airflow uses `UTC`.
+
+      - A load meant for "after midnight in Ho Chi Minh City" (UTC+7) at `0 0 * * *` UTC runs at
+        07:00 local time.
+      - In zones with daylight saving, local 02:30 happens twice in autumn and not at all in
+        spring. Schedule in UTC or pick times outside the shift.
+
+      Store and filter timestamps in UTC; convert only for display.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A report must be ready by 08:00 in Ho Chi Minh City. Its DAG uses `schedule="0 6 * * *"`
+        and no timezone. Business users say it arrives at 13:00. Why?
+      hint: Which timezone does Airflow assume?
+      options:
+        - text: The cron runs at 06:00 UTC, which is 13:00 local
+          correct: true
+          why: Without a timezone the schedule is in UTC, 7 hours behind local time.
+        - text: The scheduler is 7 hours behind on its queue
+          correct: false
+          why: A scheduler delay would not be exactly the timezone offset every day.
+        - text: Cron runs one whole interval late by design
+          correct: false
+          why: Trigger schedules run at the cron time.
+        - text: The workers run with the wrong system clock
+          correct: false
+          why: Schedules use the timezone set in Airflow, not the worker clock.
+
+  - part: learn
+    title: Catchup and backfills
+    body: |
+      With `catchup=True`, a DAG whose start date is in the past gets a run for **every missed
+      interval** as soon as it is unpaused. Airflow 3 defaults to `catchup=False`: only the latest
+      interval runs.
+
+      A **backfill** reruns a chosen range on purpose:
+
+      ```
+      airflow backfill create --dag-id orders_daily \
+        --from-date 2026-11-01 --to-date 2026-11-30 \
+        --reprocess-behavior failed --max-active-runs 3
+      ```
+
+      In Airflow 3 the scheduler runs backfills, with their own run limit. `--reprocess-behavior`
+      chooses which runs to create: only missing ones (`none`, the default), also failed ones
+      (`failed`), or all (`completed`).
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A new DAG has `start_date` two years ago and `catchup=True`. The moment it is unpaused,
+        the source database slows down. What happened?
+      hint: How many intervals are missing?
+      options:
+        - text: About 730 runs were created for every missed day
+          correct: true
+          why: Catchup creates one run per missed interval, and they start in parallel up to the limits.
+        - text: One run loaded two years of data in one go
+          correct: false
+          why: Catchup makes one run per interval, not one big run.
+        - text: The DAG processor reparsed the file 730 times
+          correct: false
+          why: Parsing does not touch the source database.
+        - text: Unpausing retried every failed task of the DAG
+          correct: false
+          why: A new DAG has no failed tasks; catchup created runs.
+
+  - part: learn
+    title: Choosing a schedule
+    body: |
+      Pick the schedule from **when the data is ready**, not from habit.
+
+      - **Cron with an interval**: data lands at a known time (the `orders` export at 01:30).
+      - **Timedelta**: every N hours from the start, without calendar alignment.
+      - **Asset schedule** (lesson 06): run when an upstream DAG has updated the data it needs.
+      - **None**: only manual or API-triggered runs.
+
+      If the data is late more than now and then, a time-based schedule guesses; an asset or a
+      sensor waits for the real event.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The `payments` DAG must start after the `orders` DAG finishes, which ends between 02:10
+        and 04:30. It runs at 05:00 to be safe, so reports are often 3 hours late. What fits better?
+      hint: What is the real signal that the data is ready?
+      options:
+        - text: Schedule it on the asset the orders DAG updates
+          correct: true
+          why: It starts as soon as orders has written its data, with no guessing.
+        - text: Move its cron to 02:15 and add more retries
+          correct: false
+          why: It would fail on slow nights and lean on retries to wait.
+        - text: Run it every 10 minutes and skip if not ready
+          correct: false
+          why: It works, but creates many empty runs to do what an asset does directly.
+        - text: Keep 05:00 and add workers to make it faster
+          correct: false
+          why: The delay is the wait before starting, not the run time.
+
+  - part: see
+    title: Line up runs and their data intervals
+    body: >-
+      Pick a schedule and a timetable, then step through four days. Watch when each run starts
+      and which slice of `orders` its interval covers.
+    visual: airflow-data-intervals
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A bug loaded wrong prices into `orders_daily` for 1–14 November. The code is fixed. Runs
+          for those days all succeeded. Which backfill reloads them?
+        hint: Which runs should the backfill recreate?
+        options:
+          - text: 'Backfill 1–14 Nov with --reprocess-behavior completed'
+            correct: true
+            why: The runs succeeded, so only "completed" reruns them.
+          - text: Backfill 1–14 Nov with the default reprocess setting
+            correct: false
+            why: The default creates only missing runs, and none are missing.
+          - text: Set catchup=True and unpause the DAG once more
+            correct: false
+            why: Catchup only creates runs that never existed.
+          - text: Trigger one manual run with today's logical date
+            correct: false
+            why: It would load today's interval, not 1–14 November.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A backfill of 60 days of `clickstream` is running. The source API starts returning
+          `429 Too Many Requests`, and scheduled daily runs of other DAGs are delayed. What do you
+          change first?
+        hint: How many backfill runs run at once?
+        options:
+          - text: Lower the backfill's --max-active-runs
+            correct: true
+            why: Fewer parallel runs means fewer API calls and fewer slots taken from other DAGs.
+          - text: Raise the retries on the API task to 10
+            correct: false
+            why: More retries add more calls to an API that is already refusing.
+          - text: Turn catchup off for the clickstream DAG
+            correct: false
+            why: Backfills do not depend on catchup.
+          - text: Restart the scheduler so the queue clears
+            correct: false
+            why: The backfill would start again with the same parallelism.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A daily DAG uses `CronTriggerTimetable("0 2 * * *", interval=timedelta(days=1))`. The run
+          that started at 02:00 on 9 Dec loaded orders of 8 Dec only. A teammate expected 9 Dec.
+          Who is right?
+        hint: Which window ends at the run time?
+        options:
+          - text: The DAG; the interval is the 24 hours before 02:00
+            correct: true
+            why: With interval set, the run at 02:00 on 9 Dec covers 02:00 on 8 Dec to 02:00 on 9 Dec.
+          - text: The teammate; a run loads the day it starts on
+            correct: false
+            why: 9 Dec has barely started at 02:00, so there is nothing to load yet.
+          - text: Neither; the interval is zero, so nothing loads
+            correct: false
+            why: Setting interval gives the run a 24-hour window.
+          - text: Both; the run covers the whole of 8 and 9 Dec
+            correct: false
+            why: The interval is 24 hours, ending at the run time.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You add a DAG that builds `daily_revenue` from `orders`, with history from 2024. You
+          must fill 2 years of data and then run daily without hammering Postgres. What do you set
+          up?
+        hint: Separate the history from the daily schedule.
+        options:
+          - text: catchup off, a backfill with a low run limit
+            correct: true
+            why: Daily runs start at once, and history is filled in a controlled range you can pause.
+          - text: catchup on, with start_date in January 2024
+            correct: false
+            why: About 700 runs start as soon as it is unpaused, limited only by the run limit.
+          - text: One manual run that loads all 2 years at once
+            correct: false
+            why: One huge run is hard to retry and puts all the load on Postgres at once.
+          - text: Start daily runs and leave the history empty
+            correct: false
+            why: The table needs the 2 years of history.
+
+  - part: recap
+    cards:
+      - title: Data intervals
+        items:
+          - A run processes data_interval_start to data_interval_end
+          - Filter by the interval, never by now()
+          - Late and repeated runs then load the same rows
+      - title: Airflow 3 schedules
+        items:
+          - 'Plain cron: runs at the time, interval of zero'
+          - 'interval=timedelta(days=1): a real 24 h window'
+          - 'CronDataIntervalTimetable: the Airflow 2 style'
+          - Always set a timezone; default is UTC
+      - title: Catchup and backfill
+        items:
+          - 'catchup default: False in Airflow 3'
+          - '`airflow backfill create --from-date --to-date`'
+          - 'Reprocess: none (default), failed, completed'
+          - Limit backfills with --max-active-runs
+      - title: Pick a schedule
+        items:
+          - Cron when data lands at a known time
+          - Asset when another DAG produces the data
+          - None for manual runs only

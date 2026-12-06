@@ -114,6 +114,41 @@ export const registry = {
     description:
       'Clickstream events counted per 10-minute window of event time, one micro-batch per step. Each batch runs with the watermark set at the end of the batch before: the latest event time minus 10 minutes. Events older than it are dropped, and windows that end before it are written out and removed from state; the last step is a no-data batch that closes a window. Without a watermark nothing is ever dropped or final, and state keeps every window.',
   },
+  'airflow-task-lifecycle': {
+    title: 'A task instance through its states',
+    description:
+      'One run of the nightly orders DAG with three tasks, extract, load and report, stepped through their states: none, scheduled, queued, running and success. With load set to fail, load goes to up_for_retry, retries, fails again, and report becomes upstream_failed.',
+  },
+  'airflow-data-intervals': {
+    title: 'Runs and their data intervals',
+    description:
+      'Four daily runs of an orders load at 02:00 with three timetables. A plain cron string in Airflow 3 runs at 02:00 with a zero-length interval, so it loads nothing by interval. Adding interval of one day covers the 24 hours before each run. The data-interval timetable runs each interval once it is over, a day later.',
+  },
+  'airflow-idempotent-rerun': {
+    title: 'Rerunning an append and an idempotent load',
+    description:
+      'The payments_daily load of one day, 1,200 rows, run once and then cleared and run again, written three ways. Append ends with 2,400 rows. Delete then insert as separate statements ends right but shows an empty day during the rerun. One transaction always shows 1,200 rows.',
+  },
+  'airflow-trigger-rules': {
+    title: 'Trigger rules decide what runs',
+    description:
+      'A downstream task with two upstream tasks. Each upstream can end as success, failed or skipped, and the downstream trigger rule can be all_success, all_done, one_failed, none_failed, none_failed_min_one_success or always. The result shows whether the downstream task runs, is skipped or becomes upstream_failed.',
+  },
+  'airflow-xcom-size': {
+    title: 'What XCom puts into the metadata database',
+    description:
+      'An hourly extract task returns a path, a row count, a list of 300 ids or 4 million rows. A path or count is a few bytes per run; the ids a few kB; the rows about 1.2 GB per run and 29 GB a day in the metadata database.',
+  },
+  'airflow-sensor-slots': {
+    title: 'Worker slots held by waiting sensors',
+    description:
+      'Twenty sensors wait from midnight to 06:00 on workers with 24 slots. In poke mode they hold 20 slots all night. In reschedule mode they free the slot between checks every 5 minutes, holding about one slot but starting 1,440 task runs. Deferrable tasks hold no slot while the triggerer waits.',
+  },
+  'airflow-pool-slots': {
+    title: 'Which limit holds tasks in scheduled',
+    description:
+      'Three DAGs each have 12 ready tasks that use the postgres_orders pool. Sliders set the pool size, max_active_tasks and parallelism. The readouts show how many tasks run, how many wait in scheduled, and which limit holds them.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

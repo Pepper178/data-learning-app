@@ -1,0 +1,242 @@
+id: de9-airflow/07-concurrency-and-pools
+title: Executors, concurrency limits and pools
+minutes: 16
+source: { id: airflow-pipelines-2e, sections: ['ch. 12'] }
+steps:
+  - part: learn
+    title: The executor decides where tasks run
+    body: |
+      - **LocalExecutor** (the default): tasks run as processes next to the scheduler. Simple,
+        one machine.
+      - **CeleryExecutor**: a queue (Redis or RabbitMQ) feeds a pool of long-running workers.
+        Fast task start; you scale workers yourself.
+      - **KubernetesExecutor**: each task runs in its own pod. Each task can ask for its own
+        image and resources; a pod takes seconds to start.
+
+      Airflow 3 can run several executors at once, and a task picks one with `executor=`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Most of your tasks are short SQL calls, but two Spark-submit tasks need a different
+        image with 16 GB of memory. You run Airflow on Kubernetes. Which setup fits?
+      hint: Which executor lets one task ask for its own pod?
+      options:
+        - text: Celery for most tasks, Kubernetes for the two
+          correct: true
+          why: Short tasks start fast on Celery; the two big ones get their own pods.
+        - text: LocalExecutor with 16 GB for every process
+          correct: false
+          why: Every task would run on one machine with the same image.
+        - text: Celery only, with 16 GB on every worker
+          correct: false
+          why: All workers pay for memory that only two tasks need.
+        - text: Kubernetes only, with one shared image for all
+          correct: false
+          why: The two tasks need a different image, and short tasks pay pod start-up time.
+
+  - part: learn
+    title: Four limits decide how much runs at once
+    body: |
+      A task instance is queued only if every limit has room:
+
+      - `parallelism` (32): running tasks per scheduler, across all DAGs.
+      - `max_active_tasks` (16 per DAG): running tasks in one run of a DAG.
+      - `max_active_runs` (16 per DAG): active runs of one DAG.
+      - **Pool** slots (`default_pool` has 128): shared caps you define.
+
+      Tasks waiting on a limit stay in `scheduled`. Raising one limit does nothing while
+      another is full.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        One DAG has 40 independent tasks; workers have 64 free slots. Never more than 16 of the
+        DAG's tasks run at once. Which setting explains it?
+      hint: Which limit is 16 by default for one run?
+      options:
+        - text: max_active_tasks, 16 per DAG run
+          correct: true
+          why: The run may have 16 tasks running; the rest wait in scheduled.
+        - text: parallelism, 32 tasks per scheduler
+          correct: false
+          why: 32 would allow more than 16 here.
+        - text: The default pool's limit of 128 slots
+          correct: false
+          why: 128 slots would allow all 40.
+        - text: max_active_runs, 16 runs per DAG
+          correct: false
+          why: That counts runs, not tasks inside one run.
+
+  - part: learn
+    title: Pools protect shared systems
+    body: |
+      A **pool** is a named number of slots. Tasks assigned to it (`pool="postgres_orders"`)
+      run only while a slot is free; a heavy task can take several with `pool_slots`.
+
+      Use pools for **what you share**, not for Airflow itself: a source database that allows
+      10 connections, a rate-limited API, a licence count. Pools cap across all DAGs, which
+      per-DAG limits cannot do.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Six DAGs each query the `orders` Postgres replica, which allows 10 connections for
+        Airflow. Some nights it returns `too many connections`. What do you set?
+      hint: You need a cap shared by all six DAGs.
+      options:
+        - text: A pool of 10 slots that all six DAGs' tasks use
+          correct: true
+          why: The pool caps queries across every DAG at 10.
+        - text: max_active_tasks of 2 in each of the six DAGs
+          correct: false
+          why: Six DAGs × 2 still allows 12, and it slows unrelated tasks.
+        - text: Set parallelism to 10 for the whole scheduler
+          correct: false
+          why: It would cap all of Airflow at 10 tasks.
+        - text: Retries on the tasks that hit the error
+          correct: false
+          why: Retries keep hitting the database instead of waiting.
+
+  - part: learn
+    title: Priority when slots are short
+    body: |
+      When more tasks are ready than slots, Airflow runs the highest **priority** first. By
+      default (`weight_rule="downstream"`) a task's priority is its own `priority_weight` (1)
+      plus that of all tasks downstream of it. Tasks early in long chains go first.
+
+      Raise `priority_weight` on the DAG that must finish first, such as the finance report
+      due at 07:00, so it wins the slots when the queue is long.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        At 03:00, 200 tasks wait for 32 slots. The `finance_close` DAG must finish by 07:00 but
+        often starts its tasks last. What do you change?
+      hint: What decides which waiting task runs first?
+      options:
+        - text: Give finance_close tasks a higher priority_weight
+          correct: true
+          why: Higher priority tasks take free slots first.
+        - text: Give finance_close tasks a longer timeout
+          correct: false
+          why: A timeout limits a run; it does not start it sooner.
+        - text: Give finance_close its own DAG processor
+          correct: false
+          why: Parsing is not the bottleneck; slots are.
+        - text: Give finance_close more retries per task
+          correct: false
+          why: Retries do not change the queue order.
+
+  - part: see
+    title: Fill the slots and find the limit
+    body: >-
+      Start runs of three DAGs that share a Postgres pool of 10 slots. Change the pool size,
+      max_active_tasks and parallelism, and see which limit holds tasks in scheduled.
+    visual: airflow-pool-slots
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A partner API allows 5 calls at a time. Three DAGs call it, and during backfills you
+          get `429 Too Many Requests`. What do you add?
+        hint: The limit belongs to the API, across DAGs.
+        options:
+          - text: A pool of 5 slots for every task that calls it
+            correct: true
+            why: At most 5 calls run at once, whichever DAG they come from.
+          - text: max_active_runs of 1 on each of the three DAGs
+            correct: false
+            why: Three DAGs could still make many calls each.
+          - text: A longer retry_delay on the calling tasks
+            correct: false
+            why: Tasks still start together and hit the limit.
+          - text: The KubernetesExecutor for these three DAGs
+            correct: false
+            why: Where tasks run does not limit how many call the API.
+
+      - level: 4
+        type: single
+        prompt: >-
+          You raised `max_active_tasks` from 16 to 64 on a DAG with 100 tasks. It still never
+          runs more than 32 at once, and no pools are set. What holds it?
+        hint: Which limit applies to the whole scheduler?
+        options:
+          - text: parallelism, 32 tasks per scheduler
+            correct: true
+            why: The scheduler-wide limit caps it at 32, whatever the DAG allows.
+          - text: max_active_runs, 16 runs per DAG
+            correct: false
+            why: It is one run; the run limit is not the cap here.
+          - text: The default pool's 128 total slots
+            correct: false
+            why: 128 slots would allow more than 32.
+          - text: The task-level max_active_tis_per_dag
+            correct: false
+            why: It is unset by default, so it adds no cap.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A task with `pool="postgres_orders", pool_slots=4` stays `scheduled` for hours. The pool
+          has 3 slots. Other tasks in the pool run fine. Why?
+        hint: Compare what the task asks for with the pool size.
+        options:
+          - text: It needs 4 slots, but the pool has only 3
+            correct: true
+            why: The task can never fit, so it waits forever.
+          - text: The pool lets in one task per DAG at a time
+            correct: false
+            why: Pools count slots, not DAGs.
+          - text: Its priority is lower than the other tasks'
+            correct: false
+            why: Low priority delays it, but would not block it for hours with free slots.
+          - text: The pool is full of deferred tasks waiting
+            correct: false
+            why: Others run fine, so slots are free; the task is too big.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A team runs 300 short SQL tasks a night on the KubernetesExecutor. Pods take 20 s to
+          start and tasks run 5 s. The nightly window is tight. What do you propose?
+        hint: Compare start-up time with run time.
+        options:
+          - text: Run the short tasks on Celery workers instead
+            correct: true
+            why: Long-running workers start tasks in a moment, so the pod overhead disappears.
+          - text: Keep Kubernetes and raise parallelism to 300
+            correct: false
+            why: Every task still pays 20 s of pod start for 5 s of work.
+          - text: Merge all 300 queries into one big task
+            correct: false
+            why: One failure reruns all 300, and you lose per-query retries.
+          - text: Give every pod more CPU so it starts faster
+            correct: false
+            why: Pod start-up is mostly scheduling and image pulls, not CPU.
+
+  - part: recap
+    cards:
+      - title: Executors
+        items:
+          - 'Local (default): processes on one machine'
+          - 'Celery: long-running workers, fast start'
+          - 'Kubernetes: one pod per task, own image and resources'
+          - Airflow 3 can mix executors per task
+      - title: Limits
+        items:
+          - 'parallelism 32 per scheduler'
+          - 'max_active_tasks 16 per DAG run'
+          - 'max_active_runs 16 per DAG'
+          - Waiting on a limit = scheduled
+      - title: Pools
+        items:
+          - 'default_pool: 128 slots'
+          - One pool per shared system or API
+          - '`pool_slots` for heavy tasks; never more than the pool'
+      - title: Priority
+        items:
+          - 'weight_rule downstream: own weight + downstream'
+          - Raise priority_weight for deadline DAGs

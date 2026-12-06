@@ -1,0 +1,213 @@
+id: de9-airflow/06-sensors-and-assets
+title: Sensors, deferrable operators and assets
+minutes: 16
+source: { id: airflow-pipelines-2e, sections: ['ch. 4', 'ch. 6'] }
+steps:
+  - part: learn
+    title: A sensor waits for a condition
+    body: |
+      A **sensor** is a task that checks a condition until it is true: a file has landed, a
+      partition exists, an API says the export is ready. By default it checks every 60 seconds
+      (`poke_interval`) and gives up after 7 days (`timeout`).
+
+      In the default **poke** mode, the sensor holds its **worker slot the whole time**, mostly
+      sleeping. Ten sensors waiting all night take ten slots that other tasks cannot use.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Twenty sensors in poke mode wait from 00:00 to 06:00 for partner files. Workers have 24
+        slots in total. Other DAGs queue all night. Why?
+      hint: What does a poking sensor hold while it sleeps?
+      options:
+        - text: Each sensor holds a worker slot while it waits
+          correct: true
+          why: Poke mode keeps the slot, so only 4 slots remain for real work.
+        - text: Sensors run at a higher priority than other tasks
+          correct: false
+          why: Priority orders the queue; the slots are simply taken.
+        - text: The scheduler pauses other DAGs during sensors
+          correct: false
+          why: Nothing pauses other DAGs; they wait for free slots.
+        - text: Each sensor poke starts a brand new DAG run
+          correct: false
+          why: A poke is a check inside the same task instance.
+
+  - part: learn
+    title: Reschedule mode and deferrable operators
+    body: |
+      Two ways to wait without holding a slot:
+
+      - **`mode="reschedule"`**: after each check the sensor releases its slot and goes to
+        `up_for_reschedule`. Fine for long intervals (5 minutes or more); each check still starts
+        a task process.
+      - **Deferrable** (`deferrable=True` on operators that support it): the task hands its wait
+        to the **triggerer**, an async process that can watch about 1,000 waits at once. The
+        task is `deferred` and holds no slot until the trigger fires.
+
+      The triggerer must be running, or deferred tasks wait forever.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You switch 50 file sensors to `deferrable=True`. They all stay `deferred` for hours,
+        although the files arrived at 01:00. What do you check first?
+      hint: Which process watches deferred tasks?
+      options:
+        - text: That a triggerer process is running and healthy
+          correct: true
+          why: Deferred tasks resume only when the triggerer fires their trigger.
+        - text: That the workers have enough free slots to poke
+          correct: false
+          why: Deferred tasks do not poke from workers.
+        - text: That the sensors' poke_interval is short enough
+          correct: false
+          why: The trigger, not poke_interval, decides when they wake.
+        - text: That the DAG processor reparsed the sensor DAG
+          correct: false
+          why: Parsing does not resume deferred tasks.
+
+  - part: learn
+    title: Assets connect DAGs by data
+    body: |
+      An **asset** names a piece of data: `Asset("s3://lake/silver/orders")`. A task that writes
+      it declares it in `outlets`. Each success records an **asset event**.
+
+      ```python
+      @dag(schedule=[Asset("s3://lake/silver/orders")])
+      def revenue(): ...
+      ```
+
+      `revenue` now runs after every update of `orders`, not at a guessed time. Combine assets
+      with `&` (all updated) or `|` (any updated). Airflow 2 called these **datasets**.
+
+      Airflow learns of the update from the outlet, not from the storage itself. A file written
+      outside Airflow needs a sensor or an asset event sent through the API.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `revenue` is scheduled on the `orders` asset. A teammate reloads `orders` by hand with
+        a Spark job outside Airflow, and `revenue` does not run. Why?
+      hint: How does Airflow learn that an asset changed?
+      options:
+        - text: Only task outlets or API calls create asset events
+          correct: true
+          why: Airflow does not watch the storage; it records events from tasks or the API.
+        - text: Assets update only once per day at midnight
+          correct: false
+          why: Asset events are recorded on every successful producing task.
+        - text: Spark jobs write a different asset URI format
+          correct: false
+          why: The URI does not matter; nothing told Airflow about the write.
+        - text: revenue needs catchup=True to see the update
+          correct: false
+          why: Catchup is for time schedules; it does not detect writes.
+
+  - part: see
+    title: Count the slots that waiting takes
+    body: >-
+      Twenty tasks wait for partner files through the night. Switch between poke, reschedule and
+      deferrable, and watch how many worker slots stay free for other DAGs.
+    visual: airflow-sensor-slots
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A sensor checks every 60 seconds for a daily `inventory` file that lands between 01:00
+          and 05:00. Its operator supports deferral. Slots are short at night. What do you set?
+        hint: Which option holds no slot while waiting?
+        options:
+          - text: deferrable=True so the triggerer does the wait
+            correct: true
+            why: The wait moves to the triggerer and frees the slot.
+          - text: mode poke with a poke_interval of 10 seconds
+            correct: false
+            why: Poke mode holds the slot, and faster checks add load.
+          - text: More retries so a failed poke tries again later
+            correct: false
+            why: Retries are for failures; the sensor is simply waiting.
+          - text: A higher priority_weight for the sensor task
+            correct: false
+            why: It would grab a slot sooner, which is the opposite of the goal.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A file sensor has the default timeout. A partner stopped sending files a week ago, and
+          nobody noticed until now. Each day's sensor ran for days. What do you change?
+        hint: How long does a sensor wait by default?
+        options:
+          - text: Set a timeout that fits the latest normal arrival
+            correct: true
+            why: The default is 7 days; a timeout of a few hours fails and alerts the same day.
+          - text: Switch the sensor from poke to reschedule mode
+            correct: false
+            why: It frees the slot but still waits 7 days before failing.
+          - text: Lower the poke_interval to check more often
+            correct: false
+            why: Checking faster does not end the wait sooner when the file never comes.
+          - text: Add retries to the sensor so it fails quicker
+            correct: false
+            why: Retries make it wait even longer before failing for good.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `revenue` is scheduled on `orders & payments`. Orders updated at 02:00, payments did
+          not update today. At 09:00 revenue has not run. A manager asks why. What do you say?
+        hint: What does & require?
+        options:
+          - text: It waits for both assets; payments has not updated
+            correct: true
+            why: An & schedule needs a new event from each asset.
+          - text: Asset DAGs run only at the start of the hour
+            correct: false
+            why: An asset run is created right after the last needed event.
+          - text: The orders event expired after six hours
+            correct: false
+            why: Asset events do not expire while the DAG waits.
+          - text: Asset schedules need catchup to be turned on
+            correct: false
+            why: Catchup is unrelated to asset scheduling.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A DAG must start after `orders` (Airflow, nightly) and a partner file (dropped by SFTP
+          anytime between 00:00 and 08:00). You design the trigger. What do you choose?
+        hint: One source is inside Airflow, one is outside.
+        options:
+          - text: Schedule on the orders asset; defer on the file
+            correct: true
+            why: The asset covers the Airflow producer; a deferrable sensor waits for the outside file.
+          - text: A cron at 08:00 with no sensors at all
+            correct: false
+            why: It waits until 08:00 every day and fails when either is late.
+          - text: Two poke sensors that run from midnight on
+            correct: false
+            why: They hold two slots for up to 8 hours each night.
+          - text: An asset schedule on the partner's SFTP path
+            correct: false
+            why: Airflow does not see writes made outside it, so the asset never updates.
+
+  - part: recap
+    cards:
+      - title: Sensors
+        items:
+          - 'Default: poke every 60 s, timeout 7 days'
+          - Poke mode holds a worker slot
+          - Set a timeout that matches real arrival times
+      - title: Waiting without a slot
+        items:
+          - 'reschedule: frees the slot between checks'
+          - 'deferrable: the triggerer waits (about 1,000 per triggerer)'
+          - No triggerer, no wake-up
+      - title: Assets
+        items:
+          - Producer task lists the asset in outlets
+          - '`schedule=[asset]`; combine with & and |'
+          - Writes outside Airflow need a sensor or an API event
+          - Called datasets before Airflow 3

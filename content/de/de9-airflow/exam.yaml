@@ -1,0 +1,303 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      A new analyst edits a DAG file and asks why the change shows up in the UI about a minute
+      later, without any restart. What picked up the change?
+    hint: Which process reads DAG files again and again?
+    options:
+      - text: The DAG processor reparsed the file
+        correct: true
+        why: It parses DAG files in a loop and stores the new version.
+      - text: The workers reloaded the DAG folder
+        correct: false
+        why: Workers run tasks; they do not register DAGs for the UI.
+      - text: The UI read the Python file directly
+        correct: false
+        why: The UI shows serialized DAGs from the database.
+      - text: The triggerer noticed the file change
+        correct: false
+        why: The triggerer only waits on deferred tasks.
+
+  - level: 1
+    type: single
+    prompt: >-
+      A daily `orders` DAG has 5 tasks. In the UI you click the `load` box of yesterday's run to
+      see its log. What are you looking at?
+    hint: One task, one run.
+    options:
+      - text: A task instance, load in yesterday's run
+        correct: true
+        why: Each task in each run is its own task instance with its own log.
+      - text: The load task across all past runs at once
+        correct: false
+        why: The box is one run's instance; other runs have their own.
+      - text: The whole DAG run with all five task logs
+        correct: false
+        why: A box is one task instance, not the run.
+      - text: The DAG file's code as it was parsed then
+        correct: false
+        why: The code view is separate; the box shows an instance.
+
+  - level: 1
+    type: single
+    prompt: >-
+      A teammate wants a task that drops temporary tables after a load, whether the load worked
+      or not. Which trigger rule do you suggest?
+    hint: It should run once the load is finished in any state.
+    options:
+      - text: all_done on the cleanup task
+        correct: true
+        why: all_done runs when upstreams finish, whatever their result.
+      - text: all_success on the cleanup task
+        correct: false
+        why: It would be skipped when the load fails.
+      - text: one_failed on the cleanup task
+        correct: false
+        why: It would run only when the load fails.
+      - text: none_skipped on the cleanup task
+        correct: false
+        why: It is about skips, not about finishing in any state.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A DAG's tasks wait in `queued` for 40 minutes every night, while other tasks wait in
+      `scheduled`. What does `queued` tell you that `scheduled` does not?
+    hint: Who has the task in each state?
+    options:
+      - text: The executor has it and waits for a worker
+        correct: true
+        why: Queued tasks were handed to the executor; scheduled ones wait on a limit.
+      - text: The task has failed and waits for its retry
+        correct: false
+        why: That state is up_for_retry.
+      - text: The task waits for an upstream task to end
+        correct: false
+        why: Tasks with unfinished upstreams stay in none.
+      - text: The task waits for the triggerer to fire
+        correct: false
+        why: That state is deferred.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A daily DAG's task loads `WHERE created_at::date = current_date - 1`. A backfill for
+      3 November loads 5 December's data instead. Why?
+    hint: What does current_date mean during a backfill?
+    options:
+      - text: The filter uses the clock, not the interval
+        correct: true
+        why: The backfill runs today, so current_date − 1 is yesterday, not 3 November.
+      - text: Backfills load the latest day by design
+        correct: false
+        why: Backfill runs get their own intervals; the query ignored them.
+      - text: The scheduler used the wrong logical date
+        correct: false
+        why: The logical date was right; the query never read it.
+      - text: Postgres caches current_date across runs
+        correct: false
+        why: current_date is today's date; nothing is cached.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A sensor waits for a partner file with default settings. The file never comes. How long
+      until the sensor fails?
+    hint: What is the default sensor timeout?
+    options:
+      - text: 7 days, the default sensor timeout
+        correct: true
+        why: Without a timeout set, sensors wait up to 604,800 seconds.
+      - text: 1 hour, the default for any task
+        correct: false
+        why: Tasks have no default execution timeout; sensors have 7 days.
+      - text: 24 hours, until the next DAG run
+        correct: false
+        why: The next run does not stop the old sensor.
+      - text: Until someone clears it by hand
+        correct: false
+        why: Sensors have a default timeout of 7 days.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A task inserts the day's `shipments` into a reporting table. After a worker crash and a
+      retry, the day has duplicates. Which change fixes it for good?
+    hint: Make the rerun replace, not add.
+    options:
+      - text: Delete and insert the day in one transaction
+        correct: true
+        why: A rerun replaces the day atomically, so duplicates cannot appear.
+      - text: Set retries to 0 so the insert runs once
+        correct: false
+        why: Clears and backfills still rerun it, and transient errors go unhandled.
+      - text: Add a nightly job that removes duplicates
+        correct: false
+        why: Readers see duplicates until it runs, and it hides the real problem.
+      - text: Raise the worker memory so it never crashes
+        correct: false
+        why: Workers fail for many reasons; the task must survive reruns.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Five DAGs write to the same `merchants` API, which allows 3 parallel calls. You see
+      `429` errors when the DAGs overlap. What do you add?
+    hint: The limit is shared by all five DAGs.
+    options:
+      - text: A 3-slot pool used by every calling task
+        correct: true
+        why: A pool caps the calls across all DAGs.
+      - text: max_active_runs of 1 on each of the DAGs
+        correct: false
+        why: Five DAGs can still make five or more calls at once.
+      - text: A higher priority on the most important DAG
+        correct: false
+        why: Priority orders tasks; it does not cap the calls.
+      - text: Exponential back-off retries on 429 errors
+        correct: false
+        why: It softens the errors but keeps overloading the API.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Eight file sensors in poke mode hold worker slots from midnight to 07:00. The operator
+      supports deferral, and a triggerer runs. What do you change?
+    hint: Which option frees the slots completely?
+    options:
+      - text: Set deferrable=True on the eight sensors
+        correct: true
+        why: The triggerer waits for them, and no worker slot is held.
+      - text: Raise their poke_interval to 10 minutes
+        correct: false
+        why: In poke mode the slot stays held between checks.
+      - text: Add 8 more worker slots for other DAGs
+        correct: false
+        why: It pays for idle slots instead of freeing them.
+      - text: Give the sensors a lower priority_weight
+        correct: false
+        why: They still hold their slots once running.
+
+  - level: 4
+    type: single
+    prompt: >-
+      After upgrading to Airflow 3, a DAG with `schedule="@daily"` that filters by
+      `data_interval_start` and `data_interval_end` loads nothing, every day. The query has no
+      error. What is the cause?
+    hint: How long is a plain schedule's interval in Airflow 3?
+    options:
+      - text: Its interval is now empty, start equals end
+        correct: true
+        why: Airflow 3 turns plain schedules into trigger timetables with a zero-length interval.
+      - text: The interval moved to UTC, so it is shifted
+        correct: false
+        why: A shift moves the window; it would not be empty every day.
+      - text: The upgrade cleared all of the DAG's past runs
+        correct: false
+        why: New runs would still load their own interval.
+      - text: '@daily runs now start a day after the interval'
+        correct: false
+        why: That was the Airflow 2 behaviour; Airflow 3 triggers at the time.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A branch chooses `eu_load` or `us_load`. Both lead to `merge`, which has
+      `trigger_rule="none_failed"`. On a day when the chosen branch fails, the on-call sees
+      `merge` as `upstream_failed`. Is that right?
+    hint: What does none_failed need?
+    options:
+      - text: Yes, none_failed fails when an upstream failed
+        correct: true
+        why: A failed upstream makes the rule impossible, so merge is upstream_failed.
+      - text: No, none_failed should have run merge anyway
+        correct: false
+        why: That is all_done; none_failed allows skips, not failures.
+      - text: No, merge should be skipped after a branch
+        correct: false
+        why: Skipping happens when the rule cannot run without a failure involved.
+      - text: Yes, but only because the branch task failed
+        correct: false
+        why: The branch task succeeded; the chosen load failed.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A task's log ends abruptly at 03:12. At 03:17 its state became `failed` with no Python
+      error in the log. The worker node was replaced at 03:12. What failed the task?
+    hint: How long does Airflow wait for a silent running task?
+    options:
+      - text: Missing heartbeats, after the 300 s timeout
+        correct: true
+        why: Without heartbeats for 5 minutes, the scheduler fails the running instance.
+      - text: Its execution_timeout of 5 minutes ran out
+        correct: false
+        why: A timeout is raised and logged by the running task itself.
+      - text: The DAG processor removed the task from the DAG
+        correct: false
+        why: The task still exists; its worker vanished.
+      - text: The triggerer gave up on the deferred task
+        correct: false
+        why: The task was running on a worker, not deferred.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A new DAG must load 18 months of `clickstream` history, then run hourly. The source
+      Postgres replica allows 8 connections. You plan the rollout. What do you choose?
+    hint: Separate the history from the hourly runs and protect the source.
+    options:
+      - text: catchup off; a limited backfill; a pool of 8
+        correct: true
+        why: Hourly runs start at once, history fills at a set pace, and the pool guards Postgres.
+      - text: catchup on; leave every limit at its default
+        correct: false
+        why: About 13,000 runs start at once, up to 16 in parallel, with no cap on connections.
+      - text: One run that loads all 18 months at once
+        correct: false
+        why: One huge run is hard to retry and overloads the replica.
+      - text: catchup on; set retries to 10 for 429 errors
+        correct: false
+        why: Retries do not stop the flood of runs against the replica.
+
+  - level: 5
+    type: single
+    prompt: >-
+      You run 400 short SQL tasks a night and 3 Spark-submit tasks that need 20 GB and their own
+      image. The cluster runs Kubernetes. Which executor setup do you choose?
+    hint: Match each kind of task to an executor.
+    options:
+      - text: Celery for SQL tasks, Kubernetes for the 3
+        correct: true
+        why: SQL tasks start fast on warm workers; the Spark tasks get their own pods.
+      - text: Kubernetes for all, one pod per SQL task too
+        correct: false
+        why: 400 pods each pay seconds of start-up for a few seconds of work.
+      - text: Celery for all, every worker sized at 20 GB
+        correct: false
+        why: You pay 20 GB per worker for tasks that need far less.
+      - text: Local for all, on one 64 GB scheduler host
+        correct: false
+        why: One machine runs everything, with one image and no isolation.
+
+  - level: 5
+    type: single
+    prompt: >-
+      `revenue` needs `orders` (an Airflow DAG) and a partner `fx_rates` file dropped by SFTP
+      at an unknown time. Today it runs at 09:00 by cron and fails if either is late. What do
+      you design?
+    hint: One input is known to Airflow, the other is not.
+    options:
+      - text: Asset schedule on orders; defer on the fx file
+        correct: true
+        why: The asset fires when orders is done; a deferrable sensor waits for the outside file.
+      - text: Asset schedules on both orders and fx_rates
+        correct: false
+        why: Airflow never records an event for a file dropped outside it.
+      - text: Keep the 09:00 cron and add 6 hourly retries
+        correct: false
+        why: It still guesses, holds slots in retries and reports late.
+      - text: Two poke sensors on both inputs from midnight
+        correct: false
+        why: They hold slots all night; orders is better tracked as an asset.

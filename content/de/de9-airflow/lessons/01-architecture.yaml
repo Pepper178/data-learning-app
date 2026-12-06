@@ -1,0 +1,294 @@
+id: de9-airflow/01-architecture
+title: DAGs, the scheduler and the components around it
+minutes: 16
+source: { id: airflow-pipelines-2e, sections: ['ch. 1', 'ch. 2', 'ch. 12'] }
+steps:
+  - part: learn
+    title: A DAG describes work; Airflow runs it
+    body: |
+      A **DAG** (directed acyclic graph) is a Python file that lists **tasks** and the order
+      between them: extract `orders`, then load, then build the daily report. Airflow does not
+      move data itself. Each task calls the tool that does the work: a SQL query, a Spark job, an
+      API call.
+
+      Every time the DAG is due, Airflow creates a **DAG run**. Each task in that run becomes a
+      **task instance**, with its own state, logs and retries.
+
+      - Task = one step, written once in the DAG file.
+      - Task instance = that step in one specific run.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A DAG with 4 tasks loads `orders` every day. After one week of daily runs, how many task
+        instances has Airflow created?
+      hint: One task instance per task per run.
+      options:
+        - text: 28, one for each task in each of 7 runs
+          correct: true
+          why: Each daily run creates an instance of all 4 tasks.
+        - text: 4, since tasks are reused by every run
+          correct: false
+          why: Tasks are reused as definitions; every run gets its own instances.
+        - text: 7, one for every run of the whole DAG
+          correct: false
+          why: A run is a DAG run; it holds one instance per task.
+        - text: 11, the 4 tasks plus 7 daily DAG runs
+          correct: false
+          why: Runs and task instances are counted separately; there are 28 instances.
+
+  - part: learn
+    title: The components and what each one does
+    body: |
+      Airflow 3 runs as several cooperating processes around one **metadata database**
+      (Postgres in production).
+
+      - **DAG processor**: parses DAG files and stores the serialized DAGs in the database.
+      - **Scheduler**: creates DAG runs, decides which task instances may run and hands them
+        to the executor.
+      - **Executor**: chooses where a task runs (local processes, Celery workers, Kubernetes
+        pods).
+      - **Workers**: run the task code. In Airflow 3 they report state through the **API
+        server**, not by writing to the database directly.
+      - **API server**: serves the UI, the REST API and the task execution API.
+      - **Triggerer**: waits on deferred tasks (lesson 06).
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After a deploy, a new DAG file is in the DAGs folder but never shows up in the UI. The
+        scheduler and API server are healthy. Which process do you check first?
+      hint: Which component reads DAG files?
+      options:
+        - text: The DAG processor, which parses the files
+          correct: true
+          why: A DAG appears only after the DAG processor parses and stores it.
+        - text: The executor, which runs the DAG's tasks
+          correct: false
+          why: The executor only receives tasks of DAGs that are already parsed.
+        - text: The triggerer, which starts every new run
+          correct: false
+          why: The triggerer only waits on deferred tasks.
+        - text: The workers, which load the DAG folder
+          correct: false
+          why: Workers run tasks; they do not register new DAGs.
+
+  - part: learn
+    title: Top-level code runs on every parse
+    body: |
+      The DAG processor re-parses every DAG file again and again (by default a file at most
+      every 30 seconds). Any code at the **top level** of the file runs each time: imports,
+      queries, API calls, reading Variables.
+
+      - A top-level query to Postgres runs thousands of times a day, even when no task runs.
+      - A slow import (pandas, a big SDK) slows parsing of every DAG in the same processor.
+      - A parse that takes longer than the timeout (30 s by default) fails, and the DAG
+        disappears or keeps its old version.
+
+      Do the work **inside tasks**; keep the file a cheap description.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A DAG file builds its task list from `SELECT merchant_id FROM merchants` at the top
+        level. The DBA sees this query 2,800 times a day, while the DAG runs once a day. Why?
+      hint: When does top-level code run?
+      options:
+        - text: The query runs on every parse of the file
+          correct: true
+          why: The DAG processor re-parses the file every 30 s or so, running the query each time.
+        - text: Each of 2,800 tasks runs the query again
+          correct: false
+          why: Tasks run once a day; the query runs at parse time, not in tasks.
+        - text: The scheduler retries a query that keeps failing
+          correct: false
+          why: Nothing fails here; the parse loop simply runs the code often.
+        - text: The UI runs it each time someone opens the DAG
+          correct: false
+          why: The UI reads the serialized DAG from the database, not the file.
+
+  - part: learn
+    title: A task instance moves through states
+    body: |
+      Each task instance has a **state**. The usual path:
+
+      1. **none**: its upstream tasks are not done.
+      2. **scheduled**: dependencies are met; the scheduler will queue it when limits allow.
+      3. **queued**: sent to the executor, waiting for a worker slot.
+      4. **running**: a worker runs it.
+      5. **success** or **failed**; with retries left, **up_for_retry** first.
+
+      Other states: **skipped** (a branch or rule skipped it), **upstream_failed** (an upstream
+      failed and the trigger rule needs success), **deferred** (waiting in the triggerer).
+
+      The state tells you where to look: *scheduled* means a limit, *queued* means the workers.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Forty task instances of the nightly `payments` DAG sit in **queued** for an hour. The
+        scheduler log is clean. Where is the problem most likely?
+      hint: Queued means the scheduler already handed them on.
+      options:
+        - text: In the workers, which have no free slots or died
+          correct: true
+          why: Queued tasks wait for the executor to start them on a worker.
+        - text: In the DAG file, which failed to parse in time
+          correct: false
+          why: A DAG that fails to parse creates no new task instances at all.
+        - text: In the upstream tasks, which have not finished
+          correct: false
+          why: Tasks waiting on upstream stay in none, not queued.
+        - text: In the trigger rules, which skipped the tasks
+          correct: false
+          why: Skipped tasks show skipped; they are not queued.
+
+  - part: learn
+    title: Where Airflow keeps its memory
+    body: |
+      The metadata database holds everything Airflow knows: serialized DAGs, DAG runs, task
+      instance states, XComs, connections, variables and the history the UI shows.
+
+      - If the database is slow, the scheduler is slow: every scheduling loop reads and
+        writes it.
+      - Logs are not in the database; they are files or remote storage (S3, MinIO).
+      - Old runs and XComs pile up. Clean them up with `airflow db clean` on a schedule.
+
+      Back up the database like any production database.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After three years, the scheduler takes 40 seconds per loop and the UI is slow. The
+        metadata database holds 90 million task instance rows. What do you do first?
+      hint: What grows forever unless you remove it?
+      options:
+        - text: Purge old history with airflow db clean
+          correct: true
+          why: Removing old runs, instances and XComs shrinks what every loop must read.
+        - text: Add more workers so tasks finish sooner
+          correct: false
+          why: The bottleneck is the database the scheduler queries, not the workers.
+        - text: Restart the scheduler every night at 01:00
+          correct: false
+          why: A restart does not shrink the tables the loop reads.
+        - text: Move the task logs into the database tables
+          correct: false
+          why: Logs belong in files or object storage; that would make it worse.
+
+  - part: see
+    title: Follow a task instance through its states
+    body: >-
+      Step through one run of the nightly `orders` DAG. Watch each task instance move from
+      none to success, then make the load fail and see the retry and the upstream_failed state.
+    visual: airflow-task-lifecycle
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A DAG file imports a 300 MB machine learning library at the top level, used by one
+          task. The DAG processor now takes 50 s per loop and other DAGs update late. What do
+          you change?
+        hint: Where should a heavy import live?
+        options:
+          - text: Import the library inside the task that uses it
+            correct: true
+            why: The import then runs only when the task runs, not on every parse.
+          - text: Raise the DAG processor timeout to 120 seconds
+            correct: false
+            why: The parse would still be slow; other DAGs stay late.
+          - text: Run the scheduler on a machine with more memory
+            correct: false
+            why: Parsing is done by the DAG processor, and the cost is the import time.
+          - text: Split the DAG into two files with fewer tasks
+            correct: false
+            why: Both files would still import the library on every parse.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A task shows `running` in the UI for 6 hours, but the worker pod that ran it was
+          evicted 5 hours ago. Later the instance turns `failed` without any task error in its
+          log. What happened?
+        hint: How does Airflow notice that a running task is gone?
+        options:
+          - text: Its heartbeats stopped, so it timed out as failed
+            correct: true
+            why: Running tasks send heartbeats; when they stop for too long, the scheduler fails the instance.
+          - text: The task code hit its execution_timeout limit
+            correct: false
+            why: A timeout is raised by the running task and logged; this task was already gone.
+          - text: The scheduler lost the DAG when it reparsed it
+            correct: false
+            why: Reparsing does not fail running instances.
+          - text: The triggerer cancelled it after the deadline
+            correct: false
+            why: The triggerer only handles deferred tasks.
+
+      - level: 4
+        type: single
+        prompt: >-
+          New DAG runs appear on time, but every task stays in `scheduled` for 30 minutes before
+          it is queued. Workers are idle. Which part do you look at?
+        hint: Scheduled means dependencies are met but the task is not yet sent on.
+        options:
+          - text: The concurrency limits and pools the scheduler applies
+            correct: true
+            why: A full pool or a reached limit keeps tasks scheduled even with idle workers.
+          - text: The worker logs of the tasks that are scheduled
+            correct: false
+            why: These tasks never reached a worker, so the worker logs say nothing.
+          - text: The upstream tasks, which may still be running
+            correct: false
+            why: Tasks with unmet upstreams stay in none, not scheduled.
+          - text: The DAG processor, which may parse the file late
+            correct: false
+            why: The runs and instances exist, so parsing already happened.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You set up Airflow for a team of 12 with 60 DAGs. Someone suggests SQLite and one
+          machine to keep it simple. Runs must survive a machine restart. What do you choose?
+        hint: Which part holds every state Airflow depends on?
+        options:
+          - text: A Postgres metadata DB with regular backups
+            correct: true
+            why: The database holds all state; Postgres handles concurrent access and is backed up.
+          - text: SQLite on the scheduler machine's local disk
+            correct: false
+            why: SQLite allows one writer and only suits local testing.
+          - text: No database, only DAG files in a Git repository
+            correct: false
+            why: Airflow cannot run without its metadata database.
+          - text: Two schedulers each writing their own SQLite file
+            correct: false
+            why: Schedulers must share one database to coordinate.
+
+  - part: recap
+    cards:
+      - title: Words
+        items:
+          - DAG = tasks and their order, in a Python file
+          - DAG run = one scheduled execution
+          - Task instance = one task in one run
+      - title: Components
+        items:
+          - 'DAG processor: parses files'
+          - 'Scheduler: creates runs, queues tasks'
+          - 'Executor and workers: run tasks'
+          - 'API server: UI, REST and task execution API'
+          - 'Triggerer: waits on deferred tasks'
+      - title: DAG files
+        items:
+          - Top-level code runs on every parse
+          - No queries or heavy imports at the top level
+          - Parse timeout 30 s by default
+      - title: States
+        items:
+          - 'none → scheduled → queued → running → success'
+          - 'scheduled stuck: limits or pools'
+          - 'queued stuck: workers'
+          - 'upstream_failed: an upstream failed'

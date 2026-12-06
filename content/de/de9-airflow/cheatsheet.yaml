@@ -1,0 +1,35 @@
+cards:
+  - title: Architecture
+    items:
+      - 'DAG processor parses files; scheduler creates runs and queues tasks'
+      - 'Executor + workers run tasks; API server serves UI, REST and task API'
+      - 'Triggerer waits on deferred tasks; metadata DB holds all state'
+      - 'Top-level code runs on every parse (about every 30 s); parse timeout 30 s'
+  - title: States
+    items:
+      - 'none → scheduled → queued → running → success / failed'
+      - 'scheduled stuck: a limit or pool; queued stuck: workers'
+      - 'No heartbeat for 300 s → the running task is failed'
+  - title: Schedules (Airflow 3)
+    items:
+      - 'Plain cron string: runs at the time, zero-length interval'
+      - 'CronTriggerTimetable(..., interval=timedelta(days=1)): 24 h window'
+      - 'Filter by data_interval_start/end, never now()'
+      - 'catchup default False; `airflow backfill create --reprocess-behavior none|failed|completed`'
+  - title: Reliable tasks
+    items:
+      - 'Idempotent: replace the interval in one transaction, or overwrite the partition'
+      - 'retries default 0, retry_delay 5 min; AirflowFailException skips retries'
+      - 'execution_timeout has no default; sensors time out after 7 days'
+  - title: Flow and data
+    items:
+      - 'Trigger rules: all_success, all_done (cleanup), one_failed (alerts), none_failed_min_one_success (joins)'
+      - 'expand() maps over run-time lists, up to 1,024 items'
+      - 'XCom is in the metadata DB: pass paths, not data'
+      - 'Secrets in connections from a secrets backend'
+  - title: Waiting and limits
+    items:
+      - 'Poke holds a slot; reschedule frees it; deferrable uses the triggerer'
+      - 'Assets: outlets on the producer, schedule=[asset] on the consumer'
+      - 'parallelism 32, max_active_tasks 16, max_active_runs 16, default_pool 128'
+      - 'Pools cap shared systems across DAGs; priority_weight orders the queue'
