@@ -1,7 +1,7 @@
 id: op4-kubernetes/05-services-and-rollouts
 title: Services, probes and rolling updates
 minutes: 16
-source: { id: k8s-patterns-2e, sections: ['ch. 3', 'ch. 4', 'ch. 13'] }
+source: { id: k8s-patterns-2e, sections: ['ch. 3', 'ch. 4', 'ch. 10', 'ch. 13'] }
 steps:
   - part: learn
     title: A Service gives pods one stable address
