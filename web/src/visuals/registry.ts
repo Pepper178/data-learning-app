@@ -79,6 +79,41 @@ export const registry = {
     description:
       'An EXPLAIN ANALYZE plan joining refunded orders to customers, after a bulk fix marked 2 million orders as refunded. With stale statistics the planner estimates 2,000 rows, picks a nested loop and runs for 140 seconds. After ANALYZE it estimates about 2 million rows, picks a hash join and runs for 11 seconds.',
   },
+  'spark-job-dag': {
+    title: 'Transformations wait for an action',
+    description:
+      'A query on the 2 TB orders table is built one line at a time: read, filter, select, groupBy. Each transformation only adds a node to the logical plan on the driver, and the executors stay idle. The show action at the last step runs the query as 2 stages cut at the shuffle: about 16,000 scan tasks, then 1 reduce task, because AQE merges the 200 configured shuffle partitions of the tiny result.',
+  },
+  'spark-catalyst-pushdown': {
+    title: 'Which filters reach the Parquet scan',
+    description:
+      'The physical plan of a filter on the 2 TB orders table, partitioned by order_date into 730 folders. A filter on order_date becomes a partition filter and reads 1 folder. A filter on country is pushed to the Parquet reader but every folder is opened. A Python UDF filter is not pushed at all and reads everything. Selecting 2 columns shrinks the read schema and the bytes read.',
+  },
+  'spark-partition-sizing': {
+    title: 'Sizing shuffle partitions',
+    description:
+      'One shuffle of 6 GB (a daily run) or 600 GB (a backfill) on 200 cores. A slider sets spark.sql.shuffle.partitions from 50 to 20,000 and shows the data per task, the number of waves, and whether tasks are too small or likely to spill. AQE coalescing merges small partitions on the daily run but cannot split the 3 GB tasks of a backfill with 200 partitions.',
+  },
+  'spark-join-strategy': {
+    title: 'How Spark picks a join strategy',
+    description:
+      'The 2 TB orders table joined with a smaller table of 5 MB to 300 GB. Up to the 10 MB broadcast threshold Spark broadcasts the small side and shuffles nothing; above it, a sort-merge join shuffles both sides, about 2 TB. A broadcast hint forces broadcast: risky at 2 GB and refused above the default 8 GB limit, where the job fails.',
+  },
+  'spark-memory-spill': {
+    title: 'Executor memory and spill',
+    description:
+      'One executor heap split into 300 MB reserved, user memory, and the unified region shared by execution and cached data. Sliders set the heap from 4 to 32 GB and the cores from 1 to 8. Each running task gets a share of execution memory; a sort that needs 2 GB spills the rest to disk. Caching 3 GB of customers takes part of the region, and execution can evict cached blocks only down to the protected half.',
+  },
+  'spark-small-files': {
+    title: 'Why partitionBy writes so many files',
+    description:
+      'Writing 30 days of clickstream, 90 GB, with partitionBy on event_date from 400 tasks. As is, every task writes a file into every date folder: 12,000 files of about 8 MB. Repartitioning by date first gives one 3 GB file per day from 30 tasks. Adding maxRecordsPerFile gives 6 files of about 512 MB per day.',
+  },
+  'spark-watermark': {
+    title: 'Watermarks bound streaming state',
+    description:
+      'Clickstream events counted per 10-minute window of event time, one micro-batch per step. Each batch runs with the watermark set at the end of the batch before: the latest event time minus 10 minutes. Events older than it are dropped, and windows that end before it are written out and removed from state; the last step is a no-data batch that closes a window. Without a watermark nothing is ever dropped or final, and state keeps every window.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

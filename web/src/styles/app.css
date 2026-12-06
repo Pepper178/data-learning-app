@@ -1006,6 +1006,7 @@ button {
 .readout {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1015,6 +1016,7 @@ button {
 .readout__value {
   font-size: 20px;
   font-weight: 800;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2026,4 +2028,36 @@ ol.boxes {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Code inside a visual wraps instead of scrolling, so it needs no focus stop at 360 px. */
+.viz__code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: visible;
+  font-size: 13px;
+}
+
+.viz__code code {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+ol.box__chips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-bar {
+  display: flex;
+  height: 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.memory-bar > span {
+  flex-basis: 0;
+  min-width: 2px;
 }

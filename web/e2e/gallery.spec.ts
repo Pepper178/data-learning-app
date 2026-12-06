@@ -117,6 +117,52 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByRole('radio', { name: 'After ANALYZE' })).toBeChecked()
     await expect(figure.locator('.readout__value', { hasText: 'Hash Join' })).toBeVisible()
   },
+  'spark-job-dag': async (page, figure) => {
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: '16,001' })).toBeVisible()
+  },
+  'spark-catalyst-pushdown': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Python UDF' })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: '730 of 730' })).toBeVisible()
+  },
+  'spark-partition-sizing': async (page, figure) => {
+    const slider = figure.getByRole('slider')
+    await focusByTab(page, slider)
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect(slider).toHaveAttribute('aria-valuetext', '4,000')
+    await expect(figure.locator('.readout__value', { hasText: 'too small' })).toBeVisible()
+  },
+  'spark-join-strategy': async (page, figure) => {
+    const slider = figure.getByRole('slider')
+    await focusByTab(page, slider)
+    await page.keyboard.press('End')
+    await expect(figure.locator('.readout__value', { hasText: 'SortMergeJoin' })).toBeVisible()
+  },
+  'spark-memory-spill': async (page, figure) => {
+    const toggle = figure.getByRole('button', { name: 'Cache customers' })
+    await focusByTab(page, toggle)
+    await page.keyboard.press('Enter')
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(figure.locator('.readout__value', { hasText: '0.6 GB' })).toBeVisible()
+  },
+  'spark-small-files': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Repartition by date' })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: /^30$/ })).toHaveCount(2)
+  },
+  'spark-watermark': async (page, figure) => {
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: '12:11' })).toBeVisible()
+  },
 }
 
 const ids = Object.keys(flows)
