@@ -5,3 +5,5 @@ tasks/
 CLAUDE.md
 **/dist/
 **/coverage/
+**/dist-*/
+web/e2e/.final-content/

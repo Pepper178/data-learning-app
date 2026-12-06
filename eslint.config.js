@@ -10,6 +10,8 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      '**/dist-*/**',
+      'web/e2e/.final-content/**',
       '**/coverage/**',
       '**/node_modules/**',
       'api/**',
