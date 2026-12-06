@@ -3,52 +3,11 @@ steps:
   - title: Start PostgreSQL 18
     purpose: Run a throwaway PostgreSQL 18.7 server and wait until it accepts connections.
     command: |
+      docker pull -q postgres:18.7 > /dev/null
       docker run -d --name pg -e POSTGRES_PASSWORD=lab postgres:18.7 > /dev/null
       until docker exec pg pg_isready -h 127.0.0.1 -q; do sleep 1; done
       docker exec pg psql -U postgres -tAc "SELECT split_part(version(), ' ', 2)"
     expected: |-
-      Unable to find image 'postgres:18.7' locally
-      18.7: Pulling from library/postgres
-      7cb67b3b537a: Pulling fs layer
-      0f12a37b90bb: Pulling fs layer
-      84a852dae169: Pulling fs layer
-      7fe3468bf416: Pulling fs layer
-      8e4857f35fce: Pulling fs layer
-      1c59edd7eb40: Pulling fs layer
-      a1361b767ece: Pulling fs layer
-      0afa8bd0fe3a: Pulling fs layer
-      40748add9f4f: Pulling fs layer
-      c1436cf65049: Pulling fs layer
-      edf2405c6afe: Pulling fs layer
-      61061a425fb0: Pulling fs layer
-      8e4857f35fce: Download complete
-      1c59edd7eb40: Download complete
-      7fe3468bf416: Download complete
-      84a852dae169: Download complete
-      7cb67b3b537a: Download complete
-      a1361b767ece: Download complete
-      0afa8bd0fe3a: Download complete
-      0f12a37b90bb: Download complete
-      61061a425fb0: Download complete
-      c1436cf65049: Download complete
-      59e8b6ceb028: Download complete
-      3c65b9afb00e: Download complete
-      40748add9f4f: Download complete
-      8e4857f35fce: Pull complete
-      40748add9f4f: Pull complete
-      0f12a37b90bb: Pull complete
-      c1436cf65049: Pull complete
-      7fe3468bf416: Pull complete
-      84a852dae169: Pull complete
-      a1361b767ece: Pull complete
-      0afa8bd0fe3a: Pull complete
-      edf2405c6afe: Download complete
-      1c59edd7eb40: Pull complete
-      7cb67b3b537a: Pull complete
-      61061a425fb0: Pull complete
-      edf2405c6afe: Pull complete
-      Digest: sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
-      Status: Downloaded newer image for postgres:18.7
       18.7
 
   - title: Create a small inventory table
@@ -168,7 +127,7 @@ steps:
 
                                 QUERY PLAN
       --------------------------------------------------------------
-       Seq Scan on orders  (cost=0.00..2337.00 rows=49973 width=10)
+       Seq Scan on orders  (cost=0.00..2337.00 rows=49983 width=10)
          Filter: (status = 'refunded'::text)
       (2 rows)
 
