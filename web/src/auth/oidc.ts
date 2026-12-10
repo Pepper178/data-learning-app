@@ -6,6 +6,17 @@ import type { UserManager } from 'oidc-client-ts'
 
 export const CALLBACK_PATH = '/signin-callback'
 export const SILENT_PATH = '/silent-renew'
+export const POPUP_PATH = '/signin-popup'
+/**
+ * Identity provider to go to straight away, so Keycloak never shows its own login page.
+ * Empty at build time (the auth end-to-end test) means: show Keycloak's page.
+ */
+export const IDP_HINT: string = import.meta.env.VITE_SIGNIN_IDP ?? 'github'
+
+/** Query parameters for every interactive sign-in. */
+export function signInParams(): Record<string, string> {
+  return IDP_HINT ? { kc_idp_hint: IDP_HINT } : {}
+}
 /** Set while the learner is signed in, so a reload knows to try a silent sign-in. */
 export const SIGNED_IN_KEY = 'dla.signedIn'
 
@@ -20,6 +31,8 @@ export function userManager(): Promise<UserManager> {
         client_id: 'web',
         redirect_uri: `${origin}${CALLBACK_PATH}`,
         silent_redirect_uri: `${origin}${SILENT_PATH}`,
+        popup_redirect_uri: `${origin}${POPUP_PATH}`,
+        popupWindowFeatures: { width: 520, height: 680 },
         post_logout_redirect_uri: `${origin}/`,
         response_type: 'code',
         scope: 'openid profile email',
@@ -57,11 +70,19 @@ export function safeReturnTo(value: unknown): string {
 
 /**
  * Finish a redirect that came back from Keycloak, before the app renders.
- * Returns false when this page load is the hidden silent-renew frame, which must not
- * render the app.
+ * Returns false when this page load is the hidden silent-renew frame or the sign-in
+ * popup, which must not render the app.
  */
 export async function handleAuthRedirect(): Promise<boolean> {
   const { pathname } = window.location
+  if (pathname === POPUP_PATH) {
+    try {
+      await (await userManager()).signinPopupCallback()
+    } catch {
+      // The opener sees the failure (or the closed window) and stays signed out.
+    }
+    return false
+  }
   if (pathname === SILENT_PATH) {
     try {
       await (await userManager()).signinSilentCallback()

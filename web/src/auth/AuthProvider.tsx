@@ -7,7 +7,8 @@ import { RemoteProgress } from '../progress/remote'
 import type { ProgressStore } from '../progress/store'
 import { ApiClient, type TokenSource } from './api'
 import { AuthContext, type Account, type Auth } from './context'
-import { rememberSignedIn, userManager, wasSignedIn } from './oidc'
+import { rememberSignedIn, signInParams, userManager, wasSignedIn } from './oidc'
+import { SignInDialog } from './SignInDialog'
 
 const DECLINED_PREFIX = 'dla.importDeclined.'
 const DELETED_KEY = 'dla.accountDeleted'
@@ -58,6 +59,9 @@ export function AuthProvider({ local, catalog, children }: Props) {
   const [checking, setChecking] = useState(wasSignedIn)
   const [importOffer, setImportOffer] = useState(false)
   const [signInError, setSignInError] = useState<string | undefined>()
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [popupBusy, setPopupBusy] = useState(false)
+  const [popupError, setPopupError] = useState<string | undefined>()
   const [deleted] = useState(() => {
     const s = storage('sessionStorage')
     const flag = s?.getItem(DELETED_KEY) === '1'
@@ -137,10 +141,8 @@ export function AuthProvider({ local, catalog, children }: Props) {
           return
         }
         setSignInError(undefined)
-        const { pathname, search } = window.location
-        userManager()
-          .then((um) => um.signinRedirect({ state: pathname + search }))
-          .catch(() => setSignInError('Sign-in could not start. Try again in a moment.'))
+        setPopupError(undefined)
+        setDialogOpen(true)
       },
       signOut: async () => {
         remote?.stop()
@@ -181,9 +183,43 @@ export function AuthProvider({ local, catalog, children }: Props) {
     [account, checking, api, remote, importOffer, deleted, signInError, local, sub],
   )
 
+  // GitHub opens in a popup, so the learner stays on the page. A blocked popup falls
+  // back to a full-page redirect that comes back to the same page.
+  const continueWithGitHub = useCallback(() => {
+    setPopupBusy(true)
+    setPopupError(undefined)
+    const { pathname, search } = window.location
+    void userManager().then(async (um) => {
+      try {
+        const user = await um.signinPopup({ extraQueryParams: signInParams() })
+        rememberSignedIn(true)
+        setAccount(accountOf(user))
+        setDialogOpen(false)
+      } catch (e) {
+        const message = e instanceof Error ? e.message : ''
+        if (/popup window|blocked/i.test(message)) {
+          await um
+            .signinRedirect({ state: pathname + search, extraQueryParams: signInParams() })
+            .catch(() => setPopupError('Sign-in could not start. Try again in a moment.'))
+          return
+        }
+        if (!/closed/i.test(message)) setPopupError('Sign-in did not finish. Try again.')
+      } finally {
+        setPopupBusy(false)
+      }
+    })
+  }, [])
+
   return (
     <AuthContext value={auth}>
       <ProgressContext value={remote ?? local}>{children}</ProgressContext>
+      <SignInDialog
+        open={dialogOpen}
+        busy={popupBusy}
+        {...(popupError ? { error: popupError } : {})}
+        onContinue={continueWithGitHub}
+        onClose={() => setDialogOpen(false)}
+      />
     </AuthContext>
   )
 }

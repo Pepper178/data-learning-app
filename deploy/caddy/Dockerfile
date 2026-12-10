@@ -11,6 +11,9 @@ COPY web/package.json web/
 RUN pnpm install --frozen-lockfile --filter web
 COPY content content
 COPY web web
+# Identity provider to skip Keycloak's login page for (empty: show it, for the auth e2e test).
+ARG VITE_SIGNIN_IDP=github
+ENV VITE_SIGNIN_IDP=$VITE_SIGNIN_IDP
 RUN pnpm --filter web build
 
 # 2. Caddy 2.11.9, rebuilt with xcaddy so its Go dependencies carry security fixes that
