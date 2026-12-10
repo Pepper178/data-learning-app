@@ -20,12 +20,25 @@ async function answer(page: Page) {
   await expect(q.getByRole('button', { name: /Try again|Continue|Next/ }).first()).toBeVisible()
 }
 
-async function signIn(page: Page) {
+/** Open the app's sign-in dialog and the login popup (Keycloak's form, as the test has no IdP hint). */
+async function openLoginPopup(page: Page): Promise<Page> {
   await page.getByRole('banner').getByRole('button', { name: 'Sign in' }).click()
-  await page.waitForURL(/\/auth\/realms\/learn\//)
-  await page.locator('#username').fill(USER)
-  await page.locator('#password').fill(PASS)
-  await page.locator('#kc-login').click()
+  const dialog = page.getByRole('dialog', { name: 'Sign in' })
+  await expect(dialog).toBeVisible()
+  const popupOpened = page.waitForEvent('popup')
+  await dialog.getByRole('button', { name: 'Continue with GitHub' }).click()
+  const popup = await popupOpened
+  await popup.waitForURL(/\/auth\/realms\/learn\//)
+  return popup
+}
+
+async function signIn(page: Page) {
+  const popup = await openLoginPopup(page)
+  await popup.locator('#username').fill(USER)
+  await popup.locator('#password').fill(PASS)
+  await popup.locator('#kc-login').click()
+  await popup.waitForEvent('close')
+  await expect(page.getByRole('dialog', { name: 'Sign in' })).toBeHidden()
   await expect(page.getByRole('banner').getByRole('link', { name: 'Account' })).toBeVisible()
 }
 
@@ -126,9 +139,9 @@ test('deleting the account removes the progress and the sign-in', async ({ page 
   await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeEnabled()
 
   // The Keycloak user is gone: the same credentials no longer sign in.
-  await page.getByRole('banner').getByRole('button', { name: 'Sign in' }).click()
-  await page.locator('#username').fill(USER)
-  await page.locator('#password').fill(PASS)
-  await page.locator('#kc-login').click()
-  await expect(page.getByText(/Invalid username or password/)).toBeVisible()
+  const popup = await openLoginPopup(page)
+  await popup.locator('#username').fill(USER)
+  await popup.locator('#password').fill(PASS)
+  await popup.locator('#kc-login').click()
+  await expect(popup.getByText(/Invalid username or password/)).toBeVisible()
 })

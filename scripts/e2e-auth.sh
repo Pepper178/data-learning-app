@@ -13,6 +13,8 @@ cd "$(dirname "$0")/.."
 ENV_FILE=deploy/.env.e2e
 # Own subnets, so the local stack can run next to prod on the same machine.
 export NET_INTERNAL=172.30.251 NET_EDGE=172.31.251
+# No IdP hint: the test signs in with a Keycloak password user, not GitHub.
+export VITE_SIGNIN_IDP=
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f deploy/compose.yaml -f deploy/compose.build.yaml
   -f deploy/compose.dev.yaml)
 down=false

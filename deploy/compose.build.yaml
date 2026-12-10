@@ -11,6 +11,9 @@ services:
     build:
       context: ..
       dockerfile: deploy/caddy/Dockerfile
+      args:
+        # Unset: github. The auth e2e test sets it empty to use Keycloak's password form.
+        VITE_SIGNIN_IDP: ${VITE_SIGNIN_IDP-github}
   cloudflared:
     build: ./cloudflared
   backup:
