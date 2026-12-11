@@ -1,0 +1,382 @@
+questions:
+  - id: gitops-required-check-merge
+    level: 1
+    type: single
+    prompt: >-
+      The `orders-api` repo runs CI on pull requests, but nothing in the branch rules for
+      `main` mentions it. A pull request shows a red `test` run. Can it be merged?
+    hint: What turns a check into a gate?
+    options:
+      - text: Yes; only required checks block the merge button
+        correct: true
+        why: A check becomes a gate when main's rules require it.
+      - text: No; any red check blocks every merge by default
+        correct: false
+        why: GitHub shows red runs but blocks only on required ones.
+      - text: Only after an admin approves the failed run
+        correct: false
+        why: There is no such approval; the merge is simply allowed.
+      - text: No; CI must also run on main before any merge
+        correct: false
+        why: Runs on main happen after a merge, not before it.
+
+  - id: gitops-app-source-dest
+    level: 1
+    type: single
+    prompt: >-
+      A new engineer asks what an Argo CD `Application` for `payments-api` actually says. What
+      do you tell them?
+    hint: Where from, and where to.
+    options:
+      - text: Which Git folder to render, and which cluster and namespace to apply it to
+        correct: true
+        why: An Application joins a source in Git to a destination.
+      - text: Which container image to build, and which registry to push it to
+        correct: false
+        why: Building images is CI's job; Argo CD only applies manifests.
+      - text: Which pull requests to merge, and in which order to merge them
+        correct: false
+        why: Merging is done in Git by people and rules, not by Argo CD.
+      - text: Which nodes the pods run on, and how much memory each node has
+        correct: false
+        why: Scheduling is Kubernetes' job; the app names a destination.
+
+  - id: gitops-pull-not-push
+    level: 2
+    type: single
+    prompt: >-
+      An auditor asks how a change reaches the prod cluster, since CI has no cluster
+      credentials. What is the honest answer?
+    hint: Who reaches into the cluster?
+    options:
+      - text: Argo CD in the cluster pulls the merged config from Git and applies it
+        correct: true
+        why: The agent pulls; nothing outside pushes into the cluster.
+      - text: CI pushes the manifests to the cluster through the image registry
+        correct: false
+        why: Registries hold images, not cluster changes.
+      - text: The kubelet on each node reads Git and starts the pods directly
+        correct: false
+        why: The kubelet runs what the API server holds; it never reads Git.
+      - text: Developers apply the merged manifests from their own laptops
+        correct: false
+        why: That is push delivery with credentials on laptops.
+
+  - id: gitops-synced-degraded
+    level: 2
+    type: single
+    prompt: >-
+      After a release, `orders-api` shows `Synced` and `Degraded`. Someone proposes pressing
+      Sync again. Will that help?
+    hint: What does Synced already say?
+    options:
+      - text: No; the cluster already matches Git, so the fault is in Git
+        correct: true
+        why: Fix or revert the commit; syncing the same state again changes nothing.
+      - text: Yes; a second sync clears Degraded when pods start up slowly
+        correct: false
+        why: Slow pods show Progressing; Degraded needs a real fix.
+      - text: Yes; Sync restarts the failing pods with a fresh pull of the image
+        correct: false
+        why: The same manifest gives the same failing pods.
+      - text: No; Degraded apps cannot be synced until an admin unlocks them
+        correct: false
+        why: There is no lock; it just would not change anything.
+
+  - id: gitops-ci-order-cost
+    level: 2
+    type: single
+    prompt: >-
+      The `orders-api` pipeline takes 14 minutes. Most failures are formatting errors found by
+      a 10 s check that runs last. What change helps most?
+    hint: Which failure should be found first?
+    options:
+      - text: Run the formatting check first and make the slow jobs need it
+        correct: true
+        why: Cheap gates first give answers in seconds and save runners.
+      - text: Buy faster runners so the 14 minutes shrink to about 10
+        correct: false
+        why: It still waits 10 minutes for a 10 s answer.
+      - text: Drop the formatting check and fix the style in a nightly job
+        correct: false
+        why: Style errors then reach main.
+      - text: Cache dependencies so the test job starts a few seconds faster
+        correct: false
+        why: Useful, but the formatting answer still comes last.
+
+  - id: gitops-poll-interval
+    level: 2
+    type: single
+    prompt: >-
+      You merged a change and want to see it in the cluster now. Argo CD has no Git webhook.
+      What do you do?
+    hint: How does Argo CD find out about commits?
+    options:
+      - text: Refresh the app, for example with the refresh annotation
+        correct: true
+        why: A refresh makes Argo CD check Git now instead of at the next poll.
+      - text: Restart the Argo CD application controller deployment
+        correct: false
+        why: It works in the end, but it disrupts every app at once.
+      - text: Delete the pods so Kubernetes pulls the new commit
+        correct: false
+        why: Pods run what the Deployment says; Git is not read by them.
+      - text: Push an empty commit so Argo CD notices the branch
+        correct: false
+        why: Argo CD still waits for its next poll to see it.
+
+  - id: gitops-helm-list-replace
+    level: 3
+    type: single
+    prompt: >-
+      The base values for `orders-api` set two `extraVolumes`. Prod's file adds a third under
+      the same key. After the sync, prod pods have only one extra volume. How do you fix it?
+    hint: How does Helm merge lists?
+    options:
+      - text: List all three volumes in the prod file, as lists are replaced
+        correct: true
+        why: A later file replaces the whole list; repeat every entry.
+      - text: Use --set for the third volume so Helm appends it to the list
+        correct: false
+        why: --set also replaces at the path it names.
+      - text: Move the prod file first in valueFiles so the lists merge
+        correct: false
+        why: Order decides which list wins; lists never merge.
+      - text: Set ServerSideApply so Kubernetes merges the volume lists
+        correct: false
+        why: The rendered manifest already has one volume.
+
+  - id: gitops-kustomize-image
+    level: 3
+    type: single
+    prompt: >-
+      You promote `orders-api` tag `9f3c2e1` from staging to prod. The prod overlay has an
+      `images` entry for `ghcr.io/acme/orders-api`. What does the pull request change?
+    hint: One line.
+    options:
+      - text: The newTag of that images entry in overlays/prod
+        correct: true
+        why: The overlay swaps the tag; the base stays the same.
+      - text: The image line in the base Deployment shared by all
+        correct: false
+        why: That would ship the tag to every environment.
+      - text: A new Deployment file in prod with the full new spec
+        correct: false
+        why: Two Deployments with one name clash, and the file is duplicated.
+      - text: The tag of the image in the registry, renamed to prod
+        correct: false
+        why: Retagging in the registry leaves Git unchanged and moves a tag.
+
+  - id: gitops-prune-protect
+    level: 3
+    type: single
+    prompt: >-
+      The `analytics` app has prune on. A refactor will move its PersistentVolumeClaim to
+      another folder in two steps, and for one commit it will not be in Git at all. What do
+      you do first?
+    hint: Prune can be switched off for one object.
+    options:
+      - text: Annotate the PVC with Prune=false before the refactor starts
+        correct: true
+        why: Argo CD then skips deleting it while it is missing from Git.
+      - text: Turn self-heal off so the PVC is not deleted in the gap
+        correct: false
+        why: Prune on the next commit still deletes it.
+      - text: Take a backup and accept that the PVC is recreated empty
+        correct: false
+        why: A restore means downtime that the annotation avoids.
+      - text: Do the refactor quickly, so the poll never sees the gap
+        correct: false
+        why: Any sync of the gap commit prunes it, however fast you are.
+
+  - id: gitops-hook-idempotent
+    level: 3
+    type: single
+    prompt: >-
+      A PostSync hook posts "deployed" to the team chat. Since self-heal was turned on, the
+      channel gets the message dozens of times a day. Why?
+    hint: When do hooks run?
+    options:
+      - text: Hooks run on every sync, and each self-heal is a sync
+        correct: true
+        why: Use notifications on real deploys, or make the hook check first.
+      - text: PostSync hooks run once per pod, and pods restart often
+        correct: false
+        why: Hooks run per sync, not per pod.
+      - text: The hook's delete policy reruns the Job when it is removed
+        correct: false
+        why: Deleting a Job does not rerun it; syncs create new ones.
+      - text: The chat webhook retries the post until someone reacts
+        correct: false
+        why: The sync history shows a new hook run each time.
+
+  - id: gitops-external-secret-refresh
+    level: 3
+    type: single
+    prompt: >-
+      You rotated the `payments` API key in Vault. You want pods to use it within minutes. The
+      `ExternalSecret` has `refreshInterval: 1h`. What do you do?
+    hint: Two steps.
+    options:
+      - text: Force a refresh of the ExternalSecret, then restart the Deployment
+        correct: true
+        why: The Secret updates now, and the new pods read the new key.
+      - text: Sync the Argo CD app, which copies the new key from Vault
+        correct: false
+        why: Argo CD applies the ExternalSecret; the operator fetches values.
+      - text: Commit the new key to Git so the Secret updates at once
+        correct: false
+        why: Secret values never belong in Git.
+      - text: Wait an hour; the pods reload Secrets when they change
+        correct: false
+        why: Env vars are read once; the pods need a restart.
+
+  - id: gitops-waves-child-health
+    level: 3
+    type: single
+    prompt: >-
+      You add `argocd.argoproj.io/sync-wave` annotations to the child apps of your root app,
+      but they still all sync at once. Argo CD is 3.x with a default `argocd-cm`. What is
+      missing?
+    hint: What does a wave wait for?
+    options:
+      - text: A health check for argoproj.io/Application in argocd-cm
+        correct: true
+        why: Without it, each child app counts as healthy as soon as it exists.
+      - text: The annotation must be on each pod, not on the Application
+        correct: false
+        why: Waves on Applications order them inside the root's sync.
+      - text: Waves only work when the root app has prune turned on
+        correct: false
+        why: Prune has nothing to do with ordering.
+      - text: Waves only apply on the first sync, not on later ones
+        correct: false
+        why: Waves order every sync.
+
+  - id: gitops-valuefile-renamed
+    level: 4
+    type: single
+    prompt: >-
+      A pull request renamed `values/prod/orders.yaml` to `values/prod/orders-api.yaml`. Since
+      the merge, the app shows a comparison error and the running pods are unchanged. What do
+      you check?
+    hint: What still names the old path?
+    options:
+      - text: The Application's valueFiles, which may still list the old file name
+        correct: true
+        why: The render fails on a missing file, so nothing new is applied.
+      - text: The image tag, which the rename may have reset to the chart default
+        correct: false
+        why: A wrong tag would render and apply, then fail in the pods.
+      - text: The pods' logs, which show why they refuse the new configuration
+        correct: false
+        why: Nothing new reached the pods; the render failed first.
+      - text: The cluster's quota, which may block the pods of the new release
+        correct: false
+        why: A quota problem appears after a successful render and apply.
+
+  - id: gitops-configmap-no-roll
+    level: 4
+    type: single
+    prompt: >-
+      You changed `FEATURE_NEW_CHECKOUT` from `off` to `on` in the `orders-config` ConfigMap.
+      Argo CD is `Synced`. Half the pods behave as on, half as off. What explains it?
+    hint: When do pods read env vars?
+    options:
+      - text: Pods started after the change read on; older pods still have off
+        correct: true
+        why: Use a generated ConfigMap or checksum so all pods roll.
+      - text: Kubernetes rolls ConfigMap changes out to half the pods first
+        correct: false
+        why: There is no such rollout for ConfigMaps.
+      - text: Argo CD applied the ConfigMap to only half of the namespaces
+        correct: false
+        why: There is one ConfigMap in one namespace.
+      - text: The ConfigMap has two keys with the same name, one of each
+        correct: false
+        why: Keys in a ConfigMap are unique.
+
+  - id: gitops-autosync-failed-commit
+    level: 4
+    type: single
+    prompt: >-
+      A sync of `payments-api` failed at 09:10 on a validating webhook that was down. The webhook
+      came back at 09:15. At 11:00 the app is still `OutOfSync` on the same commit. No `retry`
+      is set. What happened?
+    hint: How many times does auto-sync try one commit?
+    options:
+      - text: Auto-sync tried that commit once and will not try it again
+        correct: true
+        why: Sync by hand, push a commit, or add retry with backoff.
+      - text: Argo CD disabled auto-sync for the app after the failure
+        correct: false
+        why: The policy is unchanged; a new commit would sync at once.
+      - text: The webhook still rejects the manifests every few minutes
+        correct: false
+        why: There are no further attempts to be rejected.
+      - text: The repo server cache holds the failure for 24 hours
+        correct: false
+        why: There is no failure cache; there is no new attempt.
+
+  - id: gitops-root-heals-child
+    level: 4
+    type: single
+    prompt: >-
+      You disabled auto-sync on the `airflow` Application with `kubectl edit` during an
+      incident. Minutes later auto-sync is back on and undoes your manual fix. What happened?
+    hint: Who manages the airflow Application object?
+    options:
+      - text: The root app's self-heal restored the Application from Git
+        correct: true
+        why: In an app of apps, change the child's policy in Git or pause the root.
+      - text: Auto-sync turns itself back on after a few minutes by design
+        correct: false
+        why: There is no such timer; the parent reverted the edit.
+      - text: kubectl edit cannot change custom resources like Applications
+        correct: false
+        why: The edit worked; it was then reverted.
+      - text: The airflow chart has a hook that re-enables its own auto-sync
+        correct: false
+        why: The chart's resources do not manage the Application object.
+
+  - id: gitops-rebuild-per-env
+    level: 5
+    type: single
+    prompt: >-
+      A team rebuilds images per environment so each one gets an env-specific config file baked
+      in. Staging passes, prod sometimes fails. What do you recommend?
+    hint: One artifact, config from outside.
+    options:
+      - text: Build once per commit and supply config at deploy time from Git
+        correct: true
+        why: The tested bytes ship, and only config differs per environment.
+      - text: Rebuild prod images twice and compare their digests before release
+        correct: false
+        why: It finds drift but keeps shipping untested builds.
+      - text: Pin every base image by digest and keep the per-env rebuilds
+        correct: false
+        why: It narrows the drift, but prod is still a different build.
+      - text: Run the full test suite again on each prod build before release
+        correct: false
+        why: It doubles the work to test what one build would already be.
+
+  - id: gitops-secrets-choice
+    level: 5
+    type: single
+    prompt: >-
+      You run one small cluster with no Vault, a team of three and a public config repo. You
+      need four database passwords in Git-driven deploys. What do you pick?
+    hint: Weigh what you would have to run against what Git may hold.
+    options:
+      - text: Sealed Secrets, so only encrypted values sit in the public repo
+        correct: true
+        why: Nothing extra to run beyond one controller; Git holds only ciphertext.
+      - text: Plain Secrets, since a public repo makes base64 hard to read
+        correct: false
+        why: base64 is readable by anyone, and the repo is public.
+      - text: Install and operate Vault just for these four passwords
+        correct: false
+        why: Possible, but a lot to run and secure for a team of three.
+      - text: Keep the passwords out of Git and create them by hand once
+        correct: false
+        why: Then a rebuild needs someone to remember four manual steps.

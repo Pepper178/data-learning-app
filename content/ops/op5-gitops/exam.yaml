@@ -1,0 +1,305 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      Your workflow builds `orders-api` and tags it `ghcr.io/acme/orders-api:latest`. A
+      reviewer asks for the commit SHA as the tag instead. What does that give you?
+    hint: What does each tag point to over time?
+    options:
+      - text: A tag that names one build and never moves to another
+        correct: true
+        why: Every environment can run, and roll back to, an exact build.
+      - text: A smaller image, as SHA tags skip the image metadata
+        correct: false
+        why: The tag is a name; the image bytes are the same.
+      - text: Faster pulls, since registries cache SHA tags longer
+        correct: false
+        why: Registries treat all tags alike for caching.
+      - text: An image that the registry signs for you automatically
+        correct: false
+        why: Signing is a separate step; the tag changes nothing there.
+
+  - level: 1
+    type: single
+    prompt: >-
+      You open the Argo CD app list. `orders-api` shows `OutOfSync` and `Healthy`. What does
+      that pair tell you?
+    hint: Two statuses, two questions.
+    options:
+      - text: What runs works, but it differs from what Git describes
+        correct: true
+        why: Sync compares with Git; health looks at the running objects.
+      - text: The last sync failed, so the pods are in a crash loop
+        correct: false
+        why: Healthy means the pods are fine.
+      - text: Git has an error, and Argo CD stopped polling the repo
+        correct: false
+        why: OutOfSync means a difference was found, so polling works.
+      - text: The app is being deleted and will be gone in a moment
+        correct: false
+        why: Deletion shows on the app, not as this status pair.
+
+  - level: 1
+    type: single
+    prompt: >-
+      The chart's `values.yaml` sets `replicas: 1`. Your `values/prod/orders-api.yaml` sets
+      `replicas: 3`. Argo CD lists only the prod file. How many replicas run?
+    hint: Which layer comes later?
+    options:
+      - text: Three, because your values file is applied after the chart's
+        correct: true
+        why: Values files override chart defaults key by key.
+      - text: One, because chart defaults always take priority over files
+        correct: false
+        why: Defaults are the lowest layer.
+      - text: Four, because Helm adds numbers that two layers both set
+        correct: false
+        why: Helm replaces values; it never adds them.
+      - text: None, since conflicting values stop the render altogether
+        correct: false
+        why: Overriding a default is the normal case, not a conflict.
+
+  - level: 2
+    type: single
+    prompt: >-
+      The pipeline has `lint`, `test`, `build`, `scan`. A pull request fails `test`. The
+      `build` and `scan` jobs show as skipped. Why?
+    hint: What links the jobs?
+    options:
+      - text: They need test, and a job is skipped when one it needs fails
+        correct: true
+        why: '`needs:` chains jobs, so later gates do not waste runner time.'
+      - text: GitHub skips every job after the first red one in the file
+        correct: false
+        why: Jobs without needs run in parallel whatever their place.
+      - text: The runner ran out of disk space after the test job finished
+        correct: false
+        why: That would fail the jobs, not mark them skipped.
+      - text: Build and scan only run on main, never on pull requests
+        correct: false
+        why: Nothing in the case limits them to main.
+
+  - level: 2
+    type: single
+    prompt: >-
+      You add `syncPolicy.automated: {}` to `orders-api`. Later someone deletes its
+      `orders-worker` Deployment by hand. It stays gone. Why?
+    hint: Which switch acts on live changes?
+    options:
+      - text: Self-heal is off, so live changes do not start a sync
+        correct: true
+        why: Auto-sync acts on new commits; selfHeal acts on drift.
+      - text: Prune is off, so Argo CD agrees the Deployment is gone
+        correct: false
+        why: Prune deletes things missing from Git, not the reverse.
+      - text: Deleted objects can only be restored from a cluster backup
+        correct: false
+        why: Argo CD can recreate it from Git with one sync.
+      - text: The app needs a webhook to see changes made in the cluster
+        correct: false
+        why: Webhooks report Git pushes; the drift is already detected.
+
+  - level: 2
+    type: single
+    prompt: >-
+      Two resources in one Application have no wave annotation. One is a CloudNativePG
+      `Cluster`, the other a `Namespace`. Which does Argo CD apply first, and why?
+    hint: Same wave; what comes next in the order?
+    options:
+      - text: The Namespace, because kind orders resources within a wave
+        correct: true
+        why: Phase, then wave, then kind, then name.
+      - text: The Cluster, because custom resources always go first
+        correct: false
+        why: Namespaces come first; custom resources come late.
+      - text: Whichever name sorts first alphabetically, whatever the kind
+        correct: false
+        why: Name only breaks ties within one kind.
+      - text: Both at once, since resources without a wave run in parallel
+        correct: false
+        why: Without an annotation both are in wave 0, still ordered by kind.
+
+  - level: 3
+    type: single
+    prompt: >-
+      You set up branch protection on `main` with `lint`, `test` and `scan` required. A
+      teammate renames the `scan` job to `trivy`. Pull requests now wait forever. Why, and what
+      do you do?
+    hint: Required checks are matched by name.
+    options:
+      - text: main still waits for a check named scan; update the required list
+        correct: true
+        why: Nothing reports scan anymore, so the rule can never pass.
+      - text: Renamed jobs need a manual approval once; approve the first run
+        correct: false
+        why: There is no approval step for renamed jobs.
+      - text: GitHub caches workflow files for a day, so wait until tomorrow
+        correct: false
+        why: Workflows are read per run; the name mismatch stays.
+      - text: The trivy job is too slow, so raise its timeout to 30 minutes
+        correct: false
+        why: It finishes; main just does not wait on that name.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Dev and prod overlays of `orders-api` need a different memory limit. Today the limit sits
+      in the base Deployment. How do you set it per environment?
+    hint: The base is shared.
+    options:
+      - text: A patch in each overlay that sets the container's memory limit
+        correct: true
+        why: Each overlay holds only what differs from the base.
+      - text: Two base folders, one with each memory limit in the Deployment
+        correct: false
+        why: Two bases bring back the duplicated files overlays avoid.
+      - text: A ConfigMap with the limit, read by the kubelet at start
+        correct: false
+        why: Limits live in the pod spec; the kubelet does not read ConfigMaps.
+      - text: A kubectl patch after each sync, run from a cron job
+        correct: false
+        why: Self-heal or the next sync reverts it.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A Helm chart's migration Job must run before each release of `payments-api`, and it can
+      be run twice safely. The app is deployed by Argo CD. How do you wire it?
+    hint: Which hook phase comes before the resources?
+    options:
+      - text: Annotate the Job as a PreSync hook with BeforeHookCreation
+        correct: true
+        why: It runs before each sync, and the old Job is removed first.
+      - text: Give the Job sync-wave "100" so it runs after the Deployment
+        correct: false
+        why: Later waves run after the app; migrations must run before.
+      - text: Run it from the Deployment's start command before the app
+        correct: false
+        why: Every replica would migrate at once on each restart.
+      - text: Use a PostSync hook so it runs once the new pods are ready
+        correct: false
+        why: New pods would start against the old schema.
+
+  - level: 4
+    type: single
+    prompt: >-
+      Since a chart upgrade, `orders-api` pods have no CPU request. `values/prod` sets
+      `resources.requests.cpu: 500m`. `helm template` with the new chart shows no `requests`
+      block. What happened?
+    hint: Compare your keys with the new chart's values.yaml.
+    options:
+      - text: The new chart reads a renamed key, so your override is now unused
+        correct: true
+        why: Diff the chart's values.yaml on upgrades and move the setting.
+      - text: Helm 4 dropped support for CPU requests in values files
+        correct: false
+        why: Helm passes values through; the chart decides what it reads.
+      - text: The cluster's LimitRange removed the request at admission
+        correct: false
+        why: helm template already shows no request, before any cluster.
+      - text: Argo CD strips resources blocks unless ServerSideApply is set
+        correct: false
+        why: Argo CD applies what renders; the render has no block.
+
+  - level: 4
+    type: single
+    prompt: >-
+      After a merge at 10:00, `orders-api` is `Synced` to the new commit but `Progressing` for
+      20 minutes. `kubectl get pods` shows one new pod `Pending` and the old ones running. What
+      do you check?
+    hint: Pending means the scheduler has not placed it.
+    options:
+      - text: The pod's events, for resources or affinity the nodes cannot meet
+        correct: true
+        why: A Pending pod waits for scheduling; events say why.
+      - text: Argo CD's repo server logs, for errors rendering the commit
+        correct: false
+        why: The commit rendered and applied; it is Synced.
+      - text: The image registry, for a missing tag on the new image
+        correct: false
+        why: A missing image shows ImagePullBackOff after scheduling.
+      - text: The webhook, since Argo CD may not have seen the commit
+        correct: false
+        why: It is Synced to the new commit, so it saw it.
+
+  - level: 4
+    type: single
+    prompt: >-
+      `orders-api` has an HPA. Its Deployment in Git sets `replicas: 3`. Under load the app
+      flips between `OutOfSync` and `Synced` every few minutes, and pods start and stop.
+      Self-heal is on. What is happening?
+    hint: Two controllers want to set one field.
+    options:
+      - text: The HPA raises replicas, and self-heal sets Git's 3 back each time
+        correct: true
+        why: Drop replicas from the manifest, or tell Argo CD to ignore that field.
+      - text: The HPA cannot scale a Deployment that Argo CD manages
+        correct: false
+        why: It can; the fight is with self-heal over one field.
+      - text: Argo CD polls too often under load and loses its comparison
+        correct: false
+        why: The comparison is right, as live replicas differ from Git.
+      - text: The pods fail their readiness probes, which flips the sync
+        correct: false
+        why: Readiness affects health, not the sync status.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Your company runs 40 services on two clusters. Today CI runs `helm upgrade` per service
+      with a cluster-admin kubeconfig. The security team wants that credential gone. What do
+      you propose?
+    hint: Which delivery model keeps credentials in the cluster?
+    options:
+      - text: Argo CD in each cluster pulls a config repo; CI opens bump PRs
+        correct: true
+        why: No cluster credential in CI, and every change is a reviewed commit.
+      - text: Keep helm upgrade in CI but rotate the kubeconfig every week
+        correct: false
+        why: Rotation shortens exposure; the credential still lives in CI.
+      - text: Give CI a namespace-scoped token per service instead of admin
+        correct: false
+        why: Better, but CI still pushes into the cluster.
+      - text: Move the helm upgrade into a script that developers run by hand
+        correct: false
+        why: The credential moves to many laptops, which is worse.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A team wants Argo CD Image Updater to deploy every new `orders-api` tag to prod within a
+      minute. Today a CI bump PR needs a review first. What do you decide?
+    hint: Weigh speed against a reviewed record of what runs.
+    options:
+      - text: Updater with git write-back in dev; reviewed bump PRs for prod
+        correct: true
+        why: Dev moves fast, while prod keeps a reviewed change in Git.
+      - text: Updater with argocd write-back for prod, since it is the fastest
+        correct: false
+        why: Tags would live only in the cluster and vanish on a recreate.
+      - text: Bump PRs in every environment, and no updater at all
+        correct: false
+        why: Fine for prod, but it slows dev for no gain.
+      - text: Updater in prod, with self-heal off so it cannot be undone
+        correct: false
+        why: Self-heal is not the risk; unreviewed prod changes are.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Black Friday starts Friday 18:00. Product wants no deploys until Monday, except critical
+      fixes. What do you set up in Argo CD?
+    hint: Block by schedule, with a way through for fixes.
+    options:
+      - text: A deny sync window from Friday 18:00 that allows manual syncs
+        correct: true
+        why: Automation stops; an on-call engineer can still sync a fix.
+      - text: Auto-sync turned off on every app by hand before Friday
+        correct: false
+        why: Many manual edits, and the root app may revert them.
+      - text: Branch protection on main that blocks every merge until Monday
+        correct: false
+        why: Critical fixes could not merge either.
+      - text: A deny sync window with no manual syncs allowed at all
+        correct: false
+        why: Then critical fixes are blocked too.
