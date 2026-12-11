@@ -112,7 +112,9 @@ steps:
           syncOptions: [CreateNamespace=true]
       EOF
       docker exec -i k3s kubectl apply -f - < app.yaml > /dev/null
-      docker exec k3s kubectl -n argocd wait app/orders-api --for=jsonpath='{.status.health.status}'=Healthy --timeout=180s > /dev/null
+      until docker exec k3s kubectl -n orders get deploy orders-api > /dev/null 2>&1; do sleep 2; done
+      docker exec k3s kubectl -n orders rollout status deploy/orders-api --timeout=180s > /dev/null
+      docker exec k3s kubectl -n argocd wait app/orders-api --for=jsonpath='{.status.health.status}'=Healthy --timeout=60s > /dev/null
       docker exec k3s kubectl -n argocd get app orders-api -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status
       docker exec k3s kubectl -n orders get deploy orders-api -o custom-columns=READY:.status.readyReplicas
     expected: |-
