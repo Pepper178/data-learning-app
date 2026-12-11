@@ -1,0 +1,330 @@
+id: op5-gitops/05-app-of-apps-waves-hooks
+title: App of apps, waves and hooks
+minutes: 17
+source:
+  {
+    id: gitops-cookbook,
+    sections: ['ch. 7.7 Order Kubernetes Manifests', 'ch. 8.4 Deploy to Multiple Clusters'],
+  }
+steps:
+  - part: learn
+    title: One root Application manages the rest
+    body: |
+      A platform has dozens of Applications. In the **app of apps** pattern, one root
+      Application points at a folder that holds only other Application manifests. You apply
+      the root once by hand; every other app is added, changed or removed through Git.
+
+      ```yaml
+      # apps/dev/root.yaml, applied once with kubectl
+      spec:
+        source:
+          repoURL: git@github.com:acme/platform-infra.git
+          path: apps/dev
+        syncPolicy:
+          automated: {prune: true, selfHeal: true}
+      ```
+
+      Adding a service is a pull request that adds `apps/dev/<service>.yaml`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A new service, `metabase`, must run on the platform. The root Application syncs
+        `apps/dev` with auto-sync. How does it get deployed?
+      hint: What does the root watch?
+      options:
+        - text: Add apps/dev/metabase.yaml, an Application, by pull request
+          correct: true
+          why: The root syncs the new Application, which then deploys Metabase.
+        - text: Run kubectl apply on the Metabase chart from a laptop
+          correct: false
+          why: The cluster then runs something Git does not describe.
+        - text: Edit the root Application to add Metabase to its spec
+          correct: false
+          why: The root only points at the folder; the folder lists the apps.
+        - text: Create the app in the Argo CD UI and export it later
+          correct: false
+          why: It runs, but outside Git, so nothing reviews or records it.
+
+  - part: learn
+    title: Sync waves set the order
+    body: |
+      Within one sync, Argo CD orders resources by **phase**, then **wave**, then kind, then
+      name. A wave is an annotation; the default is `"0"`, and negative waves run first:
+
+      ```yaml
+      metadata:
+        name: vault
+        annotations:
+          argocd.argoproj.io/sync-wave: "5"
+      ```
+
+      Argo CD applies one wave, waits until everything in it is **healthy**, pauses 2 s, then
+      starts the next. A wave that never turns healthy stops all the waves after it.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Postgres has wave `"20"` and Keycloak `"22"`. Keycloak crashes at start because the
+        database is not ready. Where should you look first?
+      hint: What does a wave wait for?
+      options:
+        - text: Whether Argo CD can see the Postgres app's health at all
+          correct: true
+          why: Waves wait on health; if none is reported, they do not wait.
+        - text: Whether the two wave numbers should be swapped round
+          correct: false
+          why: Lower waves go first; 20 before 22 is right.
+        - text: Whether waves only work for resources in one namespace
+          correct: false
+          why: Waves order a sync across namespaces too.
+        - text: Whether the 2 s delay between the waves is too short
+          correct: false
+          why: The delay is not the gate; health is.
+
+  - part: learn
+    title: Child apps need a health check
+    body: |
+      Since Argo CD 1.8, an `Application` resource has **no health of its own**. In an app of
+      apps, the root then sees each child as done as soon as it exists, and its waves stop
+      waiting. Add a health check for Applications in `argocd-cm`:
+
+      ```yaml
+      resource.customizations.health.argoproj.io_Application: |
+        hs = {status = "Progressing", message = ""}
+        if obj.status ~= nil and obj.status.health ~= nil then
+          hs.status = obj.status.health.status
+        end
+        return hs
+      ```
+
+      The public platform-infra repository sets exactly this, so its waves wait for the
+      services inside each child app.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        On a fresh cluster, the root app applies all 20 child apps within a minute, although
+        they have waves from -10 to 65. Many crash and recover later. What is missing?
+      hint: What does the root know about a child's health?
+      options:
+        - text: A health check for argoproj.io/Application in argocd-cm
+          correct: true
+          why: Without it, each child counts as done as soon as it is created.
+        - text: The sync-wave annotations on the resources inside each chart
+          correct: false
+          why: Those order one app's resources; the root orders the apps.
+        - text: A larger wave gap, such as 100 between each pair of apps
+          correct: false
+          why: The size of the gap does not matter, only the order.
+        - text: selfHeal on the root, so it can wait for the children
+          correct: false
+          why: Self-heal undoes drift; it does not add health.
+
+  - part: learn
+    title: Hooks run jobs at the right moment
+    body: |
+      A **hook** is a resource, usually a Job, that runs at a phase of the sync instead of being
+      kept in sync: `PreSync` (migrations), `Sync`, `PostSync` (checks), `SyncFail`, and
+      `PreDelete` and `PostDelete` around deletion.
+
+      ```yaml
+      kind: Job
+      metadata:
+        name: orders-migrate
+        annotations:
+          argocd.argoproj.io/hook: PreSync
+          argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+      ```
+
+      Hooks run on **every** sync, including self-heal syncs. A migration hook must be safe to
+      run twice. The default delete policy is `BeforeHookCreation`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A PreSync Job inserts the default `payment_methods` rows. After a week the table has 40
+        copies of each row. The app has self-heal on. Why?
+      hint: When do hooks run?
+      options:
+        - text: The hook runs on every sync, self-heal ones too, and is not idempotent
+          correct: true
+          why: Make it an upsert, or check before inserting.
+        - text: The Job's delete policy keeps old Jobs, and each one reruns daily
+          correct: false
+          why: Completed Jobs do not rerun; each sync creates a new run.
+        - text: PreSync hooks run once per pod, and there are 40 pod restarts
+          correct: false
+          why: Hooks run per sync, not per pod.
+        - text: Postgres replays the insert each time the pod reconnects
+          correct: false
+          why: Committed rows are not replayed by reconnects.
+
+  - part: learn
+    title: What waves and hooks cannot do
+    body: |
+      Waves wait for health, not for people. A step that needs a person, such as unsealing
+      Vault, stays a documented manual gate; the waves after it wait until it is done.
+
+      ```yaml
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        retry: {limit: 10, backoff: {duration: 30s, factor: 2, maxDuration: 5m}}
+      ```
+
+      Give apps that depend on others a `retry` with backoff. And an app that contains **only
+      hooks** is always `Synced`, so auto-sync never runs them: give it at least one normal
+      resource.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An Application holds only a `PostSync` Job that creates buckets. You add a bucket to the
+        Job and merge. The Job never runs again. Why?
+      hint: What makes auto-sync start?
+      options:
+        - text: Hooks are not tracked, so the app stays Synced and never syncs
+          correct: true
+          why: Add a normal resource whose content changes with the bucket list.
+        - text: PostSync hooks only run on the first sync of an Application
+          correct: false
+          why: Hooks run on every sync; this app never syncs.
+        - text: A Job's spec is immutable, so Argo CD skips the change
+          correct: false
+          why: Hooks are created fresh each sync; immutability is not the issue.
+        - text: The bucket Job needs a wave lower than every other app
+          correct: false
+          why: Waves order a sync; they do not start one.
+
+  - part: see
+    title: Sync a platform wave by wave
+    body: >-
+      Turn the health check for child apps on or off, and seal or unseal Vault. Step through the
+      waves of a platform from namespaces to Airflow and see which wait, which fail and why.
+    visual: argocd-sync-waves
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Keycloak (wave 22) needs its realm imported after it is healthy. The import is a Job.
+          The import fails when it starts before Keycloak is up. How do you run it?
+        hint: Which hook phase comes after the resources are healthy?
+        options:
+          - text: As a PostSync hook in the Keycloak app, safe to run again
+            correct: true
+            why: PostSync runs after the sync's resources are healthy, on every sync.
+          - text: As a PreSync hook in the Keycloak app, so it runs first
+            correct: false
+            why: PreSync runs before Keycloak exists, which is the failing order.
+          - text: As a plain Job in wave 0 of the root, before every app
+            correct: false
+            why: Wave 0 runs before Keycloak at 22, so it would still fail.
+          - text: By hand after each deploy, following the runbook steps
+            correct: false
+            why: A hook does it every time, without anyone remembering.
+
+      - level: 3
+        type: single
+        prompt: >-
+          The airflow chart has a migration Job that must finish before the scheduler starts. Both
+          are in one Application. Which annotations give that order?
+        hint: Inside one app, hooks and waves both order things.
+        options:
+          - text: hook PreSync on the Job, so it finishes before the Sync phase
+            correct: true
+            why: The Sync phase, with the scheduler, starts only after PreSync succeeds.
+          - text: sync-wave "60" on the Job and "0" on the scheduler Deployment
+            correct: false
+            why: That runs the scheduler first and the migration last.
+          - text: hook PostSync on the Job, so it runs after everything is ready
+            correct: false
+            why: The scheduler would start on the old schema.
+          - text: hook Skip on the scheduler until the Job writes a marker
+            correct: false
+            why: Skip means never apply; it does not wait for a marker.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After a node reboot, Vault is sealed. The root app shows waves up to 5 `Healthy`, and
+          External Secrets (10), Postgres (20) and Airflow (60) untouched. Nobody changed Git.
+          What is going on?
+        hint: What does wave 5 wait for?
+        options:
+          - text: Sealed Vault keeps wave 5 Progressing, so later waves wait
+            correct: true
+            why: Unseal Vault, the manual gate, and the waves continue.
+          - text: The later apps were pruned when Vault went down at reboot
+            correct: false
+            why: Prune follows Git, and Git did not change.
+          - text: The root's retry limit ran out, so Argo CD gave up for good
+            correct: false
+            why: The later apps were never tried; they are waiting their turn.
+          - text: Sync waves only run once, on the first install of a cluster
+            correct: false
+            why: Waves order every sync, including resyncs after a reboot.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A PreSync migration fails on a typo. You fix it and merge, but the sync still shows the
+          old failure for some minutes, then runs the new Job. The app has no webhook. Why the
+          delay?
+        hint: When does Argo CD see the fix?
+        options:
+          - text: Argo CD saw the fix commit only at its next poll of Git
+            correct: true
+            why: Polls run every 120 s plus jitter; a refresh or webhook is faster.
+          - text: The old Job had to time out after 10 minutes before the new one
+            correct: false
+            why: The old Job had already failed, so there was nothing to wait for.
+          - text: Hook Jobs are cached for some minutes after they fail
+            correct: false
+            why: There is no hook cache; the commit was not seen yet.
+          - text: Failed hooks block the app until someone deletes them by hand
+            correct: false
+            why: BeforeHookCreation deletes the old Job when the new one is made.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A team wants to drop sync waves from the platform and instead let every app retry until
+          its dependencies are up. Restarts would sort it out in about 15 minutes. What do you
+          decide?
+        hint: Weigh noise and wrong states against simplicity.
+        options:
+          - text: Keep waves for hard dependencies and retries as a safety net
+            correct: true
+            why: Waves avoid crash loops and half-made state; retries cover the rest.
+          - text: Drop the waves, since Kubernetes converges in the end anyway
+            correct: false
+            why: Some steps, like a migration on an empty database, go wrong, not just slow.
+          - text: Drop the retries, since the waves already give the right order
+            correct: false
+            why: Waves do not cover every failure; transient errors still need retries.
+          - text: Replace both with one Job that applies every app in order
+            correct: false
+            why: A script brings back push deploys and loses the reconcile loop.
+
+  - part: recap
+    cards:
+      - title: App of apps
+        items:
+          - One root app syncs a folder of Application files
+          - New service = new file in that folder
+      - title: Waves
+        items:
+          - Order = phase, wave, kind, name; default wave "0"
+          - Next wave starts when this one is healthy
+          - Child Applications need a health check in argocd-cm
+      - title: Hooks
+        items:
+          - PreSync for migrations, PostSync for checks and imports
+          - Run on every sync; make them idempotent
+          - An app with only hooks never syncs
+      - title: Limits
+        items:
+          - Waves wait for health, not for people
+          - '`retry` with backoff for apps with dependencies'

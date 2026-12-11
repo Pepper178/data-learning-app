@@ -57,6 +57,7 @@ import CicdPipelineGates from './cicd-pipeline-gates'
 import GitopsReconcileLoop from './gitops-reconcile-loop'
 import HelmValuesLayers from './helm-values-layers'
 import KustomizeOverlays from './kustomize-overlays'
+import ArgocdSyncWaves from './argocd-sync-waves'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -112,6 +113,7 @@ const real = [
   ['gitops-reconcile-loop', GitopsReconcileLoop],
   ['helm-values-layers', HelmValuesLayers],
   ['kustomize-overlays', KustomizeOverlays],
+  ['argocd-sync-waves', ArgocdSyncWaves],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -738,4 +740,20 @@ test('kustomize-overlays: a generated ConfigMap rolls the pods; a plain one does
   for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('replicas: 1')).toBeInTheDocument()
   expect(screen.getByText('no', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('argocd-sync-waves: a sealed Vault stops later waves; no child health check lets Airflow start early', async () => {
+  const user = userEvent.setup()
+  render(<ArgocdSyncWaves />)
+  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('6 of 6')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Vault unsealed' }))
+  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('2 of 6')).toBeInTheDocument()
+  expect(screen.getByText('60 airflow: not started')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Vault unsealed' }))
+  await user.click(screen.getByRole('button', { name: 'Health check for child apps' }))
+  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('60 airflow: retrying')).toBeInTheDocument()
+  expect(screen.getByText('yes')).toBeInTheDocument()
 })
