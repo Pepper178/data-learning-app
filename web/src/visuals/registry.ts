@@ -299,6 +299,11 @@ export const registry = {
     description:
       'Build the dev or prod overlay of orders-api from a shared base, with the config as a configMapGenerator or a plain ConfigMap. Step through the base, the replicas patch, the image tag override and the config, then change LOG_LEVEL: a generated ConfigMap gets a new hashed name, so the Deployment changes and its pods roll; a plain ConfigMap changes in place and running pods keep the old value. The overlay line for each step is marked.',
   },
+  'argocd-sync-waves': {
+    title: 'An app of apps, wave by wave',
+    description:
+      'A root Application syncs six waves of child Applications, from namespaces at wave -10 through Vault at 5, External Secrets at 10 and Postgres at 20 to Airflow at 60, whose PreSync hook migrates the database. Choose whether Argo CD has a health check for child Applications and whether Vault is unsealed. Step through the waves: with the health check each wave waits for the one before it, and a sealed Vault stops everything after it; without it the waves are applied back to back, so Airflow migrates before Postgres is ready. The wave annotation for each step is marked.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
