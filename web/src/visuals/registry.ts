@@ -289,6 +289,11 @@ export const registry = {
     description:
       'Choose manual or automated sync, and with automated sync whether selfHeal and prune are on. Step through four events on the orders-api Application: a commit that changes replicas, a kubectl scale by hand, a commit that deletes a ConfigMap, and a kubectl delete of the Deployment. Each shows the sync status, what the cluster now runs and why; a new commit re-syncs the whole app, so it also undoes earlier drift. The syncPolicy line that decides it is marked.',
   },
+  'helm-values-layers': {
+    title: 'Which values file wins',
+    description:
+      'The orders-api chart gets values from its own values.yaml, then values/base, then values/dev, as listed in the Argo CD Application. Choose what the dev file sets: the image tag, a misspelled image.tags key, or an env list; and whether the dev file is listed first. Step through the layers and see the image tag, memory request and env variables after each one: later files win, maps merge key by key, lists are replaced whole, and a key the templates never read changes nothing.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

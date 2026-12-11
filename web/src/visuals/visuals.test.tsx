@@ -55,6 +55,7 @@ import DockerStorageLifecycle from './docker-storage-lifecycle'
 import DockerHardening from './docker-hardening'
 import CicdPipelineGates from './cicd-pipeline-gates'
 import GitopsReconcileLoop from './gitops-reconcile-loop'
+import HelmValuesLayers from './helm-values-layers'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -108,6 +109,7 @@ const real = [
   ['docker-hardening', DockerHardening],
   ['cicd-pipeline-gates', CicdPipelineGates],
   ['gitops-reconcile-loop', GitopsReconcileLoop],
+  ['helm-values-layers', HelmValuesLayers],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -704,4 +706,20 @@ test('gitops-reconcile-loop: auto sync alone leaves drift; selfHeal and prune cl
   expect(screen.queryByRole('button', { name: 'selfHeal' })).not.toBeInTheDocument()
   for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('4', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('helm-values-layers: later files win, typos change nothing, lists are replaced', async () => {
+  const user = userEvent.setup()
+  render(<HelmValuesLayers />)
+  for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('9f3c2e1', { selector: '.readout__value' })).toBeInTheDocument()
+  expect(screen.getByText('1Gi', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'image.tags (typo)' }))
+  for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('1.0.0', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'env list' }))
+  await user.click(screen.getByRole('button', { name: 'dev file listed first' }))
+  for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('512Mi', { selector: '.readout__value' })).toBeInTheDocument()
+  expect(screen.getByText('1', { selector: '.readout__value' })).toBeInTheDocument()
 })
