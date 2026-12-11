@@ -44,6 +44,7 @@ import DsRequestPath from './ds-request-path'
 import DsNameResolution from './ds-name-resolution'
 import DsCacheWarmup from './ds-cache-warmup'
 import DsReplicationLag from './ds-replication-lag'
+import DsStartupOrder from './ds-startup-order'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -86,6 +87,7 @@ const real = [
   ['ds-name-resolution', DsNameResolution],
   ['ds-cache-warmup', DsCacheWarmup],
   ['ds-replication-lag', DsReplicationLag],
+  ['ds-startup-order', DsStartupOrder],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -498,4 +500,19 @@ test('ds-replication-lag: async reads stale, remote_apply does not, sync blocks 
   await user.click(screen.getByRole('radio', { name: 'Async' }))
   await user.click(screen.getByRole('radio', { name: 'Primary crashes' }))
   expect(screen.getByText('yes')).toBeInTheDocument()
+})
+
+test('ds-startup-order: started races the health check; a second run needs idempotent init', async () => {
+  const user = userEvent.setup()
+  render(<DsStartupOrder />)
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('stuck at polaris-init')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'service_healthy' }))
+  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('ready')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Second make up' }))
+  await user.click(screen.getByRole('button', { name: 'Idempotent init' }))
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('stuck at polaris-init')).toBeInTheDocument()
+  expect(screen.getByText(/fails if it exists/)).toBeInTheDocument()
 })

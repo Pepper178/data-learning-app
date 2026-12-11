@@ -1,0 +1,303 @@
+id: de11-distributed/05-coordination-and-startup
+title: Start-up order and coordination
+minutes: 17
+source: { id: distributed-systems-4e, sections: ['5.4', '8.3'] }
+steps:
+  - part: learn
+    title: Started is not ready
+    body: |
+      Polaris needs its database; StarRocks needs Polaris; the scheduler needs StarRocks. A
+      process that has **started** may still be loading for 30 s. Compose can wait for a
+      **health check** instead:
+
+      ```yaml
+      polaris:
+        healthcheck:
+          test: curl -fsS http://127.0.0.1:8182/q/health/ready
+      polaris-init:
+        depends_on:
+          polaris: {condition: service_healthy}
+      ```
+
+      `service_completed_successfully` waits for a one-shot job to exit 0, for example an init
+      that creates the catalog.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `polaris-init` fails on every fresh `make up` with `connection refused`, but works when
+        run by hand a minute later. Its `depends_on` says `service_started`. What do you change?
+      hint: Started or ready?
+      options:
+        - text: Wait for `service_healthy`, backed by a health check
+          correct: true
+          why: The init then starts only when Polaris answers its readiness probe.
+        - text: 'Add `restart: always` to `polaris-init` so it loops'
+          correct: false
+          why: It may loop until it works, but each failure hides the real order problem.
+        - text: Start `polaris-init` before `polaris` instead
+          correct: false
+          why: It needs Polaris running; earlier makes it worse.
+        - text: Give Polaris more memory so it starts sooner
+          correct: false
+          why: Faster start shrinks the race, but the wrong condition stays.
+
+  - part: learn
+    title: Kubernetes has no depends_on
+    body: |
+      Kubernetes starts everything at once and expects each part to retry until its
+      dependencies answer. On top, Argo CD **sync waves** apply groups in order, and retries
+      with backoff when a wave fails:
+
+      ```yaml
+      metadata:
+        annotations: {argocd.argoproj.io/sync-wave: "50"}
+      spec:
+        syncPolicy:
+          retry: {limit: 10, backoff: {duration: 30s, factor: 2, maxDuration: 5m}}
+      ```
+
+      The platform uses waves −10 to 65: namespaces, then Vault and secrets, then Postgres,
+      then the apps. The waves set the order; the retries absorb what is still slow.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        On the cluster, the StarRocks app (wave 50) syncs while Polaris (wave 30) is still
+        starting. StarRocks pods log `catalog unreachable` a few times, then work. Is this a bug?
+      hint: How does Kubernetes expect parts to start?
+      options:
+        - text: No, components retry until dependencies answer
+          correct: true
+          why: Waves order the apply; retries absorb what is still starting.
+        - text: Yes, waves should block until Polaris is healthy
+          correct: false
+          why: Waves apply in order and check health, but pods must still retry.
+        - text: Yes, StarRocks should start before Polaris
+          correct: false
+          why: StarRocks needs the catalog; the order is right.
+        - text: No, but it shows that Polaris lost its data
+          correct: false
+          why: A slow start is not data loss; the logs show only waiting.
+
+  - part: learn
+    title: Idempotent set-up jobs
+    body: |
+      Init jobs run on every `make up` and every sync. They must be **idempotent**: running
+      them twice gives the same result as once.
+
+      ```sql
+      CREATE STORAGE VOLUME IF NOT EXISTS def_volume TYPE = S3
+        LOCATIONS = ("s3://starrocks-data/");
+      ```
+
+      ```bash
+      if ! sql -e 'SHOW COMPUTE NODES' | grep -q "$CN"; then
+        sql -e "ALTER SYSTEM ADD COMPUTE NODE \"$CN:9050\""
+      fi
+      ```
+
+      Check first, then create. Re-apply settings that may have drifted, such as passwords
+      from `.env` or Vault.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The first `make up` works. The second stops: `starrocks-init` exits 1 with `storage
+        volume def_volume already exists`. What is wrong with the init?
+      hint: What should a second run do?
+      options:
+        - text: It creates without checking whether it exists
+          correct: true
+          why: An idempotent init uses `IF NOT EXISTS` or checks first.
+        - text: The volume should be dropped before each run
+          correct: false
+          why: Dropping the volume risks the data it points to.
+        - text: The second run should skip all init jobs
+          correct: false
+          why: Inits also re-apply passwords and settings, so they must run.
+        - text: StarRocks forgot the volume after the restart
+          correct: false
+          why: It remembered it; that is why the create failed.
+
+  - part: learn
+    title: Retry with backoff and jitter
+    body: |
+      A failed call may work later, so clients retry. Retrying at once, all together, can
+      flatten a recovering service. Use **exponential backoff** (wait 1 s, 2 s, 4 s…), a cap,
+      and **jitter** (a random part) so clients spread out:
+
+      ```python
+      delay = min(cap, base * 2 ** attempt)
+      time.sleep(random.uniform(0, delay))
+      ```
+
+      Retry only calls that are safe to repeat, and set a timeout on each try.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After a 2-minute StarRocks restart, 60 dbt tasks retry every 5 s exactly, and StarRocks
+        falls over again from the burst. What do you change in the retry policy?
+      hint: How do you spread 60 clients out?
+      options:
+        - text: Exponential backoff with jitter for each task
+          correct: true
+          why: Growing, randomized waits spread the retries over time.
+        - text: Retry every 1 s so tasks finish sooner
+          correct: false
+          why: Faster retries make the burst bigger.
+        - text: No retries; fail tasks on the first error
+          correct: false
+          why: A short restart would then fail the whole night's run.
+        - text: Restart StarRocks again until it holds
+          correct: false
+          why: The clients' timing causes the burst, not StarRocks.
+
+  - part: learn
+    title: One leader, one writer
+    body: |
+      Some work must have exactly one doer. Systems pick a **leader**, or let many doers
+      share work by taking locks:
+
+      - StarRocks FEs elect one leader that writes metadata; followers forward writes to it.
+      - Several Airflow schedulers share work by locking rows (`FOR UPDATE SKIP LOCKED`).
+      - The DAG deploy runs one at a time:
+
+      ```yaml
+      concurrency:
+        group: deploy-dev
+        cancel-in-progress: false
+      ```
+
+      Without this, two deploys can force-push the branch in the wrong order.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Two merges to platform-dags land 10 s apart. Without a concurrency group, both deploy
+        jobs force-push `deploy/dev`, and Airflow runs the older code. How?
+      hint: Two writers, one branch.
+      options:
+        - text: The slower first job pushed after the second one
+          correct: true
+          why: Force pushes from two writers end with whichever came last.
+        - text: git-sync skips some commits when two land at once
+          correct: false
+          why: git-sync follows the branch tip, whatever it is.
+        - text: Airflow caches DAG files for ten minutes
+          correct: false
+          why: The branch itself points at the older commit.
+        - text: GitHub rejects the second force push to it
+          correct: false
+          why: Force pushes succeed; that is the danger.
+
+  - part: see
+    title: Start the platform
+    body: >-
+      Choose what `polaris-init` waits for, whether its catalog step is idempotent, and run
+      `make up` once or twice.
+    visual: ds-startup-order
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          You add Metabase to the Compose edition. Its init job sets up the StarRocks connection
+          through Metabase's API, and Metabase needs 40 s to boot. How do you wire it?
+        hint: What should the init wait for?
+        options:
+          - text: Health check on Metabase, init waits on `service_healthy`
+            correct: true
+            why: The init runs once Metabase answers, not just once it starts.
+          - text: Init waits on `service_started` and sleeps for 40 s
+            correct: false
+            why: A fixed sleep breaks on a slow day and wastes time on a fast one.
+          - text: Init waits on `service_completed_successfully`
+            correct: false
+            why: Metabase is a long-running service and never completes.
+          - text: No condition; the init retries forever on errors
+            correct: false
+            why: Endless retries hide real failures such as a wrong password.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A Vault restart seals it. Over the next hour every ExternalSecret shows `SecretSyncedError`,
+          and pods restarted in that hour fail with missing keys. Running pods are fine. Why?
+        hint: Which pods need Vault right now?
+        options:
+          - text: New pods need Secrets that cannot refresh from Vault
+            correct: true
+            why: Running pods have their values; new ones need Secrets that fail to sync.
+          - text: Running pods lost their environment when Vault sealed
+            correct: false
+            why: Running pods keep what they started with.
+          - text: Argo CD deleted the Secrets during the outage
+            correct: false
+            why: The Secrets exist; the sync to them fails.
+          - text: Vault wiped its stored secrets when it sealed
+            correct: false
+            why: Sealing locks the data; unsealing restores access.
+
+      - level: 4
+        type: single
+        prompt: >-
+          With two Airflow schedulers, a task sometimes runs twice at the same moment. The
+          metadata database is MySQL 5.7. What is the likely cause?
+        hint: How do schedulers avoid taking the same row?
+        options:
+          - text: The database lacks `SKIP LOCKED`, which schedulers rely on
+            correct: true
+            why: Without row locking that skips taken rows, two schedulers can grab one task.
+          - text: Two schedulers cannot run safely in any Airflow setup
+            correct: false
+            why: Several schedulers are supported on databases with the right locks.
+          - text: The task has retries, and both runs are retries
+            correct: false
+            why: Retries run one after another, not at the same moment.
+          - text: The DAG file was parsed twice by two processors
+            correct: false
+            why: Parsing twice creates no extra task runs.
+
+      - level: 5
+        type: single
+        prompt: >-
+          The cluster takes 25 minutes to come up after a power cut, mostly waiting between
+          waves with long retry backoffs. The team wants it faster. Which change is safest?
+        hint: What really needs strict order?
+        options:
+          - text: Merge waves without real dependencies and keep retries
+            correct: true
+            why: Fewer waits; parts that still race are covered by their retries.
+          - text: Drop all waves and let every app start together
+            correct: false
+            why: Vault and secrets must exist before apps can read them.
+          - text: Set retries to zero so failed waves stop early
+            correct: false
+            why: Slow but healthy parts would then fail the whole start.
+          - text: Shorten every health check interval to one second
+            correct: false
+            why: Too-short checks mark booting apps as failed.
+
+  - part: recap
+    cards:
+      - title: Compose order
+        items:
+          - '`service_healthy` = waits for the health check'
+          - '`service_completed_successfully` = one-shot job exited 0'
+          - Started is not ready
+      - title: Kubernetes order
+        items:
+          - No depends_on; parts retry
+          - Argo CD sync waves + retry with backoff
+      - title: Idempotent init
+        items:
+          - Check, then create (`IF NOT EXISTS`)
+          - Re-apply settings on every run
+      - title: Coordination
+        items:
+          - Backoff + jitter; timeout each try
+          - One leader or row locks for one doer
+          - One deploy at a time (concurrency group)

@@ -48,4 +48,5 @@ export const loaders = {
   'ds-name-resolution': () => import('./ds-name-resolution.tsx'),
   'ds-cache-warmup': () => import('./ds-cache-warmup.tsx'),
   'ds-replication-lag': () => import('./ds-replication-lag.tsx'),
+  'ds-startup-order': () => import('./ds-startup-order.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>

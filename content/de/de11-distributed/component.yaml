@@ -12,6 +12,7 @@ lessons:
   - de11-distributed/02-naming-and-routing
   - de11-distributed/03-storage-and-compute
   - de11-distributed/04-replication-and-consistency
+  - de11-distributed/05-coordination-and-startup
 outline:
   - id: de11-distributed/01-platform-architecture
     title: One platform, many processes
@@ -45,3 +46,11 @@ outline:
       - Keep read-your-writes and monotonic reads with replicas
       - Find the bounds of eventual consistency on the platform
     visuals: [ds-replication-lag]
+  - id: de11-distributed/05-coordination-and-startup
+    title: Start-up order and coordination
+    goals:
+      - Order services with health checks and depends_on conditions
+      - Explain sync waves and retries on Kubernetes
+      - Write idempotent set-up jobs
+      - Retry with backoff and jitter, and keep one leader or writer
+    visuals: [ds-startup-order]
