@@ -6,6 +6,7 @@ import { ProgressContext } from '../progress/context'
 import { RemoteProgress } from '../progress/remote'
 import type { ProgressStore } from '../progress/store'
 import { ApiClient, type TokenSource } from './api'
+import { accessAuthTime } from './auth-time'
 import { AuthContext, type Account, type Auth, type DeleteResult } from './context'
 import { rememberSignedIn, signInParams, userManager, wasSignedIn } from './oidc'
 import { SignInDialog } from './SignInDialog'
@@ -165,7 +166,7 @@ export function AuthProvider({ local, catalog, children }: Props) {
           }
         }
         const current = await um.getUser()
-        const authTime = current?.profile.auth_time
+        const authTime = accessAuthTime(current?.access_token) ?? current?.profile.auth_time
         if (typeof authTime !== 'number' || Date.now() / 1000 - authTime > REAUTH_AFTER_SECONDS) {
           const stop = await confirmIdentity()
           if (stop) return stop
