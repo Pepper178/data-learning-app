@@ -1,0 +1,153 @@
+image: postgres:18.7
+steps:
+  - title: Pin Postgres 18.7
+    purpose: Pull the one image this lab uses and print its version. Every service below runs it.
+    command: |
+      docker pull -q postgres:18.7 > /dev/null
+      docker run --rm postgres:18.7 postgres --version
+    expected: |-
+      postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+
+  - title: Describe a primary, an init job and a replica
+    purpose: Write a Compose file with three services on one network. The init job waits for a healthy primary; the replica waits for the init job to finish.
+    command: |
+      cat > allow-replication.sh <<'EOF2'
+      echo "host replication all all scram-sha-256" >> "$PGDATA/pg_hba.conf"
+      EOF2
+      cat > compose.yaml <<'EOF2'
+      name: lab
+      networks:
+        data:
+          ipam:
+            config: [{ subnet: 172.29.12.0/24 }]
+      services:
+        primary:
+          image: postgres:18.7
+          environment: { POSTGRES_PASSWORD: lab }
+          volumes: [./allow-replication.sh:/docker-entrypoint-initdb.d/allow-replication.sh:ro]
+          networks: { data: { ipv4_address: 172.29.12.10 } }
+          healthcheck: { test: pg_isready -U postgres, interval: 1s, retries: 30 }
+        init:
+          image: postgres:18.7
+          environment: { PGPASSWORD: lab }
+          depends_on: { primary: { condition: service_healthy } }
+          networks: [data]
+          command: >-
+            psql -h primary -U postgres -qAt -v ON_ERROR_STOP=1
+            -c "CREATE TABLE IF NOT EXISTS orders (id int PRIMARY KEY, amount numeric)"
+            -c "SELECT 'orders table ready, rows: ' || count(*) FROM orders"
+        replica:
+          image: postgres:18.7
+          user: postgres
+          environment: { PGPASSWORD: lab }
+          depends_on: { init: { condition: service_completed_successfully } }
+          networks: [data]
+          healthcheck: { test: pg_isready -U postgres, interval: 1s, retries: 30 }
+          command:
+            - sh
+            - -c
+            - |
+              if [ ! -s "$$PGDATA/PG_VERSION" ]; then
+                pg_basebackup -h primary -U postgres -D "$$PGDATA" -R -X stream
+              fi
+              exec postgres
+      EOF2
+      docker compose config --services
+    expected: |-
+      primary
+      init
+      replica
+
+  - title: Start in order
+    purpose: Start the replica and let Compose bring up what it depends on first. The init job's log shows it ran after the primary was ready.
+    command: |
+      docker compose up -d --wait primary replica > /dev/null 2>&1
+      docker compose ps -a --format '{{.Service}}: {{.State}}'
+      docker compose logs --no-log-prefix init
+    expected: |-
+      init: exited
+      primary: running
+      replica: running
+      orders table ready, rows: 0
+
+  - title: Resolve names inside and outside the network
+    purpose: Compose's DNS maps the service name to its address, but only for containers on the same network.
+    command: |
+      docker run --rm --network lab_data postgres:18.7 getent hosts primary
+      docker run --rm postgres:18.7 sh -c 'getent hosts primary || echo "primary: not found outside the lab network"'
+    expected: |-
+      172.29.12.10    primary
+      primary: not found outside the lab network
+
+  - title: Run the init job again
+    purpose: An idempotent init job can run on every start. The second run changes nothing and does not fail.
+    command: |
+      docker compose run --rm --no-deps init 2> /dev/null
+    expected: |-
+      orders table ready, rows: 0
+
+  - title: Write on the primary, read on the replica
+    purpose: Load 1,000 orders on the primary. The replica replays the WAL, serves reads and refuses writes.
+    command: |
+      docker compose exec -T primary psql -U postgres -qAt \
+        -c "INSERT INTO orders SELECT g, g * 10 FROM generate_series(1, 1000) g" \
+        -c "SELECT state, sync_state FROM pg_stat_replication"
+      sleep 1
+      docker compose exec -T replica psql -U postgres -qAt -c "SELECT pg_is_in_recovery(), count(*) FROM orders"
+      docker compose exec -T replica psql -U postgres -qAt -c "INSERT INTO orders VALUES (5000, 1)" 2>&1 || true
+    expected: |-
+      streaming|async
+      t|1000
+      ERROR:  cannot execute INSERT in a read-only transaction
+
+  - title: Make the replica synchronous
+    purpose: With synchronous_standby_names set, each commit waits for the replica to confirm its WAL.
+    command: |
+      docker compose exec -T primary psql -U postgres -qAt \
+        -c "ALTER SYSTEM SET synchronous_standby_names = '*'" -c "SELECT pg_reload_conf()" > /dev/null
+      sleep 1
+      docker compose exec -T primary psql -U postgres -qAt -c "SELECT sync_state FROM pg_stat_replication"
+    expected: |-
+      sync
+
+  - title: Break it - stop the synchronous replica
+    purpose: Stop the replica and insert one order. The commit waits for a replica that is gone, so the client gives up after 5 seconds with no answer.
+    fails: true
+    command: |
+      docker compose stop replica > /dev/null 2>&1
+      timeout 5 docker compose exec -T primary psql -U postgres -qAt -c "INSERT INTO orders VALUES (1001, 99)" \
+        || { echo "no answer after 5 s: did order 1001 commit?"; exit 1; }
+    expected: |-
+      no answer after 5 s: did order 1001 commit?
+
+  - title: Look from another session
+    purpose: The insert is written to the primary's WAL but still waits for the replica (wait event SyncRep), so other sessions cannot see it yet. A timeout means unknown, not failed.
+    command: |
+      docker compose exec -T primary psql -U postgres -qAt \
+        -c "SELECT count(*) FROM orders WHERE id = 1001" \
+        -c "SELECT wait_event, query FROM pg_stat_activity WHERE wait_event = 'SyncRep'"
+    expected: |-
+      0
+      SyncRep|INSERT INTO orders VALUES (1001, 99)
+
+  - title: Fix it - bring the replica back
+    purpose: The replica catches up, the waiting commit finishes and order 1001 exists on both nodes. A client that retried blindly would now hit a duplicate key.
+    command: |
+      docker compose up -d --wait replica > /dev/null 2>&1
+      sleep 2
+      docker compose exec -T primary psql -U postgres -qAt \
+        -c "SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'SyncRep'" \
+        -c "SELECT count(*) FROM orders WHERE id = 1001"
+      docker compose exec -T replica psql -U postgres -qAt -c "SELECT count(*) FROM orders WHERE id = 1001"
+    expected: |-
+      0
+      1
+      1
+
+  - title: Clean up
+    purpose: Remove the three containers, the network and the volumes.
+    command: |
+      docker compose down -v -t 1 > /dev/null 2>&1
+      docker compose ps -a --format '{{.Service}}' | wc -l
+    expected: |-
+      0
