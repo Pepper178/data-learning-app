@@ -1,0 +1,66 @@
+id: op5-gitops
+title: CI/CD and GitOps
+order: 5
+source: gitops-cookbook
+summary: >-
+  How a change travels from a pull request to a running cluster: CI gates that build one
+  artifact, Git as the desired state, Argo CD's reconcile loop, Helm values and Kustomize
+  overlays, app-of-apps with sync waves and hooks, and secrets, image bumps and rollbacks done
+  through Git. Every lesson uses real Applications, charts and workflows, including the public
+  platform-infra repository.
+lessons:
+  - op5-gitops/01-pipelines-and-gates
+  - op5-gitops/02-git-as-desired-state
+  - op5-gitops/03-helm-charts-and-values
+  - op5-gitops/04-kustomize-and-environments
+  - op5-gitops/05-app-of-apps-waves-hooks
+  - op5-gitops/06-secrets-images-rollback
+outline:
+  - id: op5-gitops/01-pipelines-and-gates
+    title: CI pipelines and merge gates
+    goals:
+      - Order a pipeline so the cheapest checks fail first
+      - Make merges wait on required checks
+      - Build one artifact per commit and promote that same artifact
+      - Pin actions and give the pipeline token the least it needs
+    visuals: [cicd-pipeline-gates]
+  - id: op5-gitops/02-git-as-desired-state
+    title: Git as the desired state
+    goals:
+      - State the four GitOps principles and why pull beats push
+      - Read an Argo CD Application and its sync and health status
+      - Predict what auto-sync, self-heal and prune do with drift
+      - Know when Argo CD notices a commit and how to make it look now
+    visuals: [gitops-reconcile-loop]
+  - id: op5-gitops/03-helm-charts-and-values
+    title: Helm charts and values
+    goals:
+      - Read a chart as templates plus values
+      - Predict which values file or flag wins
+      - Render and lint a chart before it reaches the cluster
+      - Pin, vendor and upgrade charts without silent key changes
+    visuals: [helm-values-layers]
+  - id: op5-gitops/04-kustomize-and-environments
+    title: Kustomize and environments
+    goals:
+      - Build an overlay from a base with patches and image overrides
+      - Roll pods on a config change with generated ConfigMaps
+      - Lay out environments as folders, not branches
+      - Promote a release by pull request
+    visuals: [kustomize-overlays]
+  - id: op5-gitops/05-app-of-apps-waves-hooks
+    title: App of apps, waves and hooks
+    goals:
+      - Manage many Applications from one root Application
+      - Order a platform with sync waves and know what a wave waits for
+      - Run migrations and checks with hooks that are safe to repeat
+      - Spot why a wave or hook does not run
+    visuals: [argocd-sync-waves]
+  - id: op5-gitops/06-secrets-images-rollback
+    title: Secrets, image updates and rollback
+    goals:
+      - Keep secret values out of Git with sealed or external secrets
+      - Roll out new image tags through a bump pull request
+      - Roll back with git revert and know what other undo paths do
+      - Pause automation safely during an incident
+    visuals: [gitops-rollback]

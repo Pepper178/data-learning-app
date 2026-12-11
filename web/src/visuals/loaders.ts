@@ -57,4 +57,5 @@ export const loaders = {
   'docker-network-reach': () => import('./docker-network-reach.tsx'),
   'docker-storage-lifecycle': () => import('./docker-storage-lifecycle.tsx'),
   'docker-hardening': () => import('./docker-hardening.tsx'),
+  'cicd-pipeline-gates': () => import('./cicd-pipeline-gates.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>

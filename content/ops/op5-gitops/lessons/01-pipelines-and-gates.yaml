@@ -1,0 +1,323 @@
+id: op5-gitops/01-pipelines-and-gates
+title: CI pipelines and merge gates
+minutes: 15
+source: { id: gitops-cookbook, sections: ['ch. 1.3 Kubernetes CI/CD', 'ch. 6.12 GitHub Actions'] }
+steps:
+  - part: learn
+    title: A pipeline is a row of gates
+    body: |
+      **CI** runs on every pull request and answers one question: is this change safe to merge?
+      Each job is a gate. Put the cheap, fast gates first, so a typo fails in 20 s and does not
+      wait behind a 6 minute end-to-end run.
+
+      ```yaml
+      on: pull_request
+      jobs:
+        lint:  { runs-on: ubuntu-24.04, steps: [...] }
+        test:  { needs: lint, ... }
+        build: { needs: test, ... }
+        scan:  { needs: build, ... }
+      ```
+
+      `needs:` makes a job wait for another and skips it when that one fails.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Your `orders-api` pipeline runs a 7 minute end-to-end suite first and a 15 s lint last.
+        Most failed runs are lint errors. What do you change?
+      hint: Which failure should you learn about first?
+      options:
+        - text: Run lint first and make the slow jobs need it
+          correct: true
+          why: Cheap gates first give feedback in seconds and save runner time.
+        - text: Drop lint, since the end-to-end suite catches more bugs
+          correct: false
+          why: Lint catches a different class of error, and it is the cheapest gate.
+        - text: Run all jobs in parallel and read the lint result last
+          correct: false
+          why: Parallel is fine for speed, but reading lint last wastes the early signal.
+        - text: Move lint to a nightly job so pull requests run faster
+          correct: false
+          why: Errors then reach main before anyone sees them.
+
+  - part: learn
+    title: A gate only counts when merges wait for it
+    body: |
+      A red check is advice until the branch rule makes it **required**. In the repository's
+      branch protection or ruleset for `main`, list the checks that must pass. Turn on
+      **require branches to be up to date** too: then a pull request must be tested against the
+      latest `main`, not the `main` it started from.
+
+      ```bash
+      gh api repos/acme/shop/branches/main/protection \
+        --jq '.required_status_checks | {strict, contexts}'
+      ```
+
+      `strict: true` is the up-to-date rule. This app's own `main` uses it: a fix that had
+      passed CI could not merge until it was rebased onto the newer `main` and tested again.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A pull request with a failing `test` job was merged into `main`, and `main` is now red.
+        The repository has CI on every pull request. What was missing?
+      hint: What stops the merge button?
+      options:
+        - text: The test check was not marked as required on main
+          correct: true
+          why: Without a required check, the merge button ignores the red run.
+        - text: The workflow did not run on pushes to the main branch
+          correct: false
+          why: A push run would only report the damage after the merge.
+        - text: The test job needed a longer timeout to finish
+          correct: false
+          why: It failed, not timed out; the gate simply did not block.
+        - text: CI ran on the branch instead of on the merge result
+          correct: false
+          why: That causes other surprises; here the run was red and still merged.
+
+  - part: learn
+    title: Build once, promote the same artifact
+    body: |
+      Build the image **once per commit** and tag it with the commit SHA. Staging and
+      production then run that exact image. Rebuilding for each environment gives a different
+      image: the base image, packages or dependencies may have moved since the tested build.
+
+      ```bash
+      docker build -t ghcr.io/acme/orders-api:"$GITHUB_SHA" .
+      docker push ghcr.io/acme/orders-api:"$GITHUB_SHA"
+      # later: production gets the same tag, or its digest
+      ```
+
+      A tag like `latest` or `prod` can be moved; a SHA tag names one build, and a digest is
+      fixed by content.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Staging passed, but production fails on a missing library. Both deploy jobs run
+        `docker build .` from the same commit. Most likely cause?
+      hint: Are staging and production running the same bytes?
+      options:
+        - text: Production rebuilt the image, and a base layer or package had changed
+          correct: true
+          why: Build once and promote the tested image by SHA tag or digest.
+        - text: Production has a different kernel, so the libraries do not load
+          correct: false
+          why: Libraries live in the image; the kernel rarely breaks a missing library.
+        - text: The commit SHA differs between staging and production deploys
+          correct: false
+          why: Both built the same commit; the build itself is not reproducible.
+        - text: Production pulled the image before the push to the registry ended
+          correct: false
+          why: A pull of an unfinished push fails outright; it does not lose one file.
+
+  - part: learn
+    title: Pin actions and trim the token
+    body: |
+      A workflow runs other people's code with your secrets. Pin each third-party action by
+      its **full commit SHA**: a tag such as `v4` can be moved to new code. In March 2025 the
+      tags of a popular action were repointed to code that printed secrets into build logs.
+
+      ```yaml
+      permissions:
+        contents: read          # default for every job
+      jobs:
+        publish:
+          permissions: { contents: read, packages: write }
+          steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      ```
+
+      Give the token only what each job needs. Pull requests from forks get no secrets.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A teammate adds `uses: some-org/setup-tool@v2` to the workflow that pushes images
+        with `packages: write`. What do you ask for in review?
+      hint: Who can change what `v2` points to?
+      options:
+        - text: Pin it to the full commit SHA, with the tag as a comment
+          correct: true
+          why: A SHA cannot be moved to different code; a tag can.
+        - text: Pin it to `v2.1.0`, because exact version tags cannot move
+          correct: false
+          why: Any Git tag can be moved; only the commit SHA is fixed.
+        - text: Use `@main`, so security fixes arrive without waiting
+          correct: false
+          why: Main changes all the time; you would run unreviewed code.
+        - text: Nothing, since actions run in a sandbox without secrets
+          correct: false
+          why: Steps in a job share its environment, token and secrets.
+
+  - part: learn
+    title: Where CI ends and delivery begins
+    body: |
+      CI ends with a tested image in a registry. Delivery is getting it running. In **push**
+      delivery, CI holds cluster credentials and runs `kubectl apply` or `helm upgrade`. In
+      **pull** delivery, an agent in the cluster, such as Argo CD, watches a Git repository and
+      applies what it finds.
+
+      ```yaml
+      # values/prod/orders-api.yaml, changed by a pull request
+      image:
+        tag: 9f3c2e1
+      ```
+
+      With pull delivery, CI's last step is a pull request that changes a tag in Git. No
+      cluster credential ever sits in CI.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Security asks why the CI system no longer has a kubeconfig for production, yet
+        deploys still happen. What changed?
+      hint: Who applies the change now?
+      options:
+        - text: An agent in the cluster pulls desired state from Git and applies it
+          correct: true
+          why: Pull delivery keeps cluster credentials inside the cluster.
+        - text: CI now runs kubectl through a short-lived proxy in the cluster
+          correct: false
+          why: That is still push delivery with a credential path from CI.
+        - text: The cluster pulls new images from the registry by itself each hour
+          correct: false
+          why: Nodes pull the image a manifest names; they do not pick new tags.
+        - text: Developers now run helm upgrade from their laptops after a merge
+          correct: false
+          why: That moves the credential to laptops, which is worse.
+
+  - part: see
+    title: Follow a change through the gates
+    body: >-
+      Pick which check fails, whether checks are required, and whether each environment
+      rebuilds the image. Step from lint to production and watch the workflow line for each gate.
+    visual: cicd-pipeline-gates
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          The `scan` job (Trivy) takes 4 minutes and often fails on a new CVE in the base image.
+          Developers wait for lint, test and build before they see it. How do you order the jobs?
+        hint: What does the scan need as input?
+        options:
+          - text: Keep scan after build, and run lint and test in parallel before it
+            correct: true
+            why: The scan needs the built image; parallel early gates still save time.
+          - text: Run the scan first, before the image exists, to fail sooner
+            correct: false
+            why: An image scan needs the image; there is nothing to scan yet.
+          - text: Move the scan into the production deploy job to keep PRs fast
+            correct: false
+            why: The CVE would then block a release instead of the pull request.
+          - text: Make the scan optional so a new CVE never blocks the merge
+            correct: false
+            why: Then a high CVE ships; record a dated exception instead if needed.
+
+      - level: 3
+        type: single
+        prompt: >-
+          Two pull requests each pass CI against yesterday's `main`. After both merge, `main`
+          fails: one renamed a function the other calls. Which rule prevents this?
+        hint: Which `main` was each tested against?
+        options:
+          - text: Require branches to be up to date before merging
+            correct: true
+            why: The second PR must rebase and pass against the new main first.
+          - text: Require two approving reviews on every pull request
+            correct: false
+            why: Reviewers read diffs; they rarely catch a cross-PR break.
+          - text: Run the full test suite again on main every night
+            correct: false
+            why: That finds the break after it lands, not before.
+          - text: Squash every pull request into a single commit
+            correct: false
+            why: The commit shape does not change what was tested.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After a merge, `publish` fails at its last step with
+          `error creating tlog entry - (500)`. The image was already pushed to the registry.
+          The tests and the scan all passed. What do you conclude first?
+        hint: Which step failed, and whose service answered 500?
+        options:
+          - text: The signing log service failed; the image is fine but not yet attested
+            correct: true
+            why: The 500 came from the transparency log; rerun when it recovers.
+          - text: The registry rejected the image, so the push must be repeated
+            correct: false
+            why: The push had already succeeded before the signing step.
+          - text: A test failed late, so the commit must be reverted before deploy
+            correct: false
+            why: The tests passed; a 500 is a server error from another service.
+          - text: The token lacks packages write, so the publish job needs it added
+            correct: false
+            why: A permission error would be a 401 or 403, at the push.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Production runs `orders-api:latest`. A node restarts at night and its pods come back
+          with a version nobody deployed. The registry shows `latest` was pushed by a feature
+          branch build. What do you change?
+        hint: What did the node pull, and what does the tag name?
+        options:
+          - text: Deploy by commit SHA tag or digest, never a tag that moves
+            correct: true
+            why: A moving tag lets any push change what a restart pulls.
+          - text: Set imagePullPolicy to Always so every node pulls the newest
+            correct: false
+            why: That makes every restart pick up whatever latest points to.
+          - text: Stop feature branches from building images in CI at all
+            correct: false
+            why: Branch images are useful for testing; the moving tag is the bug.
+          - text: Add a nightly job that pushes main's build to latest again
+            correct: false
+            why: There is still a window in which latest is wrong.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Your team wants faster releases. Option A: CI runs `helm upgrade` on production with
+          a stored kubeconfig. Option B: CI opens a PR that bumps the tag in the config repo,
+          and Argo CD applies it. Which do you pick and why?
+        hint: Where do the credentials live, and what does Git record?
+        options:
+          - text: B, because no cluster credential sits in CI and Git records each change
+            correct: true
+            why: Pull delivery shrinks the attack surface and gives an audit trail.
+          - text: A, because a direct upgrade is the only way to get deploys under 5 min
+            correct: false
+            why: Argo CD applies within minutes, or at once with a webhook or refresh.
+          - text: A, because a Git repository cannot hold the image tag of a release
+            correct: false
+            why: A values file or kustomization holds the tag; that is the point.
+          - text: B, because Argo CD tests the image again before it reaches production
+            correct: false
+            why: Argo CD applies manifests; testing stays in CI.
+
+  - part: recap
+    cards:
+      - title: Order the gates
+        items:
+          - Cheap and fast first, slow and costly last
+          - '`needs:` chains jobs and skips the rest on failure'
+      - title: Make gates real
+        items:
+          - Required checks on main; no merge on red
+          - Require up-to-date branches to test against the real main
+      - title: One artifact
+        items:
+          - Build once, tag with the commit SHA
+          - Promote the same image; never rebuild per environment
+          - Never deploy a tag that moves, such as latest
+      - title: Pipeline security
+        items:
+          - Pin third-party actions by full commit SHA
+          - '`permissions: contents: read`, more only per job'
+          - Pull delivery keeps cluster credentials out of CI

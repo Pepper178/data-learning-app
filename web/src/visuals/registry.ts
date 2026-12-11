@@ -279,6 +279,11 @@ export const registry = {
     description:
       'An attacker has code execution in the API container. Turn on a non-root user, a read-only root file system, dropped capabilities and no-new-privileges, and choose whether the Docker socket is mounted. Step through five moves, from becoming root to taking over the host, and see which work and which setting blocks each, with that line of the compose file marked.',
   },
+  'cicd-pipeline-gates': {
+    title: 'A change through CI gates to production',
+    description:
+      'Choose which check fails (none, lint, test or scan), whether main requires the checks, and whether each environment deploys the image CI built or rebuilds it. Step through lint, test, build, scan, the merge, staging and production: jobs after a failure are skipped, a failure blocks the merge only when checks are required, and a rebuilt image is not the one that was tested. The matching workflow line is marked.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
