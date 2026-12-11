@@ -1,0 +1,334 @@
+id: op5-gitops/03-helm-charts-and-values
+title: Helm charts and values
+minutes: 16
+source:
+  {
+    id: gitops-cookbook,
+    sections:
+      [
+        'ch. 5.1 Creating a Helm Project',
+        'ch. 5.3 Updating a Container Image in Helm',
+        'ch. 7.4 Helm Integration',
+      ],
+  }
+steps:
+  - part: learn
+    title: A chart is templates plus values
+    body: |
+      A Helm **chart** is a folder: `Chart.yaml` (name and versions), `values.yaml` (defaults)
+      and `templates/`, Kubernetes YAML with holes. Rendering fills the holes from the values.
+
+      ```yaml
+      # templates/deployment.yaml (excerpt)
+      containers:
+        - name: api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+      ```
+
+      `version` in `Chart.yaml` is the chart's own version; `appVersion` is the app it ships
+      by default. You change the app by changing values, not templates.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You need `orders-api` to run with 1 GiB of memory. The chart's template reads
+        `.Values.resources`. Where do you make the change?
+      hint: Which part of a chart is meant to be changed per install?
+      options:
+        - text: In your values file, under resources.requests.memory
+          correct: true
+          why: Values are the chart's interface; templates stay as they are.
+        - text: In templates/deployment.yaml, replacing the template hole
+          correct: false
+          why: A forked template is lost or conflicts at the next chart upgrade.
+        - text: In Chart.yaml, by raising the chart's version field
+          correct: false
+          why: The chart version names the package; it holds no settings.
+        - text: With kubectl edit on the Deployment after the sync
+          correct: false
+          why: The next sync, or self-heal, puts the old value back.
+
+  - part: learn
+    title: Later files win, maps merge, lists replace
+    body: |
+      Values arrive in layers: the chart's `values.yaml`, then each `-f` file **in order**, then
+      `--set`. A later layer wins key by key: maps are **merged**, but a list is **replaced
+      whole**.
+
+      ```yaml
+      # chart: env: [{name: LOG_LEVEL, value: info}, {name: REGION, value: eu}]
+      # dev:   env: [{name: LOG_LEVEL, value: debug}]
+      # result: env has LOG_LEVEL=debug only; REGION is gone
+      ```
+
+      In Argo CD, `valueFiles` are applied in the order listed, so put the most specific file
+      (the environment's) last.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `values/dev/orders-api.yaml` sets `env: [{name: LOG_LEVEL, value: debug}]`. After the sync,
+        the app crashes: `REGION` is not set. The chart default sets both. Why?
+      hint: How does Helm merge a list?
+      options:
+        - text: The dev list replaced the chart's list instead of adding to it
+          correct: true
+          why: Lists are replaced whole; repeat every entry you still need.
+        - text: Helm drops variables whose names it does not recognise
+          correct: false
+          why: Helm passes values through; it does not know env names.
+        - text: The base file was listed after dev and cleared the list
+          correct: false
+          why: Base does not set env here; the chart default was replaced.
+        - text: Argo CD strips environment variables that are not in Git
+          correct: false
+          why: Argo CD applies the rendered output; the list was already short.
+
+  - part: learn
+    title: Render before you merge
+    body: |
+      `helm template` renders a chart locally, exactly as Argo CD will. Run it in CI and diff
+      the output, then validate the YAML against Kubernetes schemas:
+
+      ```bash
+      helm lint .charts/orders-api -f values/base/orders-api.yaml
+      helm template orders-api .charts/orders-api \
+        -f values/base/orders-api.yaml -f values/dev/orders-api.yaml \
+        | kubeconform -strict -summary
+      ```
+
+      Lint and render do not catch a **misspelled value key**: `image.tags` is kept and simply
+      never read. Only a chart with a `values.schema.json` that forbids unknown keys rejects it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You set `image.tags: 9f3c2e1` in the dev values file. `helm lint` passes and the sync
+        succeeds, but pods still run `1.0.0`. What happened?
+      hint: Which key does the template read?
+      options:
+        - text: The template reads image.tag, so the misspelled key is ignored
+          correct: true
+          why: Unknown keys are kept but unused; compare rendered output to catch it.
+        - text: Argo CD caches values files and needs a hard refresh first
+          correct: false
+          why: A refresh would render the same output; the key is still wrong.
+        - text: helm lint should have failed, so the chart's linter is broken
+          correct: false
+          why: Lint checks the chart's form; it does not know which keys you meant.
+        - text: The cluster kept the old image because the new tag is missing
+          correct: false
+          why: Then pods would fail to pull; here the manifest still says 1.0.0.
+
+  - part: learn
+    title: Pin and vendor charts
+    body: |
+      Pin the chart **version**, never a range. Better still, **vendor** it: pull the chart into
+      the repository and let CI check that the vendored copy matches the lock file. A render
+      then needs no outside chart repository, and an upgrade is a reviewable diff.
+
+      ```yaml
+      # charts.lock.yaml
+      argo-cd:
+        repo: https://argoproj.github.io/argo-helm
+        chart: argo-cd
+        version: 10.20.0   # app v3.6.3
+      ```
+
+      On an upgrade, diff the chart's `values.yaml`: a renamed key silently drops your override.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Renders of the `airflow` app fail whenever the public chart repository is down, and an
+        upgrade once arrived unreviewed. What do you change?
+      hint: Where does the chart come from at render time?
+      options:
+        - text: Vendor the pinned chart into the repo and check it against a lock file
+          correct: true
+          why: Renders work offline and every chart change is a reviewed diff.
+        - text: Point Argo CD at a mirror that always serves the newest chart
+          correct: false
+          why: A mirror helps uptime, but newest still means unreviewed upgrades.
+        - text: Set the chart version to a range so a fallback can be used
+          correct: false
+          why: A range lets new versions in without review.
+        - text: Let Argo CD retry the render every minute until it succeeds
+          correct: false
+          why: Retries do not help while the repository is down.
+
+  - part: learn
+    title: Values from the same repo in Argo CD
+    body: |
+      A vendored chart and its values files can live in one repo. Argo CD's **multiple
+      sources** let an Application render one source with value files from another, named by
+      `ref`:
+
+      ```yaml
+      sources:
+        - repoURL: git@github.com:acme/platform-infra.git
+          path: .charts/airflow
+          helm:
+            valueFiles:
+              - $values/values/base/airflow.yaml
+              - $values/values/dev/airflow.yaml
+        - repoURL: git@github.com:acme/platform-infra.git
+          ref: values
+      ```
+
+      This layout is taken from the public platform-infra repository.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        In the Application above, both `base` and `dev` set the Airflow scheduler's memory
+        request. Which value is used, and why?
+      hint: Read the order of valueFiles.
+      options:
+        - text: The dev value, because it is listed after the base file
+          correct: true
+          why: Later value files win key by key.
+        - text: The base value, because the first file listed has priority
+          correct: false
+          why: Helm applies files in order, so the first one loses.
+        - text: The larger of the two, since Helm keeps the bigger request
+          correct: false
+          why: Helm does not compare values; it overwrites them.
+        - text: The chart default, as the two files cancel each other out
+          correct: false
+          why: Conflicting files do not cancel; the last one wins.
+
+  - part: see
+    title: Merge the layers
+    body: >-
+      Choose what the dev values file sets and the order of the files. Step from the chart
+      defaults to the rendered Deployment and see which tag, memory request and variables ship.
+    visual: helm-values-layers
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          You want one test run of `orders-api` with tag `9f3c2e1` in dev. A teammate suggests
+          `helm upgrade --set image.tag=9f3c2e1` on the cluster. Argo CD manages the app with
+          self-heal. What do you do instead?
+        hint: Who owns the objects?
+        options:
+          - text: Change the tag in the dev values file through a pull request
+            correct: true
+            why: Argo CD renders Git; changes made outside it are reverted or drift.
+          - text: Run the helm upgrade, then pause Argo CD until the test ends
+            correct: false
+            why: There is no Helm release to upgrade; Argo CD rendered the chart.
+          - text: Run the helm upgrade with --force so self-heal leaves it
+            correct: false
+            why: Self-heal compares with Git and reverts it anyway.
+          - text: Edit the image in the Deployment with kubectl set image
+            correct: false
+            why: Self-heal puts Git's tag back within seconds.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A chart upgrade from 1.x to 2.x renamed `scheduler.resources` to
+          `scheduler.podResources`. Your override did not error. After the sync, schedulers run
+          with the default 256Mi and are OOM-killed. How do you stop this class of bug?
+        hint: What tells you a key you set is no longer read?
+        options:
+          - text: Diff the chart's values.yaml on each upgrade and check rendered output
+            correct: true
+            why: Renamed keys show up in the defaults diff and in the rendered manifests.
+          - text: Set every resource as a --set flag, which fails on unknown keys
+            correct: false
+            why: --set accepts any key path, known or not.
+          - text: Run helm lint in strict mode, since it rejects unused value keys
+            correct: false
+            why: Lint checks chart structure, not whether each value is read.
+          - text: Turn on prune in Argo CD so stale keys are removed from values
+            correct: false
+            why: Prune deletes cluster objects, not keys in values files.
+
+      - level: 4
+        type: single
+        prompt: >-
+          The base file sets `tolerations: [{key: gpu, operator: Exists}]`. The prod file adds
+          `tolerations: [{key: dedicated, value: orders}]`. Prod pods no longer schedule on GPU
+          nodes. What happened?
+        hint: Tolerations are a list.
+        options:
+          - text: The prod list replaced the base list, so the gpu entry is gone
+            correct: true
+            why: Repeat both entries in prod, or keep the list in one file.
+          - text: Kubernetes allows one toleration per pod and kept the last one
+            correct: false
+            why: A pod may have many tolerations; the rendered spec had one.
+          - text: The gpu toleration needs a value field, which base left empty
+            correct: false
+            why: Operator Exists needs no value; it worked before prod's change.
+          - text: Argo CD merged the lists but sorted the gpu entry out
+            correct: false
+            why: Argo CD applies what Helm rendered; Helm replaced the list.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `helm template` with the base and dev files shows tag `9f3c2e1`, but the cluster runs
+          `8a1b0c2`. The Application lists `values/base` and `values/dev` and also has
+          `helm.parameters` with `image.tag: 8a1b0c2`. What wins and why?
+        hint: Parameters act like a --set.
+        options:
+          - text: The parameter, because parameters override value files like --set
+            correct: true
+            why: Remove the parameter, or keep the tag in one place only.
+          - text: The base file, because Argo CD reads value files in reverse
+            correct: false
+            why: Value files apply in order; the parameter overrides both.
+          - text: The live tag, because Argo CD never changes a running image
+            correct: false
+            why: Argo CD changes images all the time; it applied the parameter.
+          - text: The dev file, and the cluster is just waiting for its next poll
+            correct: false
+            why: The app would be OutOfSync; it is in sync with the parameter.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You run 14 vendored charts. A team wants to use `version: ">=10.0.0"` so security
+          fixes arrive without pull requests. What do you decide?
+        hint: Weigh unreviewed change against slow fixes.
+        options:
+          - text: Keep exact pins, and let a bot open a bump pull request with the diff
+            correct: true
+            why: Fixes still come fast, but each one is rendered, tested and reviewed.
+          - text: Accept the range, since chart authors follow semantic versioning
+            correct: false
+            why: Charts rename keys in minor versions too; a range hides that.
+          - text: Accept the range only for production, where fixes matter most
+            correct: false
+            why: Production is where an unreviewed change hurts most.
+          - text: Stop upgrading charts and patch the images by hand instead
+            correct: false
+            why: Charts carry fixes and new defaults too; you would fall behind.
+
+  - part: recap
+    cards:
+      - title: Chart
+        items:
+          - '`Chart.yaml` + `values.yaml` + `templates/`'
+          - Change values, not templates
+          - Argo CD renders with `helm template`; no release exists
+      - title: Merge rules
+        items:
+          - chart values < `-f` files in order < `--set`
+          - Maps merge key by key; lists are replaced whole
+          - Argo CD `parameters` beat `valueFiles`
+      - title: Before merge
+        items:
+          - '`helm lint` + `helm template` + kubeconform in CI'
+          - Typos in value keys pass silently; diff the render
+      - title: Supply
+        items:
+          - Pin exact chart versions; vendor with a lock file
+          - On upgrade, diff the chart's `values.yaml`
