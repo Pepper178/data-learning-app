@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from api.auth import TokenVerifier, reject_all
 from api.config import Settings, get_settings
 from api.db import Database
+from api.keycloak_admin import IdentityDeleter, KeycloakAdmin
 from api.limits import BodySizeLimit, IpRateLimit, RateLimiter
 from api.observability import RequestLog, configure_logging, metrics
 from api.oidc import JwtVerifier
@@ -38,6 +39,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             client_id=settings.oidc_client_id,
         )
     app.state.verifier = verifier
+    identity: IdentityDeleter | None = None
+    secret = settings.kc_admin_client_secret.get_secret_value()
+    if settings.kc_admin_url and secret:
+        identity = KeycloakAdmin(
+            settings.kc_admin_url, settings.kc_realm, settings.kc_admin_client_id, secret
+        )
+    app.state.identity = identity
     app.state.user_limiter = RateLimiter(settings.rate_limit_user)
     app.state.ip_limiter = RateLimiter(settings.rate_limit_ip)
     app.include_router(router)

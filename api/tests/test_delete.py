@@ -71,3 +71,45 @@ def test_tombstones_hold_no_subject_id(alice: TestClient, engine: Engine) -> Non
     assert len(stored) == 1
     assert "alice" not in stored[0]
     assert len(stored[0]) == 64
+
+
+def test_delete_removes_the_keycloak_user_first(app: FastAPI, alice: TestClient) -> None:
+    alice.get("/api/me")
+    assert alice.delete("/api/me").status_code == 204
+    assert app.state.identity.deleted == ["alice"]
+
+
+def test_delete_needs_a_recent_sign_in(app: FastAPI, engine: Engine, clock: Any) -> None:
+    signed_in = int(clock.now.timestamp())
+    clock.advance(minutes=11)
+    stale = client_for(app, "alice", auth_time=str(signed_in))
+    stale.get("/api/me")
+    response = stale.delete("/api/me")
+    assert response.status_code == 403
+    assert response.json()["detail"] == "reauth_required"
+    # A token with no auth_time at all is treated the same way.
+    assert client_for(app, "alice", auth_time="-").delete("/api/me").status_code == 403
+    assert app.state.identity.deleted == []
+    assert user_id(engine, "alice") is not None
+
+    # Nine minutes after signing in is still recent enough.
+    recent = client_for(app, "alice", auth_time=str(int(clock.now.timestamp()) - 540))
+    assert recent.delete("/api/me").status_code == 204
+
+
+def test_keycloak_failure_keeps_everything(app: FastAPI, alice: TestClient, engine: Engine) -> None:
+    seed(alice)
+    uid = user_id(engine, "alice")
+    assert uid is not None
+    before = rows_per_table(engine, uid)
+    app.state.identity.fail = True
+    assert alice.delete("/api/me").status_code == 502
+    assert rows_per_table(engine, uid) == before
+    assert alice.get("/api/me").status_code == 200
+
+
+def test_delete_is_off_without_keycloak_admin(app: FastAPI, alice: TestClient) -> None:
+    app.state.identity = None
+    alice.get("/api/me")
+    assert alice.delete("/api/me").status_code == 503
+    assert alice.get("/api/me").status_code == 200

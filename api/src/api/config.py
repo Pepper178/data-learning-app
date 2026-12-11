@@ -28,6 +28,14 @@ class Settings(BaseSettings):
     oidc_jwks_url: str = ""
     oidc_audience: str = "api"
     oidc_client_id: str = "web"
+    #: Keycloak base URL on the internal network, for deleting a learner's sign-in, e.g.
+    #: http://keycloak:8080/auth. Empty (or no secret): DELETE /me answers 503.
+    kc_admin_url: str = ""
+    kc_realm: str = "learn"
+    kc_admin_client_id: str = "api-admin"
+    kc_admin_client_secret: SecretStr = SecretStr("")
+    #: DELETE /me needs a sign-in at most this old (the web app re-checks with GitHub).
+    delete_reauth_seconds: int = Field(default=600, ge=30)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 

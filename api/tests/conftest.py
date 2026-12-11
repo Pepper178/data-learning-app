@@ -1,7 +1,9 @@
 """A real Postgres 17 (testcontainers), migrated with Alembic, and app clients.
 
-Tokens in tests are ``tok:<sub>[:<issued-at epoch>]``; a fake verifier stands in
-for Keycloak until task 07.
+Tokens in tests are ``tok:<sub>[:<issued-at epoch>[:<auth-time epoch or ->]]``; a fake
+verifier stands in for Keycloak. Without an auth time the sign-in happened "now" (the
+test clock); ``-`` means the token has no ``auth_time``. A fake Keycloak admin records
+deleted users.
 """
 
 from collections.abc import Iterator
@@ -20,6 +22,7 @@ from alembic import command
 from api.auth import Claims, InvalidTokenError, TokenVerifier, get_token_verifier
 from api.clock import get_now
 from api.config import Settings
+from api.keycloak_admin import IdentityError
 from api.main import create_app
 
 API_DIR = Path(__file__).resolve().parents[1]
@@ -82,13 +85,36 @@ def clock() -> Clock:
     return Clock()
 
 
-def fake_verifier(token: str) -> Claims:
-    parts = token.split(":")
-    if len(parts) < 2 or parts[0] != "tok" or not parts[1]:
-        raise InvalidTokenError("bad token")
-    issued = datetime.fromtimestamp(int(parts[2]), UTC) if len(parts) > 2 else None
-    sub = parts[1]
-    return Claims(sub=sub, name=f"Name {sub}", email=f"{sub}@example.test", issued_at=issued)
+def fake_verifier(clock: Clock) -> TokenVerifier:
+    def verify(token: str) -> Claims:
+        parts = token.split(":")
+        if len(parts) < 2 or parts[0] != "tok" or not parts[1]:
+            raise InvalidTokenError("bad token")
+        issued = datetime.fromtimestamp(int(parts[2]), UTC) if len(parts) > 2 else None
+        auth_time: datetime | None = clock()
+        if len(parts) > 3:
+            auth_time = None if parts[3] == "-" else datetime.fromtimestamp(int(parts[3]), UTC)
+        sub = parts[1]
+        return Claims(
+            sub=sub,
+            name=f"Name {sub}",
+            email=f"{sub}@example.test",
+            issued_at=issued,
+            auth_time=auth_time,
+        )
+
+    return verify
+
+
+class FakeKeycloak:
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+        self.fail = False
+
+    def delete_user(self, sub: str) -> None:
+        if self.fail:
+            raise IdentityError("keycloak down")
+        self.deleted.append(sub)
 
 
 def make_app(database_url: str, clock: Clock, **overrides: object) -> FastAPI:
@@ -96,9 +122,10 @@ def make_app(database_url: str, clock: Clock, **overrides: object) -> FastAPI:
     values.update(overrides)
     settings = Settings(env="test", database_url=SecretStr(database_url), **values)  # type: ignore[arg-type]
     app = create_app(settings)
-    verifier: TokenVerifier = fake_verifier
+    verifier = fake_verifier(clock)
     app.dependency_overrides[get_token_verifier] = lambda: verifier
     app.dependency_overrides[get_now] = lambda: clock()
+    app.state.identity = FakeKeycloak()
     return app
 
 
@@ -114,10 +141,14 @@ def app(database_url: str, clock: Clock, engine: Engine) -> Iterator[FastAPI]:
         )
 
 
-def client_for(app: FastAPI, sub: str | None, issued_at: int | None = None) -> TestClient:
+def client_for(
+    app: FastAPI, sub: str | None, issued_at: int | None = None, auth_time: str | None = None
+) -> TestClient:
     c = TestClient(app, raise_server_exceptions=False)
     if sub is not None:
         token = f"tok:{sub}" + (f":{issued_at}" if issued_at is not None else "")
+        if auth_time is not None:
+            token += ("" if issued_at is not None else ":0") + f":{auth_time}"
         c.headers["Authorization"] = f"Bearer {token}"
     return c
 
