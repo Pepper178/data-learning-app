@@ -50,4 +50,5 @@ export const loaders = {
   'ds-replication-lag': () => import('./ds-replication-lag.tsx'),
   'ds-startup-order': () => import('./ds-startup-order.tsx'),
   'ds-rpo-timeline': () => import('./ds-rpo-timeline.tsx'),
+  'ds-access-path': () => import('./ds-access-path.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>

@@ -244,6 +244,11 @@ export const registry = {
     description:
       "The platform's Postgres fails at 18:00. Choose the protection (a nightly 02:00 dump, a dump plus archived WAL, or WAL plus a synchronous replica), the failure (a lost disk, a bad migration that drops a table, or a lost VM), and whether backups are copied off the VM. The readouts give the data lost and the time to get back in service. A nightly dump loses 16 hours; archived WAL allows a restore to 17:59; a synchronous replica survives a lost disk in 30 seconds but copies the bad migration, so WAL is still needed. If the VM is lost and backups stayed on it, nothing can be restored. Example restore times: 20 minutes for dumps, 30 for a point-in-time restore, 60 more to rebuild a VM.",
   },
+  'ds-access-path': {
+    title: 'Who may run this query',
+    description:
+      'An analyst, a data engineer, the dbt service account, the Metabase account or a person who has left tries to read the rpt layer, read the marts layer or write to marts in StarRocks. Each request passes three checks in turn: a TLS connection, a login (people against LDAP, services with their own account), and Ranger policies that only allow. Analysts and Metabase may read cube and rpt; data engineers may read everything but not write; dbt may read and write the warehouse; a leaver fails at login. The matching policy line, or the no-match rule, is highlighted.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

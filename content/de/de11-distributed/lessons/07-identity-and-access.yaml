@@ -1,0 +1,307 @@
+id: de11-distributed/07-identity-and-access
+title: Identity, access and secrets
+minutes: 18
+source: { id: distributed-systems-4e, sections: ['9.1', '9.3', '9.5'] }
+steps:
+  - part: learn
+    title: Who, how, and what
+    body: |
+      Security splits into **authentication** (who are you?) and **authorization** (what may
+      you do?). The platform gives each its own layer:
+
+      - **LDAP** holds people, passwords and groups: `analysts`, `data-engineers`,
+        `platform-admins`.
+      - **Keycloak** runs browser sign-in (SSO) for Airflow, Argo CD and the Silo console.
+      - **Each service** decides what a group may do.
+
+      ```bash
+      scripts/ldap-user.sh add ana "Ana Silva" ana@example.org
+      scripts/ldap-user.sh add-group ana analysts
+      ```
+
+      Access is always: a person's groups, then the rule for that group in the service.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A new analyst joins. They need Airflow (view) and SQL on report tables. On this platform,
+        what is the one thing you change for them?
+      hint: Where do rights attach?
+      options:
+        - text: Add them to the `analysts` group in LDAP
+          correct: true
+          why: Every service already grants rights to that group.
+        - text: Create a user and grants in each service
+          correct: false
+          why: Rights attach to groups, so no per-service user setup is needed.
+        - text: Add their name to the Ranger policies in Git
+          correct: false
+          why: Policies name groups; people are not listed one by one.
+        - text: Give them the shared `metabase` account password
+          correct: false
+          why: Shared accounts hide who did what and cannot be revoked per person.
+
+  - part: learn
+    title: Single sign-on with tokens
+    body: |
+      With OIDC, an app sends the browser to Keycloak, which checks the person once and returns
+      a signed **token**. The app trusts the token if the signature, issuer, audience and expiry
+      check out; it never sees the password.
+
+      ```json
+      {
+        "iss": "https://data.example.org/auth/realms/platform",
+        "aud": "airflow",
+        "sub": "8d1e...", "exp": 1765450000,
+        "groups": ["analysts"]
+      }
+      ```
+
+      SQL clients and Metabase's free edition cannot do a browser sign-in, so StarRocks and
+      Metabase check the password against LDAP themselves. It is still one password.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Airflow rejects a valid Keycloak token with `invalid audience`. The token's `aud` is
+        `argocd`. What happened?
+      hint: Who was the token issued for?
+      options:
+        - text: The token was issued to Argo CD, not to Airflow
+          correct: true
+          why: Each app accepts only tokens meant for it, so a token cannot be replayed elsewhere.
+        - text: Keycloak signed it with an expired key
+          correct: false
+          why: That fails the signature check, not the audience.
+        - text: The user lacks the `analysts` group in LDAP
+          correct: false
+          why: Group checks come after the token is accepted.
+        - text: Airflow caches tokens from the previous user
+          correct: false
+          why: The audience in this token itself is wrong.
+
+  - part: learn
+    title: Authorization as code
+    body: |
+      StarRocks access is enforced by Apache Ranger policies kept in Git. Policies only
+      allow; no matching policy means **denied**.
+
+      ```json
+      {"name": "marts.dim_customers: analysts",
+       "resources": {"catalog": {"values": ["warehouse"]},
+                     "database": {"values": ["marts"]},
+                     "table": {"values": ["dim_customers"]},
+                     "column": {"values": ["*"]}},
+       "policyItems": [{"accesses": [{"type": "select"}],
+                        "groups": ["analysts"]}]}
+      ```
+
+      A pull request is the change request and the audit trail. A sync job applies policies by
+      name and deletes any that are not in Git, so edits in the UI do not last.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An admin grants analysts `select` on `marts.fct_orders` in the Ranger UI. It works, but
+        an hour later the access is gone. Why?
+      hint: Where is the source of truth?
+      options:
+        - text: The sync job removed a policy that is not in Git
+          correct: true
+          why: Policies are applied from Git, and UI-only ones are deleted.
+        - text: Ranger policies expire after one hour by default
+          correct: false
+          why: Policies do not expire; the Git sync replaced it.
+        - text: StarRocks caches the old policy set for an hour
+          correct: false
+          why: The FE polls Ranger every 30 s; the policy itself was removed.
+        - text: Analysts lost their LDAP group in the meantime
+          correct: false
+          why: Nothing changed in LDAP; the policy disappeared.
+
+  - part: learn
+    title: Secrets outside Git
+    body: |
+      Passwords and keys live in **Vault**. **External Secrets** copies each one into a
+      Kubernetes Secret in the namespace that needs it, and only there:
+
+      ```yaml
+      kind: SecretStore
+      metadata: {name: vault, namespace: starrocks}
+      spec:
+        provider:
+          vault:
+            server: http://vault.vault:8200
+            auth:
+              kubernetes: {role: starrocks}
+      ```
+
+      Each namespace has its own Vault role and policy, so a compromised pod in `airflow` cannot
+      read StarRocks' passwords. In the Compose edition, secrets live in a generated `.env`
+      with mode 0600, never committed.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A plugin in an Airflow worker is compromised. Which StarRocks credential can the
+        attacker read through the platform's secret setup?
+      hint: Which Vault role does the `airflow` namespace use?
+      options:
+        - text: Just the `dbt` login that Airflow itself uses
+          correct: true
+          why: The airflow role reads Airflow's secrets, not StarRocks' root or LDAP ones.
+        - text: Every StarRocks password, since Vault is shared
+          correct: false
+          why: One Vault, but per-namespace roles limit what each can read.
+        - text: None, because secrets are encrypted in pods
+          correct: false
+          why: Pods read secrets in clear text; that is how they use them.
+        - text: The Vault root token, kept in each namespace
+          correct: false
+          why: The root token is not stored in the cluster.
+
+  - part: learn
+    title: Defence in depth
+    body: |
+      No single control is enough, so the platform stacks them:
+
+      - **TLS** everywhere, from the platform's own CA.
+      - **Network policies**: Postgres accepts only the namespaces that use it.
+      - **Database rules**: each role may log in only to its own database.
+
+      ```text
+      # pg_hba: TLS only; each role to its own database
+      hostssl sameuser     all        all  scram-sha-256
+      hostssl sample_olist raw_reader all  scram-sha-256
+      host    all          all        all  reject
+      ```
+
+      An attacker must break several layers, not one.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        With the Metabase password leaked, an attacker tries to log in to Postgres database
+        `airflow` as `metabase`. The rules above apply. What stops them?
+      hint: Read the first rule.
+      options:
+        - text: '`sameuser` lets `metabase` into database `metabase` alone'
+          correct: true
+          why: The role may log in to the database with its own name and nothing else.
+        - text: The password check fails for other databases
+          correct: false
+          why: The password is the same; the database rule rejects the attempt.
+        - text: Airflow locks its database while the scheduler runs
+          correct: false
+          why: Databases are not locked to one client.
+        - text: The connection is refused because TLS is missing
+          correct: false
+          why: The attacker can use TLS too; the database rule decides.
+
+  - part: see
+    title: Run a query as five people
+    body: >-
+      Pick who connects and what they run. Step through the network, the login and the Ranger
+      policies, and see which line allows or denies it.
+    visual: ds-access-path
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          An analyst leaves the company today. They used Airflow, DBeaver on StarRocks and
+          Metabase. What do you do so all three stop working for them?
+        hint: Where do all three check the person?
+        options:
+          - text: Disable their account in the LDAP directory
+            correct: true
+            why: Keycloak, StarRocks and Metabase all check people against LDAP.
+          - text: Delete their Keycloak user in the admin console
+            correct: false
+            why: StarRocks and Metabase check LDAP directly, not Keycloak.
+          - text: Remove `analysts` from every Ranger policy
+            correct: false
+            why: That locks out every analyst, not one person.
+          - text: Rotate the shared `metabase` account password
+            correct: false
+            why: It does not touch the person's own logins.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A data engineer's `INSERT INTO warehouse.marts.fct_orders` in DBeaver fails with
+          `Access denied`. The same statement works in the nightly dbt run. Why?
+        hint: Compare the two logins' policies.
+        options:
+          - text: Engineers may read; writes go through `dbt`
+            correct: true
+            why: The policies give `data-engineers` select, and `dbt` select and insert.
+          - text: DBeaver sessions are read-only by default
+            correct: false
+            why: The client is not read-only; Ranger denied the insert.
+          - text: The table is locked while the nightly run is active
+            correct: false
+            why: Iceberg commits do not lock out other writers this way.
+          - text: The engineer's LDAP password has just expired
+            correct: false
+            why: An expired password fails at login, before any statement.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After a Keycloak realm change, Airflow sign-ins fail with `invalid issuer`. The token
+          shows `iss: http://keycloak.keycloak:8080/auth/realms/platform`. What changed?
+        hint: Which issuer does Airflow expect?
+        options:
+          - text: Keycloak now issues tokens under its internal address
+            correct: true
+            why: Clients expect the public issuer; the hostname setting was lost.
+          - text: Airflow's client secret was rotated in Vault
+            correct: false
+            why: A wrong secret fails the code exchange, not the issuer check.
+          - text: The user's groups claim is missing from the token
+            correct: false
+            why: That fails authorization later, not issuer validation.
+          - text: The token expired before Airflow checked it
+            correct: false
+            why: Expiry gives its own error; this one is about the issuer.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Analysts want to read `marts.dim_customers`, but its `email` column must stay hidden.
+          Ranger column masking is not set up on this platform. What do you do?
+        hint: Allow only what is safe, with the tools that work today.
+        options:
+          - text: Grant select on the other columns, not `email`
+            correct: true
+            why: Column-level select gives the access without the email.
+          - text: Grant the whole table and ask analysts to skip `email`
+            correct: false
+            why: A request is not a control; the column stays readable.
+          - text: Move analysts into `data-engineers` for this table
+            correct: false
+            why: That grants far more than one table.
+          - text: Copy the table without `email` by hand each week
+            correct: false
+            why: A manual copy goes stale and adds work; column grants do it.
+
+  - part: recap
+    cards:
+      - title: Layers
+        items:
+          - LDAP = who; Keycloak = browser sign-in; services = what
+          - Rights go to groups, never to people
+      - title: Tokens
+        items:
+          - Check signature, issuer, audience, expiry
+          - SQL clients and Metabase check LDAP directly
+      - title: Authorization
+        items:
+          - Ranger policies in Git; allow only
+          - UI edits are removed by the Git sync
+      - title: Secrets and depth
+        items:
+          - Vault + External Secrets, one role per namespace
+          - TLS, network policies, `sameuser` in pg_hba

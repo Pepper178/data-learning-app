@@ -46,6 +46,7 @@ import DsCacheWarmup from './ds-cache-warmup'
 import DsReplicationLag from './ds-replication-lag'
 import DsStartupOrder from './ds-startup-order'
 import DsRpoTimeline from './ds-rpo-timeline'
+import DsAccessPath from './ds-access-path'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -90,6 +91,7 @@ const real = [
   ['ds-replication-lag', DsReplicationLag],
   ['ds-startup-order', DsStartupOrder],
   ['ds-rpo-timeline', DsRpoTimeline],
+  ['ds-access-path', DsAccessPath],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -532,4 +534,19 @@ test('ds-rpo-timeline: replicas copy mistakes, and on-VM backups die with the VM
   await user.click(screen.getByRole('button', { name: 'Copy backups off the VM' }))
   expect(screen.getByText('90 min')).toBeInTheDocument()
   expect(screen.getAllByText(/current line/)).toHaveLength(2)
+})
+
+test('ds-access-path: analysts cannot read marts, leavers cannot log in, dbt can write', async () => {
+  const user = userEvent.setup()
+  render(<DsAccessPath />)
+  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('denied')).toBeInTheDocument()
+  expect(screen.getByText(/current line/).closest('.is-current')).toHaveTextContent('= denied')
+  await user.click(screen.getByRole('radio', { name: 'Leaver' }))
+  await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('denied')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'dbt (Airflow)' }))
+  await user.click(screen.getByRole('radio', { name: 'Write marts' }))
+  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('allowed')).toBeInTheDocument()
 })
