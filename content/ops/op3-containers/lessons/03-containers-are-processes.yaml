@@ -85,6 +85,8 @@ steps:
       exits on SIGTERM only if it installed a handler:
 
       ```python
+      import signal, sys
+
       def stop(signum, frame):
           close_connections()
           sys.exit(0)
@@ -140,7 +142,7 @@ steps:
       options:
         - text: It went over its memory limit and the kernel killed it
           correct: true
-          why: Lower its memory use or raise `mem_limit`; the code proves it was the OOM killer.
+          why: Lower its memory use or raise `mem_limit`; the OOMKilled flag proves it was the OOM killer.
         - text: The app crashed with an error it raised and reported
           correct: false
           why: An app error exits with its own code, usually 1.

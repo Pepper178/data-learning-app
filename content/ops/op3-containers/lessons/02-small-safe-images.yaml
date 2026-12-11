@@ -52,8 +52,8 @@ steps:
       - **Full** (`python:3.12.16`): Debian with compilers, git and curl. Good to build in,
         heavy to ship.
       - **Slim** (`python:3.12.16-slim`): Debian with the minimum. A common runtime choice.
-      - **Alpine**: very small, but uses musl libc. Some Python wheels are built only for
-        glibc, so pip may compile them from source.
+      - **Alpine**: very small, but uses musl libc. Some packages publish wheels only for
+        glibc (`manylinux`), so pip compiles them from source.
       - **Distroless**: no shell and no package manager. Hardest to attack, and to debug.
 
       Whatever the base, take its security updates: the API's runtime stage runs
@@ -63,7 +63,8 @@ steps:
       type: single
       prompt: >-
         A team moves its Python API to an Alpine base to save space. Builds now take 12 minutes
-        instead of 1, compiling NumPy. Why?
+        instead of 1, compiling a pinned C-extension package that ships only manylinux wheels.
+        Why?
       hint: Which C library do the prebuilt wheels target?
       options:
         - text: Alpine uses musl, so pip fell back to building from source
@@ -190,7 +191,7 @@ steps:
         options:
           - text: Attach a debug container that shares its namespaces
             correct: true
-            why: For example `docker debug` or a Kubernetes ephemeral container with tools.
+            why: 'For example `docker run --pid=container:api --network=container:api busybox:1.37`, or a Kubernetes ephemeral container.'
           - text: Rebuild the image on full Debian just for this incident
             correct: false
             why: That changes what you are debugging and takes a deploy.

@@ -97,18 +97,18 @@ steps:
       lab-net: lab-db-b resolves
 
   - title: Run it hardened
-    purpose: Read-only root with a tmpfs, no capabilities, no new privileges, UID 10001. The app folder cannot be changed, /tmp can, and the effective capability set is empty.
+    purpose: Read-only root with a tmpfs, no capabilities, no new privileges, UID 10001. The app folder cannot be changed, /tmp can, and the bounding capability set is empty (it is not without --cap-drop ALL).
     command: |
       docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges lab-app sh -c '
         id -u
         touch /app/backdoor.py 2>&1 | sed "s/^touch: //"
         touch /tmp/scratch && echo "/tmp is writable"
-        grep CapEff /proc/self/status'
+        grep CapBnd /proc/self/status'
     expected: |-
       10001
       cannot touch '/app/backdoor.py': Read-only file system
       /tmp is writable
-      CapEff:	0000000000000000
+      CapBnd:	0000000000000000
 
   - title: What outlives a container
     purpose: Write one file to a named volume and one to the writable layer, remove the container, and look again from a new one.

@@ -41,6 +41,7 @@ export function compose(s: Settings): string[] {
 export function app(s: Settings): string[] {
   return s.handler
     ? [
+        'import signal, sys',
         'def stop(signum, frame):',
         '    close_connections()',
         '    sys.exit(0)',
@@ -65,8 +66,10 @@ export function stop(s: Settings): StopResult {
       ok: true,
     },
   ]
+  // The handler registration line, or the "no handler" comment.
+  const handlerLine = s.handler ? 4 : 0
   const kill = (why: string): StopResult => {
-    ev.push({ text: why, file: 'app', line: 0, ok: false })
+    ev.push({ text: why, file: 'app', line: handlerLine, ok: false })
     ev.push({
       text: 'After the 10 s grace period Docker sends SIGKILL: exit code 137, no clean-up',
       file: 'compose',
@@ -89,7 +92,7 @@ export function stop(s: Settings): StopResult {
     ev.push({
       text: 'python is killed with the container; its handler never runs: exit code 143',
       file: 'app',
-      line: 0,
+      line: handlerLine,
       ok: false,
     })
     return { events: ev, seconds: 0.2, exitCode: 143, cleanup: false }
@@ -101,7 +104,7 @@ export function stop(s: Settings): StopResult {
     ev.push({
       text: 'python runs its handler, closes connections and exits 0',
       file: 'app',
-      line: 1,
+      line: 2,
       ok: true,
     })
     return { events: ev, seconds: 0.2, exitCode: 0, cleanup: true }

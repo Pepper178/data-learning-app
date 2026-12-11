@@ -135,7 +135,7 @@ export function attack(s: Settings): Attack {
     moves.push({
       text: 'Take over the host',
       worked: false,
-      why: 'The socket is root:docker 0660 and uid 10001 is in neither',
+      why: "The socket is root:docker 0660, and uid 10001's group is not the host's docker group",
       line: sockLine,
     })
   } else {

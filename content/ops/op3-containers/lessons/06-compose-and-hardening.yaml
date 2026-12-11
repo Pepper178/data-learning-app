@@ -64,22 +64,23 @@ steps:
       level: 1
       type: single
       prompt: >-
-        After `cap_drop: [ALL]`, an nginx container running as root fails with
-        `bind() to 0.0.0.0:80 failed (13: Permission denied)`. Smallest fix?
-      hint: Which capability lets a process use ports below 1024?
+        After `cap_drop: [ALL]`, the stock nginx image running as root fails with
+        `chown("/var/cache/nginx/client_temp", 101) failed (1: Operation not permitted)`.
+        Smallest fix?
+      hint: What does nginx do as root before it drops to its worker user?
       options:
-        - text: Add back NET_BIND_SERVICE, or listen on a port above 1024
+        - text: Add back CHOWN, SETUID and SETGID, or use an unprivileged nginx image
           correct: true
-          why: Binding low ports needs that one capability; this app's Caddy uses 8080.
-        - text: Remove cap_drop again, since nginx needs all capabilities
+          why: The root master chowns its folders and switches user; those need three capabilities.
+        - text: Remove cap_drop again, since nginx needs every capability there is
           correct: false
-          why: It needs one capability, not all of them.
-        - text: Run the container privileged so it can bind any port
+          why: It needs three capabilities, not all of them.
+        - text: Run the container privileged so nginx can change file ownership
           correct: false
-          why: That grants every capability and device for one port.
-        - text: Publish port 80 on the host so nginx can bind to it
+          why: That grants every capability and device for three of them.
+        - text: Add back NET_BIND_SERVICE so nginx can listen on port 80 inside
           correct: false
-          why: Publishing happens outside; nginx still cannot bind inside.
+          why: Docker lets containers bind ports below 1024 without it; the chown failed.
 
   - part: learn
     title: The socket and privileged mode
@@ -130,7 +131,7 @@ steps:
           secrets: [pg_password]
       secrets:
         pg_password:
-          file: ./secrets/pg_password    # git-ignored, mode 600
+          file: ./secrets/pg_password    # git-ignored, readable by the container's UID
       ```
 
       Many official images read a `_FILE` variant of their settings. Either way, the secret lives
@@ -139,8 +140,8 @@ steps:
       level: 2
       type: single
       prompt: >-
-        A teammate can run `docker inspect` but has no access to the `.env` file. Which way of
-        passing the database password keeps it from them?
+        A support tool collects `docker inspect` output from the host into bundles that are
+        shared with a vendor. Which way of passing the database password keeps it out of them?
       hint: What does inspect show?
       options:
         - text: A Compose secret mounted as a file and read through _FILE
@@ -170,7 +171,7 @@ steps:
         with an expiry date.
       - **Update**: rebuild often, and take base image fixes (`apt-get upgrade` in the runtime
         stage, Dependabot for tags).
-      - **Pin** every image to an exact tag, so what you scanned is what you run.
+      - **Pin**: deploy the exact tag (a commit SHA) or digest you scanned, so it is what you run.
     check:
       level: 2
       type: single

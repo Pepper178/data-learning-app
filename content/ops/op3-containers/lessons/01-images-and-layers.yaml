@@ -16,10 +16,12 @@ steps:
       the same base share it on disk and pull it once.
 
       ```console
-      $ docker image history learn-api:local --format '{{.Size}}\t{{.CreatedBy}}'
-      0B      CMD ["uvicorn" "api.main:app" ...]
+      $ docker image history learn-api --format '{{.Size}}\t{{.CreatedBy}}'   # excerpt
+      0B      CMD ["uvicorn" "api.main:app" "--host" "0.0.…
+      0B      EXPOSE map[8000/tcp:{}]
       0B      USER 10001
-      41.2MB  COPY /app/.venv /app/.venv
+      ...
+      112MB   COPY /app/.venv /app/.venv # buildkit
       ```
 
       A **container** is the image plus one thin **writable layer** on top. Many containers can
@@ -87,7 +89,7 @@ steps:
       BuildKit checks each instruction against its cache. A step is reused only if it **and
       every step before it** are unchanged:
 
-      - `COPY` and `ADD` compare a checksum of the **file contents** (not timestamps).
+      - `COPY` and `ADD` compare a checksum of the **files** (not their timestamps).
       - `RUN` compares the **command text** only. `RUN apt-get update` is reused even when the
         package index online has moved on.
 
@@ -102,7 +104,7 @@ steps:
       options:
         - text: The RUN text is unchanged, so its cached layer is reused
           correct: true
-          why: RUN is matched by command text; build with `--no-cache` or `--pull` to refresh it.
+          why: RUN is matched by command text; build with `--no-cache` (or `--pull` when the base has moved).
         - text: The apt mirror keeps serving the old version to Docker
           correct: false
           why: The step never reached the mirror; the layer came from cache.
@@ -117,11 +119,12 @@ steps:
     title: Order steps from stable to busy
     body: |
       Put what changes least at the top and your code at the bottom. Copy the dependency
-      manifest first, install, then copy the code. This is the API's own build stage:
+      manifest first, install, then copy the code. A simplified version of the API's build stage:
 
       ```dockerfile
       COPY pyproject.toml uv.lock ./
       RUN uv sync --frozen --no-dev --no-install-project
+      COPY README.md ./
       COPY src ./src
       RUN uv sync --frozen --no-dev
       ```
@@ -275,7 +278,7 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          A rebuild of the API image runs every step, though only `uv.lock` changed. The
+          A rebuild of the API image runs every step from the dependency install onward, though only `uv.lock` changed. The
           Dockerfile copies `pyproject.toml uv.lock` right after `WORKDIR`. Which step was the
           first cache miss?
         hint: Everything after a miss runs again.
