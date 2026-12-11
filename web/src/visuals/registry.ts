@@ -269,6 +269,11 @@ export const registry = {
     description:
       'Put Postgres on the default bridge, a user-defined network or an internal network, and publish its port on every interface, on 127.0.0.1 or not at all. Five callers try to connect in turn: the api container on the same network, a container on another network, the host, another machine and Postgres itself calling out. Each attempt shows whether it connects and why, with the compose line that decides it marked.',
   },
+  'docker-storage-lifecycle': {
+    title: 'What survives a restart, a recreate and a down',
+    description:
+      "Choose where an app writes its uploads: the container's writable layer, a named volume, a bind mount or tmpfs. Step through five operations, from a restart and a host reboot to a recreate, docker compose down and docker compose down -v, and see whether the uploads are kept or lost and why, with the compose line that decides it marked.",
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

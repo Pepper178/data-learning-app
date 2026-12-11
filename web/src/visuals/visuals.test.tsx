@@ -51,6 +51,7 @@ import DockerLayerCache from './docker-layer-cache'
 import DockerMultistage from './docker-multistage'
 import DockerStopSignals from './docker-stop-signals'
 import DockerNetworkReach from './docker-network-reach'
+import DockerStorageLifecycle from './docker-storage-lifecycle'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -100,6 +101,7 @@ const real = [
   ['docker-multistage', DockerMultistage],
   ['docker-stop-signals', DockerStopSignals],
   ['docker-network-reach', DockerNetworkReach],
+  ['docker-storage-lifecycle', DockerStorageLifecycle],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -624,4 +626,20 @@ test('docker-network-reach: the default bridge has no names; an internal network
   for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('1 of 5')).toBeInTheDocument()
   expect(screen.getByText(/internal: true/)).toBeInTheDocument()
+})
+
+test('docker-storage-lifecycle: the writable layer dies with the container; down -v takes named volumes', async () => {
+  const user = userEvent.setup()
+  render(<DockerStorageLifecycle />)
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('2 of 5')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Named volume' }))
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('4 of 5')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Bind mount' }))
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('5 of 5')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'tmpfs' }))
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('0 of 5')).toBeInTheDocument()
 })
