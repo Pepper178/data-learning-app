@@ -56,6 +56,7 @@ import DockerHardening from './docker-hardening'
 import CicdPipelineGates from './cicd-pipeline-gates'
 import GitopsReconcileLoop from './gitops-reconcile-loop'
 import HelmValuesLayers from './helm-values-layers'
+import KustomizeOverlays from './kustomize-overlays'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -110,6 +111,7 @@ const real = [
   ['cicd-pipeline-gates', CicdPipelineGates],
   ['gitops-reconcile-loop', GitopsReconcileLoop],
   ['helm-values-layers', HelmValuesLayers],
+  ['kustomize-overlays', KustomizeOverlays],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -722,4 +724,18 @@ test('helm-values-layers: later files win, typos change nothing, lists are repla
   for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('512Mi', { selector: '.readout__value' })).toBeInTheDocument()
   expect(screen.getByText('1', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('kustomize-overlays: a generated ConfigMap rolls the pods; a plain one does not', async () => {
+  const user = userEvent.setup()
+  render(<KustomizeOverlays />)
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('replicas: 3')).toBeInTheDocument()
+  expect(screen.getByText('config: orders-config-68d5cgcdf4 (LOG_LEVEL=error)')).toBeInTheDocument()
+  expect(screen.getByText('yes', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'configMapGenerator' }))
+  await user.click(screen.getByRole('radio', { name: 'overlays/dev' }))
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('replicas: 1')).toBeInTheDocument()
+  expect(screen.getByText('no', { selector: '.readout__value' })).toBeInTheDocument()
 })

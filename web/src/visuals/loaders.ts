@@ -60,4 +60,5 @@ export const loaders = {
   'cicd-pipeline-gates': () => import('./cicd-pipeline-gates.tsx'),
   'gitops-reconcile-loop': () => import('./gitops-reconcile-loop.tsx'),
   'helm-values-layers': () => import('./helm-values-layers.tsx'),
+  'kustomize-overlays': () => import('./kustomize-overlays.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
