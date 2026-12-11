@@ -2141,3 +2141,28 @@ ol.box__chips {
   color: var(--ink);
   font: inherit;
 }
+
+.code-panel {
+  margin: 12px 0;
+}
+
+.code-panel__pre {
+  margin: 4px 0 0;
+}
+
+.code-panel__line {
+  display: block;
+  padding-left: 2ch;
+  text-indent: -2ch;
+}
+
+.code-panel__mark {
+  display: inline-block;
+  width: 2ch;
+  text-indent: 0;
+}
+
+.code-panel__line.is-current {
+  background: var(--panel);
+  border-radius: 4px;
+}

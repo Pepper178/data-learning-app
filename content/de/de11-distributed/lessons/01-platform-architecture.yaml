@@ -1,0 +1,291 @@
+id: de11-distributed/01-platform-architecture
+title: One platform, many processes
+minutes: 16
+source: { id: distributed-systems-4e, sections: ['1.2', '1.4', '2.1', '2.3'] }
+steps:
+  - part: learn
+    title: The case study
+    body: |
+      This component follows one real data platform, built by the course author and
+      published as open source:
+      [platform-infra](https://github.com/Pepper178/platform-infra) (Kubernetes),
+      [platform-compose](https://github.com/Pepper178/platform-compose) (one Docker host) and
+      [platform-dags](https://github.com/Pepper178/platform-dags) (DAGs and dbt).
+
+      Each lesson takes one design decision from it and the theory behind it. The services:
+
+      ```yaml
+      services:
+        traefik:      # the one entry point
+        postgres:     # metadata for Airflow, Polaris, Metabase
+        silo:         # S3 object storage
+        polaris:      # Iceberg REST catalog
+        starrocks-fe: # SQL engine: planner and metadata
+        starrocks-cn: # SQL engine: compute and cache
+        airflow-scheduler:
+        metabase:
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A new analyst asks where the `orders` table's data files live on this platform. Which
+        service holds them?
+      hint: Which service stores objects?
+      options:
+        - text: '`silo`, the S3 object storage'
+          correct: true
+          why: Iceberg data and metadata files are objects in Silo buckets.
+        - text: '`postgres`, the metadata database'
+          correct: false
+          why: Postgres holds service metadata such as DAG runs, not table data files.
+        - text: '`polaris`, the table catalog'
+          correct: false
+          why: Polaris stores which metadata file is current, not the data files.
+        - text: '`starrocks-fe`, the SQL planner'
+          correct: false
+          why: The FE plans queries and keeps engine metadata; data stays in S3.
+
+  - part: learn
+    title: A distributed system, even on one machine
+    body: |
+      A **distributed system** is a set of independent processes that work together over a
+      network and look like one system to the user. Our platform runs on one machine, yet it
+      is one: about ten processes talk over TCP, each can crash on its own, and none sees
+      another's memory.
+
+      So the hard parts of distribution apply here too: partial failure, timeouts, ordering
+      and naming. A cluster adds more machines; it does not change the kind of problem.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A teammate says the platform is "not really distributed" because it runs on one VM.
+        Which fact shows it is?
+      hint: What can go wrong between processes?
+      options:
+        - text: Its processes can fail apart and talk over TCP
+          correct: true
+          why: Independent failure and network messages define a distributed system.
+        - text: It uses Docker, which spreads work across hosts
+          correct: false
+          why: Docker runs containers on one host unless a cluster is added.
+        - text: It stores data in S3, which is always remote
+          correct: false
+          why: Here Silo runs on the same machine; locality is not the point.
+        - text: It has more than one database in a single server
+          correct: false
+          why: Several databases in one Postgres is still one process.
+
+  - part: learn
+    title: Design goals pull against each other
+    body: |
+      Distributed designs aim for four goals:
+
+      - **Resource sharing**: one Postgres and one object store serve every service.
+      - **Distribution transparency**: users open `/airflow`, not a host and port.
+      - **Openness**: open protocols (S3, Iceberg REST, OIDC, SQL) so parts can be swapped.
+      - **Scalability**: in size, geography and administration.
+
+      Goals conflict. Sharing one Postgres is cheap and simple, but one outage stops every
+      service. Full transparency can hide a slow or failed part from the user who needs to
+      know.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The platform runs one Postgres for Airflow, Polaris and Metabase. During its restart
+        all three stop. Which trade-off does this show?
+      hint: What did sharing one database buy, and cost?
+      options:
+        - text: Shared resources save effort but share one failure
+          correct: true
+          why: One server is simpler to run, and its outage reaches every user of it.
+        - text: Open protocols make Postgres slower to restart
+          correct: false
+          why: Protocol choice does not affect restart time or the shared outage.
+        - text: Transparency hides Postgres, so it cannot fail
+          correct: false
+          why: Hiding where Postgres runs does not stop it from failing.
+        - text: Scalability needs more Postgres restarts each day
+          correct: false
+          why: Restart count is unrelated; the issue is one shared failure point.
+
+  - part: learn
+    title: Layers and one entry point
+    body: |
+      The platform is **layered**: each layer only calls the one below it.
+
+      1. Entry: Traefik routes `/<service>` to each app.
+      2. Apps: Airflow, Metabase.
+      3. Query engine: StarRocks, planning in the FE, computing in CNs.
+      4. Catalog: Polaris knows each table's current metadata.
+      5. Storage: Silo (S3) for files, Postgres for service metadata.
+
+      ```yaml
+      airflow:
+        rule: PathPrefix(`/airflow`)
+        service: airflow  # http://airflow-api-server:8080
+      ```
+
+      One entry point means one place for TLS, logs and access rules. The price: Traefik is in
+      every browser request, so it must stay up.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Security asks you to add TLS to every web UI on the platform. Why is that one change
+        and not five?
+      hint: Where do all browser requests pass?
+      options:
+        - text: All UIs are reached through Traefik's one entry
+          correct: true
+          why: TLS ends at the single entry point, so one certificate covers every path.
+        - text: Each UI reads TLS settings from one Postgres
+          correct: false
+          why: TLS for browsers is handled at the entry, not by a database.
+        - text: StarRocks encrypts all traffic for the other apps
+          correct: false
+          why: StarRocks serves SQL; it does not front the web UIs.
+        - text: Silo stores one certificate that all apps load
+          correct: false
+          why: Apps behind Traefik do not need their own browser certificates.
+
+  - part: learn
+    title: The fallacies of distributed computing
+    body: |
+      Classic false assumptions break real systems: the network is reliable, latency is zero,
+      bandwidth is infinite, the network is secure, topology does not change, there is one
+      administrator, transport costs nothing, the network is the same everywhere.
+
+      On this platform they show up as: a dbt task that hangs because StarRocks does not answer
+      (no timeout), a dashboard that issues 200 small queries (latency adds up), and a service
+      that breaks when another one's address changes.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Metabase dashboard sends 150 queries; each takes 20 ms on StarRocks, yet the page needs
+        6 s. Which false assumption is the dashboard built on?
+      hint: What does each query cost besides StarRocks' time?
+      options:
+        - text: Latency is zero, so many round trips are free
+          correct: true
+          why: Each query adds network and queueing time; 150 trips add up to seconds.
+        - text: Bandwidth is infinite, so big results are free
+          correct: false
+          why: The results are small; the cost is the number of round trips.
+        - text: The network is secure, so encryption is skipped
+          correct: false
+          why: Security does not explain slow round trips.
+        - text: Topology never changes, so routes stay cached
+          correct: false
+          why: Routes did not change; the queries are simply many.
+
+  - part: see
+    title: Follow a request through the layers
+    body: >-
+      Pick a request and step through its hops, then stop one service. See which requests still
+      work and which code line each hop comes from.
+    visual: ds-request-path
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Silo is down for maintenance. A data engineer asks which platform functions still work.
+          Which answer is right?
+        hint: Which requests never touch object storage?
+        options:
+          - text: The Airflow UI loads; dashboards and dbt fail
+            correct: true
+            why: The UI needs Traefik, Airflow and Postgres; queries need files in Silo.
+          - text: Everything fails, since Silo is the bottom layer
+            correct: false
+            why: Requests that never read table files do not need Silo.
+          - text: Dashboards work from StarRocks' metadata alone
+            correct: false
+            why: The FE knows table shapes, but rows live in files in Silo.
+          - text: dbt fails, but dashboards read from a cache
+            correct: false
+            why: A cold or evicted cache still needs Silo for the files.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A dbt task has hung for 3 h on `run model fct_orders`. StarRocks restarted at 02:10 and
+          is healthy now. The task log stops at 02:09. What is the likely cause?
+        hint: What happens to a request whose server restarts mid-call?
+        options:
+          - text: The client waits on a dead connection, no timeout set
+            correct: true
+            why: Without a read timeout the client never learns the server is gone.
+          - text: StarRocks is still running the model since 02:09
+            correct: false
+            why: The restart ended that query; nothing is running it.
+          - text: Airflow paused the task when StarRocks went down
+            correct: false
+            why: Airflow does not pause tasks on a dependency restart.
+          - text: The task is queued in a pool, waiting for a slot
+            correct: false
+            why: The log shows it started; pool waits happen before running.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After moving Metabase to a new host, dashboards fail with `connection refused` but the
+          Metabase UI loads. The database setting still says `starrocks-fe:9030`. What do you check?
+        hint: The UI path works; which hop is new?
+        options:
+          - text: Whether Metabase can still resolve and reach StarRocks
+            correct: true
+            why: The failing hop is Metabase to StarRocks; the name or network changed.
+          - text: Whether Traefik still routes `/metabase/` correctly
+            correct: false
+            why: The UI loads, so the Traefik hop works.
+          - text: Whether Silo holds the dashboard definitions
+            correct: false
+            why: Dashboard definitions are in Metabase's own database.
+          - text: Whether Polaris lost the table metadata in the move
+            correct: false
+            why: Polaris did not move; the error is on the StarRocks connection.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Your team wants Grafana for platform metrics. One option is a new port `:3000`
+          open to the office; the other is a `/grafana` route on Traefik. Which do you choose?
+        hint: Weigh one entry point against one more door.
+        options:
+          - text: A Traefik route, keeping TLS and access in one place
+            correct: true
+            why: The single entry already has TLS, logs and rules; a new port needs them again.
+          - text: A separate port, so Traefik is not a bottleneck
+            correct: false
+            why: Traefik barely loads on UI traffic; a new port adds a new attack surface.
+          - text: A separate port, since Grafana cannot run on a path
+            correct: false
+            why: Grafana supports a sub-path with its root URL setting.
+          - text: Either, as Grafana's own login makes both safe
+            correct: false
+            why: The extra port still needs its own TLS, logs and network rules.
+
+  - part: recap
+    cards:
+      - title: Distributed system
+        items:
+          - Independent processes, messages over a network, partial failure
+          - One VM with many services is still distributed
+      - title: Design goals
+        items:
+          - Sharing, transparency, openness, scalability
+          - They conflict; name the trade-off you choose
+      - title: Layers
+        items:
+          - Entry → apps → engine → catalog → storage
+          - One entry point = one place for TLS, logs, access
+      - title: Fallacies
+        items:
+          - Networks fail, latency is not zero, topology changes
+          - Set timeouts; batch small calls

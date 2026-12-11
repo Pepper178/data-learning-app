@@ -214,6 +214,11 @@ export const registry = {
     description:
       'Namespace data runs airflow-worker, a notebook and postgres. Four connections are tried: two into postgres on port 5432, a DNS lookup, and a call to a partner API outside the cluster. Toggles add a deny-all ingress policy, an allow rule from airflow-worker to postgres, an egress mode (open, deny all, or cluster plus DNS), and whether the network plugin enforces policies. Each connection shows allowed or blocked and why: deny all egress also blocks DNS, so calls by Service name fail.',
   },
+  'ds-request-path': {
+    title: 'A request, hop by hop through the platform',
+    description:
+      'Three requests on the data platform: opening the Airflow UI, loading a Metabase dashboard and the nightly dbt run. Each is followed hop by hop: through Traefik to the app, then to Postgres, StarRocks, the Polaris catalog and Silo object storage, with the route or connection setting for each hop. Stopping one service shows where each request fails and how many of the three still work: with Silo stopped the Airflow UI still loads, but dashboards and dbt fail.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
