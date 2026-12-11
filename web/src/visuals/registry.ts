@@ -264,6 +264,11 @@ export const registry = {
     description:
       'Choose how CMD is written, whether the app handles SIGTERM and whether tini runs as init. Step through docker stop: which process is PID 1, whether SIGTERM reaches the app, and whether it exits cleanly or is killed after the 10 second grace period, with the matching line marked in the Dockerfile, compose file or app.',
   },
+  'docker-network-reach': {
+    title: 'Who can reach the database',
+    description:
+      'Put Postgres on the default bridge, a user-defined network or an internal network, and publish its port on every interface, on 127.0.0.1 or not at all. Five callers try to connect in turn: the api container on the same network, a container on another network, the host, another machine and Postgres itself calling out. Each attempt shows whether it connects and why, with the compose line that decides it marked.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

@@ -1,0 +1,275 @@
+id: op3-containers/04-networking
+title: Networks and ports
+minutes: 16
+source: { id: intro-docker, sections: ['Networking', 'Troubleshooting and Debugging'] }
+steps:
+  - part: learn
+    title: Use your own networks
+    body: |
+      A container started without `--network` joins the **default bridge**. There, containers
+      reach each other only by IP, and IPs change when containers are recreated. A
+      **user-defined** network adds Docker's DNS (at 127.0.0.11 inside each container), so the
+      service or container name works:
+
+      ```console
+      $ docker network create backend
+      $ docker run -d --name db --network backend -e POSTGRES_PASSWORD=x postgres:18.7
+      $ docker run --rm --network backend postgres:18.7 pg_isready -h db
+      db:5432 - accepting connections
+      ```
+
+      Compose creates a network per project for you, which is why `postgres` resolves there.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Two containers started with plain `docker run -d` cannot reach each other by name, though
+        `ping 172.17.0.3` works. What is missing?
+      hint: Which network are they on?
+      options:
+        - text: A user-defined network, which adds name resolution
+          correct: true
+          why: The default bridge has no DNS for container names.
+        - text: An EXPOSE line so the other container accepts pings
+          correct: false
+          why: EXPOSE is documentation; the ping already works by IP.
+        - text: A published port with -p for every name to resolve
+          correct: false
+          why: Publishing is for the host side; it adds no names.
+        - text: A restart of the Docker daemon to refresh its DNS
+          correct: false
+          why: The default bridge has no names to refresh.
+
+  - part: learn
+    title: Publishing a port
+    body: |
+      `EXPOSE` only documents a port. `-p` (or `ports:`) **publishes** it on the host:
+
+      ```yaml
+      ports: ["5432:5432"]             # every host interface
+      ports: ["127.0.0.1:5432:5432"]   # this machine only
+      ```
+
+      On Linux, Docker writes its own firewall rules for published ports, and they take effect
+      **before** ufw's rules. A `ufw deny 5432` does not close a port Docker published on all
+      interfaces. This app publishes one port, Caddy's, and only on `127.0.0.1`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A VM's ufw denies everything but SSH. A scan from the office still finds Postgres on
+        port 5432. Compose has `ports: ["5432:5432"]`. Why?
+      hint: Whose firewall rules come first?
+      options:
+        - text: Docker's own rules for published ports come before ufw's
+          correct: true
+          why: Bind to 127.0.0.1, or do not publish the port at all.
+        - text: ufw needs a reboot before its new rules take any effect
+          correct: false
+          why: ufw rules apply at once; Docker's rules are checked first.
+        - text: Postgres opens the port on the host itself at start-up
+          correct: false
+          why: Postgres listens inside the container; Docker publishes it.
+        - text: EXPOSE 5432 in the Postgres image opens it on the VM
+          correct: false
+          why: EXPOSE publishes nothing; the ports line does.
+
+  - part: learn
+    title: Internal networks
+    body: |
+      A network with `internal: true` has no route out, and a container that is only on internal
+      networks gets **no published ports**. This app's database and API live on one:
+
+      ```yaml
+      networks:
+        internal:
+          internal: true     # postgres, api, keycloak, caddy
+        edge: {}             # caddy, cloudflared
+        egress: {}           # keycloak, to reach GitHub
+      ```
+
+      A service joins only the networks it needs. Caddy sits on both `internal` and `edge`;
+      Postgres is on `internal` alone, so nothing outside the stack can open a connection to it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A container on an `internal: true` network must call a payment API on the internet. It
+        times out. What is the right change?
+      hint: Which network gives a route out?
+      options:
+        - text: Also attach it to a normal network that allows outbound traffic
+          correct: true
+          why: Like Keycloak's `egress`, a second network gives just that service a way out.
+        - text: Publish a port for it so that the outbound calls can return
+          correct: false
+          why: Publishing is for inbound traffic; it adds no route out.
+        - text: Set internal to false for the whole network that it is on
+          correct: false
+          why: It works, but opens a route out for every service there.
+        - text: Run the container in privileged mode so it can use the NIC
+          correct: false
+          why: Privileges do not add routes, and they give away the host.
+
+  - part: learn
+    title: Debug with a throwaway container
+    body: |
+      When two containers cannot talk, test from a third one **on the same network**. It sees
+      the same DNS and routes, and you do not install tools in the real image:
+
+      ```console
+      $ docker run --rm --network learn_internal busybox:1.37 nslookup postgres
+      $ docker run --rm --network learn_internal busybox:1.37 \
+          sh -c 'nc -z -w 2 postgres 5432 && echo open || echo closed'
+      ```
+
+      Work through it in order: does the name resolve, is the port open, does the service
+      answer. Compose prefixes network names with the project name, so `internal` becomes
+      `learn_internal`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        From a throwaway container on the project network, `nslookup postgres` works, but
+        `nc -z postgres 5432` reports `closed` at once, with no wait. What does that tell you?
+      hint: Which step failed?
+      options:
+        - text: The name and route work; nothing listens on 5432 there
+          correct: true
+          why: An instant refusal means the host answered; check the service and its listen address.
+        - text: DNS is broken and returned a wrong address for postgres
+          correct: false
+          why: The lookup worked; an instant refusal comes from a reachable host.
+        - text: The network is internal, so all of its ports are blocked
+          correct: false
+          why: Containers on an internal network reach each other freely.
+        - text: The port must be published before any container can use it
+          correct: false
+          why: Containers on one network reach ports without publishing.
+
+  - part: see
+    title: Who can connect
+    body: >-
+      Put Postgres on a network and choose how its port is published. Five callers try to
+      connect; see who gets through and which compose line decides it.
+    visual: docker-network-reach
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A developer needs to open the dev database with a desktop SQL client on the same
+          laptop. Nobody else on the café Wi-Fi should reach it. Which ports line?
+        hint: Which interface does the laptop's own client use?
+        options:
+          - text: 'ports: ["127.0.0.1:5432:5432"], bound to the laptop only'
+            correct: true
+            why: The local client connects; other machines are refused.
+          - text: 'ports: ["5432:5432"], with a ufw rule that denies 5432'
+            correct: false
+            why: Docker's rules come first, so the port stays open.
+          - text: 'expose: ["5432"], which shares it with the local host'
+            correct: false
+            why: expose publishes nothing to the host.
+          - text: 'network_mode: host, so it uses the laptop network directly'
+            correct: false
+            why: Postgres would then listen on every laptop interface.
+
+      - level: 3
+        type: single
+        prompt: >-
+          After moving a stack from `docker run` scripts to Compose, the app logs
+          `could not translate host name "db-1"`. The Postgres service is named `postgres`.
+          What do you change?
+        hint: Which name does Compose's DNS answer to?
+        options:
+          - text: Point the app at the service name, postgres
+            correct: true
+            why: Compose registers each service name on the project network.
+          - text: Add an extra_hosts entry for db-1 with its IP
+            correct: false
+            why: The IP changes when the container is recreated.
+          - text: Switch the stack to the default bridge network
+            correct: false
+            why: The default bridge has no names at all.
+          - text: Publish port 5432 so the app can find the host
+            correct: false
+            why: Publishing does not register any name.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Keycloak sits on `internal` and `egress`. Someone adds `ports: ["8080:8080"]` to it "for
+          debugging" and forgets. What is now exposed?
+        hint: Is Keycloak only on internal networks?
+        options:
+          - text: Keycloak's admin and login pages on every VM interface
+            correct: true
+            why: It is on a normal network too, so the port is published on 0.0.0.0.
+          - text: Nothing, as Keycloak sits on an internal network
+            correct: false
+            why: That holds only when every network of the service is internal.
+          - text: Just the host itself, since the VM firewall blocks the rest
+            correct: false
+            why: Docker's rules come before ufw's, so other machines get in.
+          - text: Just GitHub, since egress is the network that leads out
+            correct: false
+            why: Published ports are reachable by anyone who can reach the VM.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A throwaway container on the project network resolves `api` and connects to port 8000,
+          but Caddy still returns 502 for `/api`. Caddy is on `edge` only. What is wrong?
+        hint: Which networks does Caddy share with the API?
+        options:
+          - text: Caddy is not on the API's network, so it cannot reach it
+            correct: true
+            why: Add Caddy to `internal`; your test container was on the right one.
+          - text: The API must publish 8000 so that Caddy can connect to it
+            correct: false
+            why: Containers on a shared network need no published port.
+          - text: Caddy needs network_mode host to reach other containers
+            correct: false
+            why: Joining the API's network is enough, and far safer.
+          - text: The API answers too slowly, so Caddy times out with 502
+            correct: false
+            why: Your test connected at once; Caddy has no path to it.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Design the networks for Postgres, an API, a reverse proxy and a tunnel client. Only the
+          tunnel goes out to the internet; only the proxy talks to the tunnel. Which layout?
+        hint: One network per trust boundary.
+        options:
+          - text: Internal for db, api, proxy; a second for proxy and tunnel
+            correct: true
+            why: Each service sees only its neighbours, and the database has no way out.
+          - text: One user-defined network for all four, with no ports at all
+            correct: false
+            why: The tunnel could then reach Postgres, and so could an attacker in it.
+          - text: The default bridge for all four, with each port published
+            correct: false
+            why: No names, and every published port is open on the VM.
+          - text: Host networking for all four, with ufw rules between them
+            correct: false
+            why: No isolation between services, and every port is on the VM.
+
+  - part: recap
+    cards:
+      - title: Networks
+        items:
+          - Default bridge = no names; use your own network
+          - Compose makes `<project>_<network>` and names services
+          - '`internal: true`: no route out, no published ports'
+      - title: Ports
+        items:
+          - EXPOSE documents; `ports:` publishes
+          - '`127.0.0.1:5432:5432` for this machine only'
+          - Docker's rules come before ufw's
+      - title: Debugging
+        items:
+          - Throwaway container on the same network
+          - Name → port → answer, in that order

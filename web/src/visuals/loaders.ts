@@ -54,4 +54,5 @@ export const loaders = {
   'docker-layer-cache': () => import('./docker-layer-cache.tsx'),
   'docker-multistage': () => import('./docker-multistage.tsx'),
   'docker-stop-signals': () => import('./docker-stop-signals.tsx'),
+  'docker-network-reach': () => import('./docker-network-reach.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
