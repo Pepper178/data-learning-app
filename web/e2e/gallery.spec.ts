@@ -7,7 +7,7 @@ import { layoutReport } from './visual-checks.ts'
 // Runs against the dev server: /dev/visuals shows every registered visual.
 const GALLERY = '/dev/visuals'
 
-async function focusByTab(page: Page, target: Locator, max = 120) {
+async function focusByTab(page: Page, target: Locator, max = 400) {
   // Move toward the target so reaching an earlier control does not wrap round every
   // visual in the gallery. When focus fell to <body> (a button that disabled itself),
   // the browser keeps its place, so try backwards briefly first.
@@ -203,6 +203,16 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'waits' })).toBeVisible()
     // The code panel follows the controls: the waiting COMMIT is the current line.
     await expect(figure.locator('.code-panel .is-current').first()).toBeVisible()
+  },
+  'docker-stop-signals': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Shell form', exact: true }))
+    await page.keyboard.press('ArrowLeft')
+    await expect(figure.getByRole('radio', { name: 'Exec form' })).toBeChecked()
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: 'yes' })).toBeVisible()
+    await expect(figure.locator('.code-panel .is-current')).toHaveCount(1)
   },
 }
 
