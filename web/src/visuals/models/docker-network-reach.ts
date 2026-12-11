@@ -28,7 +28,16 @@ export function code(s: Settings): string[] {
       : s.publish === 'all'
         ? '    ports: ["5432:5432"]'
         : '    ports: ["127.0.0.1:5432:5432"]'
-  const lines = ['services:', '  postgres:', '    image: postgres:18.7', net, ports, '  api:', net]
+  const lines = [
+    'services:',
+    '  postgres:',
+    '    image: postgres:18.7',
+    '    environment: {POSTGRES_PASSWORD_FILE: /run/secrets/pg}',
+    net,
+    ports,
+    '  api:',
+    net,
+  ]
   if (s.net !== 'default')
     lines.push('networks:', '  backend:', s.net === 'internal' ? '    internal: true' : '    {}')
   return lines

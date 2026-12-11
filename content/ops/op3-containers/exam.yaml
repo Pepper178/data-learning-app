@@ -269,7 +269,7 @@ questions:
     options:
       - text: Read the log files read-only from the host, with no socket at all
         correct: true
-        why: Logs are files; reading them needs no Docker API and no host root.
+        why: Logs are files; reading them read-only needs no Docker API at all.
       - text: Keep the socket, but mount it read-only so no writes are possible
         correct: false
         why: A read-only mount does not make the API read-only.

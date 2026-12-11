@@ -210,7 +210,7 @@ steps:
           - text: Nothing, as Keycloak sits on an internal network
             correct: false
             why: That holds only when every network of the service is internal.
-          - text: Just the host itself, since the VM firewall blocks the rest
+          - text: Just the host itself, since ufw blocks every other machine
             correct: false
             why: Docker's rules come before ufw's, so other machines get in.
           - text: Just GitHub, since egress is the network that leads out
@@ -241,7 +241,7 @@ steps:
         type: single
         prompt: >-
           Design the networks for Postgres, an API, a reverse proxy and a tunnel client. Only the
-          tunnel goes out to the internet; only the proxy talks to the tunnel. Which layout?
+          proxy and the tunnel touch the outside; only the proxy talks to the tunnel. Layout?
         hint: One network per trust boundary.
         options:
           - text: Internal for db, api, proxy; a second for proxy and tunnel

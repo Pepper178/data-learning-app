@@ -47,9 +47,9 @@ steps:
         development.
 
       ```yaml
-      postgres:
+      postgres:              # postgres:17; version 18+ uses /var/lib/postgresql
         volumes:
-          - pgdata:/var/lib/postgresql        # named volume
+          - pgdata:/var/lib/postgresql/data   # named volume
           - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro   # bind, read-only
       volumes:
         pgdata: {}
@@ -126,7 +126,7 @@ steps:
         tmpfs: [/tmp]        # in memory, emptied on every stop
       ```
 
-      This app runs `api`, `caddy` and `api-migrate` this way. A **tmpfs** mount lives in
+      This app runs every service read-only; `api` and `caddy` also get a tmpfs at /tmp. A **tmpfs** mount lives in
       memory and counts against the container's memory limit.
     check:
       level: 2
@@ -220,13 +220,13 @@ steps:
           stopped. Which command does it?
         hint: Mount the volume and a host folder into a throwaway container.
         options:
-          - text: docker run --rm -v uploads:/d:ro -v "$PWD":/b alpine tar czf /b/u.tgz -C /d .
+          - text: docker run --rm -v uploads:/d:ro -v "$PWD":/b alpine:3.24 tar czf /b/u.tgz -C /d .
             correct: true
             why: A throwaway container reads the volume and writes the archive to the host.
           - text: docker cp uploads:/data ./uploads-backup, run from the host directly
             correct: false
             why: docker cp copies from containers, not from volumes by name.
-          - text: docker volume export uploads > u.tgz, a built-in volume backup
+          - text: docker volume export uploads > u.tgz, Docker's built-in volume backup
             correct: false
             why: The Docker Engine CLI has no volume export command.
           - text: docker save uploads > u.tar, which saves the volume with the image

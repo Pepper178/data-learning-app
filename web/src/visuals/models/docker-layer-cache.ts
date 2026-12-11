@@ -36,6 +36,7 @@ export function code(s: Settings): string[] {
         'WORKDIR /app',
         'COPY pyproject.toml uv.lock ./',
         'RUN uv sync --frozen --no-dev --no-install-project',
+        'COPY README.md ./',
         'COPY src ./src',
         'RUN uv sync --frozen --no-dev',
         CMD,
@@ -57,9 +58,15 @@ const DEPS_FIRST: Instr[] = [
   { line: 2, text: 'WORKDIR /app', sees: [], seconds: 0 },
   { line: 3, text: 'COPY pyproject.toml uv.lock', sees: ['lockfile'], seconds: 0.1 },
   { line: 4, text: 'RUN uv sync: 60 packages', sees: [], seconds: 45 },
-  { line: 5, text: 'COPY src', sees: ['code'], seconds: 0.2 },
-  { line: 6, text: 'RUN uv sync: install the app', sees: [], seconds: 2 },
-  { line: 7, text: 'CMD: image config only', sees: [], seconds: 0 },
+  {
+    line: 5,
+    text: 'COPY README.md (the package metadata reads it)',
+    sees: ['readme'],
+    seconds: 0.1,
+  },
+  { line: 6, text: 'COPY src', sees: ['code'], seconds: 0.2 },
+  { line: 7, text: 'RUN uv sync: install the app', sees: [], seconds: 2 },
+  { line: 8, text: 'CMD: image config only', sees: [], seconds: 0 },
 ]
 
 const COPY_ALL: Instr[] = [

@@ -37,4 +37,4 @@ cards:
       - '`read_only: true` + `tmpfs`, `cap_drop: [ALL]`, `no-new-privileges:true`'
       - 'Docker socket, `privileged: true` and the docker group = host root'
       - 'Secrets as files (`_FILE`); env shows in docker inspect'
-      - 'Scan in CI, rebuild often, deploy the exact tag you scanned'
+      - 'Scan in CI, rebuild often, deploy the exact tag (SHA) or digest you scanned'

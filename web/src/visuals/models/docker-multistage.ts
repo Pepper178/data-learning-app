@@ -70,8 +70,8 @@ export function ship(s: Settings): ShipResult {
     const i = lines.findIndex((l, n) => n >= from && l.startsWith(prefix))
     return i < 0 ? 0 : i
   }
-  const fullTools = ['gcc', 'make', 'git', 'curl', 'a shell']
-  const slimTools = ['a shell']
+  const fullTools = ['gcc', 'make', 'git', 'curl', 'apt', 'pip', 'a shell']
+  const slimTools = ['apt', 'pip', 'a shell']
   const runtimeTools = s.base === 'full' ? fullTools : slimTools
   const user = s.nonRoot ? 'uid 10001 (api)' : 'root (uid 0)'
   if (s.stages === 'single') {
@@ -93,7 +93,7 @@ export function ship(s: Settings): ShipResult {
   const runtime = at('FROM', 2)
   return {
     steps: [
-      { line: 0, text: 'The build stage uses the full image, with compilers; it never ships' },
+      { line: 0, text: 'The build stage can use the full image, with compilers; it never ships' },
       {
         line: at('RUN uv sync --frozen --no-dev --no-editable'),
         text: 'The build stage installs the app into /app/.venv',

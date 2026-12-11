@@ -70,7 +70,7 @@ export default function DockerMultistage() {
             <Readout
               value={done ? r.tools.join(', ') : '…'}
               label="tools an attacker finds"
-              tone={done ? (r.tools.length > 1 ? 'bad' : 'neutral') : 'neutral'}
+              tone={done ? (r.tools.includes('gcc') ? 'bad' : 'neutral') : 'neutral'}
             />
             <Readout
               value={done ? r.user : '…'}
