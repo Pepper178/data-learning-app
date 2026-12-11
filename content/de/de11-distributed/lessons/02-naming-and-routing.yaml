@@ -37,7 +37,7 @@ steps:
         - text: The node IP, since nodes restart less often
           correct: false
           why: The node does not listen on the StarRocks port for clients.
-        - text: The pod UID, which never changes or gets reused
+        - text: The pod UID, which stays fixed and is not reused
           correct: false
           why: A UID identifies the pod; it cannot be connected to.
 
@@ -213,7 +213,7 @@ steps:
           - text: Move Airflow into namespace `storage` with Silo
             correct: false
             why: Namespaces separate access and policies; merging them loses that.
-          - text: Use the public URL so the DAG never needs a change
+          - text: Use the public URL so the DAG needs no change at all
             correct: false
             why: It sends internal traffic through Traefik and its TLS for no reason.
 
@@ -230,9 +230,9 @@ steps:
           - text: Traefik refuses requests that come from containers
             correct: false
             why: Traefik never saw the request; it went to the container itself.
-          - text: Polaris accepts requests only through its own port
+          - text: Polaris refuses requests that come through Traefik
             correct: false
-            why: The request did not reach Polaris on any port.
+            why: The request did not reach Polaris or Traefik.
           - text: Docker's DNS has no records for `.localhost` names
             correct: false
             why: The name resolves; it resolves to the wrong place.
@@ -268,7 +268,7 @@ steps:
           - text: The path, reusing TLS, DNS and sign-in on one host
             correct: true
             why: The app supports a base URL, so a path costs nothing and keeps one entry.
-          - text: The host, as paths always break single-page apps
+          - text: The host, as paths break single-page apps
             correct: false
             why: Apps with a base URL setting work on a path.
           - text: The host, as browsers block cookies set on paths

@@ -224,6 +224,11 @@ export const registry = {
     description:
       'A laptop, a pod in namespace airflow on the Kubernetes platform and a container of the Compose edition each look up three names: silo, silo.storage and the public host. Each lookup is shown step by step with the resolver setting it comes from. From the pod, silo fails because Silo lives in namespace storage, silo.storage finds the Service, and the public host is rewritten by CoreDNS to Traefik inside the cluster. In Compose, silo works, silo.storage does not exist, and data.localhost points back at the calling container. From the laptop only the public host resolves.',
   },
+  'ds-cache-warmup': {
+    title: 'Compute apart from storage, with a local cache',
+    description:
+      "One StarRocks query scans 12 GB of fct_orders files in object storage and runs four times. Choose one or three compute nodes, the local cache per node (none, 6 GB or 24 GB) and what happens before run 3. The first run is cold and reads object storage; later runs are warm when each node's share fits its cache. With one node and a 6 GB cache the 12 GB scan evicts itself and never hits, while three nodes split it into 4 GB shares that fit. A restart keeps the cache, which is on a volume; replacing the nodes starts cold again. Example speeds: 0.5 GB/s from object storage and 2 GB/s from the cache per node.",
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

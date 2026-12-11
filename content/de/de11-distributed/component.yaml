@@ -10,6 +10,7 @@ summary: >-
 lessons:
   - de11-distributed/01-platform-architecture
   - de11-distributed/02-naming-and-routing
+  - de11-distributed/03-storage-and-compute
 outline:
   - id: de11-distributed/01-platform-architecture
     title: One platform, many processes
@@ -27,3 +28,11 @@ outline:
       - Keep the same names across the Compose and Kubernetes editions
       - Route one public host to many services, from outside and inside
     visuals: [ds-name-resolution]
+  - id: de11-distributed/03-storage-and-compute
+    title: Storage apart from compute
+    goals:
+      - Compare shared-nothing and shared-data engines
+      - Explain what object storage does well and badly
+      - Describe the catalog's role as shared metadata
+      - Predict cold and warm runs with a local cache, and scale compute
+    visuals: [ds-cache-warmup]
