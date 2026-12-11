@@ -193,6 +193,17 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(deny).toHaveAttribute('aria-pressed', 'true')
     await expect(figure.locator('.readout__value', { hasText: 'nobody' })).toBeVisible()
   },
+  'ds-replication-lag': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Async' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Sync (on)' })).toBeChecked()
+    await focusByTab(page, figure.getByRole('radio', { name: 'Nothing' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Replica down' })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: 'waits' })).toBeVisible()
+    // The code panel follows the controls: the waiting COMMIT is the current line.
+    await expect(figure.locator('.code-panel .is-current').first()).toBeVisible()
+  },
 }
 
 const ids = Object.keys(flows)
