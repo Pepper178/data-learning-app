@@ -75,7 +75,7 @@ steps:
           why: Here Silo runs on the same machine; locality is not the point.
         - text: It has more than one database in a single server
           correct: false
-          why: Several databases in one Postgres is still one process.
+          why: Several databases in one Postgres are still one server.
 
   - part: learn
     title: Design goals pull against each other
@@ -207,26 +207,26 @@ steps:
           - text: Dashboards work from StarRocks' metadata alone
             correct: false
             why: The FE knows table shapes, but rows live in files in Silo.
-          - text: dbt fails, but dashboards read from a cache
+          - text: dbt fails, but dashboards still read from Postgres
             correct: false
-            why: A cold or evicted cache still needs Silo for the files.
+            why: Postgres holds Metabase's settings; dashboard rows live in Silo.
 
       - level: 4
         type: single
         prompt: >-
-          A dbt task has hung for 3 h on `run model fct_orders`. StarRocks restarted at 02:10 and
-          is healthy now. The task log stops at 02:09. What is the likely cause?
-        hint: What happens to a request whose server restarts mid-call?
+          A dbt task has hung for 3 h on `run model fct_orders`. The StarRocks node lost power at
+          02:10 and is healthy again on new hardware. The task log stops at 02:09. Likely cause?
+        hint: What happens to a connection whose server vanishes mid-call?
         options:
           - text: The client waits on a dead connection, no timeout set
             correct: true
             why: Without a read timeout the client never learns the server is gone.
           - text: StarRocks is still running the model since 02:09
             correct: false
-            why: The restart ended that query; nothing is running it.
+            why: The power loss ended that query; nothing is running it.
           - text: Airflow paused the task when StarRocks went down
             correct: false
-            why: Airflow does not pause tasks on a dependency restart.
+            why: Airflow does not pause tasks when a dependency fails.
           - text: The task is queued in a pool, waiting for a slot
             correct: false
             why: The log shows it started; pool waits happen before running.

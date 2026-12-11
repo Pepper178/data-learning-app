@@ -125,8 +125,9 @@ steps:
       storage_root_path = ${STARROCKS_HOME}/storage
       ```
 
-      Two traps. A scan larger than the cache evicts its own files with LRU, so it never gets
-      warm. And a cache on the node's own volume survives a restart, but a brand new node
+      Two traps. A scan larger than the cache evicts its own files (StarRocks evicts with
+      LRU-style policies), so it never gets warm; StarRocks may also skip caching scans that
+      read a whole table. And a cache on the node's own volume survives a restart, but a brand new node
       starts cold.
     check:
       level: 2
@@ -134,11 +135,11 @@ steps:
       prompt: >-
         A nightly report scans 30 GB on one compute node with a 20 GB cache. Every run takes the
         same 60 s, never faster. What explains it?
-      hint: Picture LRU filling during one long scan.
+      hint: Picture the cache filling during one long scan.
       options:
         - text: The scan evicts its own files before they are reused
           correct: true
-          why: With LRU, a scan bigger than the cache pushes out what the next run needs.
+          why: A scan bigger than the cache pushes out what the next run needs first.
         - text: Caches hold metadata files, not data files
           correct: false
           why: The node caches data files, but this scan does not fit.
@@ -288,5 +289,5 @@ steps:
       - title: Cache
         items:
           - Cold first run, warm repeats
-          - Scan bigger than cache = no hits (LRU)
+          - Scan bigger than cache = no hits (it evicts itself)
           - Restart keeps a volume cache; new nodes start cold

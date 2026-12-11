@@ -98,13 +98,14 @@ steps:
       level: 2
       type: single
       prompt: >-
-        A dbt profile reads `host: "{{ env_var('DBT_STARROCKS_HOST') }}"`. Why does the same DAG
-        run on both editions of the platform?
+        A dbt profile reads `host: "{{ env_var('DBT_STARROCKS_HOST',
+        'starrocks-fe-service.starrocks.svc.cluster.local') }}"`. Why does the same DAG run on
+        both editions of the platform?
       hint: What does each edition set?
       options:
-        - text: Each edition sets the variable to its own name
+        - text: Compose sets it; the cluster uses the default
           correct: true
-          why: Compose sets `starrocks-fe`; the cluster sets its Service name.
+          why: Compose sets `starrocks-fe`; on the cluster the default, the Service FQDN, applies.
         - text: Compose copies the cluster's DNS into containers
           correct: false
           why: Compose has its own DNS and no cluster names.
@@ -163,8 +164,9 @@ steps:
       rewrite name data.example.org traefik.ingress.svc.cluster.local
       ```
 
-      Now links, OIDC issuers and tokens use one URL everywhere. In Compose, `data.localhost`
-      means the calling container itself, so containers use service names instead.
+      Now links, OIDC issuers and tokens use one URL everywhere. In Compose, curl and browsers
+      send `data.localhost` to 127.0.0.1, which inside a container is the container itself, and
+      other clients cannot resolve it at all. So containers use service names instead.
     check:
       level: 2
       type: single
@@ -222,20 +224,20 @@ steps:
         prompt: >-
           From a Compose container, `curl http://data.localhost/polaris/api/...` returns
           `connection refused`. The same URL works in the laptop's browser. What is the cause?
-        hint: What does a `*.localhost` name mean inside a container?
+        hint: Where does curl send a `*.localhost` name?
         options:
-          - text: '`*.localhost` is the container itself, not the host'
+          - text: curl sends `*.localhost` to the container's own loopback
             correct: true
-            why: Inside the container 127.0.0.1 is its own loopback, with nothing listening.
+            why: curl maps `*.localhost` to 127.0.0.1; in a container nothing listens there.
           - text: Traefik refuses requests that come from containers
             correct: false
             why: Traefik never saw the request; it went to the container itself.
           - text: Polaris refuses requests that come through Traefik
             correct: false
             why: The request did not reach Polaris or Traefik.
-          - text: Docker's DNS has no records for `.localhost` names
+          - text: Compose blocks port 80 between containers by default
             correct: false
-            why: The name resolves; it resolves to the wrong place.
+            why: Containers on one network reach each other's ports; this request never left.
 
       - level: 4
         type: single
@@ -292,7 +294,7 @@ steps:
       - title: Compose DNS
         items:
           - Service name = DNS name; no namespaces
-          - '`*.localhost` = the container itself'
+          - '`*.localhost` = loopback for curl and browsers: the container itself'
       - title: Public routing
         items:
           - One host, one path per service, through Traefik

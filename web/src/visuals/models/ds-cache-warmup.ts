@@ -1,5 +1,5 @@
 // One query, run four times, scans 12 GB of `fct_orders` files in object storage.
-// Each compute node (CN) scans its share and keeps a local disk cache (LRU). A share that
+// Each compute node (CN) scans its share and keeps a local disk cache (LRU-style eviction). A share that
 // is larger than the cache evicts itself during the scan, so it never hits.
 // Example speeds per CN: 0.5 GB/s from object storage, 2 GB/s from the local cache.
 export const SCAN_GB = 12
