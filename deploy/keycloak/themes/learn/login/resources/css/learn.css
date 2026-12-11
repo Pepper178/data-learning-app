@@ -1,0 +1,140 @@
+/* The web app's look on Keycloak's login pages. Tokens copied from web/src/styles/app.css. */
+@font-face {
+  font-family: 'Schibsted Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url('../fonts/schibsted-grotesk-latin-wght-normal.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light dark;
+  --learn-bg: #edf2ef;
+  --learn-raised: #ffffff;
+  --learn-ink: #0b0f0d;
+  --learn-soft: #5b6661;
+  --learn-line: #d3dcd7;
+  --learn-em: #00754b;
+  --learn-pk: #b0234a;
+  --learn-radius: 10px;
+  --keycloak-card-top-color: var(--learn-em);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --learn-bg: #04140d;
+    --learn-raised: #0a2219;
+    --learn-ink: #eef5f1;
+    --learn-soft: #a7b6ae;
+    --learn-line: #1f3a2e;
+    --learn-em: #5fe2aa;
+    --learn-pk: #ff9db5;
+  }
+}
+
+:root,
+.pf-v5-theme-dark {
+  --pf-v5-global--FontFamily--text: 'Schibsted Grotesk', system-ui, sans-serif;
+  --pf-v5-global--FontFamily--heading: 'Schibsted Grotesk', system-ui, sans-serif;
+  --pf-v5-global--BackgroundColor--100: var(--learn-raised);
+  --pf-v5-global--BackgroundColor--light-100: var(--learn-raised);
+  --pf-v5-global--Color--100: var(--learn-ink);
+  --pf-v5-global--Color--200: var(--learn-soft);
+  --pf-v5-global--BorderColor--100: var(--learn-line);
+  --pf-v5-global--primary-color--100: var(--learn-ink);
+  --pf-v5-global--primary-color--200: var(--learn-ink);
+  --pf-v5-global--link--Color: var(--learn-em);
+  --pf-v5-global--link--Color--hover: var(--learn-em);
+  --pf-v5-global--danger-color--100: var(--learn-pk);
+  --pf-v5-global--BorderRadius--sm: var(--learn-radius);
+}
+
+.login-pf body,
+body,
+.pf-v5-c-login {
+  background: var(--learn-bg) !important;
+  color: var(--learn-ink);
+  font-family: 'Schibsted Grotesk', system-ui, sans-serif;
+}
+
+.pf-v5-c-login__container {
+  max-width: 440px;
+}
+
+.pf-v5-c-login__main {
+  border: 1px solid var(--learn-line);
+  border-radius: 12px;
+  background: var(--learn-raised);
+  box-shadow: none;
+}
+
+.pf-v5-c-login__main-header .pf-v5-c-title {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+/* Realm name above the card: the app's wordmark style. */
+#kc-header-wrapper {
+  color: var(--learn-ink) !important;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+.pf-v5-c-login__main-header {
+  border-top-width: 3px;
+  border-radius: 12px 12px 0 0;
+}
+
+/* One column at 360 px: the card fills the width. */
+@media (max-width: 600px) {
+  .pf-v5-c-login__container {
+    grid-template-columns: 1fr;
+    padding-inline: 12px;
+  }
+}
+
+.pf-v5-c-button {
+  border-radius: var(--learn-radius);
+  font-weight: 700;
+}
+
+.pf-v5-c-button.pf-m-primary {
+  background: var(--learn-ink);
+  color: var(--learn-bg);
+}
+
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus {
+  background: var(--learn-ink);
+  opacity: 0.9;
+}
+
+.pf-v5-c-button.pf-m-secondary,
+.pf-v5-c-login__main-footer-links-item-link,
+.pf-v5-c-login__main-footer-links-item .pf-v5-c-button {
+  border: 1px solid var(--learn-line);
+  border-radius: var(--learn-radius);
+  background: var(--learn-raised);
+  color: var(--learn-ink);
+}
+
+.pf-v5-c-form-control {
+  border-radius: var(--learn-radius);
+  background: var(--learn-raised);
+  color: var(--learn-ink);
+}
+
+.pf-v5-c-alert {
+  border-radius: var(--learn-radius);
+}
+
+a {
+  color: var(--learn-em);
+}
+
+/* The Keycloak and PatternFly footers mean nothing to a learner. */
+.pf-v5-c-login__footer {
+  display: none;
+}

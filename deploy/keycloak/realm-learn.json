@@ -23,7 +23,8 @@
   "revokeRefreshToken": true,
   "refreshTokenMaxReuse": 0,
   "eventsEnabled": false,
-  "adminEventsEnabled": false,
+  "adminEventsEnabled": true,
+  "loginTheme": "learn",
   "internationalizationEnabled": false,
   "browserSecurityHeaders": {
     "contentSecurityPolicy": "frame-src 'self'; frame-ancestors 'self'; object-src 'none';",
@@ -56,7 +57,7 @@
       "alias": "delete_account",
       "name": "Delete Account",
       "providerId": "delete_account",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 60
     }

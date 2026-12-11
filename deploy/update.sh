@@ -60,6 +60,10 @@ if IMAGE_TAG=$new compose up -d --wait --wait-timeout 300 --remove-orphans; then
   COMPOSE="docker compose --env-file ${ENV_FILE:-.env} -f compose.yaml ${LOCAL[*]}" \
     keycloak/set-admin-url.sh ||
     echo "!! could not set the master realm address; run: make admin-url" >&2
+  # Login theme, in-app account deletion (client api-admin), admin events.
+  COMPOSE="docker compose --env-file ${ENV_FILE:-.env} -f compose.yaml ${LOCAL[*]}" \
+    ENV_FILE=${ENV_FILE:-.env} keycloak/apply-realm.sh ||
+    echo "!! could not apply the realm settings; run: make realm-apply" >&2
   echo "== deployed $new"
   prune_releases "$new" "$prev"
   exit 0
