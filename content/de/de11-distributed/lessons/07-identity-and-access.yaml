@@ -15,8 +15,8 @@ steps:
       - **Each service** decides what a group may do.
 
       ```bash
-      scripts/ldap-user.sh add ana "Ana Silva" ana@example.org
-      scripts/ldap-user.sh add-group ana analysts
+      scripts/ldap-user.sh add ana ana@example.org Ana Silva analysts
+      scripts/ldap-user.sh join ana data-engineers
       ```
 
       Access is always: a person's groups, then the rule for that group in the service.
@@ -103,16 +103,16 @@ steps:
       type: single
       prompt: >-
         An admin grants analysts `select` on `marts.fct_orders` in the Ranger UI. It works, but
-        an hour later the access is gone. Why?
+        later that day the access is gone. Why?
       hint: Where is the source of truth?
       options:
         - text: The sync job removed a policy that is not in Git
           correct: true
           why: Policies are applied from Git, and UI-only ones are deleted.
-        - text: Ranger policies expire after one hour by default
+        - text: Ranger policies expire after a few hours by default
           correct: false
           why: Policies do not expire; the Git sync replaced it.
-        - text: StarRocks caches the old policy set for an hour
+        - text: StarRocks caches the old policy set for hours
           correct: false
           why: The FE polls Ranger every 30 s; the policy itself was removed.
         - text: Analysts lost their LDAP group in the meantime
@@ -165,7 +165,7 @@ steps:
     body: |
       No single control is enough, so the platform stacks them:
 
-      - **TLS** everywhere, from the platform's own CA.
+      - **TLS** at the edge, to Postgres and to StarRocks SQL.
       - **Network policies**: Postgres accepts only the namespaces that use it.
       - **Database rules**: each role may log in only to its own database.
 
@@ -214,16 +214,16 @@ steps:
           Metabase. What do you do so all three stop working for them?
         hint: Where do all three check the person?
         options:
-          - text: Disable their account in the LDAP directory
+          - text: Remove them from LDAP, sync, and end their sessions
             correct: true
-            why: Keycloak, StarRocks and Metabase all check people against LDAP.
-          - text: Delete their Keycloak user in the admin console
+            why: All three check LDAP; `sync` applies it now, and open sessions end.
+          - text: Delete just their Keycloak user in the admin console
             correct: false
             why: StarRocks and Metabase check LDAP directly, not Keycloak.
-          - text: Remove `analysts` from every Ranger policy
+          - text: Remove `analysts` from every Ranger policy in Git
             correct: false
             why: That locks out every analyst, not one person.
-          - text: Rotate the shared `metabase` account password
+          - text: Rotate the shared `metabase` account password today
             correct: false
             why: It does not touch the person's own logins.
 

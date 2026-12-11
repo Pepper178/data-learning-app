@@ -125,14 +125,15 @@ steps:
       alternating between replicas with different lag breaks monotonic reads.
 
       ```bash
-      psql "host=platform-pg-ro dbname=app" -c "SELECT ..."
+      psql "host=platform-pg-ro dbname=airflow user=airflow" -c "SELECT ..."
       ```
     check:
       level: 2
       type: single
       prompt: >-
-        A user saves a dashboard in Metabase, the page reloads, and the dashboard is gone; a
-        second reload shows it. Metabase reads from `platform-pg-ro`. Which guarantee broke?
+        An order service writes to `platform-pg-rw` and reads from `platform-pg-ro`. A customer
+        saves a new address, the page reloads and shows the old one; a second reload shows the
+        new one. Which guarantee broke?
       hint: Whose write did the user fail to see?
       options:
         - text: Read your writes, as the read hit a lagging replica
@@ -162,7 +163,8 @@ steps:
       ```
 
       Eventual consistency is cheap and keeps working when the source is down. Know the bound:
-      a rotated password may take an hour to reach a pod, unless you force a refresh.
+      a rotated password may take an hour to reach the Secret, unless you force a refresh, and
+      a pod that reads it as an environment variable needs a restart after that.
     check:
       level: 2
       type: single
@@ -173,7 +175,7 @@ steps:
       options:
         - text: The Secret syncs from Vault up to an hour later
           correct: true
-          why: The copy in Kubernetes converges on the next refresh, or a forced one.
+          why: The copy converges on the next refresh; then restart Polaris to read it.
         - text: Vault rejects new passwords for the first hour
           correct: false
           why: Vault serves the new value at once; the copy lags.

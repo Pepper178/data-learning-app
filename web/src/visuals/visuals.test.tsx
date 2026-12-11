@@ -451,11 +451,14 @@ test('ds-request-path: stopping silo breaks dashboards and dbt but not the Airfl
   expect(screen.getByText('3 of 3')).toBeInTheDocument()
   await user.click(screen.getByRole('radio', { name: 'silo' }))
   expect(screen.getByText('1 of 3')).toBeInTheDocument()
-  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('fails at hop 5')).toBeInTheDocument()
+  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('fails at hop 6')).toBeInTheDocument()
   expect(screen.getByText(/current line/).closest('.is-current')).toHaveTextContent('silo:9000')
   await user.click(screen.getByRole('radio', { name: 'Airflow UI' }))
   expect(screen.getByText('works')).toBeInTheDocument()
+  // Metabase keeps its dashboards in Postgres, so stopping Postgres breaks all three.
+  await user.click(screen.getByRole('radio', { name: 'postgres' }))
+  expect(screen.getByText('0 of 3')).toBeInTheDocument()
 })
 
 test('ds-name-resolution: the short name fails from a pod in another namespace', async () => {

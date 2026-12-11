@@ -62,13 +62,13 @@ questions:
   - level: 2
     type: single
     prompt: >-
-      In the Compose edition you restart the `starrocks-cn` container. The next dashboard query
-      is as fast as before. Why did the restart not empty the cache?
+      In the Compose edition you recreate the CN with `docker compose up -d --force-recreate
+      starrocks-cn`. The next dashboard query is as fast as before. Why is the cache still warm?
     hint: Where is the cache directory stored?
     options:
       - text: The cache directory is a named volume that persists
         correct: true
-        why: '`starrocks-cn-cache` keeps the files across container restarts.'
+        why: '`starrocks-cn-cache` outlives the container, so a new one finds the files.'
       - text: The frontend node holds a copy of the cache
         correct: false
         why: The FE plans queries; the data cache is on the CN.
@@ -117,7 +117,7 @@ questions:
         why: The schedule `0 2 * * *` is once a day.
       - text: Just the transaction running at 10:30
         correct: false
-        why: That is the case with WAL archiving, not nightly dumps.
+        why: Near-zero loss needs a sync replica; even WAL archiving loses minutes.
 
   - level: 3
     type: single
@@ -203,23 +203,23 @@ questions:
   - level: 4
     type: single
     prompt: >-
-      After rotating the Polaris client secret for StarRocks in Vault, queries on `warehouse`
-      fail with `401 Unauthorized` from Polaris. The init job ran and logged `catalog warehouse:
-      up to date`. What is the likely cause?
-    hint: How does the init decide the catalog is current?
+      On the cluster, you rotate the Polaris client secret for StarRocks in Vault and rerun the
+      init job at once. Queries on `warehouse` now fail with `401 Unauthorized` from Polaris, and
+      the init logged `catalog warehouse: up to date`. What is the likely cause?
+    hint: Where does the init job read the secret from?
     options:
-      - text: Its check ignored the setting the rotation changed
+      - text: The init read its Kubernetes Secret before it synced from Vault
         correct: true
-        why: If the new secret is not part of its check, the catalog keeps the old one.
+        why: The Secret lags Vault by up to 1 h; the old value gave the same fingerprint.
       - text: Polaris rejects secrets that are less than a day old
         correct: false
         why: Polaris has no such waiting period.
       - text: StarRocks keeps one connection open per catalog forever
         correct: false
         why: The 401 shows a new token request with a stale secret.
-      - text: Vault served the old secret to the init job run
+      - text: The init's fingerprint never includes the client secret
         correct: false
-        why: The init got its secrets; its up-to-date check was wrong.
+        why: It does include it; the value the init saw was still the old one.
 
   - level: 4
     type: single

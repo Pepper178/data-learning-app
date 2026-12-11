@@ -63,16 +63,16 @@ steps:
       level: 2
       type: single
       prompt: >-
-        On the cluster, the StarRocks app (wave 50) syncs while Polaris (wave 30) is still
-        starting. StarRocks pods log `catalog unreachable` a few times, then work. Is this a bug?
+        Long after the last sync, the Polaris pod (wave 30) restarts at 03:00. StarRocks pods
+        log `catalog unreachable` for 40 s, then queries work again. Is this a bug?
       hint: How does Kubernetes expect parts to start?
       options:
         - text: No, components retry until dependencies answer
           correct: true
-          why: Waves order the apply; retries absorb what is still starting.
-        - text: Yes, waves should block until Polaris is healthy
+          why: Waves order a sync; after that, retries absorb any restart.
+        - text: Yes, Argo CD should rerun the waves on a restart
           correct: false
-          why: Waves apply in order and check health, but pods must still retry.
+          why: Waves order a sync; a later pod restart triggers no new sync.
         - text: Yes, StarRocks should start before Polaris
           correct: false
           why: StarRocks needs the catalog; the order is right.
@@ -224,33 +224,34 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          A Vault restart seals it. Over the next hour every ExternalSecret shows `SecretSyncedError`,
-          and pods restarted in that hour fail with missing keys. Running pods are fine. Why?
-        hint: Which pods need Vault right now?
+          A Vault restart seals it for an hour, and every ExternalSecret shows
+          `SecretSyncedError`. Existing apps restart fine, but a new app deployed in that hour
+          fails: its Secret does not exist. Why?
+        hint: Which Secrets already exist in the cluster?
         options:
-          - text: New pods need Secrets that cannot refresh from Vault
+          - text: External Secrets keeps old Secrets but cannot create new ones
             correct: true
-            why: Running pods have their values; new ones need Secrets that fail to sync.
-          - text: Running pods lost their environment when Vault sealed
+            why: A failed sync leaves the last Secret in place; a new one needs Vault.
+          - text: Argo CD blocks new apps while any ExternalSecret has errors
             correct: false
-            why: Running pods keep what they started with.
-          - text: Argo CD deleted the Secrets during the outage
+            why: Argo CD applies the app; the Secret it needs never appears.
+          - text: Each node caches old Secrets in a Vault agent for restarts
             correct: false
-            why: The Secrets exist; the sync to them fails.
-          - text: Vault wiped its stored secrets when it sealed
+            why: There is no agent; the Kubernetes Secrets are simply still there.
+          - text: Vault wiped its stored secrets at the moment it sealed
             correct: false
             why: Sealing locks the data; unsealing restores access.
 
       - level: 4
         type: single
         prompt: >-
-          With two Airflow schedulers, a task sometimes runs twice at the same moment. The
-          metadata database is MySQL 5.7. What is the likely cause?
+          To cut database load, someone set `[scheduler] use_row_level_locking = False`. With
+          two schedulers, a task sometimes runs twice at the same moment. Likely cause?
         hint: How do schedulers avoid taking the same row?
         options:
-          - text: The database lacks `SKIP LOCKED`, which schedulers rely on
+          - text: Without row locks, both schedulers can queue the same task
             correct: true
-            why: Without row locking that skips taken rows, two schedulers can grab one task.
+            why: Airflow's docs say to run one scheduler when row locking is off.
           - text: Two schedulers cannot run safely in any Airflow setup
             correct: false
             why: Several schedulers are supported on databases with the right locks.

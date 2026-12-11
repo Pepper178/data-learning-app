@@ -34,7 +34,7 @@ export function code(mode: Mode): string[] {
   ]
   if (mode === 'async') lines.push('  # no synchronous block: commits do not wait')
   else lines.push('  postgresql:', '    synchronous:', '      method: any', '      number: 1')
-  lines.push('-- the app')
+  lines.push('-- the app', 'BEGIN;')
   if (mode === 'remote-apply') lines.push('SET LOCAL synchronous_commit = remote_apply;')
   lines.push("UPDATE orders SET status = 'paid' WHERE id = 1042;", 'COMMIT;')
   return lines

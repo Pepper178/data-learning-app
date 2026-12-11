@@ -10,7 +10,7 @@ cards:
       - 'Name (stable) → address (changes); use Service or Compose names, never pod IPs'
       - "Cluster DNS: `<svc>.<ns>.svc.cluster.local`; short names use the caller's namespace"
       - '`ndots:5`: a name with fewer than 5 dots tries the search list first'
-      - 'Compose: service name = DNS name; `*.localhost` = the container itself'
+      - 'Compose: service name = DNS name; `*.localhost` = loopback (curl, browsers), the container itself'
       - 'Apps behind a path need their base or site URL set'
   - title: Storage and compute
     items:
@@ -34,7 +34,7 @@ cards:
       - 'Backoff + jitter, a timeout per try, one leader or a lock for one doer'
   - title: Failures and recovery
     items:
-      - 'Crash, omission, timing, arbitrary; a timeout means unknown, not failed'
+      - 'Crash, omission, timing, response, arbitrary; a timeout means unknown, not failed'
       - 'Retries give at-least-once: replace by key (delete + insert, MERGE)'
       - 'RPO: nightly dump up to 24 h; WAL archive minutes; sync replica zero for disk loss'
       - 'Test restores on a schedule; keep one copy off the VM'

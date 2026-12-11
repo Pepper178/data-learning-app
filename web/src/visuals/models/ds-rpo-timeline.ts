@@ -32,10 +32,16 @@ export function code(s: Settings): string[] {
   if (s.strategy !== 'dump')
     lines.push(
       'kind: ObjectStore   # Barman Cloud plugin',
-      '  destinationPath: s3://backups/platform-pg/',
+      'metadata: {name: pg-store}',
+      'spec:',
+      '  configuration:',
+      '    destinationPath: s3://backups/platform-pg/',
       'kind: Cluster',
-      '  plugins: [{name: barman-cloud.cloudnative-pg.io,',
-      '             isWALArchiver: true}]',
+      'spec:',
+      '  plugins:',
+      '  - name: barman-cloud.cloudnative-pg.io',
+      '    isWALArchiver: true',
+      '    parameters: {barmanObjectName: pg-store}',
     )
   if (s.strategy === 'replica') lines.push('  instances: 2  # + a synchronous replica')
   lines.push(
@@ -78,8 +84,16 @@ export function recover(s: Settings): Recovery {
           : 'Restore the 02:00 dump: everything since then is lost.',
       lines: [at('schedule'), where],
     }
+  if (s.failure === 'vm')
+    return {
+      lost: 'since the last mirror run',
+      downtime: `${30 + rebuild} min`,
+      total: false,
+      how: 'Restore from the off-VM copy: WAL archived after the last mirror run died with the VM.',
+      lines: [at('isWALArchiver'), where],
+    }
   return {
-    lost: 'about 1 min',
+    lost: s.failure === 'bad-migration' ? 'writes after 17:59' : 'up to 5 min',
     downtime: `${30 + rebuild} min`,
     total: false,
     how:
@@ -87,7 +101,7 @@ export function recover(s: Settings): Recovery {
         ? s.strategy === 'replica'
           ? 'The replica applied the drop too. Restore to 17:59 from the base backup and WAL.'
           : 'Restore to 17:59, just before the migration, from the base backup and WAL.'
-        : 'Restore the base backup and replay archived WAL up to the failure.',
+        : 'Restore the base backup and replay archived WAL; the last few minutes were not archived yet.',
     lines: [at('isWALArchiver'), where],
   }
 }

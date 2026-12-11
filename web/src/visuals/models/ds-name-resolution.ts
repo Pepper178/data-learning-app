@@ -50,7 +50,7 @@ export const CODE: Record<Caller, { label: string; lines: readonly string[] }> =
       '# every container asks Docker’s DNS',
       'nameserver 127.0.0.11',
       '# PLATFORM_URL=http://data.localhost',
-      '# *.localhost = 127.0.0.1, the caller itself',
+      '# curl, browsers: *.localhost = 127.0.0.1, the caller',
     ],
   },
 }
@@ -144,8 +144,12 @@ export function resolve(caller: Caller, target: Target): Resolution {
     name,
     steps: [
       { text: 'data.localhost is a *.localhost name', line: 5 },
-      { text: 'It means 127.0.0.1: the calling container itself', line: 6, ok: false },
-      { text: 'Nothing listens there: connection refused', line: 6, ok: false },
+      { text: 'curl sends it to 127.0.0.1: the calling container itself', line: 6, ok: false },
+      {
+        text: 'Nothing listens there: connection refused (other clients find no such name)',
+        line: 6,
+        ok: false,
+      },
     ],
     ok: false,
     result: 'connection refused',

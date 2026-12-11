@@ -11,7 +11,8 @@ steps:
       - **Crash**: the process stops (OOM kill, node loss).
       - **Omission**: a message is lost or never answered.
       - **Timing**: the answer comes, too late.
-      - **Arbitrary**: wrong answers, such as a corrupt file.
+      - **Response**: a wrong answer, such as a stale or corrupt value.
+      - **Arbitrary**: anything at all, at any time, even contradicting itself.
 
       A client cannot tell a dead server from a slow one; it only sees no reply. So every call
       needs a **timeout**, and a timeout means "unknown", not "failed".
@@ -113,7 +114,7 @@ steps:
           why: WAL lives on the same disk; it died with it.
         - text: Just the last transaction before the crash
           correct: false
-          why: That is the case with WAL archiving, not nightly dumps.
+          why: Near-zero loss needs a sync replica; even WAL archiving loses minutes.
         - text: Everything since the database was first created
           correct: false
           why: The 02:00 dump restores all data up to that time.
@@ -220,14 +221,14 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          After a crash, Airflow shows the 03:00 run of `dbt_olist` as success, but
-          `marts.fct_orders` lacks that night's orders. The model deletes then inserts by key.
-          What happened?
+          The 02:00 run of `dbt_olist` crashed. To unblock the next DAG, someone marked it
+          success by hand. `marts.fct_orders` now lacks that night's orders. The model deletes,
+          then inserts by key, in two transactions. What happened?
         hint: Two statements, one crash.
         options:
           - text: The crash hit between the delete and the insert
             correct: true
-            why: The delete committed; the insert was lost, and the state was saved wrongly.
+            why: The delete had committed; marking success skipped the retry that reruns both.
           - text: The insert appended rows to a different table
             correct: false
             why: The target table is fixed in the model.
@@ -284,7 +285,7 @@ steps:
     cards:
       - title: Failure modes
         items:
-          - Crash, omission, timing, arbitrary
+          - Crash, omission, timing, response, arbitrary
           - Timeout = unknown, not failed
       - title: Retries
         items:
