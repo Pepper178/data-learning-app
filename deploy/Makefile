@@ -30,9 +30,11 @@ ps:
 	$(COMPOSE) ps
 
 # Pull the latest main, then deploy its images (or TAG=<sha>); rolls back on failure.
+# The shell reads HEAD after the pull: $(shell ...) would be expanded by make before the
+# recipe runs, and so deploy the commit from before the pull.
 update:
 	git pull --ff-only
-	ENV_FILE=$(ENV_FILE) ./update.sh $(or $(TAG),$(shell git rev-parse HEAD))
+	ENV_FILE=$(ENV_FILE) ./update.sh $(or $(TAG),$$(git rev-parse HEAD))
 
 # Run a backup now (the backup service also runs one every night at BACKUP_AT).
 backup:
