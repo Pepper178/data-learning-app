@@ -304,6 +304,11 @@ export const registry = {
     description:
       'A root Application syncs six waves of child Applications, from namespaces at wave -10 through Vault at 5, External Secrets at 10 and Postgres at 20 to Airflow at 60, whose PreSync hook migrates the database. Choose whether Argo CD has a health check for child Applications and whether Vault is unsealed. Step through the waves: with the health check each wave waits for the one before it, and a sealed Vault stops everything after it; without it the waves are applied back to back, so Airflow migrates before Postgres is ready. The wave annotation for each step is marked.',
   },
+  'gitops-rollback': {
+    title: 'Three ways to undo a bad release',
+    description:
+      'A release with a broken image tag is live: Git and the cluster both say 9f3c2e1, the good tag is 8a1b0c2. Choose git revert, kubectl rollout undo or argocd app rollback, with or without auto-sync and self-heal. Step through the undo, a minute later and the next commit, and see which tag runs, what Git says and whether the app is in sync. Only the revert fixes Git; kubectl is undone by self-heal or the next sync, and argocd app rollback is refused while automated sync is on. The line behind each moment is marked.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
