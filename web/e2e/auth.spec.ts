@@ -117,25 +117,17 @@ test('deleting the account removes the progress and the sign-in', async ({ page 
   await page.goto('/account')
   await signIn(page)
   await waitSaved(page)
-  await page.getByRole('button', { name: 'Delete my account' }).click()
-  await page.getByRole('button', { name: 'Yes, delete everything' }).click()
+  await page.getByRole('button', { name: 'Delete my account…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete your account?' })
+  await dialog.getByLabel(/to confirm/).fill('delete')
 
-  // Keycloak may ask for the password again (when the last sign-in is not recent), then
-  // asks to confirm deleting the sign-in itself.
-  await page.waitForURL(/\/auth\/realms\/learn\//)
-  const confirm = page.getByRole('button', { name: 'Confirm deletion' })
-  const reauth = page.getByText('Please re-authenticate to continue')
-  await expect(confirm.or(reauth)).toBeVisible()
-  if (await reauth.isVisible()) {
-    await page.locator('#password').fill(PASS)
-    await page.locator('#kc-login').click()
-  }
-  await confirm.click()
-  await expect(page.getByText('User deleted successfully')).toBeVisible()
-  await page.getByRole('link', { name: /Back to Application/ }).click()
+  // Signed in just now, so no second GitHub check: the app deletes everything itself,
+  // and no Keycloak page opens.
+  await dialog.getByRole('button', { name: 'Delete my account' }).click()
   await expect(
     page.getByRole('status').filter({ hasText: 'Your account was deleted' }),
   ).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/account')
   await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeEnabled()
 
   // The Keycloak user is gone: the same credentials no longer sign in.

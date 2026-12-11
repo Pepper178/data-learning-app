@@ -14,7 +14,7 @@ function auth(overrides: Partial<Auth> = {}): Auth {
     deleted: false,
     signIn: vi.fn(),
     signOut: vi.fn(() => Promise.resolve()),
-    deleteAccount: vi.fn(() => Promise.resolve(true)),
+    deleteAccount: vi.fn(() => Promise.resolve('deleted' as const)),
     keepLocalProgress: vi.fn(() => Promise.resolve(true)),
     declineLocalProgress: vi.fn(),
     ...overrides,
@@ -55,23 +55,39 @@ test('a hostile display name or email renders as plain text', async () => {
   expect((window as { __xss?: number }).__xss).toBeUndefined()
 })
 
-test('deleting the account asks for confirmation first', async () => {
+test('deleting the account needs the word typed in the dialog', async () => {
   const value = auth()
-  await renderAt('/account', value)
-  await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
+  const container = await renderAt('/account', value)
+  await userEvent.click(screen.getByRole('button', { name: 'Delete my account…' }))
+  const dialog = screen.getByRole('dialog', { name: 'Delete your account?' })
+  expect(await seriousViolations(container)).toEqual([])
+  const confirm = within(dialog).getByRole('button', { name: 'Delete my account' })
+  expect(confirm).toBeDisabled()
+  await userEvent.type(within(dialog).getByLabelText(/to confirm/), 'delet')
+  expect(confirm).toBeDisabled()
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   expect(value.deleteAccount).not.toHaveBeenCalled()
-  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Yes, delete everything' }))
+
+  // Opening again starts with an empty field.
+  await userEvent.click(screen.getByRole('button', { name: 'Delete my account…' }))
+  const field = within(dialog).getByLabelText(/to confirm/)
+  expect(field).toHaveValue('')
+  await userEvent.type(field, 'Delete')
+  await userEvent.click(confirm)
   expect(value.deleteAccount).toHaveBeenCalledOnce()
 })
 
-test('a failed deletion says nothing was removed', async () => {
-  const value = auth({ deleteAccount: vi.fn(() => Promise.resolve(false)) })
+test.each([
+  ['failed' as const, 'Nothing was removed; try again'],
+  ['cancelled' as const, 'GitHub was closed before it confirmed it is you'],
+])('a %s deletion says nothing was removed', async (result, text) => {
+  const value = auth({ deleteAccount: vi.fn(() => Promise.resolve(result)) })
   await renderAt('/account', value)
-  await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Yes, delete everything' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was removed')
+  await userEvent.click(screen.getByRole('button', { name: 'Delete my account…' }))
+  const dialog = screen.getByRole('dialog', { name: 'Delete your account?' })
+  await userEvent.type(within(dialog).getByLabelText(/to confirm/), 'delete{Enter}')
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(text)
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('Nothing was removed')
 })
 
 test('the first sign-in offers to keep this browser’s progress, once per choice', async () => {
