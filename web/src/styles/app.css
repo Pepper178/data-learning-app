@@ -426,11 +426,39 @@ button {
   color: var(--soft);
 }
 
-.crumb {
-  display: inline-block;
-  margin-bottom: 8px;
-  color: var(--soft);
+/* Back links to the parent page: an accent pill with an arrow, so they read as navigation. */
+.crumb,
+.crumbs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--em) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--em) 10%, transparent);
+  color: var(--em-ink);
   font-size: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-decoration: none;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.crumb {
+  margin-bottom: 10px;
+}
+.crumb::before,
+.crumbs a:first-child::before {
+  content: '←' / '';
+  font-weight: 700;
+}
+.crumb:hover,
+.crumbs a:hover {
+  border-color: var(--em);
+  background: color-mix(in srgb, var(--em) 18%, transparent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .section-title {
@@ -1823,8 +1851,12 @@ pre code {
 /* --- final tests (task 13) ------------------------------------------------------- */
 
 .crumbs {
-  margin: 0 0 4px;
-  font-size: 14.5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 14px;
   color: var(--soft);
 }
 
