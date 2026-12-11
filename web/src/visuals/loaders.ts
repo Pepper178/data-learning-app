@@ -62,4 +62,5 @@ export const loaders = {
   'helm-values-layers': () => import('./helm-values-layers.tsx'),
   'kustomize-overlays': () => import('./kustomize-overlays.tsx'),
   'argocd-sync-waves': () => import('./argocd-sync-waves.tsx'),
+  'gitops-rollback': () => import('./gitops-rollback.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>

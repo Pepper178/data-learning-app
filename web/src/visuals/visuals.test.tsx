@@ -58,6 +58,7 @@ import GitopsReconcileLoop from './gitops-reconcile-loop'
 import HelmValuesLayers from './helm-values-layers'
 import KustomizeOverlays from './kustomize-overlays'
 import ArgocdSyncWaves from './argocd-sync-waves'
+import GitopsRollback from './gitops-rollback'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -114,6 +115,7 @@ const real = [
   ['helm-values-layers', HelmValuesLayers],
   ['kustomize-overlays', KustomizeOverlays],
   ['argocd-sync-waves', ArgocdSyncWaves],
+  ['gitops-rollback', GitopsRollback],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -756,4 +758,23 @@ test('argocd-sync-waves: a sealed Vault stops later waves; no child health check
   for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('60 airflow: retrying')).toBeInTheDocument()
   expect(screen.getByText('yes')).toBeInTheDocument()
+})
+
+test('gitops-rollback: self-heal undoes kubectl; git revert sticks; argocd rollback needs auto-sync off', async () => {
+  const user = userEvent.setup()
+  render(<GitopsRollback />)
+  const forward = async () => {
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  }
+  await forward()
+  expect(screen.getByText('A minute later: running 9f3c2e1')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'git revert' }))
+  await forward()
+  expect(screen.getAllByText('yes')).toHaveLength(2)
+  await user.click(screen.getByRole('radio', { name: 'argocd app rollback' }))
+  await forward()
+  expect(screen.getByText('Undo: running 9f3c2e1')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Auto-sync with self-heal' }))
+  await forward()
+  expect(screen.getByText('Undo: running 8a1b0c2')).toBeInTheDocument()
 })
