@@ -1,0 +1,303 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      You open `https://data.example.org/airflow` in a browser. Which platform service receives
+      the request first?
+    hint: What is the one entry point?
+    options:
+      - text: Traefik, which routes the path to Airflow
+        correct: true
+        why: Every browser request enters through Traefik and is routed by path.
+      - text: The Airflow API server, on its own public port
+        correct: false
+        why: Airflow has no public port; Traefik forwards to it.
+      - text: Keycloak, which checks every request first
+        correct: false
+        why: Keycloak handles sign-in when Airflow sends you there, not every request.
+      - text: Postgres, where Airflow keeps its pages
+        correct: false
+        why: Postgres stores Airflow's metadata; it does not serve web requests.
+
+  - level: 1
+    type: single
+    prompt: >-
+      An analyst runs `SELECT` on `warehouse.rpt.rpt_sales_overview` in DBeaver. Which part of
+      the platform decides whether it is allowed?
+    hint: Who holds the access rules for SQL?
+    options:
+      - text: Ranger policies, which StarRocks checks
+        correct: true
+        why: StarRocks asks Ranger, whose allow-only policies are kept in Git.
+      - text: Keycloak, from the groups in the person's token
+        correct: false
+        why: SQL logins check the password with LDAP; rules come from Ranger.
+      - text: Polaris, which owns the table's permissions
+        correct: false
+        why: Polaris serves table metadata; SQL rights are in Ranger.
+      - text: DBeaver's own settings for each connection
+        correct: false
+        why: The client cannot grant itself rights; the server decides.
+
+  - level: 1
+    type: single
+    prompt: >-
+      A DAG on the Kubernetes platform runs in namespace `airflow` and must call the Polaris
+      Service in namespace `polaris` on port 8181. Which host should it use?
+    hint: Service, then namespace.
+    options:
+      - text: '`polaris.polaris`, completed by the search list'
+        correct: true
+        why: The second search entry turns it into `polaris.polaris.svc.cluster.local`.
+      - text: '`polaris`, as cluster DNS searches every namespace'
+        correct: false
+        why: A short name is completed in the caller's own namespace.
+      - text: '`localhost`, as all pods share one network stack'
+        correct: false
+        why: Each pod has its own network namespace and loopback.
+      - text: The Polaris pod IP from `kubectl get pods`
+        correct: false
+        why: Pod IPs change on restart; use the Service name.
+
+  - level: 2
+    type: single
+    prompt: >-
+      In the Compose edition you restart the `starrocks-cn` container. The next dashboard query
+      is as fast as before. Why did the restart not empty the cache?
+    hint: Where is the cache directory stored?
+    options:
+      - text: The cache directory is a named volume that persists
+        correct: true
+        why: '`starrocks-cn-cache` keeps the files across container restarts.'
+      - text: The frontend node holds a copy of the cache
+        correct: false
+        why: The FE plans queries; the data cache is on the CN.
+      - text: Object storage pushes the files back on start
+        correct: false
+        why: Object storage serves reads; it does not push files to nodes.
+      - text: Docker keeps container memory across restarts
+        correct: false
+        why: Memory is lost on restart; the disk volume is not.
+
+  - level: 2
+    type: single
+    prompt: >-
+      In `compose.yml`, `starrocks-init` waits for `polaris-init` with
+      `service_completed_successfully`, not `service_healthy`. Why?
+    hint: What kind of service is `polaris-init`?
+    options:
+      - text: It is a one-shot job that exits; success is exit 0
+        correct: true
+        why: A job has no health check; finishing without error is what matters.
+      - text: Health checks are not allowed on init services
+        correct: false
+        why: They are allowed, but a job that exits never becomes healthy.
+      - text: The two inits must run at the very same moment
+        correct: false
+        why: The condition makes one wait for the other to finish.
+      - text: Polaris itself has no health check to wait on
+        correct: false
+        why: Polaris has one; the dependency here is on the init job.
+
+  - level: 2
+    type: single
+    prompt: >-
+      Backups are nightly dumps at 02:00. The disk holding Postgres fails at 10:30. How much
+      data is lost, at most?
+    hint: Count from the last copy.
+    options:
+      - text: About 8.5 hours, since the 02:00 dump
+        correct: true
+        why: Everything after the last dump exists only on the failed disk.
+      - text: About 24 hours, one full backup interval
+        correct: false
+        why: The last dump was 8.5 hours earlier, not 24.
+      - text: Nothing, as the dump runs every hour
+        correct: false
+        why: The schedule `0 2 * * *` is once a day.
+      - text: Just the transaction running at 10:30
+        correct: false
+        why: That is the case with WAL archiving, not nightly dumps.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Analysts and Metabase must read a new layer `rpt_finance` in catalog `warehouse`. Today
+      a policy gives them `select` on `cube` and `rpt`. What do you change?
+    hint: Extend, do not copy.
+    options:
+      - text: Add `rpt_finance` to that policy's databases in Git
+        correct: true
+        why: The same groups need the same access, so extend the existing policy by PR.
+      - text: Grant the access in the Ranger UI for speed
+        correct: false
+        why: The Git sync deletes UI-only policies.
+      - text: Copy the policy and change its database name
+        correct: false
+        why: Copies with overlapping resources drift; extend the one policy.
+      - text: Give analysts the `dbt` account for this layer
+        correct: false
+        why: A shared write account breaks least privilege and auditing.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Every Monday the first dashboards take 45 s; later ones take 4 s. Compute nodes are
+      replaced during weekend patching. What do you add?
+    hint: What state do new nodes lack?
+    options:
+      - text: A post-patch job that runs the key queries once
+        correct: true
+        why: It warms the new nodes' caches before people arrive.
+      - text: A bigger cache size on each compute node
+        correct: false
+        why: A larger empty cache is still empty after a replacement.
+      - text: More frontend nodes for faster planning
+        correct: false
+        why: The slow part is reading cold files, not planning.
+      - text: A copy of the tables in Postgres for Mondays
+        correct: false
+        why: It adds a second copy to sync for a cache problem.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A service writes a refund to Postgres and then reads it back to show the user. Reads go
+      to `platform-pg-ro` and sometimes miss the refund. What do you change?
+    hint: Which instance surely has the write?
+    options:
+      - text: Read back from `platform-pg-rw` after a write
+        correct: true
+        why: The primary has the write, which keeps read-your-writes.
+      - text: Add another replica to spread the reads
+        correct: false
+        why: More replicas lag too; the read still may miss it.
+      - text: Retry the read until the refund appears
+        correct: false
+        why: It hides the lag with slow, unbounded waits.
+      - text: Use `platform-pg-r` so any instance can answer
+        correct: false
+        why: Any instance includes lagging replicas.
+
+  - level: 4
+    type: single
+    prompt: >-
+      GitHub is unreachable for two hours. git-sync logs `fetch failed` every 30 s, yet Airflow
+      keeps running the DAGs. Its settings include `GITSYNC_MAX_FAILURES: "-1"`. Why does it
+      keep working?
+    hint: What does git-sync do with the last good checkout?
+    options:
+      - text: git-sync keeps serving the last good checkout
+        correct: true
+        why: With unlimited failures allowed it retries and leaves the files in place.
+      - text: Airflow caches DAGs in Postgres when Git is down
+        correct: false
+        why: Airflow reads DAG files from the synced folder.
+      - text: The scheduler pauses parsing until Git returns
+        correct: false
+        why: Parsing continues on the files that are still there.
+      - text: GitHub serves a cached copy during outages
+        correct: false
+        why: The fetches fail; nothing new is served.
+
+  - level: 4
+    type: single
+    prompt: >-
+      After rotating the Polaris client secret for StarRocks in Vault, queries on `warehouse`
+      fail with `401 Unauthorized` from Polaris. The init job ran and logged `catalog warehouse:
+      up to date`. What is the likely cause?
+    hint: How does the init decide the catalog is current?
+    options:
+      - text: Its check ignored the setting the rotation changed
+        correct: true
+        why: If the new secret is not part of its check, the catalog keeps the old one.
+      - text: Polaris rejects secrets that are less than a day old
+        correct: false
+        why: Polaris has no such waiting period.
+      - text: StarRocks keeps one connection open per catalog forever
+        correct: false
+        why: The 401 shows a new token request with a stale secret.
+      - text: Vault served the old secret to the init job run
+        correct: false
+        why: The init got its secrets; its up-to-date check was wrong.
+
+  - level: 4
+    type: single
+    prompt: >-
+      Airflow on the cluster runs one pod per task. At peak, Postgres logs `sorry, too many
+      clients already` with `max_connections: 200`. Airflow connects to `platform-pg-rw`
+      directly. What helps?
+    hint: Many short clients, few server connections.
+    options:
+      - text: Use the PgBouncer pooler in transaction mode
+        correct: true
+        why: The pooler shares about 20 server connections among hundreds of clients.
+      - text: Raise `max_connections` to 2,000 on the server
+        correct: false
+        why: Each connection costs memory; it moves the limit, not the cause.
+      - text: Add a read replica for the busy task pods
+        correct: false
+        why: Task pods write state; a replica cannot take writes.
+      - text: Lower Airflow's parallelism to 10 tasks at once
+        correct: false
+        why: It stops the errors by slowing every pipeline.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A five-person team runs nightly batch work and accepts 4 hours of downtime and 15
+      minutes of data loss. Should the platform move from one VM to a three-node cluster?
+    hint: Match the cost to the stated needs.
+    options:
+      - text: Stay on one VM and archive WAL off the machine
+        correct: true
+        why: It meets both targets without the cost of running a cluster.
+      - text: Move to three nodes for high availability
+        correct: false
+        why: Four hours of downtime is allowed; HA is not required.
+      - text: Stay on one VM with the nightly dumps as they are
+        correct: false
+        why: Dumps lose up to 24 hours, beyond the 15-minute target.
+      - text: Move to three nodes but drop the backups
+        correct: false
+        why: Replicas copy mistakes; backups are still needed.
+
+  - level: 5
+    type: single
+    prompt: >-
+      For the Compose edition used on laptops and in demos, a colleague proposes adding Vault
+      for secrets, like the cluster. What do you recommend?
+    hint: What risk does a laptop demo face?
+    options:
+      - text: Keep a generated `.env` with mode 0600 outside Git
+        correct: true
+        why: It keeps secrets out of Git with no extra service to run and unseal.
+      - text: Add Vault, so both editions work the same way
+        correct: false
+        why: Same tooling, but a sealed Vault blocks every demo start.
+      - text: Commit the `.env` file so demos start at once
+        correct: false
+        why: Secrets in Git leak to everyone who clones it.
+      - text: Hard-code demo passwords in `compose.yml`
+        correct: false
+        why: Fixed passwords end up on real machines too.
+
+  - level: 5
+    type: single
+    prompt: >-
+      The marts must be read by StarRocks dashboards and by a Spark team's notebooks. Options:
+      StarRocks internal tables, or Iceberg tables through Polaris. Which do you choose?
+    hint: Who must read the data?
+    options:
+      - text: Iceberg through Polaris, one open table for both engines
+        correct: true
+        why: Both engines read the same tables via the catalog, with no copies.
+      - text: StarRocks internal tables, copied to Spark each night
+        correct: false
+        why: Copies add a pipeline and a day of staleness.
+      - text: StarRocks internal tables, read by Spark over JDBC
+        correct: false
+        why: Pulling marts through one SQL endpoint limits Spark's parallel reads.
+      - text: Parquet files without a catalog, listed by path
+        correct: false
+        why: Without a catalog there are no atomic commits or schema history.
