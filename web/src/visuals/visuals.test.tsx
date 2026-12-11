@@ -50,6 +50,7 @@ import DsAccessPath from './ds-access-path'
 import DockerLayerCache from './docker-layer-cache'
 import DockerMultistage from './docker-multistage'
 import DockerStopSignals from './docker-stop-signals'
+import DockerNetworkReach from './docker-network-reach'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -98,6 +99,7 @@ const real = [
   ['docker-layer-cache', DockerLayerCache],
   ['docker-multistage', DockerMultistage],
   ['docker-stop-signals', DockerStopSignals],
+  ['docker-network-reach', DockerNetworkReach],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -605,4 +607,21 @@ test('docker-stop-signals: shell form waits for SIGKILL; exec form stops cleanly
   for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('0')).toBeInTheDocument()
   expect(screen.getByText('yes')).toBeInTheDocument()
+})
+
+test('docker-network-reach: the default bridge has no names; an internal network closes everything else', async () => {
+  const user = userEvent.setup()
+  render(<DockerNetworkReach />)
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('3 of 5')).toBeInTheDocument()
+  expect(screen.getByText('yes')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'User-defined network' }))
+  await user.click(screen.getByRole('radio', { name: '127.0.0.1:5432:5432' }))
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('3 of 5')).toBeInTheDocument()
+  expect(screen.getByText('no')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Internal network' }))
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('1 of 5')).toBeInTheDocument()
+  expect(screen.getByText(/internal: true/)).toBeInTheDocument()
 })
