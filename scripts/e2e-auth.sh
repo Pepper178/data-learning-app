@@ -35,9 +35,13 @@ KEYCLOAK_ADMIN_USER=admin
 KEYCLOAK_ADMIN_PASSWORD=$(rnd)
 ENV
 fi
+# In-app account deletion needs the API's Keycloak client secret (added for older files).
+grep -q '^KC_API_ADMIN_SECRET=' "$ENV_FILE" ||
+  echo "KC_API_ADMIN_SECRET=$(openssl rand -hex 32)" >> "$ENV_FILE"
 
 "${COMPOSE[@]}" up -d --build --wait
 if $down; then trap '"${COMPOSE[@]}" down -v' EXIT; fi
+COMPOSE="${COMPOSE[*]}" ENV_FILE=$ENV_FILE deploy/keycloak/apply-realm.sh
 
 echo "== Keycloak admin through the edge network (expect 404)"
 edge_net=$(docker inspect learn-dev-caddy-1 --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' |

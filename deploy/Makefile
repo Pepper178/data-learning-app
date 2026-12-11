@@ -15,7 +15,7 @@ DEV := docker compose --env-file $(ENV_FILE) -f compose.yaml -f compose.build.ya
 SVC ?=
 TAG ?=
 
-.PHONY: up down logs ps update build backup restore dev-up dev-down db-init psql realm-export admin-url test-user
+.PHONY: up down logs ps update build backup restore dev-up dev-down db-init psql realm-export admin-url realm-apply test-user
 
 up:
 	$(COMPOSE) up -d --wait
@@ -77,6 +77,11 @@ realm-export:
 # this after every deploy; run it by hand only after `make up`.
 admin-url:
 	COMPOSE="$(COMPOSE)" keycloak/set-admin-url.sh
+
+# Login theme, in-app account deletion (client api-admin), admin events for realm `learn`.
+# `update` already runs this after every deploy.
+realm-apply:
+	COMPOSE="$(COMPOSE)" ENV_FILE=$(ENV_FILE) keycloak/apply-realm.sh
 
 # Dev only: a password user for the end-to-end tests (make test-user TEST_USER=e2e TEST_PASS=...).
 test-user:
