@@ -70,7 +70,7 @@ steps:
         - text: It uses Docker, which spreads work across hosts
           correct: false
           why: Docker runs containers on one host unless a cluster is added.
-        - text: It stores data in S3, which is always remote
+        - text: It stores data in S3, which is remote by design
           correct: false
           why: Here Silo runs on the same machine; locality is not the point.
         - text: It has more than one database in a single server
@@ -178,7 +178,7 @@ steps:
         - text: The network is secure, so encryption is skipped
           correct: false
           why: Security does not explain slow round trips.
-        - text: Topology never changes, so routes stay cached
+        - text: Topology is fixed, so routes stay cached forever
           correct: false
           why: Routes did not change; the queries are simply many.
 

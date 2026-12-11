@@ -42,6 +42,7 @@ import SparkWatermark from './spark-watermark'
 import SparkSkewSim from './spark-skew-sim'
 import DsRequestPath from './ds-request-path'
 import DsNameResolution from './ds-name-resolution'
+import DsCacheWarmup from './ds-cache-warmup'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -82,6 +83,7 @@ const real = [
   ['k8s-pod-debug', K8sPodDebug],
   ['ds-request-path', DsRequestPath],
   ['ds-name-resolution', DsNameResolution],
+  ['ds-cache-warmup', DsCacheWarmup],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -461,4 +463,21 @@ test('ds-name-resolution: the short name fails from a pod in another namespace',
   await user.click(screen.getByRole('radio', { name: 'silo' }))
   await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('the silo container’s IP')).toBeInTheDocument()
+})
+
+test('ds-cache-warmup: a share bigger than the cache never warms, more nodes fix it', async () => {
+  const user = userEvent.setup()
+  render(<DsCacheWarmup />)
+  await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('warm')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: '6 GB' }))
+  await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('cold')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: '3 CNs' }))
+  await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('warm')).toBeInTheDocument()
+  expect(screen.getByText('2 s')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Replace CNs' }))
+  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('cold')).toBeInTheDocument()
 })

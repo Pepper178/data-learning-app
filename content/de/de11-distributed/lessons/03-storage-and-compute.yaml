@@ -1,0 +1,292 @@
+id: de11-distributed/03-storage-and-compute
+title: Storage apart from compute
+minutes: 16
+source: { id: distributed-systems-4e, sections: ['2.3', '7.4'] }
+steps:
+  - part: learn
+    title: Shared-nothing or shared-data
+    body: |
+      In a **shared-nothing** engine each node stores part of the data on its own disk. Adding a
+      node means moving data to it, and losing a node means restoring its part.
+
+      In a **shared-data** engine all data lives in object storage, and compute nodes keep no
+      state that matters. The platform runs StarRocks this way:
+
+      ```properties
+      # fe.conf
+      run_mode = shared_data
+      ```
+
+      ```sql
+      CREATE STORAGE VOLUME def_volume TYPE = S3
+        LOCATIONS = ("s3://starrocks-data/");
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        The StarRocks compute node's disk fails overnight. The engine runs in shared-data mode.
+        What happens to the `orders` data it was serving?
+      hint: Where does the data live?
+      options:
+        - text: It is safe in object storage; a new node can serve it
+          correct: true
+          why: Compute nodes hold only a cache; the files are in S3.
+        - text: It is lost until restored from the nightly backup
+          correct: false
+          why: That is the shared-nothing case; here the node held no data.
+        - text: It moves to the frontend node until a CN returns
+          correct: false
+          why: The FE plans queries; it does not take over data or scans.
+        - text: It is rebuilt from the other nodes' replicas
+          correct: false
+          why: There are no per-node replicas; object storage is the copy.
+
+  - part: learn
+    title: What object storage is good at
+    body: |
+      Object storage keeps files durable and cheap, and reads them in parallel at high
+      throughput. Each request has high latency (tens of milliseconds), and objects are
+      replaced whole, never edited in place.
+
+      Table formats fit this: Iceberg writes new immutable files and a new metadata file on
+      every change. Many small requests are the weak spot, so engines read large files with
+      big ranged requests.
+
+      ```bash
+      mc ls silo/warehouse/marts/fct_orders/data/ | head -3
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A query on a table of 40,000 files of 200 KB each takes 90 s; the same rows as 80 files
+        of 100 MB take 6 s. Why?
+      hint: What does each object read cost?
+      options:
+        - text: Each object request has fixed latency, paid 40,000 times
+          correct: true
+          why: Per-request latency dominates when files are small and many.
+        - text: Small files are compressed worse, so there are more bytes
+          correct: false
+          why: Bytes are about the same; the request count differs by 500 times.
+        - text: Object storage throttles buckets with many files
+          correct: false
+          why: The slowdown comes from request latency, not a file-count limit.
+        - text: The engine caches large files and skips small ones
+          correct: false
+          why: Cache policy is not by file size; latency per request is the cause.
+
+  - part: learn
+    title: The catalog is the shared metadata service
+    body: |
+      If many engines share data, they must agree on what a table is right now. Polaris, an
+      Iceberg REST catalog, stores one pointer per table: its current metadata file.
+
+      ```sql
+      CREATE EXTERNAL CATALOG warehouse PROPERTIES (
+        "type" = "iceberg",
+        "iceberg.catalog.type" = "rest",
+        "iceberg.catalog.uri" =
+          "http://polaris:8181/api/catalog");
+      ```
+
+      StarRocks, Spark or a notebook can all use the same tables through it. The catalog is
+      small but critical: when it is down, nobody can find the current table version.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Polaris is down. All data files in Silo are fine. A dashboard on `marts.fct_orders`
+        fails. Why?
+      hint: How does StarRocks find the table's files?
+      options:
+        - text: It cannot ask which metadata file is current
+          correct: true
+          why: The catalog holds the pointer to the current table version.
+        - text: Polaris streams every data file to StarRocks
+          correct: false
+          why: StarRocks reads files from Silo directly; Polaris serves metadata.
+        - text: Polaris holds the single copy of the table schema
+          correct: false
+          why: The schema is in the metadata file in Silo; the pointer is missing.
+        - text: StarRocks needs Polaris to cache query results
+          correct: false
+          why: Result caching is not Polaris's job.
+
+  - part: learn
+    title: Caching hides the distance
+    body: |
+      A compute node keeps a **local disk cache** of the files it reads. The first run of a
+      query is **cold** and reads object storage; repeats are **warm**.
+
+      ```properties
+      # cn.conf: the cache directory
+      storage_root_path = ${STARROCKS_HOME}/storage
+      ```
+
+      Two traps. A scan larger than the cache evicts its own files with LRU, so it never gets
+      warm. And a cache on the node's own volume survives a restart, but a brand new node
+      starts cold.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A nightly report scans 30 GB on one compute node with a 20 GB cache. Every run takes the
+        same 60 s, never faster. What explains it?
+      hint: Picture LRU filling during one long scan.
+      options:
+        - text: The scan evicts its own files before they are reused
+          correct: true
+          why: With LRU, a scan bigger than the cache pushes out what the next run needs.
+        - text: Caches hold metadata files, not data files
+          correct: false
+          why: The node caches data files, but this scan does not fit.
+        - text: Object storage disables caching for large reads
+          correct: false
+          why: Caching is the engine's choice; the size is the problem.
+        - text: The cache is wiped at midnight before each run
+          correct: false
+          why: Nothing wipes it; the scan itself evicts the files.
+
+  - part: learn
+    title: Scaling compute without moving data
+    body: |
+      With shared data, adding compute is fast: register a node and it starts reading.
+
+      ```sql
+      ALTER SYSTEM ADD COMPUTE NODE "starrocks-cn-1:9050";
+      SHOW COMPUTE NODES;
+      ```
+
+      Each node scans a share of the files, so more nodes means more parallel reads and more
+      cache in total. You pay for compute only while it runs; storage grows alone.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Month-end dashboards are slow for two days. With shared-data StarRocks, what is the
+        cheapest fix that does not touch the data?
+      hint: Which part scales on its own?
+      options:
+        - text: Add compute nodes for the two days, then remove them
+          correct: true
+          why: Nodes read the same files; no data moves when they come or go.
+        - text: Copy hot tables to a second bucket for the two days
+          correct: false
+          why: The bottleneck is compute; copying data adds work and storage.
+        - text: Add storage nodes to Silo for more disk space
+          correct: false
+          why: Space is not the issue; query compute is.
+        - text: Rebalance tablets onto bigger nodes before month end
+          correct: false
+          why: Rebalancing data is a shared-nothing task; nothing needs to move here.
+
+  - part: see
+    title: Warm up a cache
+    body: >-
+      Run the same query four times. Change the cache size, the number of compute nodes, and
+      what happens to the nodes before run 3.
+    visual: ds-cache-warmup
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Analysts complain that the first dashboard each morning takes 40 s, and later ones take
+          5 s. The compute nodes are replaced every night by a node pool rotation. What do you do?
+        hint: What do new nodes start with?
+        options:
+          - text: Stop the rotation or warm the cache after it
+            correct: true
+            why: New nodes start cold; keep them or run the queries once before people do.
+          - text: Raise the cache size on every compute node
+            correct: false
+            why: A bigger empty cache is still empty on a new node.
+          - text: Move the hot tables into the frontend's memory
+            correct: false
+            why: The frontend plans queries; it does not serve table data.
+          - text: Compact the tables into fewer, larger files
+            correct: false
+            why: It helps a little, but the cold cache is the main cost.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After adding two compute nodes (now 3), the nightly 18 GB scan got about 10 times faster,
+          not 3 times. Each node has a 10 GB cache. Why so much more?
+        hint: Compare each node's share with its cache.
+        options:
+          - text: Each 6 GB share now fits its cache, so it runs warm
+            correct: true
+            why: One node's 18 GB never fit 10 GB; each 6 GB share does.
+          - text: The new nodes have faster disks than the first one
+            correct: false
+            why: Nothing says so; the share now fitting the cache explains it.
+          - text: Object storage gets faster when more nodes read it
+            correct: false
+            why: Parallel reads explain 3 times, not 10.
+          - text: The frontend skips planning when more nodes exist
+            correct: false
+            why: Planning time is the same; the cache is the difference.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A Spark job and StarRocks read the same Iceberg table `marts.fct_orders`. After Spark
+          writes, StarRocks shows the old rows for a while, then the new ones. What is likely?
+        hint: What does each engine ask the catalog, and when?
+        options:
+          - text: StarRocks cached the table's metadata for some time
+            correct: true
+            why: Engines may cache the catalog answer; a refresh picks up the new snapshot.
+          - text: Spark's files are still being copied between buckets
+            correct: false
+            why: Iceberg commits are atomic; files are in place before the commit.
+          - text: Polaris keeps two versions and serves them in turns
+            correct: false
+            why: The catalog has one current pointer per table.
+          - text: StarRocks reads new data after a one-hour delay
+            correct: false
+            why: There is no fixed delay; cached metadata explains it.
+
+      - level: 5
+        type: single
+        prompt: >-
+          The team debates moving StarRocks from shared-data on Silo to shared-nothing with local
+          SSDs. Queries would be faster when warm. What is the main cost of the change?
+        hint: What happens when a node is added or lost?
+        options:
+          - text: Scaling and recovery now move or restore data
+            correct: true
+            why: Data lives on nodes, so every change of nodes needs data movement.
+          - text: Iceberg tables can no longer be read at all
+            correct: false
+            why: External catalogs still work; the internal storage model changes.
+          - text: SQL queries need rewriting for local storage
+            correct: false
+            why: The SQL stays the same; operations change.
+          - text: Local SSDs cannot be cached by the engine
+            correct: false
+            why: Local data needs no cache; the cost is in node changes.
+
+  - part: recap
+    cards:
+      - title: Shared-data
+        items:
+          - Data in object storage; compute nodes are replaceable
+          - 'StarRocks: `run_mode = shared_data` + a storage volume'
+      - title: Object storage
+        items:
+          - Durable, cheap, parallel; high latency per request
+          - Few large files beat many small ones
+      - title: Catalog
+        items:
+          - One pointer per table to its current metadata
+          - All engines share tables through it; down = tables unreachable
+      - title: Cache
+        items:
+          - Cold first run, warm repeats
+          - Scan bigger than cache = no hits (LRU)
+          - Restart keeps a volume cache; new nodes start cold
