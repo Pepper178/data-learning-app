@@ -43,6 +43,7 @@ import SparkSkewSim from './spark-skew-sim'
 import DsRequestPath from './ds-request-path'
 import DsNameResolution from './ds-name-resolution'
 import DsCacheWarmup from './ds-cache-warmup'
+import DsReplicationLag from './ds-replication-lag'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -84,6 +85,7 @@ const real = [
   ['ds-request-path', DsRequestPath],
   ['ds-name-resolution', DsNameResolution],
   ['ds-cache-warmup', DsCacheWarmup],
+  ['ds-replication-lag', DsReplicationLag],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -480,4 +482,20 @@ test('ds-cache-warmup: a share bigger than the cache never warms, more nodes fix
   await user.click(screen.getByRole('radio', { name: 'Replace CNs' }))
   for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('cold')).toBeInTheDocument()
+})
+
+test('ds-replication-lag: async reads stale, remote_apply does not, sync blocks without a replica', async () => {
+  const user = userEvent.setup()
+  render(<DsReplicationLag />)
+  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('pending')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Sync (remote_apply)' }))
+  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('paid')).toBeInTheDocument()
+  expect(screen.getByText(/remote_apply;/)).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Replica down' }))
+  expect(screen.getByText('waits')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Async' }))
+  await user.click(screen.getByRole('radio', { name: 'Primary crashes' }))
+  expect(screen.getByText('yes')).toBeInTheDocument()
 })

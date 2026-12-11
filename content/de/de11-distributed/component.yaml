@@ -11,6 +11,7 @@ lessons:
   - de11-distributed/01-platform-architecture
   - de11-distributed/02-naming-and-routing
   - de11-distributed/03-storage-and-compute
+  - de11-distributed/04-replication-and-consistency
 outline:
   - id: de11-distributed/01-platform-architecture
     title: One platform, many processes
@@ -36,3 +37,11 @@ outline:
       - Describe the catalog's role as shared metadata
       - Predict cold and warm runs with a local cache, and scale compute
     visuals: [ds-cache-warmup]
+  - id: de11-distributed/04-replication-and-consistency
+    title: Replication and consistency
+    goals:
+      - Explain primary-backup replication and replication lag
+      - Choose between asynchronous and synchronous commits
+      - Keep read-your-writes and monotonic reads with replicas
+      - Find the bounds of eventual consistency on the platform
+    visuals: [ds-replication-lag]

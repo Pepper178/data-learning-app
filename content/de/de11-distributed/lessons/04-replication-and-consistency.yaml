@@ -1,0 +1,297 @@
+id: de11-distributed/04-replication-and-consistency
+title: Replication and consistency
+minutes: 18
+source: { id: distributed-systems-4e, sections: ['7.1', '7.2', '7.3', '7.5'] }
+steps:
+  - part: learn
+    title: Why replicate, and why this platform does not yet
+    body: |
+      Replicas keep a service up when a node fails and spread reads over more machines. The
+      cost is keeping copies in agreement.
+
+      The platform runs one Postgres for every service, with no replica:
+
+      ```yaml
+      # values/base/cnpg-cluster.yaml
+      cluster:
+        instances: 1
+        enablePDB: false # single instance
+      ```
+
+      It is one machine anyway, and nightly dumps cover data loss. The trade: a Postgres restart
+      stops Airflow, Polaris, Keycloak and Metabase together.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You upgrade the platform's Postgres to a new minor version, which restarts it. With
+        `instances: 1`, what do users see?
+      hint: Who else could serve?
+      options:
+        - text: Every service that uses Postgres stops during the restart
+          correct: true
+          why: With one instance there is nothing to fail over to.
+        - text: Reads continue from a hidden standby while it restarts
+          correct: false
+          why: One instance means no standby exists.
+        - text: Airflow stops; the other services run on cached data
+          correct: false
+          why: Polaris, Keycloak and Metabase also need Postgres to answer.
+        - text: Nothing, because CloudNativePG restarts in place instantly
+          correct: false
+          why: A restart takes seconds to minutes, and clients see errors.
+
+  - part: learn
+    title: One writer, many copies
+    body: |
+      Postgres replication is **primary-backup**: all writes go to one primary, which streams
+      its write-ahead log (WAL) to replicas. Replicas replay it in the same order.
+
+      Every replica sees changes in the same order (a sequential history), but each sees them
+      at its own time. A replica that is behind returns an **older** but never a mixed state.
+
+      ```sql
+      SELECT client_addr, replay_lag FROM pg_stat_replication;
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `pg_stat_replication` shows a `replay_lag` of 4 s on the replica. A report on it counts
+        paid `orders`. What can the report show?
+      hint: Same order, later time.
+      options:
+        - text: The paid count from about 4 seconds ago
+          correct: true
+          why: The replica shows an earlier consistent state of the primary.
+        - text: A mix of new rows and old rows from one table
+          correct: false
+          why: Replay keeps transactions whole and in order.
+        - text: Rows the primary had not committed yet
+          correct: false
+          why: Only committed WAL is replayed as visible data.
+        - text: An error until the lag drops back to zero
+          correct: false
+          why: Replicas answer reads while they lag.
+
+  - part: learn
+    title: Synchronous or asynchronous commit
+    body: |
+      With **asynchronous** replication a commit returns as soon as the primary has it. Fast,
+      but a crash can lose the last commits that had not left the primary.
+
+      With **synchronous** replication a commit waits for a replica:
+
+      ```yaml
+      spec:
+        instances: 2
+        postgresql:
+          synchronous: { method: any, number: 1 }
+      ```
+
+      By default the commit waits until the replica has the WAL **on disk** (no data lost), not
+      until it is **applied**. To read your write on the replica, use `remote_apply`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        With one synchronous replica, an app commits a payment and then reads it from the
+        replica. Sometimes the read misses it. `synchronous_commit` is `on`. Why?
+      hint: What exactly did the commit wait for?
+      options:
+        - text: '`on` waits for the WAL on disk, not for replay'
+          correct: true
+          why: The change is safe on the replica but may not be visible yet.
+        - text: The replica is asynchronous despite the setting
+          correct: false
+          why: It is synchronous; `on` simply does not wait for replay.
+        - text: The read went to the primary by mistake
+          correct: false
+          why: The primary would show the payment at once.
+        - text: Synchronous replication drops some transactions
+          correct: false
+          why: It loses none; visibility on the replica is delayed.
+
+  - part: learn
+    title: Consistency as the client sees it
+    body: |
+      Client-centric models describe what one client sees:
+
+      - **Read your writes**: after you write, you see it.
+      - **Monotonic reads**: you never see older data after newer data.
+
+      CloudNativePG offers Services per role: `platform-pg-rw` (primary), `platform-pg-ro`
+      (replicas) and `platform-pg-r` (any). Sending reads to `-ro` breaks read-your-writes;
+      alternating between replicas with different lag breaks monotonic reads.
+
+      ```bash
+      psql "host=platform-pg-ro dbname=app" -c "SELECT ..."
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A user saves a dashboard in Metabase, the page reloads, and the dashboard is gone; a
+        second reload shows it. Metabase reads from `platform-pg-ro`. Which guarantee broke?
+      hint: Whose write did the user fail to see?
+      options:
+        - text: Read your writes, as the read hit a lagging replica
+          correct: true
+          why: The user's own save was not yet on the replica that answered.
+        - text: Atomic commits, as the save was half written
+          correct: false
+          why: The save is whole; it just was not visible yet.
+        - text: Durability, as the save was lost and redone
+          correct: false
+          why: The second reload shows it; nothing was lost.
+        - text: Isolation, as another user's change hid it
+          correct: false
+          why: No other user is involved; the replica lagged.
+
+  - part: learn
+    title: Eventual consistency across the platform
+    body: |
+      Many parts of the platform converge **eventually**, on purpose:
+
+      ```yaml
+      GITSYNC_PERIOD: 30s       # DAGs: up to 30 s behind Git
+      ---
+      kind: ExternalSecret
+      spec:
+        refreshInterval: 1h     # secrets: up to 1 h behind Vault
+      ```
+
+      Eventual consistency is cheap and keeps working when the source is down. Know the bound:
+      a rotated password may take an hour to reach a pod, unless you force a refresh.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You rotate the Polaris database password in Vault at 10:00. At 10:20 Polaris still logs
+        `password authentication failed`. The ExternalSecret has `refreshInterval: 1h`. Why?
+      hint: How often does the Secret copy from Vault?
+      options:
+        - text: The Secret syncs from Vault up to an hour later
+          correct: true
+          why: The copy in Kubernetes converges on the next refresh, or a forced one.
+        - text: Vault rejects new passwords for the first hour
+          correct: false
+          why: Vault serves the new value at once; the copy lags.
+        - text: Polaris reads passwords from Git, not from Vault
+          correct: false
+          why: Passwords come from Vault through External Secrets.
+        - text: Postgres caches old passwords for each role
+          correct: false
+          why: Postgres checks the current password; the client sends the old one.
+
+  - part: see
+    title: Commit, read, fail
+    body: >-
+      Choose a commit mode and where the read goes, then add an event. Watch the commit time,
+      what the read returns, and whether a failover loses the update.
+    visual: ds-replication-lag
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          The team adds a replica to the platform's Postgres to survive node loss. Airflow must
+          not lose a task state it has reported as saved. Which setting do you choose?
+        hint: Which mode guarantees the replica has each commit?
+        options:
+          - text: A synchronous replica, so commits wait for its WAL
+            correct: true
+            why: A commit returns only once the replica has it, so failover keeps it.
+          - text: An async replica with a short `wal_sender_timeout`
+            correct: false
+            why: Timeouts detect dead links; async can still lose the last commits.
+          - text: Two async replicas, so one of them has the data
+            correct: false
+            why: Both may lag behind the primary when it crashes.
+          - text: Nightly dumps, which cover all saved task states
+            correct: false
+            why: A crash at 18:00 would lose the day since the dump.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After setting one synchronous replica, all writes hang for 10 minutes during that
+          replica's node maintenance. The primary is healthy. What caused it?
+        hint: What does a commit wait for now?
+        options:
+          - text: Commits wait for a synchronous replica that is down
+            correct: true
+            why: With one required replica and none available, no commit can finish.
+          - text: The primary switched to read-only for maintenance
+            correct: false
+            why: Nothing made the primary read-only; commits were waiting.
+          - text: WAL filled the disk while the replica was away
+            correct: false
+            why: That would fail writes, not make them all hang from the start.
+          - text: CloudNativePG paused the cluster during the drain
+            correct: false
+            why: The primary kept running; the synchronous wait blocked commits.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A dashboard sometimes shows 1,204 paid orders, then 1,198 on refresh, then 1,207.
+          Its connection uses `platform-pg-r`, which spreads reads across instances. Why?
+        hint: Two replicas, two lags.
+        options:
+          - text: Reads hit instances with different lag in turn
+            correct: true
+            why: Each instance is at its own point, so monotonic reads break.
+          - text: Orders are being refunded and paid again quickly
+            correct: false
+            why: The swings follow refreshes across instances, not business events.
+          - text: The query reads uncommitted rows on the primary
+            correct: false
+            why: Postgres never shows uncommitted rows to other sessions.
+          - text: Metabase caches results for random lengths of time
+            correct: false
+            why: The counts come from the database; the instances differ.
+
+      - level: 5
+        type: single
+        prompt: >-
+          The platform will grow to three nodes. For Postgres, the options are one instance with
+          nightly dumps, or three instances with one synchronous replica. Writes are small and
+          few. Which do you recommend?
+        hint: Weigh downtime and loss against write latency.
+        options:
+          - text: Three instances with one synchronous replica
+            correct: true
+            why: Node loss then costs a failover, not an outage or a day of data.
+          - text: One instance, as replicas make reads inconsistent
+            correct: false
+            why: Reads can stay on the primary; replicas mainly add failover.
+          - text: Three async instances, as sync is too slow for writes
+            correct: false
+            why: Writes are small and few, so a few ms per commit costs little.
+          - text: One instance, with dumps every hour instead of nightly
+            correct: false
+            why: It still loses up to an hour and is down during node loss.
+
+  - part: recap
+    cards:
+      - title: Primary-backup
+        items:
+          - One primary writes; replicas replay WAL in order
+          - A lagging replica shows an older consistent state
+      - title: Commit modes
+        items:
+          - 'async: fast, can lose the last commits on failover'
+          - 'sync `on`: no loss, replica read may be stale'
+          - '`remote_apply`: replica read sees the commit'
+          - A down sync replica blocks every commit
+      - title: Client view
+        items:
+          - '`-rw` primary, `-ro` replicas, `-r` any instance'
+          - Read your writes from the primary
+          - Stick to one instance for monotonic reads
+      - title: Eventual by design
+        items:
+          - git-sync 30 s, ExternalSecret refresh 1 h
+          - Know the bound; force a refresh when it matters

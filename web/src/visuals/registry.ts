@@ -229,6 +229,11 @@ export const registry = {
     description:
       "One StarRocks query scans 12 GB of fct_orders files in object storage and runs four times. Choose one or three compute nodes, the local cache per node (none, 6 GB or 24 GB) and what happens before run 3. The first run is cold and reads object storage; later runs are warm when each node's share fits its cache. With one node and a 6 GB cache the 12 GB scan evicts itself and never hits, while three nodes split it into 4 GB shares that fit. A restart keeps the cache, which is on a volume; replacing the nodes starts cold again. Example speeds: 0.5 GB/s from object storage and 2 GB/s from the cache per node.",
   },
+  'ds-replication-lag': {
+    title: 'Replicas, commit modes and stale reads',
+    description:
+      "An app marks order 1042 as paid on a Postgres primary with one streaming replica, then reads it back. Choose the commit mode (asynchronous, synchronous on, or synchronous with remote_apply), where the read goes, and an event. Asynchronous commits return in 2 ms but a replica read 100 ms later still shows pending, and a primary crash can lose the update. Synchronous on waits for the WAL to be on the replica's disk, so no update is lost, but a replica read can still be stale; remote_apply waits until the change is visible on the replica. With a synchronous replica down, every commit waits. The CloudNativePG cluster settings and the app's SQL follow the choices. Example times: 3 ms to send WAL, 800 ms replay lag.",
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
