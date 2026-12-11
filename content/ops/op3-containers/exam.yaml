@@ -1,0 +1,301 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      A Dockerfile has `ENV LOG_LEVEL=info` and `CMD ["python", "app.py"]` after its last
+      `COPY`. How many file-system layers do these two lines add?
+    hint: Which instructions change files?
+    options:
+      - text: None; ENV and CMD only change the image config
+        correct: true
+        why: RUN, COPY and ADD add layers; ENV and CMD are metadata.
+      - text: Two; every Dockerfile line adds one layer
+        correct: false
+        why: Config instructions add history entries, not file layers.
+      - text: One; ENV and CMD are merged into one layer
+        correct: false
+        why: Neither adds files, so there is nothing to merge.
+      - text: One; CMD adds a layer holding the start script
+        correct: false
+        why: CMD stores the command in the config; no file is written.
+
+  - level: 1
+    type: single
+    prompt: >-
+      `docker stop worker` returns after exactly 10 seconds every time. What is Docker doing in
+      those 10 seconds?
+    hint: Two signals.
+    options:
+      - text: Waiting for PID 1 to exit after SIGTERM, then sending SIGKILL
+        correct: true
+        why: 10 s is the default grace period before the SIGKILL.
+      - text: Saving the container's memory so a start can resume it
+        correct: false
+        why: Docker does not save memory; a start runs the process anew.
+      - text: Copying the writable layer to a volume before stopping
+        correct: false
+        why: The writable layer stays where it is until the container is removed.
+      - text: Waiting for the health check to fail before it stops
+        correct: false
+        why: Health checks play no part in docker stop.
+
+  - level: 1
+    type: single
+    prompt: >-
+      An image's Dockerfile has `EXPOSE 8080`. The container runs with no `-p`. Can a browser on
+      the host open `http://localhost:8080`?
+    hint: Does EXPOSE publish anything?
+    options:
+      - text: No; EXPOSE documents the port, and -p publishes it
+        correct: true
+        why: Without -p or ports, nothing listens on the host.
+      - text: Yes; EXPOSE publishes the port on every host interface
+        correct: false
+        why: EXPOSE does not publish; it is a note for people and tools.
+      - text: Yes, once the container has passed its first health check
+        correct: false
+        why: Health has nothing to do with publishing ports.
+      - text: No; port 8080 is blocked by Docker unless it runs as root
+        correct: false
+        why: Nothing blocks it; the port is simply not published.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A Python image installs dependencies with `RUN pip install -r requirements.txt` right
+      after `COPY . .`. Which change makes code edits rebuild in seconds?
+    hint: What does the install need?
+    options:
+      - text: Copy requirements.txt alone, install, then copy the rest
+        correct: true
+        why: The install then waits only on requirements.txt.
+      - text: Use pip install --no-cache-dir to skip the pip cache
+        correct: false
+        why: That shrinks the layer; the install still reruns each time.
+      - text: Put requirements.txt in .dockerignore to skip it
+        correct: false
+        why: The install would then fail with no file to read.
+      - text: Run the build with --pull so the base layer is fresh
+        correct: false
+        why: A fresh base invalidates more steps, not fewer.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A service needs files to survive `docker compose down` and `up`, and must not depend on a
+      folder layout on the host. Which storage?
+    hint: Managed by Docker, outlives the container.
+    options:
+      - text: A named volume declared in the compose file
+        correct: true
+        why: Docker manages its place; down keeps it, down -v deletes it.
+      - text: A bind mount to a folder next to the compose file
+        correct: false
+        why: It survives, but it depends on the host's folder layout.
+      - text: A tmpfs mount sized for the files the app keeps
+        correct: false
+        why: tmpfs is emptied whenever the container stops.
+      - text: The container's writable layer, as it is on disk
+        correct: false
+        why: down removes the container and its writable layer.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A Dockerfile ends with `USER app`. On Kubernetes with `runAsNonRoot: true`, the pod will
+      not start. What is the fix in the Dockerfile?
+    hint: What can the kubelet check?
+    options:
+      - text: Use a numeric user such as USER 10001
+        correct: true
+        why: The kubelet can only verify a numeric UID is not 0.
+      - text: Add the app user to the sudo group first
+        correct: false
+        why: Groups do not help the kubelet read the name.
+      - text: Move the USER line above the RUN lines
+        correct: false
+        why: The name is still not a number.
+      - text: Add EXPOSE 1024 so the user is allowed
+        correct: false
+        why: Ports have nothing to do with the user check.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A Node API in Compose takes 10 s to stop and logs nothing about closing connections. The
+      Dockerfile has `CMD npm start`. The code handles SIGTERM. What do you change?
+    hint: Who is PID 1, and who gets the signal?
+    options:
+      - text: 'CMD ["node", "server.js"], so node is PID 1 and gets SIGTERM'
+        correct: true
+        why: The shell form and npm sit between Docker and node; run node directly.
+      - text: 'stop_grace_period: 60s, so node has more time to close down'
+        correct: false
+        why: node never receives SIGTERM; a longer wait just ends later.
+      - text: 'restart: always, so the API returns right after each stop'
+        correct: false
+        why: It does not change how the old process stops.
+      - text: 'cap_drop: [ALL], so the container cannot ignore any signal'
+        correct: false
+        why: Capabilities do not decide who receives the signal.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Postgres and the API run in one Compose project. A laptop SQL client must reach Postgres;
+      nothing else on the office network may. Which setting?
+    hint: Which address does the laptop client use?
+    options:
+      - text: 'ports: ["127.0.0.1:5432:5432"] on the Postgres service'
+        correct: true
+        why: Only the laptop itself can connect; the API still uses the network.
+      - text: 'ports: ["5432:5432"] with a ufw rule denying port 5432'
+        correct: false
+        why: Docker's rules for published ports come before ufw's.
+      - text: 'expose: ["5432"] on the Postgres service for the laptop'
+        correct: false
+        why: expose publishes nothing on the host.
+      - text: 'network_mode: host on Postgres so the laptop shares it'
+        correct: false
+        why: Postgres would then listen on every laptop interface.
+
+  - level: 3
+    type: single
+    prompt: >-
+      You add `read_only: true` to an nginx container. It fails with
+      `mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file system)`. Fix?
+    hint: Give it exactly the writable places it needs.
+    options:
+      - text: Add tmpfs mounts for /var/cache/nginx and /var/run
+        correct: true
+        why: nginx gets scratch space; the rest stays read-only.
+      - text: Run nginx as root so it can write read-only paths
+        correct: false
+        why: Read-only applies to root as well.
+      - text: Drop read_only, since nginx must write its cache
+        correct: false
+        why: It needs two folders, not a writable root.
+      - text: Bind-mount the host's /var/cache into the container
+        correct: false
+        why: It shares a host folder with an internet-facing server.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A container exits with 137. `OOMKilled` is false. Logs show the shutdown handler started,
+      then stop mid-way. The app needs about 25 s to drain. What happened?
+    hint: The handler ran; then what?
+    options:
+      - text: The 10 s grace period ran out, and Docker sent SIGKILL
+        correct: true
+        why: Raise stop_grace_period above the drain time.
+      - text: The kernel killed it for going over its memory limit
+        correct: false
+        why: That would show OOMKilled true.
+      - text: The handler crashed and the app exited with code 137
+        correct: false
+        why: A crash gives the app's own code; 137 is SIGKILL.
+      - text: A health check failed, so Docker killed the container
+        correct: false
+        why: Docker never kills containers for failing health checks.
+
+  - level: 4
+    type: single
+    prompt: >-
+      After `docker compose down` and `up -d`, a Redis cache that used no `volumes:` entry is
+      empty, though it kept its data through many `up -d` updates. Redis's image declares
+      `VOLUME /data`. Explain.
+    hint: Recreate versus down.
+    options:
+      - text: Recreates reused its anonymous volume; after down, up made a new one
+        correct: true
+        why: The old anonymous volume is left dangling; use a named volume.
+      - text: down deletes all volumes, both named and anonymous ones
+        correct: false
+        why: Only down -v deletes volumes.
+      - text: Redis writes its data back into the image on each update
+        correct: false
+        why: Containers never write into their image.
+      - text: up -d keeps the old container, while down makes a new one
+        correct: false
+        why: up -d recreates changed containers too; volumes explain it.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A Dockerfile copies `.npmrc` with a token, runs `npm ci`, and deletes `.npmrc` in the same
+      `RUN`. The token is still found in the pushed image. How?
+    hint: Look at the COPY.
+    options:
+      - text: The COPY made its own layer, and that layer still has the file
+        correct: true
+        why: The RUN's delete hides it above; use a secret mount instead.
+      - text: npm writes the token into package-lock.json during install
+        correct: false
+        why: The lockfile holds versions and hashes, not tokens.
+      - text: The registry adds credentials from the pusher to the image
+        correct: false
+        why: A push uploads layers as built; it adds nothing.
+      - text: rm cannot delete files that a COPY step has brought in
+        correct: false
+        why: It deletes them in its own layer; the earlier layer remains.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Design the image for a Go API: build needs a private module token, the runtime must be
+      tiny, non-root, and pass `runAsNonRoot`. Which Dockerfile shape?
+    hint: Stages, mounts, USER.
+    options:
+      - text: Build stage with a secret mount; distroless final stage, USER 65532
+        correct: true
+        why: Token and toolchain stay out, and a numeric UID passes the check.
+      - text: One golang stage with the token as ARG and USER nonroot at the end
+        correct: false
+        why: The token is in history, and a named user fails runAsNonRoot.
+      - text: Build stage with the token in ENV; scratch final stage as root
+        correct: false
+        why: The final image runs as root and fails runAsNonRoot.
+      - text: One alpine stage that installs Go, builds, then removes Go again
+        correct: false
+        why: Go stays in an earlier layer, and the token question is open.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A log shipper needs container logs. The vendor's compose snippet mounts
+      `/var/run/docker.sock` and runs as root. What is the safest way to run it?
+    hint: Does it need the API at all?
+    options:
+      - text: Read the log files read-only from the host, with no socket at all
+        correct: true
+        why: Logs are files; reading them needs no Docker API and no host root.
+      - text: Keep the socket, but mount it read-only so no writes are possible
+        correct: false
+        why: A read-only mount does not make the API read-only.
+      - text: Keep the socket, but add cap_drop ALL to the shipper container
+        correct: false
+        why: The API does not check the caller's capabilities.
+      - text: Keep the socket, but run the shipper on an internal network
+        correct: false
+        why: The socket is a file, not network traffic; it still works.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A stack must survive a VM reboot, keep the database through updates and `down -v`, expose
+      only the proxy, and stop cleanly. Which set of settings covers all four?
+    hint: One setting per requirement.
+    options:
+      - text: unless-stopped, external volume, internal net, exec-form CMD
+        correct: true
+        why: Each setting covers one requirement, and none undoes another.
+      - text: always, named volume, user-defined net, shell-form CMD
+        correct: false
+        why: down -v deletes the volume, and the shell form blocks SIGTERM.
+      - text: on-failure, bind mount, published ports, init true
+        correct: false
+        why: on-failure skips clean exits, and every port is open.
+      - text: unless-stopped, tmpfs data, host network, exec-form CMD
+        correct: false
+        why: tmpfs loses the data, and host networking exposes all.
