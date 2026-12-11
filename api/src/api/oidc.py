@@ -60,9 +60,15 @@ class JwtVerifier:
         name = claims.get("name") or claims.get("preferred_username")
         email = claims.get("email")
         iat = claims.get("iat")
+        auth_time = claims.get("auth_time")
         return Claims(
             sub=sub,
             name=name if isinstance(name, str) else None,
             email=email if isinstance(email, str) else None,
             issued_at=datetime.fromtimestamp(iat, UTC) if isinstance(iat, int | float) else None,
+            auth_time=(
+                datetime.fromtimestamp(auth_time, UTC)
+                if isinstance(auth_time, int | float) and not isinstance(auth_time, bool)
+                else None
+            ),
         )

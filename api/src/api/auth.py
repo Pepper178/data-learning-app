@@ -32,6 +32,8 @@ class Claims:
     name: str | None = None
     email: str | None = None
     issued_at: datetime | None = None
+    #: When the user last really signed in (OIDC ``auth_time``), not when the token was renewed.
+    auth_time: datetime | None = None
 
 
 class InvalidTokenError(Exception):

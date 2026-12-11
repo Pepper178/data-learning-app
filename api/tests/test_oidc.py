@@ -145,6 +145,14 @@ BAD: dict[str, Callable[[Keys], str]] = {
 }
 
 
+def test_auth_time_is_read(keys: Keys, verify: JwtVerifier) -> None:
+    signed_in = int(time.time()) - 3600
+    c = verify(sign(keys, claims(auth_time=signed_in)))
+    assert c.auth_time is not None and int(c.auth_time.timestamp()) == signed_in
+    assert verify(sign(keys, claims())).auth_time is None
+    assert verify(sign(keys, claims(auth_time="soon"))).auth_time is None
+
+
 @pytest.mark.parametrize("case", list(BAD))
 def test_bad_tokens_are_rejected(keys: Keys, verify: JwtVerifier, case: str) -> None:
     with pytest.raises(InvalidTokenError):

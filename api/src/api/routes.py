@@ -1,5 +1,7 @@
 """Endpoints under /api. Every handler gets the user from ``CurrentUser`` only."""
 
+import logging
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -8,6 +10,7 @@ from sqlalchemy import select
 from api import service
 from api.auth import Claims, CurrentUser, DbSession, Now, current_claims, sub_hash
 from api.config import Settings
+from api.keycloak_admin import IdentityDeleter, IdentityError
 from api.models import ReviewItem
 from api.schemas import (
     AnswerIn,
@@ -20,6 +23,7 @@ from api.schemas import (
 )
 
 router = APIRouter(prefix="/api")
+log = logging.getLogger("api")
 
 
 def app_settings(request: Request) -> Settings:
@@ -28,6 +32,14 @@ def app_settings(request: Request) -> Settings:
 
 
 SettingsDep = Annotated[Settings, Depends(app_settings)]
+
+
+def identity_deleter(request: Request) -> IdentityDeleter | None:
+    identity: IdentityDeleter | None = request.app.state.identity
+    return identity
+
+
+IdentityDep = Annotated[IdentityDeleter | None, Depends(identity_deleter)]
 
 
 @router.get("/healthz")
@@ -56,8 +68,31 @@ def delete_me(
     claims: Annotated[Claims, Depends(current_claims)],
     session: DbSession,
     now: Now,
+    settings: SettingsDep,
+    identity: IdentityDep,
 ) -> Response:
-    """Deletes the account and all its data immediately. The web app then signs out."""
+    """Deletes the sign-in (Keycloak user), then the account and all its data, at once.
+
+    Needs a recent sign-in: an older one gets 403 ``reauth_required`` and the web app
+    checks with GitHub again. The Keycloak user goes first, so a failure there leaves
+    everything in place and the learner can simply try again.
+    """
+    fresh = timedelta(seconds=settings.delete_reauth_seconds)
+    if claims.auth_time is None or now - claims.auth_time > fresh:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="reauth_required")
+    if identity is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Account deletion is not available right now",
+        )
+    try:
+        identity.delete_user(claims.sub)
+    except IdentityError as exc:
+        log.warning("keycloak user delete failed", extra={"fields": {"reason": str(exc)}})
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The sign-in could not be deleted just now. Nothing was removed.",
+        ) from None
     service.delete_user(session, user, sub_hash(claims.sub), now)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
