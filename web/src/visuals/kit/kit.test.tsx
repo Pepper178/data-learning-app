@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
+import { CodePanel } from './CodePanel'
 import { Choice, Slider, Toggle } from './controls'
 import { StepPlayer } from './StepPlayer'
 
@@ -92,5 +93,28 @@ describe('controls', () => {
     render(<C />)
     await user.click(screen.getByRole('radio', { name: 'B' }))
     expect(screen.getByRole('radio', { name: 'B' })).toBeChecked()
+  })
+})
+
+describe('CodePanel', () => {
+  test('marks the current line with a marker, bold text and a note', () => {
+    const { container } = render(
+      <CodePanel label="compose.yml" lines={['services:', '  api:', '    image: x']} current={1} />,
+    )
+    expect(screen.getByText('compose.yml')).toBeInTheDocument()
+    const current = container.querySelectorAll('.is-current')
+    expect(current).toHaveLength(1)
+    expect(current[0]).toHaveTextContent(/▶\s*api: \(current line\)/)
+    expect(current[0]?.querySelector('strong')).toHaveTextContent('api:')
+    expect(container.querySelector('code')?.textContent).toContain('services:')
+  })
+
+  test('takes several current lines, or none', () => {
+    const { container, rerender } = render(
+      <CodePanel label="x" lines={['a', 'b', 'c']} current={[0, 2]} />,
+    )
+    expect(container.querySelectorAll('.is-current')).toHaveLength(2)
+    rerender(<CodePanel label="x" lines={['a', 'b', 'c']} />)
+    expect(container.querySelectorAll('.is-current')).toHaveLength(0)
   })
 })

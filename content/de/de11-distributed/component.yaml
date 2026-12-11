@@ -1,0 +1,20 @@
+id: de11-distributed
+title: Distributed data and system design
+order: 11
+source: distributed-systems-4e
+summary: >-
+  How a real open-source data platform is designed, one decision at a time: layers and one
+  entry point, names and routing, storage apart from compute, replication and consistency,
+  start-up order and coordination, failures and recovery, and identity and access. Each lesson
+  pairs a file from the platform's repositories with the distributed-systems theory behind it.
+lessons:
+  - de11-distributed/01-platform-architecture
+outline:
+  - id: de11-distributed/01-platform-architecture
+    title: One platform, many processes
+    goals:
+      - Explain why a platform on one machine is still a distributed system
+      - Weigh the design goals of sharing, transparency, openness and scalability
+      - Trace a request through the platform's layers and its one entry point
+      - Spot the fallacies of distributed computing in real failures
+    visuals: [ds-request-path]

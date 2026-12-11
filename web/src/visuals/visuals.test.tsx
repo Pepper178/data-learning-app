@@ -40,6 +40,7 @@ import SparkMemorySpill from './spark-memory-spill'
 import SparkSmallFiles from './spark-small-files'
 import SparkWatermark from './spark-watermark'
 import SparkSkewSim from './spark-skew-sim'
+import DsRequestPath from './ds-request-path'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -78,6 +79,7 @@ const real = [
   ['k8s-rolling-update', K8sRollingUpdate],
   ['k8s-network-policy', K8sNetworkPolicy],
   ['k8s-pod-debug', K8sPodDebug],
+  ['ds-request-path', DsRequestPath],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -429,4 +431,17 @@ test('k8s-network-policy: deny all, allow one, and DNS', async () => {
   expect(readout('connections allowed')).toBe('2 of 4')
   await user.click(screen.getByRole('button', { name: 'CNI enforces policies' }))
   expect(readout('connections allowed')).toBe('4 of 4')
+})
+
+test('ds-request-path: stopping silo breaks dashboards and dbt but not the Airflow UI', async () => {
+  const user = userEvent.setup()
+  render(<DsRequestPath />)
+  expect(screen.getByText('3 of 3')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'silo' }))
+  expect(screen.getByText('1 of 3')).toBeInTheDocument()
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('fails at hop 5')).toBeInTheDocument()
+  expect(screen.getByText(/current line/).closest('.is-current')).toHaveTextContent('silo:9000')
+  await user.click(screen.getByRole('radio', { name: 'Airflow UI' }))
+  expect(screen.getByText('works')).toBeInTheDocument()
 })

@@ -44,4 +44,5 @@ export const loaders = {
   'k8s-pod-debug': () => import('./k8s-pod-debug.tsx'),
   'spark-small-files': () => import('./spark-small-files.tsx'),
   'spark-watermark': () => import('./spark-watermark.tsx'),
+  'ds-request-path': () => import('./ds-request-path.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
