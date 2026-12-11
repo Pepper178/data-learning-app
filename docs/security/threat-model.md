@@ -137,7 +137,9 @@ confidential client, which the original plan ("confidential client: none") did n
 The owner accepted this trade-off.
 
 - **Client:** `api-admin` in realm `learn`, client credentials only (no browser flows), with
-  the realm-management role `manage-users` and nothing else. Created by
+  the realm-management role `manage-users` and nothing else. Full scope is off: its tokens
+  carry only that role, plus the `kc-admin-api` scope and audience that Keycloak 26.8.2+
+  requires for the admin REST API (other admin calls, such as listing clients, get 403). Created by
   `deploy/keycloak/apply-realm.sh` after each deploy; its secret is `KC_API_ADMIN_SECRET` in
   `deploy/.env` (never in Git, passed to Keycloak on stdin, given only to the `api` container).
 - **What a leaked secret allows:** in realm `learn` only, deleting users, reading their
