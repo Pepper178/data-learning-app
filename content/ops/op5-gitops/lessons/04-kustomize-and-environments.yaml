@@ -1,0 +1,333 @@
+id: op5-gitops/04-kustomize-and-environments
+title: Kustomize and environments
+minutes: 15
+source:
+  {
+    id: gitops-cookbook,
+    sections:
+      [
+        'ch. 4.1 Using Kustomize to Deploy Kubernetes Resources',
+        'ch. 4.4 Deploying to Multiple Environments',
+        'ch. 4.5 Generating ConfigMaps in Kustomize',
+        'ch. 7.3 Kustomize Integration',
+      ],
+  }
+steps:
+  - part: learn
+    title: A base and its overlays
+    body: |
+      Kustomize changes plain YAML without templates. A **base** holds the shared manifests; each
+      **overlay** points at the base and lists only what differs.
+
+      ```text
+      orders-api/
+        base/       deployment.yaml  kustomization.yaml
+        overlays/
+          dev/      kustomization.yaml
+          prod/     kustomization.yaml
+      ```
+
+      `kubectl kustomize overlays/prod` prints the result. Argo CD builds a folder the same way
+      whenever it finds a `kustomization.yaml` in it.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Dev and prod copies of `orders-api` differ only in replicas and image tag, yet each is a
+        full 80-line Deployment. Fixes keep reaching one copy only. What do you change?
+      hint: Where should the shared part live?
+      options:
+        - text: One base Deployment, and dev and prod overlays with the differences
+          correct: true
+          why: Shared lines live once; each overlay holds only what differs.
+        - text: One Deployment with an if statement for each environment
+          correct: false
+          why: Plain YAML has no if; that is what templates or overlays are for.
+        - text: Two branches, dev and prod, with the same Deployment file
+          correct: false
+          why: Fixes must then be merged across branches, the same problem again.
+        - text: A script that copies the dev file into prod before release
+          correct: false
+          why: It would also copy dev's replicas and tag into prod.
+
+  - part: learn
+    title: Patches change one field
+    body: |
+      A **patch** in an overlay changes fields of a base object. A JSON patch names its
+      `target` and the exact path:
+
+      ```yaml
+      # overlays/prod/kustomization.yaml
+      resources: [../../base]
+      namespace: orders
+      patches:
+        - target: {kind: Deployment, name: orders-api}
+          patch: |
+            - op: replace
+              path: /spec/replicas
+              value: 3
+      ```
+
+      A strategic merge patch is a partial object instead: the same `kind` and `name`, plus only
+      the fields to change.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `kubectl kustomize overlays/prod` still shows `replicas: 1`. The patch targets
+        `{kind: Deployment, name: order-api}`. What is wrong?
+      hint: Compare the target with the base object.
+      options:
+        - text: The target name is order-api, but the Deployment is orders-api
+          correct: true
+          why: A target that matches nothing leaves every object unchanged.
+        - text: JSON patches only work on Services and ConfigMaps, not on Deployments
+          correct: false
+          why: A patch can target any kind, Deployments included.
+        - text: The overlay must repeat the full Deployment for patches to apply
+          correct: false
+          why: Patches exist so the overlay does not repeat the object.
+        - text: Replicas can only be changed with kubectl scale after deploy
+          correct: false
+          why: Replicas is a normal field; a patch sets it.
+
+  - part: learn
+    title: Change the image in one line
+    body: |
+      The `images` field swaps an image's tag or digest everywhere it appears, without a patch:
+
+      ```yaml
+      images:
+        - name: ghcr.io/acme/orders-api
+          newTag: 8a1b0c2
+      ```
+
+      `name` must match the image name in the base. Release tooling then edits this one line,
+      for example with `kustomize edit set image ghcr.io/acme/orders-api:9f3c2e1`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The prod overlay sets `images: [{name: orders-api, newTag: 8a1b0c2}]`. The base uses
+        `ghcr.io/acme/orders-api:1.0.0`. Prod still runs `1.0.0`. Why?
+      hint: What does name have to match?
+      options:
+        - text: name must match the full image name, ghcr.io/acme/orders-api
+          correct: true
+          why: The override matches by image name; a short name matches nothing.
+        - text: newTag only works when the base uses the latest tag
+          correct: false
+          why: newTag replaces any tag, including 1.0.0.
+        - text: images applies only to the dev overlay, never to prod
+          correct: false
+          why: Every overlay may use images.
+        - text: Argo CD caches the base and ignores the overlay change
+          correct: false
+          why: The render itself is wrong; kubectl kustomize shows 1.0.0 too.
+
+  - part: learn
+    title: Config changes that roll the pods
+    body: |
+      Pods read environment variables once, at start. Change a plain ConfigMap and running pods
+      keep the old values. A **configMapGenerator** adds a hash of the data to the name and
+      updates every reference, so new data means a changed Deployment and a rollout:
+
+      ```yaml
+      configMapGenerator:
+        - name: orders-config
+          behavior: merge
+          literals: [LOG_LEVEL=warn]
+      # renders: name: orders-config-dfk4bdbtkk
+      ```
+
+      With `LOG_LEVEL=error` the same build gives `orders-config-68d5cgcdf4`. Helm charts get the
+      same effect with a checksum annotation on the pod template.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You changed `LOG_LEVEL` in a plain ConfigMap, and Argo CD synced it. An hour later the
+        `orders-api` pods still log at the old level. Why?
+      hint: When does a pod read its environment?
+      options:
+        - text: The pods read env at start, and nothing restarted them
+          correct: true
+          why: Use a generated ConfigMap or a checksum so the pods roll.
+        - text: Argo CD applies ConfigMaps last, about an hour after the rest
+          correct: false
+          why: The ConfigMap was synced; the pods never re-read it.
+        - text: ConfigMaps are cached by the kubelet for 24 hours
+          correct: false
+          why: Mounted files refresh in about a minute; env variables never do.
+        - text: The sync failed silently, so the old ConfigMap is still there
+          correct: false
+          why: The ConfigMap holds the new value; the pods do not.
+
+  - part: learn
+    title: Environments as folders, releases as pull requests
+    body: |
+      Keep one branch and one folder per environment. A **promotion** is a pull request that
+      copies the tag proven in staging into the prod overlay:
+
+      ```diff
+       images:
+         - name: ghcr.io/acme/orders-api
+      -    newTag: 8a1b0c2
+      +    newTag: 9f3c2e1
+      ```
+
+      Branches per environment drift apart: fixes need cherry-picks, and comparing environments
+      means comparing branches. With folders, `diff overlays/staging overlays/prod` shows the
+      difference.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Your team keeps `dev`, `staging` and `prod` branches. A hotfix merged to `prod` is
+        missing from `staging`, and the next release undoes it. What layout prevents this?
+      hint: How many copies of the base exist?
+      options:
+        - text: One main branch with an overlay folder for each environment
+          correct: true
+          why: One base serves every environment; promotion edits a folder.
+        - text: More branches, one for each service and environment
+          correct: false
+          why: More branches means more merges and more drift.
+        - text: A rule that every fix is merged to all three branches
+          correct: false
+          why: It relies on people never forgetting a cherry-pick.
+        - text: Lock the prod branch so hotfixes go through staging only
+          correct: false
+          why: It slows fixes and still keeps three diverging copies.
+
+  - part: see
+    title: Build an overlay
+    body: >-
+      Build the dev or prod overlay from the base, with a generated or a plain ConfigMap. Step
+      through the patch, the image override and the config, then change LOG_LEVEL.
+    visual: kustomize-overlays
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Staging has run `orders-api` tag `9f3c2e1` for a day without errors. You want it in
+          prod. CI built the image once. What does the promotion change?
+        hint: What differs between staging and prod?
+        options:
+          - text: The newTag line in overlays/prod, through a pull request
+            correct: true
+            why: The same image moves on; the PR records who promoted it and when.
+          - text: The base Deployment's image, so every environment gets it at once
+            correct: false
+            why: That skips the environments between and ships to all of them.
+          - text: A rebuild of the image with a prod tag from the release branch
+            correct: false
+            why: A rebuild is a new, untested artifact.
+          - text: The live Deployment, with kubectl set image during a quiet hour
+            correct: false
+            why: Git would still say 8a1b0c2, and the next sync undoes it.
+
+      - level: 3
+        type: single
+        prompt: >-
+          You must add `PAYMENTS_URL` for prod only. `orders-api` reads its settings from the
+          generated `orders-config`. Where does the line go?
+        hint: Which file differs per environment?
+        options:
+          - text: In the prod overlay's configMapGenerator, with behavior merge
+            correct: true
+            why: Merge adds the key to the base's literals for prod only.
+          - text: In the base configMapGenerator, guarded by an if on namespace
+            correct: false
+            why: Kustomize has no conditionals, and the base is shared.
+          - text: In a new ConfigMap in prod with the same name as the base one
+            correct: false
+            why: Two objects with one name clash; merge is the supported way.
+          - text: In the Deployment's env list in the base, with an empty value
+            correct: false
+            why: Every environment would get the key, with a wrong value.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After a sync with prune on, `orders-api` pods fail to start with
+          `configmap "orders-config-dfk4bdbtkk" not found`. A config change was just released.
+          The new pods are fine; old ones restarting are not. What happened?
+        hint: When did prune remove the old hashed ConfigMap?
+        options:
+          - text: Prune removed the old ConfigMap while old pods still used it
+            correct: true
+            why: Prune last, or keep old generated ConfigMaps until the rollout ends.
+          - text: The generator hash changes on every build, even without changes
+            correct: false
+            why: The hash depends on the data; the same data gives the same name.
+          - text: Kustomize forgot to update the reference in the Deployment
+            correct: false
+            why: New pods use the new name, so the reference was updated.
+          - text: The namespace changed, so the ConfigMap moved elsewhere
+            correct: false
+            why: The overlay's namespace did not change in this release.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `diff overlays/staging overlays/prod` shows only `newTag` and `replicas`. Yet prod
+          behaves differently: it has `LOG_LEVEL=warn`, staging `debug`. Where else can the
+          difference come from?
+        hint: What else does each overlay read?
+        options:
+          - text: A patch file or generator source that the prod overlay reads
+            correct: true
+            why: Overlays can point at extra files; diff the rendered output instead.
+          - text: Argo CD adds a default LOG_LEVEL to every prod namespace
+            correct: false
+            why: Argo CD applies what Git renders; it adds no settings.
+          - text: The base renders differently when the namespace is named prod
+            correct: false
+            why: A base renders the same whoever includes it.
+          - text: Kustomize randomises the literals that the base does not set
+            correct: false
+            why: Kustomize builds are deterministic.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A new team asks whether to deploy their service with a Helm chart or Kustomize. It is
+          their own app, with three environments that differ in a few fields. What do you advise?
+        hint: Which tool fits small differences on your own YAML?
+        options:
+          - text: Kustomize overlays, since small patches on plain YAML review well
+            correct: true
+            why: Charts suit packaging for others; overlays suit a few local differences.
+          - text: A Helm chart, since Argo CD cannot build Kustomize folders itself
+            correct: false
+            why: Argo CD builds any folder with a kustomization.yaml.
+          - text: A Helm chart, since Kustomize cannot change images per environment
+            correct: false
+            why: The images field does exactly that.
+          - text: Neither; three full copies are easier to read than either tool
+            correct: false
+            why: Copies drift apart, which overlays prevent.
+
+  - part: recap
+    cards:
+      - title: Layout
+        items:
+          - '`base/` shared, `overlays/<env>/` differences only'
+          - '`kubectl kustomize <dir>` to see the result'
+      - title: Changing things
+        items:
+          - '`patches` with a target, or a partial object'
+          - '`images` with the full image name and newTag or digest'
+      - title: Config
+        items:
+          - Env vars are read once, at pod start
+          - '`configMapGenerator` hashes the name, so pods roll'
+          - Prune old hashed ConfigMaps only after the rollout
+      - title: Environments
+        items:
+          - One branch, a folder per environment
+          - Promote by PR that copies a proven tag
+          - Diff rendered output, not just the overlay files

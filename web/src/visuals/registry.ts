@@ -294,6 +294,11 @@ export const registry = {
     description:
       'The orders-api chart gets values from its own values.yaml, then values/base, then values/dev, as listed in the Argo CD Application. Choose what the dev file sets: the image tag, a misspelled image.tags key, or an env list; and whether the dev file is listed first. Step through the layers and see the image tag, memory request and env variables after each one: later files win, maps merge key by key, lists are replaced whole, and a key the templates never read changes nothing.',
   },
+  'kustomize-overlays': {
+    title: 'Building an overlay from a base',
+    description:
+      'Build the dev or prod overlay of orders-api from a shared base, with the config as a configMapGenerator or a plain ConfigMap. Step through the base, the replicas patch, the image tag override and the config, then change LOG_LEVEL: a generated ConfigMap gets a new hashed name, so the Deployment changes and its pods roll; a plain ConfigMap changes in place and running pods keep the old value. The overlay line for each step is marked.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
