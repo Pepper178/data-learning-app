@@ -9,6 +9,7 @@ summary: >-
   pairs a file from the platform's repositories with the distributed-systems theory behind it.
 lessons:
   - de11-distributed/01-platform-architecture
+  - de11-distributed/02-naming-and-routing
 outline:
   - id: de11-distributed/01-platform-architecture
     title: One platform, many processes
@@ -18,3 +19,11 @@ outline:
       - Trace a request through the platform's layers and its one entry point
       - Spot the fallacies of distributed computing in real failures
     visuals: [ds-request-path]
+  - id: de11-distributed/02-naming-and-routing
+    title: Names, addresses and routing
+    goals:
+      - Tell names, addresses and identifiers apart
+      - Predict how cluster DNS completes a short name
+      - Keep the same names across the Compose and Kubernetes editions
+      - Route one public host to many services, from outside and inside
+    visuals: [ds-name-resolution]

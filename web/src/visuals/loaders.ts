@@ -45,4 +45,5 @@ export const loaders = {
   'spark-small-files': () => import('./spark-small-files.tsx'),
   'spark-watermark': () => import('./spark-watermark.tsx'),
   'ds-request-path': () => import('./ds-request-path.tsx'),
+  'ds-name-resolution': () => import('./ds-name-resolution.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>

@@ -1,0 +1,300 @@
+id: de11-distributed/02-naming-and-routing
+title: Names, addresses and routing
+minutes: 15
+source: { id: distributed-systems-4e, sections: ['6.1', '6.3'] }
+steps:
+  - part: learn
+    title: Names outlive addresses
+    body: |
+      A **name** refers to something (`silo`), an **address** is where it is reached now
+      (`10.43.18.7:9000`), and an **identifier** never changes or gets reused (a pod's UID).
+
+      Containers restart with new IPs, so clients must use names. A Kubernetes **Service**
+      gives a group of pods one stable name and virtual IP:
+
+      ```yaml
+      apiVersion: v1
+      kind: Service
+      metadata: { name: silo, namespace: storage }
+      spec:
+        selector: { app: silo }
+        ports: [{ port: 9000 }]
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A dbt profile has `host: 10.42.0.31`, the StarRocks pod IP. After a restart dbt fails
+        to connect. What should the profile use?
+      hint: What stays the same across restarts?
+      options:
+        - text: The Service name, which keeps pointing at the pod
+          correct: true
+          why: The Service name is stable while pod IPs change on every restart.
+        - text: The new pod IP, updated after each restart
+          correct: false
+          why: It breaks again on the next restart.
+        - text: The node IP, since nodes restart less often
+          correct: false
+          why: The node does not listen on the StarRocks port for clients.
+        - text: The pod UID, which never changes or gets reused
+          correct: false
+          why: A UID identifies the pod; it cannot be connected to.
+
+  - part: learn
+    title: Structured names in cluster DNS
+    body: |
+      DNS names are **structured**: each label narrows the search, right to left. In Kubernetes
+      a Service is `<service>.<namespace>.svc.cluster.local`.
+
+      Pods get a **search list** so short names work inside their own namespace:
+
+      ```text
+      search airflow.svc.cluster.local svc.cluster.local cluster.local
+      options ndots:5
+      ```
+
+      From namespace `airflow`, `silo` becomes `silo.airflow.svc.cluster.local`, which does not
+      exist. `silo.storage` works, because the second search entry completes it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An Airflow task in namespace `airflow` calls `http://polaris:8181` and fails with
+        `Name or service not known`. Polaris runs in namespace `polaris`. Why?
+      hint: Complete the short name with the pod's search list.
+      options:
+        - text: The search list completes it inside `airflow` only
+          correct: true
+          why: '`polaris.airflow.svc.cluster.local` does not exist; `polaris.polaris` would.'
+        - text: Polaris is down, so its DNS record was removed
+          correct: false
+          why: Service records stay while the Service exists, even with no ready pods.
+        - text: Port 8181 is blocked by the cluster firewall
+          correct: false
+          why: The error is a name lookup failure, before any connection.
+        - text: Cluster DNS answers only fully dotted names
+          correct: false
+          why: Short names work through the search list.
+
+  - part: learn
+    title: Names in Compose
+    body: |
+      Compose puts all services of a project on one network with an embedded DNS server.
+      The **service name** is the DNS name, and there are no namespaces:
+
+      ```yaml
+      services:
+        starrocks-fe:
+          hostname: starrocks-fe
+        airflow-scheduler:
+          environment:
+            DBT_STARROCKS_HOST: starrocks-fe
+      ```
+
+      The Compose edition keeps the same short names as the cluster where it can, so DAGs
+      and dbt profiles run unchanged: only host settings such as `DBT_STARROCKS_HOST` differ.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A dbt profile reads `host: "{{ env_var('DBT_STARROCKS_HOST') }}"`. Why does the same DAG
+        run on both editions of the platform?
+      hint: What does each edition set?
+      options:
+        - text: Each edition sets the variable to its own name
+          correct: true
+          why: Compose sets `starrocks-fe`; the cluster sets its Service name.
+        - text: Compose copies the cluster's DNS into containers
+          correct: false
+          why: Compose has its own DNS and no cluster names.
+        - text: dbt finds StarRocks by scanning the network
+          correct: false
+          why: dbt connects only to the host it is given.
+        - text: StarRocks registers itself in both editions' DNS
+          correct: false
+          why: Names come from Services and Compose, not from StarRocks.
+
+  - part: learn
+    title: One public name, one path per service
+    body: |
+      Outside, people use one host and a path per service. Traefik matches host and path
+      and forwards the request:
+
+      ```yaml
+      match: Host(`data.example.org`) && PathPrefix(`/metabase`)
+      middlewares: [{ name: strip-metabase }]
+      services: [{ name: metabase, port: 3000 }]
+      ```
+
+      An app that builds its own links must know its path. Airflow has a base URL setting,
+      so it keeps `/airflow`. Metabase gets the prefix stripped and is told its public URL in
+      `MB_SITE_URL`; otherwise its links point at `/` and break.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After moving Metabase behind `/metabase`, its login page loads but every link and
+        stylesheet points at `/app/...` and returns 404. What is missing?
+      hint: Who builds those links?
+      options:
+        - text: Metabase must be told its public URL with the path
+          correct: true
+          why: Its links follow the site URL; without the prefix they point at `/`.
+        - text: Traefik must forward `/app` to Metabase as well
+          correct: false
+          why: That would clash with other apps; the app should use its own path.
+        - text: Metabase needs its own public host name instead
+          correct: false
+          why: A path works once the app knows it; a new host is not required.
+        - text: The strip middleware must be removed from the route
+          correct: false
+          why: Metabase serves at `/`; the strip is right, the site URL is missing.
+
+  - part: learn
+    title: Calling the public name from inside
+    body: |
+      A pod that calls `https://data.example.org/polaris` would leave the cluster and come back
+      through the public IP, which often fails (hairpin traffic). The platform answers the
+      public name inside the cluster with Traefik's address instead:
+
+      ```yaml
+      # CoreDNS (k3s imports *.override)
+      rewrite name data.example.org traefik.ingress.svc.cluster.local
+      ```
+
+      Now links, OIDC issuers and tokens use one URL everywhere. In Compose, `data.localhost`
+      means the calling container itself, so containers use service names instead.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Airflow, signing users in through Keycloak, times out fetching
+        `https://data.example.org/auth/.../certs` from inside its pod. Browsers sign in fine.
+        What fixes it?
+      hint: Where does the pod's request for the public name go?
+      options:
+        - text: Resolve the public name to Traefik inside the cluster
+          correct: true
+          why: A DNS rewrite keeps the call inside, with the same URL and issuer.
+        - text: Change the issuer to Keycloak's internal Service name
+          correct: false
+          why: Tokens carry the public issuer; a different one fails validation.
+        - text: Open a firewall rule from the pod to the internet
+          correct: false
+          why: The call to the VM's own public IP is what fails; it should stay inside.
+        - text: Turn off certificate checks in Airflow's settings
+          correct: false
+          why: The problem is the route, not the certificate; and checks must stay on.
+
+  - part: see
+    title: Resolve one name from three places
+    body: >-
+      Pick a caller and a name, then step through the lookup. Compare the pod, the Compose
+      container and the laptop.
+    visual: ds-name-resolution
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          You move the Airflow DAG `dbt_olist` from the Compose edition to the cluster. It reads
+          files from `http://silo:9000`, and every task fails with a name lookup error. Silo runs
+          in namespace `storage`. What do you change?
+        hint: Which name works from namespace `airflow`?
+        options:
+          - text: Use `silo.storage`, set per edition in a connection
+            correct: true
+            why: The search list completes it to the Service; a connection keeps DAG code shared.
+          - text: Add `silo` to every pod's hosts file at start-up
+            correct: false
+            why: It hard-codes an IP that changes when Silo restarts.
+          - text: Move Airflow into namespace `storage` with Silo
+            correct: false
+            why: Namespaces separate access and policies; merging them loses that.
+          - text: Use the public URL so the DAG never needs a change
+            correct: false
+            why: It sends internal traffic through Traefik and its TLS for no reason.
+
+      - level: 4
+        type: single
+        prompt: >-
+          From a Compose container, `curl http://data.localhost/polaris/api/...` returns
+          `connection refused`. The same URL works in the laptop's browser. What is the cause?
+        hint: What does a `*.localhost` name mean inside a container?
+        options:
+          - text: '`*.localhost` is the container itself, not the host'
+            correct: true
+            why: Inside the container 127.0.0.1 is its own loopback, with nothing listening.
+          - text: Traefik refuses requests that come from containers
+            correct: false
+            why: Traefik never saw the request; it went to the container itself.
+          - text: Polaris accepts requests only through its own port
+            correct: false
+            why: The request did not reach Polaris on any port.
+          - text: Docker's DNS has no records for `.localhost` names
+            correct: false
+            why: The name resolves; it resolves to the wrong place.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A pod's lookups of `api.partner.example` take 400 ms each. DNS logs show NXDOMAIN
+          for three names ending in `cluster.local` before the real lookup. Why?
+        hint: Count the dots against `ndots`.
+        options:
+          - text: Under 5 dots, the search list is tried first
+            correct: true
+            why: Each search entry fails before the name is tried as written.
+          - text: CoreDNS forwards every lookup to the internet first
+            correct: false
+            why: The log shows cluster suffixes tried, which comes from the search list.
+          - text: The partner's DNS server is slow to answer
+            correct: false
+            why: The delay comes from the failed cluster lookups before it.
+          - text: The pod has no DNS cache, so it asks three times
+            correct: false
+            why: The three queries are for different names, not repeats.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A second app, a notebook server, should join the platform. Options: its own host
+          `notebooks.example.org` with a new certificate, or `/notebooks` on the existing host.
+          The app supports a base URL. Which do you choose?
+        hint: Weigh reuse against isolation.
+        options:
+          - text: The path, reusing TLS, DNS and sign-in on one host
+            correct: true
+            why: The app supports a base URL, so a path costs nothing and keeps one entry.
+          - text: The host, as paths always break single-page apps
+            correct: false
+            why: Apps with a base URL setting work on a path.
+          - text: The host, as browsers block cookies set on paths
+            correct: false
+            why: Apps on one host share it safely with path-scoped cookies and a base URL.
+          - text: The path, and strip it so the app needs no settings
+            correct: false
+            why: A stripped prefix breaks links unless the app knows its URL.
+
+  - part: recap
+    cards:
+      - title: Names
+        items:
+          - Name (stable) → address (changes) ; identifier (never reused)
+          - Use Service or Compose service names, never pod IPs
+      - title: Cluster DNS
+        items:
+          - '`<svc>.<ns>.svc.cluster.local`'
+          - Short names resolve in the caller's namespace
+          - '`ndots:5`: fewer dots = search list first'
+      - title: Compose DNS
+        items:
+          - Service name = DNS name; no namespaces
+          - '`*.localhost` = the container itself'
+      - title: Public routing
+        items:
+          - One host, one path per service, through Traefik
+          - Apps on a path need their base or site URL set
+          - Rewrite the public name to Traefik for calls from inside
