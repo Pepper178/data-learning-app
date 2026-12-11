@@ -1,0 +1,47 @@
+cards:
+  - title: CI gates
+    items:
+      - 'Cheap checks first; `needs:` skips jobs after a failure'
+      - 'Required checks on main; require up-to-date branches'
+      - 'Build once, tag with the commit SHA, promote that image'
+      - 'Pin actions by full commit SHA; `permissions: contents: read`'
+      - 'Pull delivery: CI opens a bump PR, no kubeconfig in CI'
+  - title: Argo CD basics
+    items:
+      - 'Application = Git source (repo, revision, path) + destination'
+      - 'Sync: Synced / OutOfSync. Health: Healthy / Progressing / Degraded / Missing'
+      - 'Synced + Degraded: Git holds the mistake; fix or revert it'
+      - 'Poll every 120 s + up to 60 s jitter; `argocd.argoproj.io/refresh=normal` to look now'
+      - 'Charts are rendered with `helm template`; `helm list` shows nothing'
+  - title: Sync policy
+    items:
+      - '`automated` applies new commits; each sync re-applies the whole app'
+      - '`selfHeal` undoes live edits; `prune` deletes what Git dropped; both off by default'
+      - '`Prune=false` annotation protects one object'
+      - 'One auto-sync try per commit; add `retry` with backoff'
+  - title: Helm values
+    items:
+      - 'chart values.yaml < `-f` files in order < `--set` / Argo CD parameters'
+      - 'Maps merge key by key; lists are replaced whole'
+      - 'Misspelled keys pass lint and render; diff the rendered output'
+      - 'Pin chart versions, vendor them, diff values.yaml on upgrade'
+  - title: Kustomize
+    items:
+      - '`base/` + `overlays/<env>/`; `kubectl kustomize <dir>`'
+      - '`patches` with a target; `images` with the full name and newTag'
+      - '`configMapGenerator` hashes the name, so config changes roll pods'
+      - 'One branch, a folder per environment, promote by pull request'
+  - title: App of apps, waves, hooks
+    items:
+      - 'Root app syncs a folder of Application files'
+      - 'Order: phase, wave, kind, name; next wave waits for health'
+      - 'Child Applications need a health check in argocd-cm'
+      - 'PreSync migrations, PostSync checks; hooks run on every sync'
+      - 'An app with only hooks never syncs'
+  - title: Secrets, images, rollback
+    items:
+      - 'base64 is not encryption: Sealed Secrets, SOPS or External Secrets'
+      - 'Rotated values arrive on refreshInterval; env needs a pod restart'
+      - 'Image Updater: git write-back, not argocd write-back'
+      - 'Roll back with `git revert` + refresh; kubectl undo gets healed away'
+      - '`argocd app rollback` needs auto-sync off; deny sync windows pause deploys'
