@@ -52,4 +52,5 @@ export const loaders = {
   'ds-rpo-timeline': () => import('./ds-rpo-timeline.tsx'),
   'ds-access-path': () => import('./ds-access-path.tsx'),
   'docker-layer-cache': () => import('./docker-layer-cache.tsx'),
+  'docker-multistage': () => import('./docker-multistage.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
