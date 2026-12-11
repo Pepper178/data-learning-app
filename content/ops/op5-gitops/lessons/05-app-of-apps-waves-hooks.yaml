@@ -65,7 +65,7 @@ steps:
       level: 1
       type: single
       prompt: >-
-        Postgres has wave `"20"` and Keycloak `"22"`. Keycloak crashes at start because the
+        Postgres and Keycloak are child apps of the root, with waves `"20"` and `"22"`. Keycloak crashes at start because the
         database is not ready. Where should you look first?
       hint: What does a wave wait for?
       options:
@@ -75,7 +75,7 @@ steps:
         - text: Whether the two wave numbers should be swapped round
           correct: false
           why: Lower waves go first; 20 before 22 is right.
-        - text: Whether waves only work for resources in one namespace
+        - text: Whether waves work for resources in one namespace
           correct: false
           why: Waves order a sync across namespaces too.
         - text: Whether the 2 s delay between the waves is too short
@@ -248,23 +248,23 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          After a node reboot, Vault is sealed. The root app shows waves up to 5 `Healthy`, and
-          External Secrets (10), Postgres (20) and Airflow (60) untouched. Nobody changed Git.
-          What is going on?
+          You bootstrap a rebuilt cluster. Vault stays sealed. The root app shows waves up to 5,
+          and External Secrets (10), Postgres (20) and Airflow (60) are not created yet. What is
+          going on?
         hint: What does wave 5 wait for?
         options:
           - text: Sealed Vault keeps wave 5 Progressing, so later waves wait
             correct: true
             why: Unseal Vault, the manual gate, and the waves continue.
-          - text: The later apps were pruned when Vault went down at reboot
+          - text: The later apps were pruned because Vault was not running
             correct: false
-            why: Prune follows Git, and Git did not change.
+            why: Prune follows Git, and Git still lists them.
           - text: The root's retry limit ran out, so Argo CD gave up for good
             correct: false
             why: The later apps were never tried; they are waiting their turn.
-          - text: Sync waves only run once, on the first install of a cluster
+          - text: Sync waves run once, on the first install of a cluster
             correct: false
-            why: Waves order every sync, including resyncs after a reboot.
+            why: Waves order every sync, including this first one.
 
       - level: 4
         type: single

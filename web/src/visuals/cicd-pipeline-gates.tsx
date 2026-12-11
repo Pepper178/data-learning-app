@@ -69,11 +69,11 @@ export default function CicdPipelineGates() {
               tone={done ? (r.merged && failing !== 'none' ? 'bad' : 'good') : 'neutral'}
             />
             <Readout
-              value={
-                done ? (r.prodTested === null ? 'no deploy' : r.prodTested ? 'yes' : 'no') : '…'
-              }
+              value={done ? r.prod : '…'}
               label="production runs the tested image"
-              tone={done ? (r.prodTested === false ? 'bad' : 'good') : 'neutral'}
+              tone={
+                done ? (r.prod === 'no' ? 'bad' : r.prod === 'yes' ? 'good' : 'neutral') : 'neutral'
+              }
             />
           </div>
         </>

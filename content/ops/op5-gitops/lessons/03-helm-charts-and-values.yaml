@@ -148,7 +148,7 @@ steps:
         - text: Vendor the pinned chart into the repo and check it against a lock file
           correct: true
           why: Renders work offline and every chart change is a reviewed diff.
-        - text: Point Argo CD at a mirror that always serves the newest chart
+        - text: Point Argo CD at a chart mirror that serves the newest version
           correct: false
           why: A mirror helps uptime, but newest still means unreviewed upgrades.
         - text: Set the chart version to a range so a fallback can be used
@@ -285,7 +285,7 @@ steps:
           - text: The base file, because Argo CD reads value files in reverse
             correct: false
             why: Value files apply in order; the parameter overrides both.
-          - text: The live tag, because Argo CD never changes a running image
+          - text: The live tag, because Argo CD leaves running images alone
             correct: false
             why: Argo CD changes images all the time; it applied the parameter.
           - text: The dev file, and the cluster is just waiting for its next poll
@@ -305,7 +305,7 @@ steps:
           - text: Accept the range, since chart authors follow semantic versioning
             correct: false
             why: Charts rename keys in minor versions too; a range hides that.
-          - text: Accept the range only for production, where fixes matter most
+          - text: Accept the range for production, where fixes matter most
             correct: false
             why: Production is where an unreviewed change hurts most.
           - text: Stop upgrading charts and patch the images by hand instead

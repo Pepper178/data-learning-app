@@ -81,13 +81,13 @@ steps:
         - text: The target name is order-api, but the Deployment is orders-api
           correct: true
           why: A target that matches nothing leaves every object unchanged.
-        - text: JSON patches only work on Services and ConfigMaps, not on Deployments
+        - text: JSON patches work on Services and ConfigMaps, not on Deployments
           correct: false
           why: A patch can target any kind, Deployments included.
         - text: The overlay must repeat the full Deployment for patches to apply
           correct: false
           why: Patches exist so the overlay does not repeat the object.
-        - text: Replicas can only be changed with kubectl scale after deploy
+        - text: Replicas are set with kubectl scale after each deploy
           correct: false
           why: Replicas is a normal field; a patch sets it.
 
@@ -115,10 +115,10 @@ steps:
         - text: name must match the full image name, ghcr.io/acme/orders-api
           correct: true
           why: The override matches by image name; a short name matches nothing.
-        - text: newTag only works when the base uses the latest tag
+        - text: newTag works when the base image uses the latest tag
           correct: false
           why: newTag replaces any tag, including 1.0.0.
-        - text: images applies only to the dev overlay, never to prod
+        - text: the images field applies to dev overlays, not to prod
           correct: false
           why: Every overlay may use images.
         - text: Argo CD caches the base and ignores the overlay change
@@ -196,7 +196,7 @@ steps:
         - text: A rule that every fix is merged to all three branches
           correct: false
           why: It relies on people never forgetting a cherry-pick.
-        - text: Lock the prod branch so hotfixes go through staging only
+        - text: Lock the prod branch so hotfixes go through staging first
           correct: false
           why: It slows fixes and still keeps three diverging copies.
 

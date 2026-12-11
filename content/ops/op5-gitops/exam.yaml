@@ -6,7 +6,7 @@ questions:
       reviewer asks for the commit SHA as the tag instead. What does that give you?
     hint: What does each tag point to over time?
     options:
-      - text: A tag that names one build and never moves to another
+      - text: A tag that names one build and is not reused for others
         correct: true
         why: Every environment can run, and roll back to, an exact build.
       - text: A smaller image, as SHA tags skip the image metadata
@@ -49,7 +49,7 @@ questions:
       - text: Three, because your values file is applied after the chart's
         correct: true
         why: Values files override chart defaults key by key.
-      - text: One, because chart defaults always take priority over files
+      - text: One, because chart defaults take priority over values files
         correct: false
         why: Defaults are the lowest layer.
       - text: Four, because Helm adds numbers that two layers both set
@@ -75,7 +75,7 @@ questions:
       - text: The runner ran out of disk space after the test job finished
         correct: false
         why: That would fail the jobs, not mark them skipped.
-      - text: Build and scan only run on main, never on pull requests
+      - text: Build and scan are set to run on main, not on pull requests
         correct: false
         why: Nothing in the case limits them to main.
 
@@ -92,7 +92,7 @@ questions:
       - text: Prune is off, so Argo CD agrees the Deployment is gone
         correct: false
         why: Prune deletes things missing from Git, not the reverse.
-      - text: Deleted objects can only be restored from a cluster backup
+      - text: Deleted objects come back from a cluster backup, not Git
         correct: false
         why: Argo CD can recreate it from Git with one sync.
       - text: The app needs a webhook to see changes made in the cluster
@@ -109,7 +109,7 @@ questions:
       - text: The Namespace, because kind orders resources within a wave
         correct: true
         why: Phase, then wave, then kind, then name.
-      - text: The Cluster, because custom resources always go first
+      - text: The Cluster, because custom resources go first in a wave
         correct: false
         why: Namespaces come first; custom resources come late.
       - text: Whichever name sorts first alphabetically, whatever the kind
@@ -205,7 +205,7 @@ questions:
     type: single
     prompt: >-
       After a merge at 10:00, `orders-api` is `Synced` to the new commit but `Progressing` for
-      20 minutes. `kubectl get pods` shows one new pod `Pending` and the old ones running. What
+      8 minutes. `kubectl get pods` shows one new pod `Pending` and the old ones running. What
       do you check?
     hint: Pending means the scheduler has not placed it.
     options:

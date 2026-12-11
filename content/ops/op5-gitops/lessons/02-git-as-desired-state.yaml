@@ -159,7 +159,7 @@ steps:
         - text: Self-heal is off, so it ignores objects that Git dropped
           correct: false
           why: Self-heal undoes live edits; deletion from Git is prune.
-        - text: Argo CD never deletes ConfigMaps, as pods might use them
+        - text: Argo CD keeps ConfigMaps by design, as pods might use them
           correct: false
           why: With prune on, any managed object removed from Git is deleted.
         - text: The poll has not run yet, since it runs once a day
@@ -178,8 +178,9 @@ steps:
         argocd.argoproj.io/refresh=normal --overwrite
       ```
 
-      Automated sync tries **once per commit**. If that sync fails, it does not try the same
-      commit again unless `syncPolicy.retry` is set. Push a fix, or sync by hand.
+      If an automated sync fails, it retries a few times by default (5 retries over about 2.5
+      minutes), then stops trying that commit. Set `syncPolicy.retry` for more. Push a fix, or
+      sync by hand.
     check:
       level: 2
       type: single
@@ -193,8 +194,8 @@ steps:
           why: Polls run every 120 s plus jitter unless a webhook or refresh triggers one.
         - text: The commit is broken, because auto-sync applies a commit within 5 s
           correct: false
-          why: 5 s is the self-heal delay for live changes, not the Git poll.
-        - text: Auto-sync only applies commits made on a branch called release
+          why: Self-heal reacts to live changes in seconds; commits wait for the poll.
+        - text: Auto-sync applies commits made on a branch called release
           correct: false
           why: It tracks targetRevision, here main.
         - text: The repository credentials expired, so the poll was rejected
@@ -277,11 +278,11 @@ steps:
         prompt: >-
           A sync of commit `9f3c2e1` failed on a webhook timeout. The webhook is back, but the
           app stays `OutOfSync` for an hour with no new attempt. Auto-sync is on. Why?
-        hint: How often does auto-sync try one commit?
+        hint: How long does auto-sync keep trying one commit?
         options:
-          - text: Auto-sync tries a commit once; without retry it waits
+          - text: Auto-sync gave up after its default retries and waits
             correct: true
-            why: Sync by hand, push a commit, or set syncPolicy.retry.
+            why: It retries for about 2.5 minutes, then waits; sync by hand or push a commit.
           - text: Argo CD pauses auto-sync for a day after a failure
             correct: false
             why: There is no such pause; a new commit is tried at once.
@@ -332,4 +333,4 @@ steps:
         items:
           - Poll every 120 s + up to 60 s jitter
           - '`argocd.argoproj.io/refresh=normal` to look now'
-          - One auto-sync try per commit unless `retry` is set
+          - A failed auto-sync retries briefly, then waits for a new commit
