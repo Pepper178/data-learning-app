@@ -41,6 +41,7 @@ import SparkSmallFiles from './spark-small-files'
 import SparkWatermark from './spark-watermark'
 import SparkSkewSim from './spark-skew-sim'
 import DsRequestPath from './ds-request-path'
+import DsNameResolution from './ds-name-resolution'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -80,6 +81,7 @@ const real = [
   ['k8s-network-policy', K8sNetworkPolicy],
   ['k8s-pod-debug', K8sPodDebug],
   ['ds-request-path', DsRequestPath],
+  ['ds-name-resolution', DsNameResolution],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -444,4 +446,19 @@ test('ds-request-path: stopping silo breaks dashboards and dbt but not the Airfl
   expect(screen.getByText(/current line/).closest('.is-current')).toHaveTextContent('silo:9000')
   await user.click(screen.getByRole('radio', { name: 'Airflow UI' }))
   expect(screen.getByText('works')).toBeInTheDocument()
+})
+
+test('ds-name-resolution: the short name fails from a pod in another namespace', async () => {
+  const user = userEvent.setup()
+  render(<DsNameResolution />)
+  for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('not found')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'silo.storage' }))
+  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('10.43.18.7 (ClusterIP)')).toBeInTheDocument()
+  expect(screen.getByText(/current line/).closest('.is-current')).toHaveTextContent('10.43.18.7')
+  await user.click(screen.getByRole('radio', { name: 'Compose container' }))
+  await user.click(screen.getByRole('radio', { name: 'silo' }))
+  await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('the silo container’s IP')).toBeInTheDocument()
 })
