@@ -1,6 +1,7 @@
 import { useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react'
 
 import { useAuth, type Auth } from '../auth/context'
+import { DeleteAccountDialog } from '../auth/DeleteAccountDialog'
 import { useProgress, useProgressState } from '../progress/context'
 import { useStats } from '../progress/hooks'
 import { localDay } from '../progress/time'
@@ -74,10 +75,15 @@ function SignedInSection({ auth }: { auth: Auth }) {
   const remove = async () => {
     setBusy(true)
     setError(undefined)
-    if (!(await auth.deleteAccount())) {
-      setBusy(false)
-      setError('The account could not be deleted just now. Nothing was removed; try again.')
-    }
+    const result = await auth.deleteAccount()
+    // On success the page re-renders signed out; this dialog goes with it.
+    if (result === 'deleted') return
+    setBusy(false)
+    setError(
+      result === 'cancelled'
+        ? 'GitHub was closed before it confirmed it is you. Nothing was removed.'
+        : 'The account could not be deleted just now. Nothing was removed; try again.',
+    )
   }
 
   return (
@@ -98,37 +104,30 @@ function SignedInSection({ auth }: { auth: Auth }) {
 
       <h2 className="section-title">Delete account</h2>
       <p>
-        Deletes your progress and account record from our server at once. Then the sign-in service
-        asks you to sign in again and confirm, and deletes your sign-in too. Progress kept in this
+        Deletes your progress, your account record and your sign-in, at once. Progress kept in this
         browser stays until you clear it.
       </p>
-      {confirming ? (
-        <div className="actions" role="group" aria-label="Confirm deletion">
-          <button
-            type="button"
-            className="btn btn--danger"
-            disabled={busy}
-            onClick={() => void remove()}
-          >
-            Yes, delete everything
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => setConfirming(false)}
-          >
-            Cancel
-          </button>
-        </div>
-      ) : (
-        <div className="actions">
-          <button type="button" className="btn" onClick={() => setConfirming(true)}>
-            Delete my account
-          </button>
-        </div>
-      )}
-      {error && (
+      <div className="actions">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setError(undefined)
+            setConfirming(true)
+          }}
+        >
+          Delete my account…
+        </button>
+      </div>
+      <DeleteAccountDialog
+        open={confirming}
+        busy={busy}
+        {...(error && confirming ? { error } : {})}
+        onConfirm={() => void remove()}
+        onExport={() => void exportAll()}
+        onClose={() => setConfirming(false)}
+      />
+      {error && !confirming && (
         <p className="no" role="alert">
           {error}
         </p>

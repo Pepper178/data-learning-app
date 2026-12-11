@@ -6,12 +6,13 @@ import { ProgressContext } from '../progress/context'
 import { RemoteProgress } from '../progress/remote'
 import type { ProgressStore } from '../progress/store'
 import { ApiClient, type TokenSource } from './api'
-import { AuthContext, type Account, type Auth } from './context'
+import { AuthContext, type Account, type Auth, type DeleteResult } from './context'
 import { rememberSignedIn, signInParams, userManager, wasSignedIn } from './oidc'
 import { SignInDialog } from './SignInDialog'
 
 const DECLINED_PREFIX = 'dla.importDeclined.'
-const DELETED_KEY = 'dla.accountDeleted'
+/** The API wants a sign-in at most 10 minutes old to delete; re-check a little earlier. */
+const REAUTH_AFTER_SECONDS = 8 * 60
 
 function accountOf(user: User): Account {
   const p = user.profile
@@ -62,12 +63,7 @@ export function AuthProvider({ local, catalog, children }: Props) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [popupBusy, setPopupBusy] = useState(false)
   const [popupError, setPopupError] = useState<string | undefined>()
-  const [deleted] = useState(() => {
-    const s = storage('sessionStorage')
-    const flag = s?.getItem(DELETED_KEY) === '1'
-    if (flag) attempt(() => s?.removeItem(DELETED_KEY))
-    return flag
-  })
+  const [deleted, setDeleted] = useState(false)
 
   const signedOut = useCallback(() => {
     rememberSignedIn(false)
@@ -150,21 +146,45 @@ export function AuthProvider({ local, catalog, children }: Props) {
         const um = await userManager()
         await um.signoutRedirect()
       },
-      deleteAccount: async () => {
-        if (!api || !remote) return false
-        const res = await api.request('DELETE', '/me')
-        if (res.status !== 204) return false
+      deleteAccount: async (): Promise<DeleteResult> => {
+        if (!api || !remote || !sub) return 'failed'
+        const um = await userManager()
+        // Ask Keycloak for a new sign-in (max_age 0). With GitHub still signed in, the
+        // popup usually closes by itself. The account must stay the same one.
+        const confirmIdentity = async (): Promise<DeleteResult | undefined> => {
+          try {
+            const user = await um.signinPopup({ max_age: 0, extraQueryParams: signInParams() })
+            if (user.profile.sub !== sub) {
+              setAccount(accountOf(user))
+              return 'failed'
+            }
+            return undefined
+          } catch (e) {
+            const message = e instanceof Error ? e.message : ''
+            return /closed/i.test(message) ? 'cancelled' : 'failed'
+          }
+        }
+        const current = await um.getUser()
+        const authTime = current?.profile.auth_time
+        if (typeof authTime !== 'number' || Date.now() / 1000 - authTime > REAUTH_AFTER_SECONDS) {
+          const stop = await confirmIdentity()
+          if (stop) return stop
+        }
+        let res = await api.request('DELETE', '/me')
+        if (res.status === 403) {
+          const stop = await confirmIdentity()
+          if (stop) return stop
+          res = await api.request('DELETE', '/me')
+        }
+        if (res.status !== 204) return 'failed'
         remote.stop()
         remote.discardOutbox()
         rememberSignedIn(false)
-        attempt(() => storage('sessionStorage')?.setItem(DELETED_KEY, '1'))
-        const um = await userManager()
         await um.removeUser()
-        await um.signinRedirect({
-          state: '/account',
-          extraQueryParams: { kc_action: 'delete_account' },
-        })
-        return true
+        setImportOffer(false)
+        setAccount(undefined)
+        setDeleted(true)
+        return 'deleted'
       },
       keepLocalProgress: async () => {
         if (!api || !remote) return false

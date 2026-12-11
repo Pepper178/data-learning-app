@@ -19,6 +19,11 @@ export function AccountNotice() {
       <div className="notice notice--offer" role="status">
         <p className="wrap">
           Your account was deleted. Progress kept in this browser is still here until you clear it.
+          To remove the app from your GitHub account too, open{' '}
+          <a href="https://github.com/settings/applications" rel="noreferrer" target="_blank">
+            GitHub’s authorized apps
+          </a>
+          .
         </p>
       </div>
     )
