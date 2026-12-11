@@ -53,6 +53,7 @@ import DockerStopSignals from './docker-stop-signals'
 import DockerNetworkReach from './docker-network-reach'
 import DockerStorageLifecycle from './docker-storage-lifecycle'
 import DockerHardening from './docker-hardening'
+import CicdPipelineGates from './cicd-pipeline-gates'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -104,6 +105,7 @@ const real = [
   ['docker-network-reach', DockerNetworkReach],
   ['docker-storage-lifecycle', DockerStorageLifecycle],
   ['docker-hardening', DockerHardening],
+  ['cicd-pipeline-gates', CicdPipelineGates],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -667,4 +669,21 @@ test('docker-hardening: a root container with the socket loses the host; hardeni
   for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('0 of 5')).toBeInTheDocument()
   expect(screen.getByText('no')).toBeInTheDocument()
+})
+
+test('cicd-pipeline-gates: a red test merges without required checks; build once keeps prod on the tested image', async () => {
+  const user = userEvent.setup()
+  render(<CicdPipelineGates />)
+  for (let i = 0; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('merged')).toBeInTheDocument()
+  expect(screen.getByText('no')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Required checks' }))
+  for (let i = 0; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('blocked')).toBeInTheDocument()
+  expect(screen.getByText('no deploy')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Nothing' }))
+  await user.click(screen.getByRole('button', { name: 'Build once' }))
+  for (let i = 0; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('yes')).toBeInTheDocument()
+  expect(screen.getByText('prod: deployed')).toBeInTheDocument()
 })
