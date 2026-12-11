@@ -47,6 +47,7 @@ import DsReplicationLag from './ds-replication-lag'
 import DsStartupOrder from './ds-startup-order'
 import DsRpoTimeline from './ds-rpo-timeline'
 import DsAccessPath from './ds-access-path'
+import DockerLayerCache from './docker-layer-cache'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -92,6 +93,7 @@ const real = [
   ['ds-startup-order', DsStartupOrder],
   ['ds-rpo-timeline', DsRpoTimeline],
   ['ds-access-path', DsAccessPath],
+  ['docker-layer-cache', DockerLayerCache],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -552,4 +554,19 @@ test('ds-access-path: analysts cannot read marts, leavers cannot log in, dbt can
   await user.click(screen.getByRole('radio', { name: 'Write marts' }))
   for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('allowed')).toBeInTheDocument()
+})
+
+test('docker-layer-cache: a code change reinstalls packages only when everything is copied first', async () => {
+  const user = userEvent.setup()
+  render(<DockerLayerCache />)
+  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('47.3 s')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Dependencies first' }))
+  for (let i = 0; i < 7; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('2.2 s')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'README.md' }))
+  for (let i = 0; i < 7; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('none, all cached')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Base image tag' }))
+  expect(screen.getByText(/python:3\.12\.17-slim/)).toBeInTheDocument()
 })

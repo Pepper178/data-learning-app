@@ -51,4 +51,5 @@ export const loaders = {
   'ds-startup-order': () => import('./ds-startup-order.tsx'),
   'ds-rpo-timeline': () => import('./ds-rpo-timeline.tsx'),
   'ds-access-path': () => import('./ds-access-path.tsx'),
+  'docker-layer-cache': () => import('./docker-layer-cache.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>

@@ -249,6 +249,11 @@ export const registry = {
     description:
       'An analyst, a data engineer, the dbt service account, the Metabase account or a person who has left tries to read the rpt layer, read the marts layer or write to marts in StarRocks. Each request passes three checks in turn: a TLS connection, a login (people against LDAP, services with their own account), and Ranger policies that only allow. Analysts and Metabase may read cube and rpt; data engineers may read everything but not write; dbt may read and write the warehouse; a leaver fails at login. The matching policy line, or the no-match rule, is highlighted.',
   },
+  'docker-layer-cache': {
+    title: 'Which layers a rebuild reuses',
+    description:
+      'Pick a Dockerfile order and what changed since the last build. The build walks the instructions: unchanged steps are CACHED until the first one whose input changed, and every step after it runs again. The Dockerfile beside it marks the current instruction.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

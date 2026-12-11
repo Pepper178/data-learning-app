@@ -1,0 +1,352 @@
+id: op3-containers/01-images-and-layers
+title: Images, layers and the build cache
+minutes: 16
+source:
+  {
+    id: intro-docker,
+    sections: ['Docker Images', 'Writing a Dockerfile', 'Building Images with BuildKit and Buildx'],
+  }
+steps:
+  - part: learn
+    title: An image is layers plus a config
+    body: |
+      An image is a stack of **read-only layers** and a small **config** (command, user,
+      environment, ports). `RUN`, `COPY` and `ADD` add file-system layers; `CMD`, `ENV`, `USER`
+      and the like change only the config. Layers are stored by content hash, so two images on
+      the same base share it on disk and pull it once.
+
+      ```console
+      $ docker image history learn-api:local --format '{{.Size}}\t{{.CreatedBy}}'
+      0B      CMD ["uvicorn" "api.main:app" ...]
+      0B      USER 10001
+      41.2MB  COPY /app/.venv /app/.venv
+      ```
+
+      A **container** is the image plus one thin **writable layer** on top. Many containers can
+      run from one image; each writes only to its own layer.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Ten containers run from the same 400 MB image on one host. Roughly how much disk do the
+        image layers take?
+      hint: Who owns the read-only layers?
+      options:
+        - text: About 400 MB, shared by all ten containers
+          correct: true
+          why: The read-only layers are stored once; each container adds only its own small writable layer.
+        - text: About 4 GB, one full copy for each container
+          correct: false
+          why: Containers do not copy the image; they share its read-only layers.
+        - text: Nothing until a container writes its first file
+          correct: false
+          why: The layers are on disk as soon as the image is pulled.
+        - text: About 400 MB per container that has a volume
+          correct: false
+          why: Volumes are separate storage; they do not copy image layers.
+
+  - part: learn
+    title: Tags move, digests do not
+    body: |
+      A **tag** such as `python:3.12.16-slim` is a name that the publisher can point at a new
+      build, and official images are rebuilt under the same tag for security fixes. A **digest**
+      names exact content and never changes:
+
+      ```dockerfile
+      FROM python:3.12.16-slim
+      # or, byte for byte the same on every build:
+      FROM python:3.12.16-slim@sha256:<digest>
+      ```
+
+      This app pins exact tags (never `latest`) and rebuilds often to pick up fixes. Pin a
+      digest when you need the same bytes everywhere, and let a bot such as Dependabot move it.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Two builds a month apart use `FROM python:3.12.16-slim`, with no other change. A scanner
+        finds fewer CVEs in the second image. How can that be?
+      hint: Can a tag point somewhere new?
+      options:
+        - text: The publisher rebuilt the same tag with security fixes
+          correct: true
+          why: Official images refresh their tags; only a digest pins the exact bytes.
+        - text: The scanner skips CVEs it has already reported once
+          correct: false
+          why: A scanner reports what is in the image each time it runs.
+        - text: Docker removes vulnerable files from layers when pulling
+          correct: false
+          why: A pull downloads layers as they are; it never edits them.
+        - text: The patch number in the tag rises when a CVE is fixed
+          correct: false
+          why: The tag text stayed `3.12.16-slim`; its content changed.
+
+  - part: learn
+    title: How the build cache decides
+    body: |
+      BuildKit checks each instruction against its cache. A step is reused only if it **and
+      every step before it** are unchanged:
+
+      - `COPY` and `ADD` compare a checksum of the **file contents** (not timestamps).
+      - `RUN` compares the **command text** only. `RUN apt-get update` is reused even when the
+        package index online has moved on.
+
+      Once one step misses, every later step runs again, even if its own input is the same.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Dockerfile has `RUN apt-get update && apt-get install -y curl` near the top. Months
+        later a rebuild still installs an old curl, though a newer one is out. Why?
+      hint: What does the cache compare for RUN?
+      options:
+        - text: The RUN text is unchanged, so its cached layer is reused
+          correct: true
+          why: RUN is matched by command text; build with `--no-cache` or `--pull` to refresh it.
+        - text: The apt mirror keeps serving the old version to Docker
+          correct: false
+          why: The step never reached the mirror; the layer came from cache.
+        - text: curl is pinned by the base image and cannot be upgraded
+          correct: false
+          why: apt would install the newer version if the step ran.
+        - text: BuildKit compares file times, and those stayed the same
+          correct: false
+          why: BuildKit uses file checksums for COPY and the text for RUN.
+
+  - part: learn
+    title: Order steps from stable to busy
+    body: |
+      Put what changes least at the top and your code at the bottom. Copy the dependency
+      manifest first, install, then copy the code. This is the API's own build stage:
+
+      ```dockerfile
+      COPY pyproject.toml uv.lock ./
+      RUN uv sync --frozen --no-dev --no-install-project
+      COPY src ./src
+      RUN uv sync --frozen --no-dev
+      ```
+
+      A code change now reuses the 45 s package install. The same idea works with
+      `package.json` and `pnpm-lock.yaml` before `pnpm install`, or `go.mod` before
+      `go mod download`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Node image starts with `COPY . .` then `RUN npm ci`. Every one-line code fix takes
+        four minutes to build. What fixes it?
+      hint: Which input does `npm ci` need?
+      options:
+        - text: Copy package.json and the lockfile, run npm ci, then copy the code
+          correct: true
+          why: The install then depends only on the manifest and stays cached for code changes.
+        - text: Swap npm ci for npm install so the build can reuse node_modules
+          correct: false
+          why: The install still follows `COPY . .`, so any code change reruns it.
+        - text: Add --no-cache to the build so it skips the slow cache lookups
+          correct: false
+          why: That turns the cache off; every step would run every time.
+        - text: Move the RUN npm ci line above the FROM line in the Dockerfile
+          correct: false
+          why: Nothing runs before FROM; the install needs the base image.
+
+  - part: learn
+    title: The build context and .dockerignore
+    body: |
+      `docker build .` sends the **build context**, the whole folder, to the builder, and
+      `COPY . .` puts all of it in a layer. That includes `.git`, `node_modules`, test data and
+      any `.env` file with real passwords. A `.dockerignore` keeps them out:
+
+      ```text
+      .git
+      node_modules
+      .env
+      *.pdf
+      ```
+
+      A smaller context builds faster, and it keeps unrelated edits (a README, a test) from
+      breaking the cache of `COPY . .`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After `COPY . .`, a teammate finds the production `.env` inside a pushed image. The
+        repo's `.gitignore` lists `.env`. Why did it get in?
+      hint: Does the builder read `.gitignore`?
+      options:
+        - text: Docker reads .dockerignore, not .gitignore, for the build context
+          correct: true
+          why: The file was on disk in the context folder, so COPY took it.
+        - text: The registry adds the local environment file when pushing
+          correct: false
+          why: A push uploads the built layers; it adds nothing.
+        - text: Docker copies .env by default so Compose can read its variables
+          correct: false
+          why: Compose reads `.env` on the host; the image does not need it.
+        - text: .gitignore takes effect once a commit has been pushed
+          correct: false
+          why: Git uses it at once; Docker does not use it at all.
+
+  - part: learn
+    title: Deleting a file does not remove it
+    body: |
+      Each layer is kept as it was built. A file copied in one step and deleted in a later one
+      is hidden, but it is still in the earlier layer, and anyone who pulls the image can
+      extract it:
+
+      ```dockerfile
+      COPY id_deploy /root/.ssh/id_deploy   # stays in this layer
+      RUN git clone git@host:repo.git && rm /root/.ssh/id_deploy
+      ```
+
+      Build arguments and `ENV` values are visible in `docker image history` and
+      `docker inspect` too. Pass secrets with a build secret mount (next lesson), and keep
+      build-only files in a stage that never ships.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Dockerfile copies a 2 GB data file, uses it, then runs `rm` on it in the next step.
+        The image is still 2 GB larger than expected. Why?
+      hint: Can a later layer shrink an earlier one?
+      options:
+        - text: The file stays in its own layer; the rm only hides it above
+          correct: true
+          why: Use and delete it in one RUN, or use it in a build stage that does not ship.
+        - text: rm does not work inside a Dockerfile during the build
+          correct: false
+          why: It runs; it just adds a layer that marks the file as deleted.
+        - text: Docker keeps a backup of every deleted file for undo
+          correct: false
+          why: There is no undo; the original layer is simply still part of the image.
+        - text: The size shown is the build cache, not the image itself
+          correct: false
+          why: The image's own layers hold the file.
+
+  - part: see
+    title: Rebuild after one change
+    body: >-
+      Pick a Dockerfile order and what changed since the last build, then step through the
+      build. Watch where the first cache miss is and how long the rebuild takes.
+    visual: docker-layer-cache
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          CI builds the API image on every push. Builds take 50 s even for a one-line fix, and
+          the log shows `COPY . .` as the first step that is not CACHED. What do you change?
+        hint: Which step should a code change reach first?
+        options:
+          - text: Copy the manifest and lockfile, install, then copy the code
+            correct: true
+            why: The slow install then depends only on the lockfile and stays cached.
+          - text: Use a bigger CI runner so the install step goes faster
+            correct: false
+            why: It still reinstalls every package on every push.
+          - text: Pin the base image by digest so its layer stays the same
+            correct: false
+            why: The base was already cached; the miss starts at COPY.
+          - text: Add the src folder to .dockerignore so it is not copied
+            correct: false
+            why: The image then has no code to run.
+
+      - level: 3
+        type: single
+        prompt: >-
+          After you add a `.dockerignore`, editing `README.md` no longer triggers a full
+          rebuild, though the Dockerfile still has `COPY . .`. What changed?
+        hint: What does COPY compare?
+        options:
+          - text: README.md left the context, so COPY's checksum stayed the same
+            correct: true
+            why: COPY compares the files it copies; an ignored file cannot change it.
+          - text: BuildKit skips Markdown files when it computes checksums
+            correct: false
+            why: Every copied file counts, whatever its type.
+          - text: .dockerignore turns off cache checks for the COPY step
+            correct: false
+            why: It only removes files from the context; the cache works as before.
+          - text: Docker builds README edits in a separate layer at the end
+            correct: false
+            why: Layers follow the Dockerfile; there is no special docs layer.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A rebuild of the API image runs every step, though only `uv.lock` changed. The
+          Dockerfile copies `pyproject.toml uv.lock` right after `WORKDIR`. Which step was the
+          first cache miss?
+        hint: Everything after a miss runs again.
+        options:
+          - text: The COPY of pyproject.toml and uv.lock, then everything below it
+            correct: true
+            why: That is the first step whose input changed; all later steps run again.
+          - text: The FROM line, because any change rebuilds the base image too
+            correct: false
+            why: Steps above the first changed input stay cached, base included.
+          - text: The final COPY src, since code tends to come before installs
+            correct: false
+            why: Here the install comes before the code, and its input changed.
+          - text: The RUN uv sync line alone, as COPY steps skip the cache
+            correct: false
+            why: COPY steps are cached by file checksum like any other step.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A Dockerfile has `ARG NPM_TOKEN` and `RUN echo "//registry/:_authToken=$NPM_TOKEN" >
+          .npmrc && npm ci && rm .npmrc`. Security asks if the token leaks. Does it?
+        hint: Where do build arguments show up?
+        options:
+          - text: Yes; the build argument is visible in the image's build history
+            correct: true
+            why: Build args used by RUN are recorded; use a secret mount instead.
+          - text: No; the rm in the same RUN step deletes every trace of it
+            correct: false
+            why: The file is gone, but the argument stays in the image history.
+          - text: No; build arguments vanish once the build has finished
+            correct: false
+            why: Their values can be read from the image's history afterwards.
+          - text: Yes, though just when the image is pushed with --all-tags
+            correct: false
+            why: The token is in the image wherever it goes, tags aside.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You must build the same image on three runners and get identical bytes, and also
+          take Debian security fixes each week. How do you set up the FROM line?
+        hint: You need both fixed and fresh.
+        options:
+          - text: Pin by digest and let a bot open a PR when the tag's digest moves
+            correct: true
+            why: Builds are identical, and updates still arrive through reviewed PRs.
+          - text: Use the latest tag so every runner gets the newest base image
+            correct: false
+            why: Runners may pull different builds; nothing is reproducible.
+          - text: Pin the exact tag and build with --pull on every run instead
+            correct: false
+            why: A tag can move between runs, so the bytes may differ.
+          - text: Copy the base image into the repo as a tar file and load it
+            correct: false
+            why: Bytes are fixed, but security fixes stop arriving.
+
+  - part: recap
+    cards:
+      - title: Images
+        items:
+          - Read-only layers + config; containers add one writable layer
+          - RUN, COPY, ADD make layers; CMD, ENV, USER only config
+          - 'Tag = moving name; digest (`@sha256:`) = exact bytes'
+      - title: Build cache
+        items:
+          - COPY compares file checksums; RUN compares the command text
+          - First miss reruns every later step
+          - Manifest and lockfile first, install, then code
+      - title: Context and secrets
+        items:
+          - '`.dockerignore`: .git, node_modules, .env'
+          - A later `rm` hides a file; the earlier layer keeps it
+          - Build args and ENV show in the image history
