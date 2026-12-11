@@ -1,0 +1,357 @@
+questions:
+  - id: docker-shared-base-layers
+    level: 1
+    type: single
+    prompt: >-
+      Three images on a host all start `FROM python:3.12.16-slim`. How many copies of that base
+      image's layers are stored?
+    hint: Layers are stored by content.
+    options:
+      - text: One, shared by all three images
+        correct: true
+        why: Identical layers have the same hash and are stored once.
+      - text: Three, one copy inside each image
+        correct: false
+        why: Images point to shared layers; they do not copy them.
+      - text: Two, since one image is the original
+        correct: false
+        why: No image owns a shared layer; all three point to it.
+      - text: None until a container is started
+        correct: false
+        why: Layers are on disk once the image is pulled.
+
+  - id: docker-exit-143
+    level: 1
+    type: single
+    prompt: >-
+      A container ran with `init: true` and stopped in under a second after `docker stop`. Its
+      exit code is 143. What does that mean?
+    hint: 143 − 128.
+    options:
+      - text: The process was ended by SIGTERM, signal 15
+        correct: true
+        why: Codes above 128 mean killed by signal (code − 128).
+      - text: The process ran out of memory and was killed
+        correct: false
+        why: An OOM kill gives 137, SIGKILL.
+      - text: The app returned error 143 from its own code
+        correct: false
+        why: The pattern 128 + 15 points at SIGTERM.
+      - text: Docker could not find the command to start
+        correct: false
+        why: That fails at start with 127, not at stop.
+
+  - id: docker-dockerignore-git
+    level: 2
+    type: single
+    prompt: >-
+      Builds upload a 900 MB build context though the app is 5 MB. Most of it is the `.git`
+      folder and `node_modules`. What fixes it?
+    hint: What decides what is sent?
+    options:
+      - text: A .dockerignore that lists .git and node_modules
+        correct: true
+        why: Ignored paths are never sent to the builder.
+      - text: A .gitignore that lists node_modules and build output
+        correct: false
+        why: The builder does not read .gitignore.
+      - text: A COPY of just the needed files in the Dockerfile
+        correct: false
+        why: It helps the cache, but the whole context is still sent.
+      - text: A multi-stage build that drops the folders at the end
+        correct: false
+        why: Stages change the image; the context is still uploaded.
+
+  - id: docker-cache-mount
+    level: 2
+    type: single
+    prompt: >-
+      Each lockfile change re-downloads 300 MB of packages in CI on the same builder, though only
+      one package changed. Which Dockerfile change helps most?
+    hint: Keep downloads between builds without putting them in a layer.
+    options:
+      - text: RUN --mount=type=cache on the package manager's cache folder
+        correct: true
+        why: Downloads stay on the builder between builds and never enter a layer.
+      - text: Copying the package cache folder in from the repository
+        correct: false
+        why: That puts hundreds of MB in Git and in the image.
+      - text: Splitting the install into one RUN line per package
+        correct: false
+        why: It makes the Dockerfile fragile and still misses on changes.
+      - text: Building with --no-cache so the old downloads are reused
+        correct: false
+        why: --no-cache turns the cache off entirely.
+
+  - id: docker-user-defined-dns
+    level: 2
+    type: single
+    prompt: >-
+      Two containers on a network made with `docker network create app` need to talk. Which
+      address should one use for the other?
+    hint: What does a user-defined network add?
+    options:
+      - text: Its container name, resolved by Docker's DNS
+        correct: true
+        why: Names stay valid when the container is recreated with a new IP.
+      - text: Its current IP from docker inspect, saved in config
+        correct: false
+        why: The IP changes when the container is recreated.
+      - text: The host's IP with a published port for each one
+        correct: false
+        why: That goes out and back through the host for no reason.
+      - text: localhost, since both run on the same Docker host
+        correct: false
+        why: Each container has its own loopback.
+
+  - id: docker-tmpfs-memory
+    level: 3
+    type: single
+    prompt: >-
+      A service with `mem_limit: 256m` and a tmpfs at `/tmp` gets OOM-killed while writing a
+      300 MB temp file. Why?
+    hint: Where does tmpfs keep its files?
+    options:
+      - text: tmpfs lives in memory, so the file counts toward the limit
+        correct: true
+        why: Write big temp files to a volume, or cap the tmpfs size.
+      - text: tmpfs files are copied into the writable layer on close
+        correct: false
+        why: tmpfs never touches the writable layer.
+      - text: The kernel doubles every write to /tmp for safety
+        correct: false
+        why: There is no double write; the file itself is in memory.
+      - text: /tmp is read-only, so the write fails and leaks memory
+        correct: false
+        why: The tmpfs is writable; the memory use is the problem.
+
+  - id: docker-healthcheck-no-restart
+    level: 3
+    type: single
+    prompt: >-
+      A Compose service shows `(unhealthy)` for an hour, but Docker never restarted it. Its
+      policy is `restart: unless-stopped`. Why?
+    hint: What does a restart policy react to?
+    options:
+      - text: Restart policies react to the process exiting, not to health
+        correct: true
+        why: Make the app exit on fatal errors, or use an orchestrator that acts on health.
+      - text: 'Health checks need `restart: always` to take any effect'
+        correct: false
+        why: No restart policy acts on health in plain Docker.
+      - text: Docker waits for three hours of failures before it acts
+        correct: false
+        why: Docker marks the container and does nothing more.
+      - text: The health check runs just when a request comes in
+        correct: false
+        why: It runs on its interval, whatever the traffic.
+
+  - id: docker-bind-uid
+    level: 3
+    type: single
+    prompt: >-
+      A container running as UID 10001 writes to a bind-mounted `./logs` folder owned by UID
+      1000 on the host. It gets `Permission denied`. Cleanest fix?
+    hint: Ownership is a number.
+    options:
+      - text: chown the host folder to 10001, or use a named volume
+        correct: true
+        why: The numbers must match; a volume takes ownership from the image.
+      - text: Run the container as root so that it can write anywhere
+        correct: false
+        why: It works, but it drops the non-root protection.
+      - text: chmod 777 the folder so that every user can write there
+        correct: false
+        why: It works, but any process on the host can then write there.
+      - text: Rename the user in the image to match the host user name
+        correct: false
+        why: Names do not matter; numbers do.
+
+  - id: docker-published-bypass-ufw
+    level: 3
+    type: single
+    prompt: >-
+      A pentest finds Redis open to the internet on a VM where ufw denies all but 22 and 443.
+      Compose has `ports: ["6379:6379"]`. What is the fix?
+    hint: Who needs Redis?
+    options:
+      - text: Remove the ports line; containers use the network
+        correct: true
+        why: Nothing outside needs Redis, so nothing should be published.
+      - text: Add a ufw rule denying 6379 from every address
+        correct: false
+        why: Docker's rules for published ports come before ufw's.
+      - text: Set a Redis password and keep the port published
+        correct: false
+        why: Better than nothing, but the port should not be open at all.
+      - text: Move Redis to port 16379 so scanners do not find it
+        correct: false
+        why: Scanners find any port; the exposure stays.
+
+  - id: docker-zombies-init
+    level: 3
+    type: single
+    prompt: >-
+      A Python job forks helper processes. After a week, `ps` inside shows many `<defunct>`
+      entries and fork fails at `pids_limit`. Python is PID 1. Fix?
+    hint: Who reaps orphans?
+    options:
+      - text: 'init: true, so tini reaps orphans as PID 1'
+        correct: true
+        why: PID 1 must reap; tini does, Python does not by default.
+      - text: 'pids_limit: 0, so there is no cap on processes'
+        correct: false
+        why: The zombies keep piling up without a limit.
+      - text: 'restart: always, so the job resets each week'
+        correct: false
+        why: It hides the leak and drops work at each restart.
+      - text: 'cap_drop: [ALL], so the job cannot fork at all'
+        correct: false
+        why: Forking needs no capability, and the job needs it.
+
+  - id: docker-shell-form-healthcheck
+    level: 4
+    type: single
+    prompt: >-
+      A distroless image runs fine, but its health check
+      `test: curl -f http://localhost:8080/health` keeps failing. What is wrong?
+    hint: What does the image contain?
+    options:
+      - text: The image has no shell and no curl to run the check
+        correct: true
+        why: Use the app's own health command, or a small static checker.
+      - text: Health checks cannot reach localhost inside a container
+        correct: false
+        why: localhost inside is the container itself, where the app listens.
+      - text: Distroless images refuse to run any health checks at all
+        correct: false
+        why: They run checks; the check command must exist in the image.
+      - text: The check needs the port published with -p to the host
+        correct: false
+        why: The check runs inside the container; no publishing needed.
+
+  - id: docker-env-in-inspect
+    level: 4
+    type: single
+    prompt: >-
+      An auditor with read access to the Docker host lists `docker inspect` output and finds
+      the production database password. Where did it come from?
+    hint: What does inspect print?
+    options:
+      - text: An environment variable set from .env in the compose file
+        correct: true
+        why: Use a Compose secret and the image's _FILE setting instead.
+      - text: The image's layers, which inspect decodes and prints out
+        correct: false
+        why: inspect prints config, not layer contents.
+      - text: A Compose secret file, which inspect reads and prints out
+        correct: false
+        why: inspect shows the secret's mount path, not its content.
+      - text: The Docker daemon's log, which inspect includes in its output
+        correct: false
+        why: inspect shows the container's config and state only.
+
+  - id: docker-privileged-ci
+    level: 5
+    type: single
+    prompt: >-
+      A CI runner builds images with Docker-in-Docker in `privileged: true` mode on the same VM
+      as production. A malicious PR's build step runs code. What is at risk?
+    hint: What does privileged grant?
+    options:
+      - text: The whole VM, production included, through host devices
+        correct: true
+        why: Privileged containers can mount host disks; build on a separate machine.
+      - text: Just the CI container, as builds are isolated by Docker
+        correct: false
+        why: Privileged mode removes most of that isolation.
+      - text: The images in the CI cache, but not the running services
+        correct: false
+        why: Host access reaches every container on the VM.
+      - text: Nothing, as long as the PR's code is reviewed after merge
+        correct: false
+        why: The code ran during the build, before any review.
+
+  - id: docker-pin-scan-same
+    level: 5
+    type: single
+    prompt: >-
+      CI scans `api:latest` at 09:00 and it passes. Production pulls `api:latest` at 11:00 and
+      runs an image with a critical CVE. How do you close this gap?
+    hint: Was it the same image?
+    options:
+      - text: Tag each build with its commit and deploy that exact tag
+        correct: true
+        why: What was scanned is then what runs; latest can move between them.
+      - text: Scan production every hour and roll back on any finding
+        correct: false
+        why: It finds problems after they are live.
+      - text: Pull latest twice in production to make sure it is fresh
+        correct: false
+        why: A moving tag can still point at a new image.
+      - text: Turn off pulls in production and keep the old image forever
+        correct: false
+        why: Fixes stop arriving, and the old image ages.
+
+  - id: docker-tag-moved
+    level: 2
+    type: single
+    prompt: >-
+      Staging and production both run `nginx:1.30-alpine`, pulled a month apart. `docker image
+      inspect` shows different digests. Why?
+    hint: Can a tag point somewhere new?
+    options:
+      - text: The tag was rebuilt and moved between the two pulls
+        correct: true
+        why: Tags can move; pin a digest when the bytes must match.
+      - text: Each host computes its own digest from its local clock
+        correct: false
+        why: A digest is a hash of the content, the same on every host.
+      - text: Digests differ by CPU type even for a single-arch image
+        correct: false
+        why: One platform's image has one digest everywhere.
+      - text: docker inspect shows the container's digest, not the image's
+        correct: false
+        why: image inspect shows the image's own digest.
+
+  - id: docker-entrypoint-exec
+    level: 4
+    type: single
+    prompt: >-
+      `entrypoint.sh` runs some setup, then `python app.py` on its last line. The app handles
+      SIGTERM, but every stop takes 10 s. What is the smallest fix?
+    hint: Who is PID 1 while python runs?
+    options:
+      - text: Start the last line with exec, so python replaces the shell
+        correct: true
+        why: Python then becomes PID 1 and receives SIGTERM directly.
+      - text: Add a trap in the script that sleeps until python exits
+        correct: false
+        why: The shell still holds the signal; python never sees it.
+      - text: Set the stop grace period to zero so stops are instant
+        correct: false
+        why: Stops become instant SIGKILLs, with no clean shutdown.
+      - text: Rewrite the setup in Python so no shell script is needed
+        correct: false
+        why: It would work, but exec is a one-word change.
+
+  - id: docker-internal-no-ports
+    level: 4
+    type: single
+    prompt: >-
+      A service on an `internal: true` network alone has `ports: ["8080:8080"]`. From the host,
+      `curl localhost:8080` is refused, though the app is up. Why?
+    hint: What does Docker do with ports on internal-only containers?
+    options:
+      - text: Containers on internal networks alone get no published ports
+        correct: true
+        why: Add the service to a normal network as well, if it must be reached.
+      - text: Internal networks block the app from listening on any port
+        correct: false
+        why: The app listens; other containers on the network can reach it.
+      - text: curl needs the container's IP; localhost does not forward
+        correct: false
+        why: Published ports do forward from localhost; this one is not published.
+      - text: The ports line needs EXPOSE 8080 in the image to work
+        correct: false
+        why: EXPOSE is documentation; it does not enable publishing.
