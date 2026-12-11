@@ -185,7 +185,7 @@ questions:
       - text: Take a backup and accept that the PVC is recreated empty
         correct: false
         why: A restore means downtime that the annotation avoids.
-      - text: Do the refactor quickly, so the poll never sees the gap
+      - text: Do the refactor quickly, so the poll misses the gap
         correct: false
         why: Any sync of the gap commit prunes it, however fast you are.
 
@@ -246,10 +246,10 @@ questions:
       - text: The annotation must be on each pod, not on the Application
         correct: false
         why: Waves on Applications order them inside the root's sync.
-      - text: Waves only work when the root app has prune turned on
+      - text: Waves work when the root app has prune turned on
         correct: false
         why: Prune has nothing to do with ordering.
-      - text: Waves only apply on the first sync, not on later ones
+      - text: Waves apply on the first sync, not on later ones
         correct: false
         why: Waves order every sync.
 
@@ -289,7 +289,7 @@ questions:
       - text: Kubernetes rolls ConfigMap changes out to half the pods first
         correct: false
         why: There is no such rollout for ConfigMaps.
-      - text: Argo CD applied the ConfigMap to only half of the namespaces
+      - text: Argo CD applied the ConfigMap to half of the namespaces
         correct: false
         why: There is one ConfigMap in one namespace.
       - text: The ConfigMap has two keys with the same name, one of each
@@ -303,11 +303,11 @@ questions:
       A sync of `payments-api` failed at 09:10 on a validating webhook that was down. The webhook
       came back at 09:15. At 11:00 the app is still `OutOfSync` on the same commit. No `retry`
       is set. What happened?
-    hint: How many times does auto-sync try one commit?
+    hint: How long does auto-sync keep trying one commit?
     options:
-      - text: Auto-sync tried that commit once and will not try it again
+      - text: Auto-sync gave up on that commit after its default retries
         correct: true
-        why: Sync by hand, push a commit, or add retry with backoff.
+        why: It retries for about 2.5 minutes; sync by hand, push a commit, or set retry.
       - text: Argo CD disabled auto-sync for the app after the failure
         correct: false
         why: The policy is unchanged; a new commit would sync at once.

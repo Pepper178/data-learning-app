@@ -691,8 +691,12 @@ test('cicd-pipeline-gates: a red test merges without required checks; build once
   for (let i = 0; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('blocked')).toBeInTheDocument()
   expect(screen.getByText('no deploy')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Nothing' }))
+  // Build once with a failed test: nothing was built, so there is no image to deploy.
+  await user.click(screen.getByRole('button', { name: 'Required checks' }))
   await user.click(screen.getByRole('button', { name: 'Build once' }))
+  for (let i = 0; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('old release')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Nothing' }))
   for (let i = 0; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('yes')).toBeInTheDocument()
   expect(screen.getByText('prod: deployed')).toBeInTheDocument()

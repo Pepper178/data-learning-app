@@ -10,7 +10,8 @@ export interface Settings {
   buildOnce: boolean
 }
 
-export type State = 'pass' | 'fail' | 'skipped' | 'merged' | 'blocked' | 'deployed' | 'rebuilt'
+export type State =
+  'pass' | 'fail' | 'skipped' | 'merged' | 'blocked' | 'deployed' | 'rebuilt' | 'no image'
 
 export interface Stage {
   id: string
@@ -23,7 +24,8 @@ export interface Stage {
 export interface Run {
   stages: Stage[]
   merged: boolean
-  prodTested: boolean | null
+  /** What production runs at the end: yes, no, no deploy or old release. */
+  prod: 'yes' | 'no' | 'no deploy' | 'old release'
 }
 
 export function code(s: Settings): string[] {
@@ -82,10 +84,19 @@ export function run(s: Settings): Run {
     line: 5,
   })
   const tested = !failed
+  const built = s.failing !== 'lint' && s.failing !== 'test'
   for (const env of ['staging', 'prod'] as const) {
     const line = env === 'staging' ? 7 : 9
     if (!merged) {
       stages.push({ id: env, name: env, state: 'skipped', why: 'Nothing was merged', line })
+    } else if (s.buildOnce && !built) {
+      stages.push({
+        id: env,
+        name: env,
+        state: 'no image',
+        why: 'The build was skipped, so no image has this commit’s tag; the pull fails and the old release keeps running',
+        line,
+      })
     } else if (s.buildOnce) {
       stages.push({
         id: env,
@@ -93,7 +104,7 @@ export function run(s: Settings): Run {
         state: 'deployed',
         why: tested
           ? 'Runs the exact image CI tested'
-          : 'Runs the image from a red pipeline: untested code is live',
+          : 'Runs the image whose scan failed: a known vulnerability is live',
         line,
       })
     } else {
@@ -109,6 +120,12 @@ export function run(s: Settings): Run {
   return {
     stages,
     merged,
-    prodTested: merged ? s.buildOnce && tested : null,
+    prod: !merged
+      ? 'no deploy'
+      : s.buildOnce && !built
+        ? 'old release'
+        : s.buildOnce && tested
+          ? 'yes'
+          : 'no',
   }
 }

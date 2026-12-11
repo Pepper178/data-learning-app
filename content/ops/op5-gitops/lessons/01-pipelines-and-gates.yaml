@@ -144,7 +144,7 @@ steps:
           why: A SHA cannot be moved to different code; a tag can.
         - text: Pin it to `v2.1.0`, because exact version tags cannot move
           correct: false
-          why: Any Git tag can be moved; only the commit SHA is fixed.
+          why: Unless it is an immutable release, a tag can be moved; a SHA cannot.
         - text: Use `@main`, so security fixes arrive without waiting
           correct: false
           why: Main changes all the time; you would run unreviewed code.
@@ -208,13 +208,13 @@ steps:
           - text: Keep scan after build, and run lint and test in parallel before it
             correct: true
             why: The scan needs the built image; parallel early gates still save time.
-          - text: Run the scan first, before the image exists, to fail sooner
+          - text: Scan the final image first, before the build that makes it
             correct: false
-            why: An image scan needs the image; there is nothing to scan yet.
+            why: The final image does not exist yet; a base-image scan is a separate check.
           - text: Move the scan into the production deploy job to keep PRs fast
             correct: false
             why: The CVE would then block a release instead of the pull request.
-          - text: Make the scan optional so a new CVE never blocks the merge
+          - text: Make the scan optional so a new CVE does not block the merge
             correct: false
             why: Then a high CVE ships; record a dated exception instead if needed.
 
@@ -291,7 +291,7 @@ steps:
           - text: B, because no cluster credential sits in CI and Git records each change
             correct: true
             why: Pull delivery shrinks the attack surface and gives an audit trail.
-          - text: A, because a direct upgrade is the only way to get deploys under 5 min
+          - text: A, because a direct upgrade is needed to get deploys under 5 min
             correct: false
             why: Argo CD applies within minutes, or at once with a webhook or refresh.
           - text: A, because a Git repository cannot hold the image tag of a release

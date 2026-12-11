@@ -282,7 +282,7 @@ export const registry = {
   'cicd-pipeline-gates': {
     title: 'A change through CI gates to production',
     description:
-      'Choose which check fails (none, lint, test or scan), whether main requires the checks, and whether each environment deploys the image CI built or rebuilds it. Step through lint, test, build, scan, the merge, staging and production: jobs after a failure are skipped, a failure blocks the merge only when checks are required, and a rebuilt image is not the one that was tested. The matching workflow line is marked.',
+      'Choose which check fails (none, lint, test or scan), whether main requires the checks, and whether each environment deploys the image CI built or rebuilds it. Step through lint, test, build, scan, the merge, staging and production: jobs after a failure are skipped, a failure blocks the merge only when checks are required, a rebuilt image is not the one that was tested, and with build once a skipped build leaves no image to deploy. The matching workflow line is marked.',
   },
   'gitops-reconcile-loop': {
     title: 'What Argo CD does with commits and drift',
