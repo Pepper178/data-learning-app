@@ -28,7 +28,7 @@ Networks: `internal` (no internet: api, postgres), `egress` (keycloak, backup, b
 | Progress | API DB (answers, lessons, review, exams, daily activity) | Integrity and privacy of each learner's record |
 | Keycloak admin | master realm, admin console | Full control of sign-in, could mint tokens |
 | VM | Ubuntu host, Docker | Everything above; `docker` group = root |
-| Secrets | `deploy/.env` on the VM (DB passwords, GitHub client secret, tunnel token, R2 keys, Grafana password) | Lead to the assets above |
+| Secrets | `deploy/.env` on the VM (DB passwords, GitHub client secret, `api-admin` client secret, tunnel token, R2 keys, Grafana password) | Lead to the assets above |
 | Backups | VM disk + R2 bucket, age-encrypted | Copy of all personal data |
 | Build pipeline | GitHub repo, Actions, GHCR images | A poisoned image runs in prod |
 
@@ -71,7 +71,9 @@ Networks: `internal` (no internet: api, postgres), `egress` (keycloak, backup, b
 | I | Leaks in errors / logs | Generic errors, validation errors without input echo; JSON logs without IPs, tokens, emails | IN-7, ER-1, PR-3, test_basics.py |
 | I | `/api/metrics`, `/docs` exposure | Docs disabled; Caddy 404s `/api/metrics`; API refuses proxied metrics requests | AC-8, test_basics.py |
 | D | Big or nested bodies; floods | 256 KB body cap, JSON depth error = 400; per-user 120/min and per-IP 300/min limits with the real client IP | IN-1, IN-2, F-01 regression in e2e-auth.sh |
-| E | Act as admin | No admin role in the API at all | — |
+| T | Delete another learner's account | `DELETE /me` deletes only the token's `sub`; the Keycloak user id is checked to be a UUID before it goes into a URL | test_delete.py, test_keycloak_admin.py |
+| T | Delete from a stolen or left-open session | `DELETE /me` needs `auth_time` at most 10 min old (else 403 `reauth_required`; the app asks GitHub again in a popup); the app also asks to type `delete` | test_delete.py |
+| E | Act as admin | No admin role for learners. The API's own Keycloak client `api-admin` can only manage users (see § Account deletion) | apply-realm.sh |
 
 ### 3. `/auth/*` (Keycloak)
 
@@ -82,6 +84,7 @@ Networks: `internal` (no internet: api, postgres), `egress` (keycloak, backup, b
 | S | Session fixation | Keycloak issues a new session on sign-in; auth session cookie HttpOnly + Secure | CF-3 |
 | T | CSRF on sign-in forms | `session_code`/`tab_id` one-time values (ZAP false positive) | exception ZAP 10202 |
 | R | Who signed in when | Keycloak login error events in logs (with client IP, rotated) | PR-3 note |
+| R | Who changed or deleted a Keycloak user | Admin events on for realm `learn` (without request bodies) | apply-realm.sh |
 | I | Admin console / master realm | Caddy allows `/auth/admin` and `/auth/realms/master` only from the host gateway; tunnel traffic 404 | e2e-auth.sh edge check, AC-8 |
 | I | Health/metrics | Not routed (404) | AC-8 |
 | D | Login floods | Cloudflare edge; Keycloak memory/CPU limits | — |
@@ -125,3 +128,27 @@ Networks: `internal` (no internet: api, postgres), `egress` (keycloak, backup, b
 | I | Dump read from disk or R2 | age encryption while writing; private key only with the owner | task 09 drill, INF-6 |
 | T | Backup tampered | R2 token scoped to one bucket; restore drill compares counts | task 09 drill |
 | D | Backups missing | BackupMissing / BackupOffsiteMissing alerts | monitoring |
+
+## Account deletion (decision, 2026-12-11)
+
+The app deletes accounts itself, so learners never see a Keycloak page or a password
+field for it. The API needs a way to remove the Keycloak user, and that means one
+confidential client, which the original plan ("confidential client: none") did not have.
+The owner accepted this trade-off.
+
+- **Client:** `api-admin` in realm `learn`, client credentials only (no browser flows), with
+  the realm-management role `manage-users` and nothing else. Created by
+  `deploy/keycloak/apply-realm.sh` after each deploy; its secret is `KC_API_ADMIN_SECRET` in
+  `deploy/.env` (never in Git, passed to Keycloak on stdin, given only to the `api` container).
+- **What a leaked secret allows:** in realm `learn` only, deleting users, reading their
+  names and emails, and changing their GitHub link (taking over a learner's progress). Not the
+  master realm, realm settings or clients.
+- **Why the exposure is small:** Caddy refuses `/auth/admin/*` from the tunnel, so the admin
+  API is usable only from inside the VM's networks. Whoever is in the `api` container can
+  already read the `app` database, which holds the same names and emails.
+- **Order:** the Keycloak user is deleted first. If that fails, nothing is deleted and the
+  learner can retry (502). If it succeeds and the app delete then fails, the learner signs in
+  as a new user and deletes again.
+- **Controls:** recent sign-in (10 min) for `DELETE /me`; per-user rate limit; admin events
+  log every user change; rotation is `openssl rand -hex 32` into `.env`, then `make update`.
+- **Review:** at the next pentest round, or if a second confidential client is ever proposed.
