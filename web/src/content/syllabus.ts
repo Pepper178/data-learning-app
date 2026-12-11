@@ -191,7 +191,7 @@ export const components: readonly ComponentInfo[] = [
     code: 'DE11',
     syllabus: 'de',
     title: 'Distributed data and system design',
-    lessonCount: 6,
+    lessonCount: 7,
     source: {
       id: 'distributed-systems-4e',
       title: 'Distributed Systems, 4th ed., van Steen and Tanenbaum',
