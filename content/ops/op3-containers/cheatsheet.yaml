@@ -1,0 +1,40 @@
+cards:
+  - title: Images and the cache
+    items:
+      - 'Image = read-only layers + config; a container adds one writable layer'
+      - 'RUN, COPY, ADD make layers; CMD, ENV, USER change only the config'
+      - 'COPY compares file checksums; RUN compares the command text'
+      - 'First cache miss reruns every later step: lockfile, install, then code'
+      - '`.dockerignore`: .git, node_modules, .env'
+  - title: Small, safe images
+    items:
+      - 'Multi-stage: build with tools, `COPY --from=build` only the result'
+      - 'Slim to ship; Alpine uses musl; distroless has no shell'
+      - '`USER 10001`, numeric, so runAsNonRoot can check it'
+      - '`RUN --mount=type=secret` for tokens; `--mount=type=cache` for downloads'
+      - 'A later `rm` hides a file; its earlier layer keeps it'
+  - title: Processes and signals
+    items:
+      - 'Exec form `CMD ["app"]`: the app is PID 1; shell form puts sh first'
+      - 'docker stop: SIGTERM, 10 s grace, SIGKILL'
+      - 'PID 1 needs a SIGTERM handler; `init: true` forwards signals and reaps'
+      - '137 = SIGKILL (check OOMKilled); 143 = SIGTERM'
+      - 'Memory over limit = killed; CPU over limit = throttled'
+  - title: Networks and ports
+    items:
+      - 'Default bridge has no names; create a network'
+      - '`ports: ["127.0.0.1:5432:5432"]` for this machine only'
+      - "Docker's rules for published ports come before ufw's"
+      - '`internal: true`: no route out, no published ports'
+  - title: Storage
+    items:
+      - 'Writable layer dies with the container; tmpfs empties on stop'
+      - 'Named volume for service data; bind mount for config'
+      - '`down -v` deletes volumes; `external: true` protects them'
+      - 'Image VOLUME + no mount = anonymous volume, lost after down'
+  - title: Hardened service
+    items:
+      - '`read_only: true` + `tmpfs`, `cap_drop: [ALL]`, `no-new-privileges:true`'
+      - 'Docker socket, `privileged: true` and the docker group = host root'
+      - 'Secrets as files (`_FILE`); env shows in docker inspect'
+      - 'Scan in CI, rebuild often, deploy the exact tag you scanned'
