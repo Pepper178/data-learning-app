@@ -52,6 +52,7 @@ import DockerMultistage from './docker-multistage'
 import DockerStopSignals from './docker-stop-signals'
 import DockerNetworkReach from './docker-network-reach'
 import DockerStorageLifecycle from './docker-storage-lifecycle'
+import DockerHardening from './docker-hardening'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -102,6 +103,7 @@ const real = [
   ['docker-stop-signals', DockerStopSignals],
   ['docker-network-reach', DockerNetworkReach],
   ['docker-storage-lifecycle', DockerStorageLifecycle],
+  ['docker-hardening', DockerHardening],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -642,4 +644,26 @@ test('docker-storage-lifecycle: the writable layer dies with the container; down
   await user.click(screen.getByRole('radio', { name: 'tmpfs' }))
   for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('0 of 5')).toBeInTheDocument()
+})
+
+test('docker-hardening: a root container with the socket loses the host; hardening blocks every move', async () => {
+  const user = userEvent.setup()
+  render(<DockerHardening />)
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('5 of 5')).toBeInTheDocument()
+  expect(screen.getByText('yes')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Non-root user' }))
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  // setuid still works without no-new-privileges, so root is back.
+  expect(screen.getByText('yes')).toBeInTheDocument()
+  for (const name of [
+    'Read-only root',
+    'Drop all capabilities',
+    'No new privileges',
+    'Docker socket mounted',
+  ])
+    await user.click(screen.getByRole('button', { name }))
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('0 of 5')).toBeInTheDocument()
+  expect(screen.getByText('no')).toBeInTheDocument()
 })

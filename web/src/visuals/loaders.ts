@@ -56,4 +56,5 @@ export const loaders = {
   'docker-stop-signals': () => import('./docker-stop-signals.tsx'),
   'docker-network-reach': () => import('./docker-network-reach.tsx'),
   'docker-storage-lifecycle': () => import('./docker-storage-lifecycle.tsx'),
+  'docker-hardening': () => import('./docker-hardening.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
