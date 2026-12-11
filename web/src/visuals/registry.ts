@@ -234,6 +234,11 @@ export const registry = {
     description:
       "An app marks order 1042 as paid on a Postgres primary with one streaming replica, then reads it back. Choose the commit mode (asynchronous, synchronous on, or synchronous with remote_apply), where the read goes, and an event. Asynchronous commits return in 2 ms but a replica read 100 ms later still shows pending, and a primary crash can lose the update. Synchronous on waits for the WAL to be on the replica's disk, so no update is lost, but a replica read can still be stale; remote_apply waits until the change is visible on the replica. With a synchronous replica down, every commit waits. The CloudNativePG cluster settings and the app's SQL follow the choices. Example times: 3 ms to send WAL, 800 ms replay lag.",
   },
+  'ds-startup-order': {
+    title: 'Start-up order with depends_on',
+    description:
+      'The Compose edition starts Postgres, then Polaris, which needs 30 seconds to be ready, then polaris-init, starrocks-init and the Airflow scheduler, each waiting on the one before. If polaris-init waits only for service_started, it runs while Polaris is still booting, gets connection refused and exits with an error, so nothing after it starts. With service_healthy it waits for the health check and the platform comes up. On a second make up, an init that creates the catalog without checking first fails with already exists; an idempotent init does nothing and exits 0. The compose.yml lines follow the choices.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
