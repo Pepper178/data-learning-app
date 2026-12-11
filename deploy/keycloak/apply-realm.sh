@@ -42,12 +42,22 @@ printf '%s\n' "$secret" | $compose exec -T keycloak sh -c '
  "protocol": "openid-connect", "publicClient": false, "clientAuthenticatorType": "client-secret",
  "secret": "$secret", "serviceAccountsEnabled": true, "standardFlowEnabled": false,
  "implicitFlowEnabled": false, "directAccessGrantsEnabled": false,
- "frontchannelLogout": false, "fullScopeAllowed": true}
+ "frontchannelLogout": false, "fullScopeAllowed": false}
 JSON
   id=$(kc get clients -r learn -q clientId=api-admin --fields id --format csv --noquotes)
   if [ -n "$id" ]; then kc update "clients/$id" -r learn -f $client
   else kc create clients -r learn -f $client >/dev/null; fi
+  [ -n "$id" ] || id=$(kc get clients -r learn -q clientId=api-admin --fields id --format csv --noquotes)
+  # Role, and the same role as the only one its tokens may carry (no full scope).
   kc add-roles -r learn --uusername service-account-api-admin \
     --cclientid realm-management --rolename manage-users
+  rm_id=$(kc get clients -r learn -q clientId=realm-management --fields id --format csv --noquotes)
+  role=$(kc get "clients/$rm_id/roles/manage-users" -r learn --fields id,name)
+  kc create "clients/$id/scope-mappings/clients/$rm_id" -r learn -b "[$role]"
+  # Keycloak 26.8.2+: the admin REST API accepts only tokens with scope kc-admin-api.
+  scope=$(kc get client-scopes -r learn --fields id,name --format csv --noquotes |
+    sed -n "s/^\([^,]*\),kc-admin-api\$/\1/p")
+  [ -n "$scope" ] || { echo "!! client scope kc-admin-api not found" >&2; exit 1; }
+  kc update "clients/$id/default-client-scopes/$scope" -r learn
   echo "client api-admin: secret set, role manage-users"
 '
