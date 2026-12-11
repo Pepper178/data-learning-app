@@ -259,6 +259,11 @@ export const registry = {
     description:
       'Choose one stage or a build stage plus a runtime stage, a full or slim runtime base image, and whether the process runs as a non-root user. Step through to see what ends up in the image, its rough size, the tools left for an attacker and the user the app runs as, with the Dockerfile line for each step marked.',
   },
+  'docker-stop-signals': {
+    title: 'What docker stop does to PID 1',
+    description:
+      'Choose how CMD is written, whether the app handles SIGTERM and whether tini runs as init. Step through docker stop: which process is PID 1, whether SIGTERM reaches the app, and whether it exits cleanly or is killed after the 10 second grace period, with the matching line marked in the Dockerfile, compose file or app.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

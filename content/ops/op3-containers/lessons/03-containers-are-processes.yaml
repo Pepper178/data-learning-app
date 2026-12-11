@@ -1,0 +1,320 @@
+id: op3-containers/03-containers-are-processes
+title: Containers are processes
+minutes: 16
+source:
+  {
+    id: intro-docker,
+    sections: ['What is a container', 'Working with Containers', 'Troubleshooting and Debugging'],
+  }
+steps:
+  - part: learn
+    title: A process with walls and a budget
+    body: |
+      A container is an ordinary Linux process. **Namespaces** change what it can see: its own
+      process list, network, mounts and hostname. **cgroups** limit what it can use: memory,
+      CPU and the number of processes. There is no virtual machine and no second kernel.
+
+      ```console
+      $ docker inspect -f '{{.State.Pid}}' api
+      48211
+      $ docker exec api cat /proc/1/comm
+      uvicorn
+      ```
+
+      The host sees the API as PID 48211; inside its PID namespace the same process is PID 1.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A colleague says the API container needs its own kernel patch because it runs
+        "in a VM". What is true?
+      hint: How many kernels are there?
+      options:
+        - text: It shares the host kernel; patch the host to fix kernel bugs
+          correct: true
+          why: Containers are host processes, isolated by namespaces and cgroups.
+        - text: It runs its own kernel from the base image's boot files
+          correct: false
+          why: Images carry user-space files, not a kernel that boots.
+        - text: Docker starts a light VM for each container on Linux
+          correct: false
+          why: On Linux, containers run directly on the host kernel.
+        - text: The kernel comes from the Docker daemon's own image
+          correct: false
+          why: The daemon is a host program; it does not supply kernels.
+
+  - part: learn
+    title: Who is PID 1
+    body: |
+      The first process in the container is **PID 1**. How you write `CMD` decides who that is:
+
+      ```dockerfile
+      CMD ["python", "/app/app.py"]   # exec form: python is PID 1
+      CMD python /app/app.py          # shell form: /bin/sh -c "python ..." is PID 1
+      ```
+
+      On Debian-based images `/bin/sh` is dash, which does **not** pass signals on to its
+      child. Use the exec form, or start the shell form with `exec` so python replaces the
+      shell.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A Dockerfile ends with `CMD gunicorn app:app`. Inside the container, `ps` shows
+        `/bin/sh -c gunicorn app:app` as PID 1. Why?
+      hint: Look at how CMD is written.
+      options:
+        - text: The shell form runs the command through /bin/sh -c
+          correct: true
+          why: Use the JSON exec form so gunicorn itself is PID 1.
+        - text: gunicorn starts a shell first to read its settings
+          correct: false
+          why: gunicorn reads its config itself; the shell came from CMD.
+        - text: Docker wraps every CMD in a shell for logging
+          correct: false
+          why: The exec form runs the program directly, with no shell.
+        - text: The base image sets /bin/sh as its ENTRYPOINT
+          correct: false
+          why: Here the shell comes from the shell form of CMD.
+
+  - part: learn
+    title: Stop gracefully
+    body: |
+      `docker stop` sends **SIGTERM** to PID 1, waits a **grace period** (10 s by default),
+      then sends **SIGKILL**. The kernel ignores a signal's default action for PID 1, so PID 1
+      exits on SIGTERM only if it installed a handler:
+
+      ```python
+      def stop(signum, frame):
+          close_connections()
+          sys.exit(0)
+      signal.signal(signal.SIGTERM, stop)
+      ```
+
+      `init: true` in Compose (or `docker run --init`) makes tini PID 1. It forwards signals
+      and reaps zombie processes, so a program without a handler still stops on SIGTERM.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Every `docker compose down` takes 10 s per service. The services use the exec form and
+        stop at once with Ctrl+C when run by hand. What is the most likely cause?
+      hint: Ctrl+C sends a different signal.
+      options:
+        - text: The apps handle SIGINT but not SIGTERM, and run as PID 1
+          correct: true
+          why: As PID 1 without a SIGTERM handler they ignore it until the SIGKILL.
+        - text: Compose waits 10 s on purpose before sending any signal
+          correct: false
+          why: Compose sends SIGTERM at once; 10 s is the wait before SIGKILL.
+        - text: The exec form blocks every signal to the container
+          correct: false
+          why: The exec form is what lets signals reach the program.
+        - text: Docker cannot stop several containers at the same time
+          correct: false
+          why: Compose stops them in parallel, in dependency order.
+
+  - part: learn
+    title: Read the exit code
+    body: |
+      Codes above 128 mean "killed by signal (code − 128)":
+
+      - **0**: clean exit
+      - **1**: the app reported an error
+      - **137**: SIGKILL (9), because the grace period ran out or memory did
+      - **143**: SIGTERM (15), stopped by the default action
+
+      To tell the two 137s apart, ask Docker:
+
+      ```console
+      $ docker inspect -f '{{.State.OOMKilled}}' api
+      true
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A batch container exits with 137 in the middle of the night. Nobody ran `docker stop`.
+        `docker inspect` shows `OOMKilled: true`. What happened?
+      hint: Who sends SIGKILL besides docker stop?
+      options:
+        - text: It went over its memory limit and the kernel killed it
+          correct: true
+          why: Lower its memory use or raise `mem_limit`; the code proves it was the OOM killer.
+        - text: The app crashed with an error it raised and reported
+          correct: false
+          why: An app error exits with its own code, usually 1.
+        - text: Docker restarted it because a health check failed
+          correct: false
+          why: Docker does not restart on health checks; OOMKilled is the cause.
+        - text: The host rebooted and Docker stopped every container
+          correct: false
+          why: A reboot would not set OOMKilled on the container.
+
+  - part: learn
+    title: Restart and limits
+    body: |
+      A **restart policy** says what Docker does when the process exits: `no` (default),
+      `on-failure[:N]`, `always` or `unless-stopped`. Limits keep one container from starving
+      the rest:
+
+      ```yaml
+      api:
+        restart: unless-stopped
+        mem_limit: 512m     # over it: OOM kill, exit 137
+        cpus: 1             # over it: throttled, not killed
+        pids_limit: 200     # stops a fork bomb
+      ```
+
+      Docker does not restart an unhealthy container on its own; a health check only marks it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A container with `cpus: 0.5` is slow under load, but never restarts. A container with
+        `mem_limit: 256m` restarts several times a day. Why the difference?
+      hint: What does each limit do when reached?
+      options:
+        - text: CPU over its limit is throttled; memory over its limit is killed
+          correct: true
+          why: CPU time can be delayed, but memory that is not there cannot be lent.
+        - text: The CPU limit applies just when other containers need CPU
+          correct: false
+          why: '`cpus` is a hard cap, applied even on an idle host.'
+        - text: Docker restarts a container when its CPU use is too low
+          correct: false
+          why: No restart policy looks at CPU use.
+        - text: Memory limits are lifted for containers running as root
+          correct: false
+          why: Limits apply whatever the user inside the container is.
+
+  - part: see
+    title: Stop the container
+    body: >-
+      Choose how CMD is written, whether the app handles SIGTERM and whether tini runs as init.
+      Step through `docker stop` and see who gets the signal and how the container ends.
+    visual: docker-stop-signals
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A deploy restarts the API, and each restart drops in-flight requests with 502s for
+          10 s. The Dockerfile has `CMD uvicorn api.main:app`. Uvicorn shuts down cleanly on
+          SIGTERM. What do you change?
+        hint: Does uvicorn ever get the SIGTERM?
+        options:
+          - text: Use the exec form so uvicorn is PID 1 and gets SIGTERM
+            correct: true
+            why: In shell form, sh is PID 1 and does not forward the signal.
+          - text: Raise the stop grace period from 10 s to 60 s in Compose
+            correct: false
+            why: uvicorn still never hears SIGTERM; it just dies later.
+          - text: Add restart unless-stopped so the API comes back sooner
+            correct: false
+            why: The restart is planned; the problem is how the old one stops.
+          - text: Send SIGKILL directly, as it stops the process faster
+            correct: false
+            why: SIGKILL cannot be handled, so requests are still dropped.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A worker uses the shell form and `init: true`. It now stops in under a second, but its
+          SIGTERM handler, which flushes a buffer, never runs. Why?
+        hint: Whom does tini signal?
+        options:
+          - text: tini signals its child sh, which exits; the worker is just killed
+            correct: true
+            why: Use the exec form so the worker is tini's child and gets the signal.
+          - text: tini replaces SIGTERM with SIGKILL for all of its children
+            correct: false
+            why: tini forwards the signal it received, SIGTERM here.
+          - text: Handlers do not run when the container has an init process
+            correct: false
+            why: With the exec form and tini, the handler runs as usual.
+          - text: The buffer flush takes longer than the default grace time
+            correct: false
+            why: The container stopped in under a second, well inside 10 s.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `docker ps -a` shows the API as `Exited (137)` after a `docker compose up -d`. Logs end
+          mid-request with no error. `OOMKilled` is false. What most likely happened?
+        hint: Two things send SIGKILL.
+        options:
+          - text: Something stopped it and it ignored SIGTERM until the SIGKILL
+            correct: true
+            why: Without an OOM kill, 137 means the grace period ran out.
+          - text: The kernel killed it for using more than its memory limit
+            correct: false
+            why: An OOM kill would show OOMKilled true.
+          - text: The app exited with code 137 on its own after an error
+            correct: false
+            why: An app could, but logs show no error and it stopped mid-request.
+          - text: The health check failed and Docker removed the container
+            correct: false
+            why: Health checks never kill or remove containers in Docker.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A Node container spawns `chromium` for PDFs. Over days, `ps` inside shows hundreds of
+          `<defunct>` processes and new spawns fail. Node is PID 1. Simplest fix?
+        hint: Who reaps orphans?
+        options:
+          - text: Run with init true so tini reaps the zombie processes
+            correct: true
+            why: PID 1 must reap orphans; Node does not, tini does.
+          - text: Raise pids_limit so there is room for more processes
+            correct: false
+            why: The zombies keep growing until the new limit is hit too.
+          - text: Restart the container every night from a cron job
+            correct: false
+            why: It hides the leak and drops work at each restart.
+          - text: Send SIGKILL to each defunct process when it shows up
+            correct: false
+            why: Zombies are already dead; only a wait by the parent clears them.
+
+      - level: 5
+        type: single
+        prompt: >-
+          After each `docker compose down`, the Postgres container shows `Exited (137)` and the
+          next start spends minutes in crash recovery. The database is busy and large. Fix?
+        hint: What does Postgres do before it exits cleanly?
+        options:
+          - text: Its shutdown checkpoint needs more than 10 s; raise stop_grace_period
+            correct: true
+            why: Postgres flushes dirty pages before exiting; SIGKILL cut that short.
+          - text: Compose sends SIGKILL to databases first to shorten the shutdown
+            correct: false
+            why: Compose sends the stop signal first to every service, databases too.
+          - text: Crash recovery runs on every start, even after a clean shutdown
+            correct: false
+            why: A clean shutdown writes a checkpoint, so no recovery is needed.
+          - text: The data volume turns read-only while the container is stopping
+            correct: false
+            why: Volumes stay writable; the process was killed mid-checkpoint.
+
+  - part: recap
+    cards:
+      - title: Container = process
+        items:
+          - Namespaces limit what it sees; cgroups what it uses
+          - One kernel, the host's
+      - title: PID 1
+        items:
+          - Exec form `CMD ["app"]`; shell form puts sh first
+          - PID 1 needs its own SIGTERM handler
+          - '`init: true` (tini) forwards signals and reaps zombies'
+      - title: Stopping
+        items:
+          - SIGTERM, 10 s grace, then SIGKILL
+          - 137 = SIGKILL (check OOMKilled); 143 = SIGTERM
+      - title: Policies and limits
+        items:
+          - '`restart: unless-stopped` for services'
+          - Memory over limit = killed; CPU over limit = throttled
+          - Health checks mark; Docker does not restart on them

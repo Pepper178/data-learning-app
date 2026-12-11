@@ -49,6 +49,7 @@ import DsRpoTimeline from './ds-rpo-timeline'
 import DsAccessPath from './ds-access-path'
 import DockerLayerCache from './docker-layer-cache'
 import DockerMultistage from './docker-multistage'
+import DockerStopSignals from './docker-stop-signals'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -96,6 +97,7 @@ const real = [
   ['ds-access-path', DsAccessPath],
   ['docker-layer-cache', DockerLayerCache],
   ['docker-multistage', DockerMultistage],
+  ['docker-stop-signals', DockerStopSignals],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -587,4 +589,20 @@ test('docker-multistage: a slim runtime stage drops the build tools and a USER d
   expect(screen.getByText('about 220 MB')).toBeInTheDocument()
   expect(screen.getByText('uid 10001 (api)')).toBeInTheDocument()
   expect(screen.getByText(/COPY --from=build/)).toBeInTheDocument()
+})
+
+test('docker-stop-signals: shell form waits for SIGKILL; exec form stops cleanly', async () => {
+  const user = userEvent.setup()
+  render(<DockerStopSignals />)
+  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('10 s')).toBeInTheDocument()
+  expect(screen.getByText('137')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'init: true (tini)' }))
+  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('143')).toBeInTheDocument()
+  expect(screen.getByText('no')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Exec form' }))
+  for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(screen.getByText('0')).toBeInTheDocument()
+  expect(screen.getByText('yes')).toBeInTheDocument()
 })
