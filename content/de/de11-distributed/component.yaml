@@ -13,6 +13,7 @@ lessons:
   - de11-distributed/03-storage-and-compute
   - de11-distributed/04-replication-and-consistency
   - de11-distributed/05-coordination-and-startup
+  - de11-distributed/06-failures-and-recovery
 outline:
   - id: de11-distributed/01-platform-architecture
     title: One platform, many processes
@@ -54,3 +55,11 @@ outline:
       - Write idempotent set-up jobs
       - Retry with backoff and jitter, and keep one leader or writer
     visuals: [ds-startup-order]
+  - id: de11-distributed/06-failures-and-recovery
+    title: Failures and recovery
+    goals:
+      - Name failure modes and treat a timeout as unknown
+      - Make retried work idempotent
+      - Set RPO and RTO and pick backups that meet them
+      - Prove backups by restoring, and keep copies where failures do not reach
+    visuals: [ds-rpo-timeline]

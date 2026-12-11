@@ -45,6 +45,7 @@ import DsNameResolution from './ds-name-resolution'
 import DsCacheWarmup from './ds-cache-warmup'
 import DsReplicationLag from './ds-replication-lag'
 import DsStartupOrder from './ds-startup-order'
+import DsRpoTimeline from './ds-rpo-timeline'
 
 const real = [
   ['spark-shuffle', SparkShuffle],
@@ -88,6 +89,7 @@ const real = [
   ['ds-cache-warmup', DsCacheWarmup],
   ['ds-replication-lag', DsReplicationLag],
   ['ds-startup-order', DsStartupOrder],
+  ['ds-rpo-timeline', DsRpoTimeline],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -515,4 +517,19 @@ test('ds-startup-order: started races the health check; a second run needs idemp
   for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('stuck at polaris-init')).toBeInTheDocument()
   expect(screen.getByText(/fails if it exists/)).toBeInTheDocument()
+})
+
+test('ds-rpo-timeline: replicas copy mistakes, and on-VM backups die with the VM', async () => {
+  const user = userEvent.setup()
+  render(<DsRpoTimeline />)
+  expect(screen.getByText('16 h')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'WAL + sync replica' }))
+  expect(screen.getByText('30 s')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Bad migration' }))
+  expect(screen.getByText(/applied the drop too/)).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'VM lost' }))
+  expect(screen.getByText('everything')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Copy backups off the VM' }))
+  expect(screen.getByText('90 min')).toBeInTheDocument()
+  expect(screen.getAllByText(/current line/)).toHaveLength(2)
 })
