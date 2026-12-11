@@ -1,0 +1,312 @@
+id: op3-containers/05-storage
+title: Storage and data that survives
+minutes: 16
+source: { id: intro-docker, sections: ['Volumes and Storage', 'Troubleshooting and Debugging'] }
+steps:
+  - part: learn
+    title: The writable layer is not storage
+    body: |
+      A container writes to its own **writable layer**. It survives a restart, but it is
+      deleted with the container, and every recreate (a new image tag, a changed setting)
+      makes a new container. Copy-on-write also makes heavy writes slow there.
+
+      ```console
+      $ docker compose up -d        # new image tag: app is recreated
+      $ docker compose exec app ls /data/uploads | wc -l
+      0
+      ```
+
+      Anything that must outlive the container goes in a **volume** or a **bind mount**.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A team ships v1.5 of an app. After `docker compose up -d`, every file users uploaded
+        under v1.4 is gone. Nothing is mounted at the upload folder. Why?
+      hint: Is it the same container?
+      options:
+        - text: The new tag made a new container with an empty writable layer
+          correct: true
+          why: The old layer went with the old container; mount a volume there.
+        - text: Compose wipes the upload folder whenever an image is pulled
+          correct: false
+          why: Compose touches no folders; the container itself was replaced.
+        - text: The v1.5 image has its own copy of the folder that hides it
+          correct: false
+          why: The files were never in an image; they were in the old container.
+        - text: Uploads are kept in memory until the container is stopped
+          correct: false
+          why: They were on disk, in the old container's writable layer.
+
+  - part: learn
+    title: Named volumes and bind mounts
+    body: |
+      - A **named volume** is managed by Docker, under `/var/lib/docker/volumes`. Use it for
+        data a service owns, such as a database.
+      - A **bind mount** maps a host path you choose. Use it for config files and for code in
+        development.
+
+      ```yaml
+      postgres:
+        volumes:
+          - pgdata:/var/lib/postgresql        # named volume
+          - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro   # bind, read-only
+      volumes:
+        pgdata: {}
+      ```
+
+      `docker compose down` keeps volumes. `docker compose down -v` deletes the project's
+      volumes, and with them the data.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        To get a clean dev stack, someone runs `docker compose down -v` on the server by mistake.
+        The database used a named volume `pgdata`. What is left?
+      hint: What does -v add?
+      options:
+        - text: Nothing of the database; -v deleted the named volume
+          correct: true
+          why: Restore from a backup; on servers, avoid -v or mark the volume external.
+        - text: All of it, since named volumes survive every Compose command
+          correct: false
+          why: -v exists to delete them.
+        - text: The tables, but not the rows written since the last restart
+          correct: false
+          why: Volumes are deleted whole; there is no partial loss.
+        - text: The data, but in an anonymous volume that you must rename
+          correct: false
+          why: -v deletes the volume; nothing is moved or renamed.
+
+  - part: learn
+    title: The hidden anonymous volume
+    body: |
+      Some images declare `VOLUME` in their Dockerfile; the Postgres image does. If you mount
+      nothing there, Docker makes an **anonymous volume**. Compose reuses it when it recreates
+      the container, so the data seems safe. After `docker compose down`, though, the next `up`
+      makes a new, empty one, and the old one is left behind, unnamed.
+
+      ```console
+      $ docker volume ls -f dangling=true
+      DRIVER    VOLUME NAME
+      local     f37ff87301aa3f27e1d891f883131b1d13e067c2...
+      ```
+
+      Always give stateful services a named volume.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Postgres service has no `volumes:` entry. Data survived many `up -d` updates, but after
+        `docker compose down` and `up -d` the database is empty. Where is the old data?
+      hint: What does the Postgres image declare?
+      options:
+        - text: In a dangling anonymous volume that the new container did not get
+          correct: true
+          why: Find it with `docker volume ls -f dangling=true` and mount it to recover.
+        - text: Nowhere, as down deletes every volume that the project created
+          correct: false
+          why: Only `down -v` deletes volumes; the anonymous one is still there.
+        - text: In the writable layer of the old container, kept for undo
+          correct: false
+          why: down removed the old container; the data was in a volume anyway.
+        - text: In the image, since Postgres writes its data back on stop
+          correct: false
+          why: Containers never write into their image.
+
+  - part: learn
+    title: A read-only root
+    body: |
+      With `read_only: true` the container's root file system cannot be changed, so an
+      attacker cannot drop tools or edit the app. Give it writable places only where needed:
+
+      ```yaml
+      api:
+        read_only: true
+        tmpfs: [/tmp]        # in memory, emptied on every stop
+      ```
+
+      This app runs `api`, `caddy` and `api-migrate` this way. A **tmpfs** mount lives in
+      memory and counts against the container's memory limit.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After adding `read_only: true`, a Python service fails with
+        `OSError: [Errno 30] Read-only file system: '/tmp/tmpk2j9'`. What is the clean fix?
+      hint: Which folder does it need to write?
+      options:
+        - text: Add a tmpfs at /tmp and keep the root file system read-only
+          correct: true
+          why: The app gets scratch space; everything else stays locked.
+        - text: Turn read_only off again, since Python needs to write files
+          correct: false
+          why: That drops the protection for one folder's sake.
+        - text: Run the service as root so it can write to read-only folders
+          correct: false
+          why: Read-only applies to root too; the mount itself is read-only.
+        - text: Bind-mount the host's /tmp so all containers can share it
+          correct: false
+          why: It works, but it shares one folder between unrelated services.
+
+  - part: learn
+    title: Permissions on mounts
+    body: |
+      Permissions use **numbers**, not names. A container running as UID 10001 cannot write to a
+      bind-mounted folder owned by your host user (often UID 1000):
+
+      ```console
+      $ docker compose run --rm app touch /data/uploads/x
+      touch: /data/uploads/x: Permission denied
+      $ sudo chown -R 10001:10001 ./uploads
+      ```
+
+      Named volumes copy the ownership of the image's folder when they are first created, which
+      is one more reason to set ownership in the Dockerfile.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        On a teammate's laptop a bind-mounted `./data` works; on the server the same container
+        gets `Permission denied`. The image runs as UID 10001. What differs?
+      hint: Who owns ./data on each machine?
+      options:
+        - text: The folder's numeric owner on the server is not 10001
+          correct: true
+          why: Ownership is by number; chown the folder to 10001 on the server.
+        - text: The server's Docker version blocks bind mounts by default
+          correct: false
+          why: Bind mounts work the same; the folder's owner differs.
+        - text: The user name in the image differs between the machines
+          correct: false
+          why: The image is the same; the host folder's owner differs.
+        - text: Bind mounts are read-only unless the host user is root
+          correct: false
+          why: They are writable unless mounted with `:ro`.
+
+  - part: see
+    title: What survives
+    body: >-
+      Choose where the app writes its uploads, then step through a restart, a reboot, a
+      recreate, `down` and `down -v` to see what is kept.
+    visual: docker-storage-lifecycle
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A service caches thumbnails it can rebuild, and the team wants them gone on each
+          restart without extra disk writes. The container has a 512 MB memory limit. Choice?
+        hint: Throwaway, fast, and small?
+        options:
+          - text: A tmpfs with a size limit, inside the memory budget
+            correct: true
+            why: It is emptied on each stop and never touches the disk.
+          - text: A named volume, cleared by a script at every start
+            correct: false
+            why: It works, but it writes to disk and needs extra code.
+          - text: The writable layer, which is wiped on every restart
+            correct: false
+            why: A restart keeps the writable layer.
+          - text: A bind mount to the host's /tmp, cleaned by the host
+            correct: false
+            why: Host /tmp may survive restarts and is shared with others.
+
+      - level: 3
+        type: single
+        prompt: >-
+          You must back up a named volume `uploads` (plain files) before an upgrade, with the app
+          stopped. Which command does it?
+        hint: Mount the volume and a host folder into a throwaway container.
+        options:
+          - text: docker run --rm -v uploads:/d:ro -v "$PWD":/b alpine tar czf /b/u.tgz -C /d .
+            correct: true
+            why: A throwaway container reads the volume and writes the archive to the host.
+          - text: docker cp uploads:/data ./uploads-backup, run from the host directly
+            correct: false
+            why: docker cp copies from containers, not from volumes by name.
+          - text: docker volume export uploads > u.tgz, a built-in volume backup
+            correct: false
+            why: The Docker Engine CLI has no volume export command.
+          - text: docker save uploads > u.tar, which saves the volume with the image
+            correct: false
+            why: docker save writes images; volumes are not part of them.
+
+      - level: 4
+        type: single
+        prompt: >-
+          For a database, should you use the tar backup of its volume while it runs, or
+          `pg_dump`?
+        hint: What is the volume doing while you copy it?
+        options:
+          - text: pg_dump, as a running database's files change during the copy
+            correct: true
+            why: A file copy of a live database can be inconsistent; pg_dump reads one snapshot.
+          - text: The tar copy, since it is faster and keeps every setting
+            correct: false
+            why: Speed does not help if the copy cannot be restored.
+          - text: Either, as Postgres flushes all files before each tar read
+            correct: false
+            why: Postgres does not coordinate with tar.
+          - text: The tar copy, provided the volume is mounted read-only
+            correct: false
+            why: Read-only for tar does not stop Postgres from writing.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A Compose project's Postgres data is on a named volume. A new teammate runs the same
+          compose file from a folder named `learn-dev` and sees an empty database. Why?
+        hint: How does Compose name volumes?
+        options:
+          - text: Volume names get the project prefix, so learn-dev_pgdata is new
+            correct: true
+            why: The project name comes from the folder; set `name:` to pin it.
+          - text: Named volumes are tied to the user who first created them
+            correct: false
+            why: Volumes belong to the Docker host, not to users.
+          - text: The volume was created read-only for every other user
+            correct: false
+            why: Nothing is read-only here; it is a different volume.
+          - text: Postgres refuses data directories made by another client
+            correct: false
+            why: Postgres never saw the old volume.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Harden a stateful service: its data must survive updates and `down`, the root file
+          system must be read-only, and `down -v` must not delete the data by accident. Which?
+        hint: Combine a named volume, tmpfs and one more volume setting.
+        options:
+          - text: An external named volume for data, read_only root, tmpfs for /tmp
+            correct: true
+            why: Compose never deletes an external volume, even with -v.
+          - text: A named volume for data, read_only root and a nightly tar copy
+            correct: false
+            why: down -v still deletes the volume; the copy is a day old.
+          - text: The writable layer for data, read_only root and tmpfs for /tmp
+            correct: false
+            why: read_only blocks the writable layer, and down would delete it.
+          - text: A tmpfs for data, read_only root and restart unless-stopped
+            correct: false
+            why: tmpfs empties on every stop.
+
+  - part: recap
+    cards:
+      - title: Where data lives
+        items:
+          - Writable layer dies with the container
+          - Named volume for service data; bind mount for config and dev code
+          - tmpfs is memory, emptied on stop
+      - title: Gotchas
+        items:
+          - '`down -v` deletes volumes; `external: true` protects them'
+          - Image VOLUME + no mount = anonymous volume, lost after down
+          - Volume names get the project prefix
+      - title: Safe defaults
+        items:
+          - '`read_only: true` + `tmpfs: [/tmp]`'
+          - Ownership by number; chown to the container's UID
+          - Back up databases with their dump tool
