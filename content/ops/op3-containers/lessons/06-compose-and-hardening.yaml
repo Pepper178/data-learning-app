@@ -1,0 +1,322 @@
+id: op3-containers/06-compose-and-hardening
+title: Compose services, hardened
+minutes: 18
+source: { id: intro-docker, sections: ['Docker Compose', 'Security'] }
+steps:
+  - part: learn
+    title: A production-shaped service
+    body: |
+      This is the API service of this app, as it runs in production:
+
+      ```yaml
+      api:
+        image: ghcr.io/pepper178/learn-api:${IMAGE_TAG}
+        restart: unless-stopped
+        depends_on:
+          api-migrate: { condition: service_completed_successfully }
+        read_only: true
+        tmpfs: [/tmp]
+        cap_drop: [ALL]
+        security_opt: [no-new-privileges:true]
+        mem_limit: 512m
+        cpus: 1
+        pids_limit: 200
+        healthcheck:
+          test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/healthz', timeout=3)"]
+        networks: [internal]
+      ```
+
+      A pinned image, a restart policy, start-up order, limits, a health check, one network,
+      and four lines of hardening.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        The health check uses Python's urllib instead of `curl -f`. The image is slim and runs
+        read-only. What is the most likely reason?
+      hint: Is curl in the image?
+      options:
+        - text: The slim image has no curl, and adding it adds attack surface
+          correct: true
+          why: Python is already there, so the check needs no extra package.
+        - text: curl cannot run inside a container with a read-only root
+          correct: false
+          why: curl only reads files, so read-only would not stop it.
+        - text: Docker health checks must be written in the app's language
+          correct: false
+          why: Any command in the image works as a health check.
+        - text: urllib checks TLS certificates and curl skips that check
+          correct: false
+          why: The check uses plain HTTP inside the container.
+
+  - part: learn
+    title: Least privilege, line by line
+    body: |
+      - `user: "10001"` (or `USER` in the image): not root.
+      - `read_only: true`: nothing can be written outside the mounts.
+      - `cap_drop: [ALL]`: root inside loses the capabilities Docker grants by default, such as
+        `NET_RAW` and `CHOWN`. Add back one with `cap_add` if a service truly needs it.
+      - `no-new-privileges:true`: setuid binaries such as `su` cannot raise privileges.
+
+      Each one blocks different attacker moves; together they turn a code-execution bug into a
+      much smaller problem.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        After `cap_drop: [ALL]`, an nginx container running as root fails with
+        `bind() to 0.0.0.0:80 failed (13: Permission denied)`. Smallest fix?
+      hint: Which capability lets a process use ports below 1024?
+      options:
+        - text: Add back NET_BIND_SERVICE, or listen on a port above 1024
+          correct: true
+          why: Binding low ports needs that one capability; this app's Caddy uses 8080.
+        - text: Remove cap_drop again, since nginx needs all capabilities
+          correct: false
+          why: It needs one capability, not all of them.
+        - text: Run the container privileged so it can bind any port
+          correct: false
+          why: That grants every capability and device for one port.
+        - text: Publish port 80 on the host so nginx can bind to it
+          correct: false
+          why: Publishing happens outside; nginx still cannot bind inside.
+
+  - part: learn
+    title: The socket and privileged mode
+    body: |
+      Two settings give away the **host**:
+
+      ```yaml
+      volumes: [/var/run/docker.sock:/var/run/docker.sock]   # the Docker API
+      privileged: true                                       # all capabilities and devices
+      ```
+
+      With the socket, a process can ask Docker for a new privileged container with the host's
+      `/` mounted. With `privileged`, it can mount the host's disk directly. Membership in the
+      `docker` group is root on the host for the same reason. Tools that need the API should get
+      a filtered proxy, or run rootless Docker.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A monitoring container mounts `/var/run/docker.sock` to list containers. Its web UI has a
+        remote code execution bug. What can an attacker reach?
+      hint: What can the Docker API start?
+      options:
+        - text: The whole host, by starting a privileged container through the API
+          correct: true
+          why: The socket is the Docker API; whoever holds it controls the host.
+        - text: Just the monitoring container, since containers are isolated
+          correct: false
+          why: The socket gives a way out of that isolation.
+        - text: The list of running containers, as the socket is read-only
+          correct: false
+          why: A `:ro` mount does not make the API read-only; writes still go through.
+        - text: Other containers' logs, but nothing on the host itself
+          correct: false
+          why: The API can mount the host's file system into a new container.
+
+  - part: learn
+    title: Secrets in Compose
+    body: |
+      Environment variables show up in `docker inspect` and in any crash dump that prints the
+      environment. Compose **secrets** are mounted as files instead:
+
+      ```yaml
+      services:
+        postgres:
+          environment:
+            POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+          secrets: [pg_password]
+      secrets:
+        pg_password:
+          file: ./secrets/pg_password    # git-ignored, mode 600
+      ```
+
+      Many official images read a `_FILE` variant of their settings. Either way, the secret lives
+      in a file outside Git, never in the image.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A teammate can run `docker inspect` but has no access to the `.env` file. Which way of
+        passing the database password keeps it from them?
+      hint: What does inspect show?
+      options:
+        - text: A Compose secret mounted as a file and read through _FILE
+          correct: true
+          why: inspect shows the mount, not the file's contents.
+        - text: An environment variable whose value is set from the .env file
+          correct: false
+          why: inspect prints the final environment, value included.
+        - text: A build argument that bakes the password into the image
+          correct: false
+          why: Build arguments show in the image history, and the image spreads.
+        - text: A label on the container with the password set as its value
+          correct: false
+          why: inspect lists labels and their values too.
+
+  - part: learn
+    title: Scan, update, pin
+    body: |
+      An image is only as safe as its newest rebuild. This app's CI does three things on every
+      pull request:
+
+      ```console
+      $ trivy image --severity HIGH,CRITICAL --exit-code 1 learn-api:local
+      ```
+
+      - **Scan** each image; a high or critical finding fails the build unless it is written up
+        with an expiry date.
+      - **Update**: rebuild often, and take base image fixes (`apt-get upgrade` in the runtime
+        stage, Dependabot for tags).
+      - **Pin** every image to an exact tag, so what you scanned is what you run.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A scan fails on a CVE in a Go library inside the Caddy binary. The Caddy release with the
+        fix is weeks away. What did this app do?
+      hint: Can you rebuild the binary with a newer library?
+      options:
+        - text: Rebuild Caddy with xcaddy, replacing the library with the fixed one
+          correct: true
+          why: '`--replace` builds the same Caddy with the patched dependency.'
+        - text: Turn the scanner off for the Caddy image until the release
+          correct: false
+          why: It hides every new finding for that image too.
+        - text: Switch the Caddy image tag to latest so the fix arrives sooner
+          correct: false
+          why: latest has the same library until the release, and is unpinned.
+        - text: Remove the library file from the image in a later layer
+          correct: false
+          why: It is compiled into the binary, not a separate file.
+
+  - part: see
+    title: An attacker inside the container
+    body: >-
+      Turn each hardening setting on or off and choose whether the Docker socket is mounted.
+      Step through five attacker moves and see which setting blocks each one.
+    visual: docker-hardening
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A service runs as UID 10001 but without `no-new-privileges`. The image still contains
+          a setuid binary with a known local exploit. What is the risk?
+        hint: What do setuid binaries do?
+        options:
+          - text: The exploit can turn the attacker into root inside the container
+            correct: true
+            why: no-new-privileges, or removing the binary, closes that path.
+          - text: None, since a non-root user cannot run any setuid binary
+            correct: false
+            why: Any user can run them; that is what the setuid bit is for.
+          - text: The attacker becomes root on the host through the binary
+            correct: false
+            why: Root inside the container, not on the host, unless more is open.
+          - text: The read-only root stops the setuid binary from running at all
+            correct: false
+            why: read-only blocks writes, not running existing binaries.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A CI job needs to build images, so someone adds the runner user to the `docker` group
+          on a shared VM. Security objects. Why?
+        hint: What can a docker group member start?
+        options:
+          - text: Members can start a privileged container and become host root
+            correct: true
+            why: The docker group is root-equivalent; use rootless Docker or a separate VM.
+          - text: Members can read other users' home folders through the group
+            correct: false
+            why: The group gives access to the socket, not to home folders.
+          - text: The group makes every image built on that VM run as root
+            correct: false
+            why: Images run as their USER, whoever built them.
+          - text: Members can change the VM's firewall through Docker's config
+            correct: false
+            why: 'They can do far more than that: anything root can.'
+
+      - level: 4
+        type: single
+        prompt: >-
+          A container runs as root with `cap_drop: [ALL]`, `read_only: true` and
+          `no-new-privileges`. An attacker gets code execution. Which move still works?
+        hint: What does the process keep?
+        options:
+          - text: Reading any file the container can read, such as its config
+            correct: true
+            why: Hardening limits changes and escalation, not what the app may read.
+          - text: Installing tools with apt-get to scan the internal network
+            correct: false
+            why: The root file system is read-only.
+          - text: Sniffing traffic on the network with raw sockets as root
+            correct: false
+            why: cap_drop ALL removed NET_RAW, even from root.
+          - text: Writing a backdoor into the app's code for the next start
+            correct: false
+            why: The root file system is read-only.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A team adds Watchtower, which mounts the Docker socket, to update images automatically.
+          What is the safer way to get the same result?
+        hint: Who needs the Docker API at all?
+        options:
+          - text: Bump tags with PRs and deploy with a script run by an admin
+            correct: true
+            why: No running container holds the API, and every update is reviewed.
+          - text: Mount the socket read-only so Watchtower cannot change things
+            correct: false
+            why: A read-only mount does not make the API read-only.
+          - text: Run Watchtower as a non-root user in the docker group instead
+            correct: false
+            why: The docker group is still root on the host.
+          - text: Put Watchtower on an internal network with no route out
+            correct: false
+            why: It could not pull images, and the socket risk stays.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Review: a new service runs as root, mounts the Docker socket to read container stats,
+          has a writable root and default capabilities. Which single change cuts the most risk?
+        hint: Which setting alone gives away the host?
+        options:
+          - text: Remove the socket and read the stats from cgroup files, read-only
+            correct: true
+            why: The socket turns any bug into host root; the other gaps stay inside.
+          - text: Add read_only true so that the attacker cannot change any files
+            correct: false
+            why: Useful, but the socket still hands over the host.
+          - text: Add cap_drop ALL so that root inside loses its capabilities
+            correct: false
+            why: The Docker API does not care about the caller's capabilities.
+          - text: Set a memory limit so that a runaway attack cannot hurt the host
+            correct: false
+            why: Limits stop resource abuse, not the API takeover.
+
+  - part: recap
+    cards:
+      - title: A production service
+        items:
+          - Pinned image, restart, depends_on, health check, limits
+          - One network per trust boundary
+      - title: Least privilege
+        items:
+          - '`user: "10001"`, `read_only: true` + tmpfs'
+          - '`cap_drop: [ALL]`, `cap_add` only what is needed'
+          - '`security_opt: [no-new-privileges:true]`'
+      - title: Never inside a service
+        items:
+          - 'The Docker socket, `privileged: true`'
+          - The `docker` group is host root
+      - title: Supply chain
+        items:
+          - Secrets as files (`_FILE`), not env or build args
+          - Scan in CI, rebuild often, pin tags

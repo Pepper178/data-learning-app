@@ -274,6 +274,11 @@ export const registry = {
     description:
       "Choose where an app writes its uploads: the container's writable layer, a named volume, a bind mount or tmpfs. Step through five operations, from a restart and a host reboot to a recreate, docker compose down and docker compose down -v, and see whether the uploads are kept or lost and why, with the compose line that decides it marked.",
   },
+  'docker-hardening': {
+    title: 'An attacker inside the container',
+    description:
+      'An attacker has code execution in the API container. Turn on a non-root user, a read-only root file system, dropped capabilities and no-new-privileges, and choose whether the Docker socket is mounted. Step through five moves, from becoming root to taking over the host, and see which work and which setting blocks each, with that line of the compose file marked.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
