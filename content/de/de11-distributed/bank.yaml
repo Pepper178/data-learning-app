@@ -1,0 +1,294 @@
+questions:
+  - id: ds-one-entry-tls
+    level: 1
+    type: single
+    prompt: >-
+      The platform serves Airflow, Metabase and the Silo console under one host. How many TLS
+      certificates does the entry need for them?
+    hint: Where does TLS end?
+    options:
+      - text: One, for the host that Traefik serves
+        correct: true
+        why: TLS ends at the single entry, and paths share the host's certificate.
+      - text: Three, one for each application behind it
+        correct: false
+        why: Apps behind Traefik need no certificate of their own for browsers.
+      - text: None, as internal traffic is already trusted
+        correct: false
+        why: Browsers connect from outside and need TLS at the entry.
+      - text: One per path, renewed separately by Traefik
+        correct: false
+        why: Certificates cover host names, not paths.
+
+  - id: ds-compose-service-name
+    level: 1
+    type: single
+    prompt: >-
+      In the Compose edition, the Airflow scheduler connects to `postgres:5432`. What makes the
+      name `postgres` resolve?
+    hint: Who answers DNS inside a Compose network?
+    options:
+      - text: Docker's DNS, mapping service names to IPs
+        correct: true
+        why: Each Compose service name resolves on the project network.
+      - text: The host's `/etc/hosts`, filled in by `make up`
+        correct: false
+        why: Compose needs no hosts file; its DNS server answers.
+      - text: The public DNS zone of the platform's domain
+        correct: false
+        why: Public DNS has no records for internal service names.
+      - text: Postgres announcing itself on the network
+        correct: false
+        why: Services do not announce names; Docker provides them.
+
+  - id: ds-bandwidth-fallacy
+    level: 2
+    type: single
+    prompt: >-
+      A notebook pulls all 2 TB of `clickstream` from StarRocks to filter it locally, and the
+      job takes 9 hours. Which false assumption is it built on?
+    hint: What does moving 2 TB cost?
+    options:
+      - text: Bandwidth is infinite, so moving data is free
+        correct: true
+        why: Shipping 2 TB over the network costs hours; filter where the data is.
+      - text: The network is secure, so no encryption is used
+        correct: false
+        why: Security does not explain the hours spent moving data.
+      - text: Topology stays fixed during the long job
+        correct: false
+        why: Nothing changed; the volume moved is the problem.
+      - text: There is one administrator for every part
+        correct: false
+        why: Administration does not slow down a data transfer.
+
+  - id: ds-catalog-pointer
+    level: 2
+    type: single
+    prompt: >-
+      Two engines read `marts.fct_orders`. One write commits a new snapshot. How do both
+      engines learn which files form the new version?
+    hint: Where is "current" recorded?
+    options:
+      - text: The catalog's pointer moves to the new metadata file
+        correct: true
+        why: Engines ask the catalog for the current metadata and follow it.
+      - text: The writing engine sends a message to the other one
+        correct: false
+        why: Engines do not talk to each other; the catalog is shared.
+      - text: Object storage lists the newest files to both
+        correct: false
+        why: Listing files cannot tell which ones belong to a version.
+      - text: Each engine rescans all files every few seconds
+        correct: false
+        why: Iceberg avoids scanning; metadata names the files.
+
+  - id: ds-sync-replica-latency
+    level: 2
+    type: single
+    prompt: >-
+      After making one replica synchronous, each small `UPDATE` in Airflow takes 4 ms instead
+      of 1 ms. Why?
+    hint: What does a commit wait for now?
+    options:
+      - text: Each commit waits for the replica's WAL reply
+        correct: true
+        why: The round trip to the replica is added to every commit.
+      - text: The replica locks the rows until it has them
+        correct: false
+        why: Replicas do not lock rows on the primary.
+      - text: The primary now writes every change twice
+        correct: false
+        why: It writes once and sends WAL; the wait is for the reply.
+      - text: Replication compresses each change before sending
+        correct: false
+        why: Compression is not the cause; the confirmation wait is.
+
+  - id: ds-strip-prefix
+    level: 3
+    type: single
+    prompt: >-
+      You add the Polaris REST API at `/polaris`. Polaris serves at `/api/catalog` and has no
+      base-path setting. Requests to `/polaris/api/catalog/...` return 404. What do you add?
+    hint: What path does Polaris receive?
+    options:
+      - text: A middleware that strips `/polaris` before forwarding
+        correct: true
+        why: Polaris then receives `/api/catalog/...`, the path it serves.
+      - text: A second host name just for the Polaris API
+        correct: false
+        why: A strip on the existing host is enough for an API.
+      - text: A rewrite in Polaris to serve every path at `/`
+        correct: false
+        why: Polaris has no such setting; the router must adapt.
+      - text: A redirect from `/polaris` to Polaris's port
+        correct: false
+        why: The port is internal and not reachable from outside.
+
+  - id: ds-monotonic-reads
+    level: 3
+    type: single
+    prompt: >-
+      A status page reads the count of paid `orders` every 10 s through `platform-pg-r`. Users
+      see the number drop and rise. What do you change?
+    hint: Make each reader see time move forward.
+    options:
+      - text: Pin the page's reads to one instance
+        correct: true
+        why: One instance only moves forward, so reads stay monotonic.
+      - text: Cache the count in the browser for an hour
+        correct: false
+        why: It hides the swings with very stale numbers.
+      - text: Add a third replica to share the load
+        correct: false
+        why: Another replica adds another lag to alternate with.
+      - text: Raise `max_connections` on every instance
+        correct: false
+        why: Connections are not the cause; lag differences are.
+
+  - id: ds-force-secret-refresh
+    level: 3
+    type: single
+    prompt: >-
+      You must rotate the StarRocks `dbt` password now, not within the hour. The ExternalSecret
+      has `refreshInterval: 1h`. What do you do after updating Vault?
+    hint: Make the copy refresh now.
+    options:
+      - text: Force a refresh of that ExternalSecret, then restart
+        correct: true
+        why: The Secret updates at once, and restarted pods read the new value.
+      - text: Edit the Kubernetes Secret by hand with the value
+        correct: false
+        why: The next sync may overwrite it, and the value reaches Git logs or shells.
+      - text: Lower `refreshInterval` to one second for good
+        correct: false
+        why: Constant polling loads Vault for a one-off need.
+      - text: Restart the pods and wait for them to pull Vault
+        correct: false
+        why: Pods read the Kubernetes Secret, which is still old.
+
+  - id: ds-offsite-copy
+    level: 3
+    type: single
+    prompt: >-
+      Nightly dumps go to `s3://backups` in Silo on the same VM. A teammate says this is safe
+      because Silo keeps data durable. What do you answer?
+    hint: Which failure takes both copies?
+    options:
+      - text: Losing the VM loses Silo and the dumps with it
+        correct: true
+        why: A copy must not share the failure it protects against.
+      - text: Silo is fine; durability covers every failure
+        correct: false
+        why: Durability on one machine cannot survive losing that machine.
+      - text: Dumps need encryption more than a second site
+        correct: false
+        why: Encryption protects secrecy, not availability of the copy.
+      - text: Move the dumps to the Postgres data disk instead
+        correct: false
+        why: That puts the backup on the disk it should outlive.
+
+  - id: ds-split-writers
+    level: 4
+    type: single
+    prompt: >-
+      Two `ranger-init` jobs ran at once after a double sync. Some policies now appear twice
+      with different names, and one was deleted. What prevents this?
+    hint: How many writers should apply policies?
+    options:
+      - text: Allow one job at a time with a lock or limit
+        correct: true
+        why: A single writer applies the set in one order.
+      - text: Retry each policy call five times with backoff
+        correct: false
+        why: Retries add more writes; they do not order two writers.
+      - text: Run the job more often so it fixes drift faster
+        correct: false
+        why: More runs make overlaps more likely.
+      - text: Give each job a different Ranger admin account
+        correct: false
+        why: Different accounts still race on the same policies.
+
+  - id: ds-healthcheck-lies
+    level: 4
+    type: single
+    prompt: >-
+      StarRocks FE's health check is `curl /api/health`, which passes while the FE is still
+      loading metadata. `starrocks-init` then fails with `FE not ready`. What do you change?
+    hint: Healthy must mean ready for clients.
+    options:
+      - text: Make the check run a real query the init needs
+        correct: true
+        why: Healthy then means SQL works, so dependants start at the right time.
+      - text: Add `sleep 60` at the start of `starrocks-init`
+        correct: false
+        why: A fixed wait is too short on a slow day and wasted on a fast one.
+      - text: Remove the health check so the init starts later
+        correct: false
+        why: Without a check, Compose cannot wait for readiness at all.
+      - text: Start `starrocks-init` before the FE so it waits
+        correct: false
+        why: It needs a ready FE; starting earlier makes it worse.
+
+  - id: ds-token-expiry-clock
+    level: 4
+    type: single
+    prompt: >-
+      Some Airflow sign-ins fail with `token not yet valid`. Keycloak and Airflow run on
+      different nodes; one node's clock is 2 minutes ahead. Why does it fail?
+    hint: Tokens carry times.
+    options:
+      - text: The token's issue time is in Airflow's future
+        correct: true
+        why: Validators reject tokens issued later than their own clock allows.
+      - text: Keycloak signs tokens with the node's clock as key
+        correct: false
+        why: Keys do not depend on the clock; times in the token do.
+      - text: The groups claim changes every two minutes
+        correct: false
+        why: Groups do not depend on time.
+      - text: Airflow refreshes tokens every two minutes
+        correct: false
+        why: The error is about the issue time, not a refresh.
+
+  - id: ds-edition-choice
+    level: 5
+    type: single
+    prompt: >-
+      A partner wants to try the platform for two weeks on one laptop, then decide. They need
+      Airflow, dbt and dashboards, not SSO or Ranger. Which edition do you give them?
+    hint: Match the edition to the need and the machine.
+    options:
+      - text: The Compose edition, same images and DAGs, one host
+        correct: true
+        why: It runs everything they need on one machine with little to operate.
+      - text: The Kubernetes edition on a single-node k3s
+        correct: false
+        why: It adds Vault, Argo CD and SSO that they do not need.
+      - text: The Kubernetes edition with SSO switched off
+        correct: false
+        why: The cluster's operating cost stays even without SSO.
+      - text: Separate installs of each tool from their sites
+        correct: false
+        why: Hand-built installs lose the tested wiring between parts.
+
+  - id: ds-shared-postgres-split
+    level: 5
+    type: single
+    prompt: >-
+      Airflow's metadata load now slows Keycloak sign-ins, as both share one Postgres. The VM
+      has spare memory and CPU. What do you change first?
+    hint: Isolate the noisy user with the least new operations.
+    options:
+      - text: Give Airflow its own Postgres cluster on the VM
+        correct: true
+        why: Separate servers isolate load with one more instance to run.
+      - text: Move Keycloak to a managed cloud database
+        correct: false
+        why: It adds a paid outside dependency for a local load problem.
+      - text: Raise `max_connections` on the shared server
+        correct: false
+        why: More connections add contention; the load stays shared.
+      - text: Add a read replica for Keycloak's sign-ins
+        correct: false
+        why: Sign-ins write sessions too; a replica cannot take them.
