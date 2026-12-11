@@ -1,0 +1,301 @@
+id: de11-distributed/06-failures-and-recovery
+title: Failures and recovery
+minutes: 18
+source: { id: distributed-systems-4e, sections: ['8.1', '8.3', '8.6'] }
+steps:
+  - part: learn
+    title: How parts fail
+    body: |
+      Components fail in different ways:
+
+      - **Crash**: the process stops (OOM kill, node loss).
+      - **Omission**: a message is lost or never answered.
+      - **Timing**: the answer comes, too late.
+      - **Arbitrary**: wrong answers, such as a corrupt file.
+
+      A client cannot tell a dead server from a slow one; it only sees no reply. So every call
+      needs a **timeout**, and a timeout means "unknown", not "failed".
+
+      ```python
+      conn = pymysql.connect(host="starrocks-fe", port=9030,
+                             connect_timeout=10, read_timeout=600)
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A dbt task's query to StarRocks times out after 600 s. Did the `INSERT` into
+        `marts.fct_orders` happen?
+      hint: What does a timeout tell you?
+      options:
+        - text: Unknown; it may have committed after the client gave up
+          correct: true
+          why: A timeout means no answer in time, not that the work failed.
+        - text: No; a timeout means the server rolled back the query
+          correct: false
+          why: The server may finish and commit without the client knowing.
+        - text: Yes; timeouts happen after the commit point is passed
+          correct: false
+          why: Timeouts can happen at any point of the work.
+        - text: No; StarRocks cancels any query whose client left
+          correct: false
+          why: A dropped client does not guarantee the server stopped in time.
+
+  - part: learn
+    title: Retries need idempotent work
+    body: |
+      Because of timeouts, retries give **at-least-once** execution: a task may run twice.
+      Make each run safe to repeat. The platform's dbt models replace rows by key instead of
+      appending:
+
+      ```sql
+      delete from marts.fct_orders
+      where (order_id) in (select order_id from batch);
+      insert into marts.fct_orders select * from batch;
+      ```
+
+      Running it twice leaves one copy of each order. Note the gap: these are two statements,
+      so a crash between them leaves the batch's rows missing until the retry.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A nightly model ran `INSERT INTO marts.fct_orders SELECT ...` and timed out; Airflow
+        retried it. The next morning each of the night's orders appears twice. What fixes it?
+      hint: Make a second run harmless.
+      options:
+        - text: Replace rows by key instead of appending them
+          correct: true
+          why: Delete-then-insert or MERGE by key makes the retry idempotent.
+        - text: Turn off retries for every dbt task in the DAG
+          correct: false
+          why: Then a short outage fails the night; the append is the problem.
+        - text: Raise the timeout so the first run finishes
+          correct: false
+          why: Retries happen for other reasons too; appends stay unsafe.
+        - text: Add DISTINCT to every dashboard query on it
+          correct: false
+          why: It hides duplicates in some reports and keeps wrong data.
+
+  - part: learn
+    title: RPO and RTO
+    body: |
+      Two numbers define recovery:
+
+      - **RPO** (recovery point objective): how much data you may lose.
+      - **RTO** (recovery time objective): how long you may be down.
+
+      The platform dumps every database each night to object storage:
+
+      ```yaml
+      kind: CronJob
+      metadata: {name: pg-dump-nightly}
+      spec:
+        schedule: "0 2 * * *"
+        concurrencyPolicy: Forbid
+      ```
+
+      RPO is up to 24 h; RTO is the time to restore the dumps. Continuous WAL archiving
+      brings RPO to minutes; a synchronous replica brings it to zero for a lost disk.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The platform's Postgres disk dies at 23:00. Backups are the 02:00 nightly dumps. What
+        is lost?
+      hint: Count from the last backup.
+      options:
+        - text: Everything written between 02:00 and 23:00
+          correct: true
+          why: The last copy is from 02:00, so 21 hours of writes are gone.
+        - text: Nothing, as Postgres keeps the WAL in memory
+          correct: false
+          why: WAL lives on the same disk; it died with it.
+        - text: Just the last transaction before the crash
+          correct: false
+          why: That is the case with WAL archiving, not nightly dumps.
+        - text: Everything since the database was first created
+          correct: false
+          why: The 02:00 dump restores all data up to that time.
+
+  - part: learn
+    title: A backup you never restored is a hope
+    body: |
+      Dumps can be empty, cut short or unreadable. Test them by restoring:
+
+      ```bash
+      # restore the newest dump into a scratch database,
+      # compare tables and row counts, then drop it
+      scripts/pg-restore-check.sh airflow polaris
+      ```
+
+      The platform's check never touches the live databases. Run it on a schedule and after
+      any change to the backup job.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The backup job has reported success every night for months. During a real restore the
+        newest dump file is 0 bytes. What would have caught this earlier?
+      hint: What proves a backup works?
+      options:
+        - text: A regular test restore that compares row counts
+          correct: true
+          why: Restoring and comparing finds empty or broken dumps before you need them.
+        - text: Alert when the backup job exits non-zero
+          correct: false
+          why: The job exited 0; a pipe can hide a failed dump.
+        - text: Keeping more nights of backups in the bucket
+          correct: false
+          why: More copies help only if some of them restore.
+        - text: Running the backup job twice each night
+          correct: false
+          why: Two broken dumps are still broken.
+
+  - part: learn
+    title: Where the copies live
+    body: |
+      A copy protects only against failures it does not share:
+
+      - Backups on the same VM die with the VM. Copy them elsewhere:
+
+      ```bash
+      mc mirror --overwrite silo/backups offsite/backups
+      ```
+
+      - A replica copies mistakes at once: a `DROP TABLE` reaches it in milliseconds.
+        Undoing a mistake needs a **point in time** before it, from a backup plus WAL.
+
+      Keep at least one copy off the machine, and one that is not updated instantly.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A bad migration drops `merchants` at 14:05. The database has a synchronous replica and
+        nightly dumps. What gives you the table back with the least loss?
+      hint: Which copy still has the table?
+      options:
+        - text: The 02:00 dump, as the replica dropped it too
+          correct: true
+          why: The replica applied the drop at once; only the backup predates it.
+        - text: The replica, as it has every commit up to 14:05
+          correct: false
+          why: It also has the drop, which was a commit too.
+        - text: Postgres's recycle bin for dropped tables
+          correct: false
+          why: Postgres has no recycle bin; dropped tables are gone.
+        - text: The WAL on the primary, replayed in reverse
+          correct: false
+          why: WAL replays forward from a backup; it cannot run backwards.
+
+  - part: see
+    title: Lose the database at 18:00
+    body: >-
+      Choose the protection, the failure and where backups live. Compare the data lost (RPO)
+      and the time to recover (RTO).
+    visual: ds-rpo-timeline
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          The business accepts losing at most 15 minutes of Airflow and Polaris metadata, and
+          4 hours of downtime. Backups are nightly dumps on the VM. What do you add?
+        hint: Which number does nightly fail, and what fixes it?
+        options:
+          - text: WAL archiving to storage off the VM
+            correct: true
+            why: It brings RPO to minutes and survives losing the VM.
+          - text: A synchronous replica on the same VM
+            correct: false
+            why: It dies with the VM and copies mistakes at once.
+          - text: Dumps every 12 hours instead of every 24
+            correct: false
+            why: RPO would still be up to 12 hours, not 15 minutes.
+          - text: A faster disk to shorten the restore time
+            correct: false
+            why: RTO is already met; the RPO is the problem.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After a crash, Airflow shows the 03:00 run of `dbt_olist` as success, but
+          `marts.fct_orders` lacks that night's orders. The model deletes then inserts by key.
+          What happened?
+        hint: Two statements, one crash.
+        options:
+          - text: The crash hit between the delete and the insert
+            correct: true
+            why: The delete committed; the insert was lost, and the state was saved wrongly.
+          - text: The insert appended rows to a different table
+            correct: false
+            why: The target table is fixed in the model.
+          - text: Iceberg rolled back the delete on recovery
+            correct: false
+            why: A rollback would keep the old rows, not lose them.
+          - text: The dump at 02:00 overwrote the new orders
+            correct: false
+            why: Dumps read the database; they do not write to it.
+
+      - level: 4
+        type: single
+        prompt: >-
+          The restore check fails for `keycloak`: the scratch database has 12 tables fewer than
+          live. The dump job's log shows `pg_dump: error: permission denied for table
+          ...` followed by exit 0. Why did it pass?
+        hint: Whose exit code did the job see?
+        options:
+          - text: The pipe returned gzip's exit code, not pg_dump's
+            correct: true
+            why: Without pipefail a pipeline reports only its last command.
+          - text: pg_dump skips tables it cannot read by design
+            correct: false
+            why: It fails on them; the error was hidden by the pipe.
+          - text: The restore check counts tables the wrong way
+            correct: false
+            why: The log shows the dump itself failed.
+          - text: Keycloak deleted the tables after the dump ran
+            correct: false
+            why: Live has more tables, and the log shows the error.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Budget allows one of two: a synchronous replica on a second node, or WAL archiving
+          to an off-site bucket. The platform has had one bad migration this year and no disk
+          failures. Which do you pick first?
+        hint: Which failures does each one cover?
+        options:
+          - text: Off-site WAL archiving, for mistakes and site loss
+            correct: true
+            why: It restores to a point before a mistake and survives losing the VM.
+          - text: The replica, as it gives the lowest possible RPO
+            correct: false
+            why: Zero RPO for hardware, but it copies the bad migration at once.
+          - text: The replica, as backups are already on the VM
+            correct: false
+            why: On-VM backups die with the VM; that gap stays open.
+          - text: Neither, as nightly dumps cover both cases
+            correct: false
+            why: They lose up to a day and stay on the same machine.
+
+  - part: recap
+    cards:
+      - title: Failure modes
+        items:
+          - Crash, omission, timing, arbitrary
+          - Timeout = unknown, not failed
+      - title: Retries
+        items:
+          - At-least-once; make work idempotent
+          - Replace by key (delete + insert, MERGE), never append
+      - title: RPO and RTO
+        items:
+          - 'Nightly dump: RPO up to 24 h'
+          - 'WAL archive: minutes; sync replica: zero for disk loss'
+      - title: Copies
+        items:
+          - Test restores, on a schedule
+          - One copy off the VM; one not updated instantly
+          - '`set -o pipefail` in backup scripts'

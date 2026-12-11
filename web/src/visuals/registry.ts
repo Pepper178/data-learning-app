@@ -239,6 +239,11 @@ export const registry = {
     description:
       'The Compose edition starts Postgres, then Polaris, which needs 30 seconds to be ready, then polaris-init, starrocks-init and the Airflow scheduler, each waiting on the one before. If polaris-init waits only for service_started, it runs while Polaris is still booting, gets connection refused and exits with an error, so nothing after it starts. With service_healthy it waits for the health check and the platform comes up. On a second make up, an init that creates the catalog without checking first fails with already exists; an idempotent init does nothing and exits 0. The compose.yml lines follow the choices.',
   },
+  'ds-rpo-timeline': {
+    title: 'Backups against failures: RPO and RTO',
+    description:
+      "The platform's Postgres fails at 18:00. Choose the protection (a nightly 02:00 dump, a dump plus archived WAL, or WAL plus a synchronous replica), the failure (a lost disk, a bad migration that drops a table, or a lost VM), and whether backups are copied off the VM. The readouts give the data lost and the time to get back in service. A nightly dump loses 16 hours; archived WAL allows a restore to 17:59; a synchronous replica survives a lost disk in 30 seconds but copies the bad migration, so WAL is still needed. If the VM is lost and backups stayed on it, nothing can be restored. Example restore times: 20 minutes for dumps, 30 for a point-in-time restore, 60 more to rebuild a VM.",
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
