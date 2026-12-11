@@ -8,10 +8,32 @@ import { layoutReport } from './visual-checks.ts'
 const GALLERY = '/dev/visuals'
 
 async function focusByTab(page: Page, target: Locator, max = 120) {
-  for (let i = 0; i < max; i++) {
-    if (await target.evaluate((el) => el === document.activeElement)) return
-    await page.keyboard.press('Tab')
+  // Move toward the target so reaching an earlier control does not wrap round every
+  // visual in the gallery. When focus fell to <body> (a button that disabled itself),
+  // the browser keeps its place, so try backwards briefly first.
+  const where = await target.evaluate((el) => {
+    const active = document.activeElement
+    if (!active || active === document.body) return 'unknown'
+    return el.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING
+      ? 'before'
+      : 'after'
+  })
+  const passes: [string, number][] =
+    where === 'before'
+      ? [['Shift+Tab', max]]
+      : where === 'after'
+        ? [['Tab', max]]
+        : [
+            ['Shift+Tab', 15],
+            ['Tab', max],
+          ]
+  for (const [key, presses] of passes) {
+    for (let i = 0; i < presses; i++) {
+      if (await target.evaluate((el) => el === document.activeElement)) return
+      await page.keyboard.press(key)
+    }
   }
+  if (await target.evaluate((el) => el === document.activeElement)) return
   throw new Error(`Never reached ${target.toString()} by Tab`)
 }
 
