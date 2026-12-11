@@ -77,7 +77,6 @@ export function stop(s: Settings): StopResult {
   }
 
   if (!s.init && !direct) {
-    ev[0] = { ...ev[0]!, file: 'dockerfile', line: CMD_LINE }
     return kill('sh is PID 1 and does not pass SIGTERM on; python never hears it')
   }
   if (s.init && !direct) {
