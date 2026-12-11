@@ -40,7 +40,8 @@ export default function DsCacheWarmup() {
   const [event, setEvent] = useState<Event>('none')
   const [step, setStep] = useState(0)
   const all = runs({ cns, cacheGb, event })
-  const run = all[step] ?? all[0]!
+  const run = all[step] ?? all[0]
+  if (!run) return null
   const reset = () => setStep(0)
 
   return (
