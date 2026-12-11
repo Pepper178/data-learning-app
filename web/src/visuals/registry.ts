@@ -254,6 +254,11 @@ export const registry = {
     description:
       'Pick a Dockerfile order and what changed since the last build. The build walks the instructions: unchanged steps are CACHED until the first one whose input changed, and every step after it runs again. The Dockerfile beside it marks the current instruction.',
   },
+  'docker-multistage': {
+    title: 'What ships in the final image',
+    description:
+      'Choose one stage or a build stage plus a runtime stage, a full or slim runtime base image, and whether the process runs as a non-root user. Step through to see what ends up in the image, its rough size, the tools left for an attacker and the user the app runs as, with the Dockerfile line for each step marked.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

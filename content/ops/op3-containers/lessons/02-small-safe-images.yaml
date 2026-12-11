@@ -1,0 +1,282 @@
+id: op3-containers/02-small-safe-images
+title: Small and safe images
+minutes: 16
+source:
+  {
+    id: intro-docker,
+    sections: ['Writing a Dockerfile', 'Security', 'Building Images with BuildKit and Buildx'],
+  }
+steps:
+  - part: learn
+    title: Build in one stage, ship another
+    body: |
+      A **multi-stage** Dockerfile has several `FROM` lines. The early stages hold compilers and
+      package tools; the last stage starts fresh and copies in only the result. This app's API
+      image works like that:
+
+      ```dockerfile
+      FROM python:3.12.16-slim AS build
+      COPY --from=ghcr.io/astral-sh/uv:0.13.8 /uv /bin/uv
+      RUN uv sync --frozen --no-dev --no-editable
+
+      FROM python:3.12.16-slim
+      COPY --from=build /app/.venv /app/.venv
+      ```
+
+      uv, its cache and the source tree stay behind in the build stage. Fewer files means a
+      smaller pull, fewer packages for a scanner to flag, and fewer tools for an attacker.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A Go service image is 900 MB because it is built on `golang:1.26`. The binary is 15 MB
+        and needs nothing else. What is the usual fix?
+      hint: Does the runtime need the compiler?
+      options:
+        - text: Build in a golang stage and copy the binary into a small final stage
+          correct: true
+          why: The compiler stays in the build stage; the final image holds the binary.
+        - text: Run go clean at the end of the same stage to remove the toolchain
+          correct: false
+          why: It clears caches, but the Go toolchain from the base image stays.
+        - text: Compress the image layers further with a higher gzip setting
+          correct: false
+          why: The compiler would still ship; it would only download a bit faster.
+        - text: Squash the layers into one so that the old files are dropped
+          correct: false
+          why: Squashing removes deleted files, but the toolchain was never deleted.
+
+  - part: learn
+    title: Pick the base on purpose
+    body: |
+      - **Full** (`python:3.12.16`): Debian with compilers, git and curl. Good to build in,
+        heavy to ship.
+      - **Slim** (`python:3.12.16-slim`): Debian with the minimum. A common runtime choice.
+      - **Alpine**: very small, but uses musl libc. Some Python wheels are built only for
+        glibc, so pip may compile them from source.
+      - **Distroless**: no shell and no package manager. Hardest to attack, and to debug.
+
+      Whatever the base, take its security updates: the API's runtime stage runs
+      `apt-get upgrade` and removes pip, which it does not need at runtime.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A team moves its Python API to an Alpine base to save space. Builds now take 12 minutes
+        instead of 1, compiling NumPy. Why?
+      hint: Which C library do the prebuilt wheels target?
+      options:
+        - text: Alpine uses musl, so pip fell back to building from source
+          correct: true
+          why: Without a matching wheel, the package is compiled during the build.
+        - text: Alpine's mirrors are slower to download Python packages
+          correct: false
+          why: Packages come from PyPI, the same for every base image.
+        - text: Alpine images have no layer cache for their pip installs
+          correct: false
+          why: The build cache works the same on any base image.
+        - text: NumPy refuses to run on images smaller than 100 MB
+          correct: false
+          why: Image size has no effect on which packages install.
+
+  - part: learn
+    title: Run as a non-root user
+    body: |
+      By default the process in a container runs as **root**. Root in a container is still
+      limited by namespaces, but any escape bug or mounted host path is far worse as root. Make
+      a system user and switch to it by **number**:
+
+      ```dockerfile
+      RUN useradd --system --uid 10001 --no-create-home api
+      USER 10001
+      ```
+
+      A numeric UID lets Kubernetes check `runAsNonRoot: true`; with `USER api` it cannot
+      prove the name is not root and refuses to start the pod.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A pod fails with `container has runAsNonRoot and image has non-numeric user (api),
+        cannot verify user is non-root`. The Dockerfile ends with `USER api`. What do you do?
+      hint: What can the kubelet check without reading /etc/passwd?
+      options:
+        - text: Switch to a numeric USER such as 10001 in the Dockerfile
+          correct: true
+          why: The kubelet can then see the user is not 0 and starts the pod.
+        - text: Turn off runAsNonRoot for this pod in its security context
+          correct: false
+          why: The pod starts, but you lose the check that keeps it off root.
+        - text: Add the api user to the root group so the check passes
+          correct: false
+          why: The kubelet cannot resolve the name, whatever its groups are.
+        - text: Rename the user from api to nonroot in the Dockerfile
+          correct: false
+          why: Any name fails the check; it needs a number.
+
+  - part: learn
+    title: Secrets and caches at build time
+    body: |
+      BuildKit can mount a secret or a cache **for one `RUN` only**. Neither ends up in a
+      layer or the image history:
+
+      ```dockerfile
+      RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci
+      RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen
+      ```
+
+      ```console
+      $ docker build --secret id=npmrc,src=$HOME/.npmrc .
+      ```
+
+      The cache mount keeps downloaded packages between builds on the same builder, so a
+      lockfile change downloads only the new ones.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A build needs a private registry token to install packages. Which way keeps the token
+        out of the final image and its history?
+      hint: Which option never writes to a layer?
+      options:
+        - text: A secret mount on the RUN that installs the packages
+          correct: true
+          why: The secret is there for that one step and never stored in a layer.
+        - text: An ARG with the token, cleared with ENV later on
+          correct: false
+          why: The build argument value is still recorded in the history.
+        - text: A COPY of the token file, then rm in the next step
+          correct: false
+          why: The file stays in the layer made by the COPY.
+        - text: An ENV with the token, set back to empty right after
+          correct: false
+          why: The first ENV line and its value stay in the image history.
+
+  - part: see
+    title: What ships
+    body: >-
+      Switch between one stage and a build plus runtime stage, a full or slim base, and root or
+      a non-root user. Step through to see the size, the tools left inside and the user.
+    visual: docker-multistage
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A scanner reports 400 CVEs in your API image, most in `gcc`, `git` and `perl`, which
+          the app never uses. The image is one stage on `python:3.12.16`. Best first move?
+        hint: Do those packages need to be in the image?
+        options:
+          - text: Add a slim runtime stage and copy only the virtual environment
+            correct: true
+            why: The tools stay in the build stage, and so do their CVEs.
+          - text: Mark every CVE in an unused package as accepted in the scanner
+            correct: false
+            why: The packages still ship and can still be used by an attacker.
+          - text: Run apt-get remove for each tool at the end of the Dockerfile
+            correct: false
+            why: Their files stay in the earlier layers of the same image.
+          - text: Rebuild the same image every day so the CVE count goes down
+            correct: false
+            why: Fixes help, but the unused tools would still ship.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A distroless API container misbehaves, and `docker exec -it api sh` fails with
+          `executable file not found`. How do you get a shell next to it?
+        hint: The image has no shell by design.
+        options:
+          - text: Attach a debug container that shares its namespaces
+            correct: true
+            why: For example `docker debug` or a Kubernetes ephemeral container with tools.
+          - text: Rebuild the image on full Debian just for this incident
+            correct: false
+            why: That changes what you are debugging and takes a deploy.
+          - text: Run exec with --privileged so it can create a shell
+            correct: false
+            why: Privileges do not add a missing binary to the image.
+          - text: Use docker attach to open a shell inside the container
+            correct: false
+            why: attach connects to the main process's streams, not a shell.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After a switch to multi-stage, the API fails at start: `ModuleNotFoundError: api`.
+          The final stage copies `/app/.venv` from the build stage. What is the likely cause?
+        hint: Where does the app's own code live?
+        options:
+          - text: The app was installed editable, so the venv points at source left behind
+            correct: true
+            why: Install with `--no-editable` so the code is inside the venv, or copy src too.
+          - text: The final stage needs the uv binary to read the virtual environment
+            correct: false
+            why: Python reads the venv itself; uv is only needed to build it.
+          - text: COPY --from cannot copy folders that contain Python bytecode files
+            correct: false
+            why: COPY --from copies any files from the other stage.
+          - text: The slim base image cannot import packages from a virtual env
+            correct: false
+            why: A venv works on slim like on any other Python image.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A Dockerfile ends with `USER 10001`, but the app writes to `/app/data` and gets
+          `permission denied`. The folder was made earlier with `RUN mkdir /app/data`. Fix?
+        hint: Who owns a folder made before the USER line?
+        options:
+          - text: Create or chown the folder for uid 10001 before switching user
+            correct: true
+            why: RUN steps before USER run as root, so root owned the folder.
+          - text: Move USER 10001 above the FROM line so it applies to all steps
+            correct: false
+            why: Nothing comes before FROM except build arguments.
+          - text: Give the folder mode 777 so that any user can write to it
+            correct: false
+            why: It works, but every process in the container can write there.
+          - text: Run the container as root, since the folder needs writing
+            correct: false
+            why: That throws away the reason for the non-root user.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Your image must build in CI with a private package token, stay small, start under
+          `runAsNonRoot`, and have no compiler. Which Dockerfile shape meets all four?
+        hint: Combine stages, mounts and USER.
+        options:
+          - text: Build stage with a secret mount; slim final stage with a numeric USER
+            correct: true
+            why: Token and compiler stay out of the final image, and the UID is checkable.
+          - text: One slim stage with the token as ARG and USER api at the end
+            correct: false
+            why: The token stays in history, and a named user fails runAsNonRoot.
+          - text: Full build stage that ships as the final image with USER 10001
+            correct: false
+            why: The compiler ships, and the image stays large.
+          - text: Distroless stage with the token copied in and removed at the end
+            correct: false
+            why: The token stays in the layer made by the copy.
+
+  - part: recap
+    cards:
+      - title: Stages
+        items:
+          - Build with tools; ship a fresh stage with only the result
+          - '`COPY --from=build` the artefact, not the toolchain'
+      - title: Base images
+        items:
+          - Full to build, slim to ship; Alpine uses musl
+          - Distroless has no shell; debug with a debug container
+          - Take security updates; remove what is unused
+      - title: Users
+        items:
+          - '`USER 10001`, numeric, so runAsNonRoot can check it'
+          - Set ownership before switching user
+      - title: Build-time inputs
+        items:
+          - '`RUN --mount=type=secret` for tokens'
+          - '`RUN --mount=type=cache` for package downloads'
