@@ -1,0 +1,335 @@
+id: op5-gitops/02-git-as-desired-state
+title: Git as the desired state
+minutes: 17
+source:
+  {
+    id: gitops-cookbook,
+    sections:
+      [
+        'ch. 1.1 What Is GitOps?',
+        'ch. 7.1 Deploy an Application Using Argo CD',
+        'ch. 7.2 Automatic Synchronization',
+      ],
+  }
+steps:
+  - part: learn
+    title: Four rules that make it GitOps
+    body: |
+      GitOps keeps the **desired state** of a system in Git and lets software make the system
+      match it. The OpenGitOps principles say that state is:
+
+      - **declarative**: you describe what should run, not the commands to get there;
+      - **versioned and immutable**: every change is a commit you can read and revert;
+      - **pulled automatically**: an agent fetches it, nobody pushes into the cluster;
+      - **continuously reconciled**: the agent keeps comparing and correcting.
+
+      A pipeline that runs `kubectl apply` from Git once is declarative and versioned, but it
+      neither pulls nor reconciles.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Your team stores manifests in Git, and a CI job runs `kubectl apply -f k8s/` after
+        each merge. Which GitOps principles are missing?
+      hint: Who acts after the merge, and does anyone act later?
+      options:
+        - text: Pulled automatically and continuously reconciled
+          correct: true
+          why: CI pushes once; no agent pulls or corrects drift afterwards.
+        - text: Declarative, since kubectl apply runs commands
+          correct: false
+          why: The manifests describe the state; apply is just how it lands.
+        - text: Versioned, since CI runs on a copy of the repository
+          correct: false
+          why: Git still keeps the full history of every change.
+        - text: Nothing is missing; applying from Git is GitOps
+          correct: false
+          why: Without an agent, drift after the apply stays forever.
+
+  - part: learn
+    title: An Application points at a folder
+    body: |
+      In Argo CD an **Application** joins a source in Git to a destination in a cluster. The
+      controller renders the folder (plain YAML, Kustomize or a Helm chart), compares the
+      result with the live objects and applies the difference.
+
+      ```yaml
+      apiVersion: argoproj.io/v1alpha1
+      kind: Application
+      metadata: { name: orders-api, namespace: argocd }
+      spec:
+        project: default
+        source:
+          repoURL: git@github.com:acme/deploy.git
+          targetRevision: main
+          path: orders-api
+        destination:
+          server: https://kubernetes.default.svc
+          namespace: orders
+      ```
+
+      For a chart, Argo CD runs `helm template` and applies the output: there is no Helm
+      release in the cluster.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Argo CD deploys the `airflow` chart, and the pods run. A colleague runs
+        `helm list -n airflow` and sees nothing. What do you tell them?
+      hint: How does Argo CD use the chart?
+      options:
+        - text: Argo CD renders the chart with helm template and applies the YAML
+          correct: true
+          why: No Helm release is created, so helm list shows none.
+        - text: The release is stored in the argocd namespace, not in airflow
+          correct: false
+          why: There is no release at all; Argo CD owns the objects.
+        - text: helm list needs the --all flag to show releases made by tools
+          correct: false
+          why: --all shows failed and pending releases; there are none here.
+        - text: The chart failed to install and the pods are left over
+          correct: false
+          why: The pods are managed and in sync; nothing was installed by Helm.
+
+  - part: learn
+    title: Two statuses, two questions
+    body: |
+      Each Application has two statuses. **Sync** asks: does the cluster match Git?
+      (`Synced`, `OutOfSync`). **Health** asks: is what runs working? (`Healthy`,
+      `Progressing`, `Degraded`, `Missing`).
+
+      ```console
+      $ kubectl -n argocd get app orders-api \
+          -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status
+      SYNC     HEALTH
+      Synced   Degraded
+      ```
+
+      That pair came from a commit with a mistyped image tag. The cluster matches Git exactly;
+      Git is wrong. The old pods keep serving while the new one fails to pull.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After a release, `orders-api` shows `Synced` and `Degraded`. One new pod is in
+        `ImagePullBackOff`; three old pods run. What does Synced tell you?
+      hint: Synced compares two things. Which two?
+      options:
+        - text: The cluster matches Git, so the faulty value is in Git itself
+          correct: true
+          why: Fix or revert the commit; syncing again changes nothing.
+        - text: The release finished and every new pod is ready to serve
+          correct: false
+          why: Readiness is what health reports, and health is Degraded.
+        - text: Argo CD could not apply the change and kept the old version
+          correct: false
+          why: It applied it; the new ReplicaSet is the one that fails.
+        - text: Someone changed the cluster by hand after Argo CD synced it
+          correct: false
+          why: A manual change would make the app OutOfSync.
+
+  - part: learn
+    title: Auto-sync, self-heal and prune
+    body: |
+      Without a sync policy, Argo CD only reports differences. With `automated`, it applies
+      each new commit. Two more switches are **off by default**:
+
+      ```yaml
+      syncPolicy:
+        automated:
+          selfHeal: true   # undo changes made in the cluster
+          prune: true      # delete objects removed from Git
+      ```
+
+      Without `selfHeal`, a `kubectl scale` stays until the next commit triggers a sync.
+      Without `prune`, an object deleted from Git stays in the cluster, marked as needing
+      pruning. To protect one object from pruning, annotate it
+      `argocd.argoproj.io/sync-options: Prune=false`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You removed `orders-flags.yaml` from Git. A day later the ConfigMap is still in the
+        cluster and the app shows `OutOfSync`. Auto-sync is on. Why?
+      hint: Which switch deletes objects?
+      options:
+        - text: Prune is off, so Argo CD marks it but does not delete it
+          correct: true
+          why: Turn on prune, or sync once with prune, to remove it.
+        - text: Self-heal is off, so it ignores objects that Git dropped
+          correct: false
+          why: Self-heal undoes live edits; deletion from Git is prune.
+        - text: Argo CD never deletes ConfigMaps, as pods might use them
+          correct: false
+          why: With prune on, any managed object removed from Git is deleted.
+        - text: The poll has not run yet, since it runs once a day
+          correct: false
+          why: Argo CD polls every few minutes, and it already shows OutOfSync.
+
+  - part: learn
+    title: When Argo CD notices a commit
+    body: |
+      By default Argo CD polls Git every **120 s plus up to 60 s of jitter**, so a commit can
+      take about 3 minutes to land. A Git webhook makes it near instant. To ask for a check
+      now:
+
+      ```bash
+      kubectl -n argocd annotate app orders-api \
+        argocd.argoproj.io/refresh=normal --overwrite
+      ```
+
+      Automated sync tries **once per commit**. If that sync fails, it does not try the same
+      commit again unless `syncPolicy.retry` is set. Push a fix, or sync by hand.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You merged a fix 40 s ago and the app still shows the old commit. Auto-sync is on, no
+        webhook is set up. What is the most likely state?
+      hint: How often does Argo CD look at Git?
+      options:
+        - text: The next poll has not run yet; refresh the app or wait a few minutes
+          correct: true
+          why: Polls run every 120 s plus jitter unless a webhook or refresh triggers one.
+        - text: The commit is broken, because auto-sync applies a commit within 5 s
+          correct: false
+          why: 5 s is the self-heal delay for live changes, not the Git poll.
+        - text: Auto-sync only applies commits made on a branch called release
+          correct: false
+          why: It tracks targetRevision, here main.
+        - text: The repository credentials expired, so the poll was rejected
+          correct: false
+          why: Possible, but then the app would show a comparison error.
+
+  - part: see
+    title: Commits and drift under each policy
+    body: >-
+      Choose manual or automated sync, then turn self-heal and prune on or off. Step through two
+      commits and two changes made by hand, and count what still differs from Git at the end.
+    visual: gitops-reconcile-loop
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          During an incident, an engineer runs `kubectl set env deploy/orders-api LOG_LEVEL=debug`.
+          It reverts within seconds, twice. The app has auto-sync with selfHeal. How should they
+          get debug logs?
+        hint: Where does the desired state live?
+        options:
+          - text: Commit LOG_LEVEL=debug to Git, or pause auto-sync for the incident
+            correct: true
+            why: Self-heal restores Git; change Git, or switch automation off openly.
+          - text: Run the command in a loop so it wins against the controller
+            correct: false
+            why: It fights self-heal and restarts pods each time.
+          - text: Edit the ReplicaSet instead, since Argo CD tracks Deployments
+            correct: false
+            why: The Deployment controller resets its ReplicaSets anyway.
+          - text: Delete the Application so the Deployment stops being managed
+            correct: false
+            why: Deleting it may cascade and remove the Deployment too.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A release with a typo in the image tag is `Synced` and `Degraded`. Auto-sync is on.
+          You want the last good version back, with a record of why. What do you do?
+        hint: What is the source of truth?
+        options:
+          - text: Run git revert on the bad commit and push the revert
+            correct: true
+            why: Git returns to the good state and keeps a record; Argo CD follows.
+          - text: Run kubectl rollout undo on the orders-api Deployment
+            correct: false
+            why: The cluster then differs from Git, and the next sync redoes it.
+          - text: Press Sync again so Argo CD retries the same commit
+            correct: false
+            why: The commit itself is wrong; syncing it again changes nothing.
+          - text: Delete the failing pod so the Deployment tries again
+            correct: false
+            why: The new pod pulls the same wrong tag.
+
+      - level: 4
+        type: single
+        prompt: >-
+          With auto-sync on and selfHeal off, someone ran `kubectl scale --replicas=8` on
+          `orders-api` on Monday. On Tuesday a commit changed only a label, and replicas went back
+          to 3. Why?
+        hint: What does a sync apply?
+        options:
+          - text: The new commit's sync applied Git's whole Deployment
+            correct: true
+            why: Each sync applies Git's version, undoing earlier live edits.
+          - text: Self-heal still runs once a day even when it is off
+            correct: false
+            why: With selfHeal off, live changes alone never trigger a sync.
+          - text: Label changes restart the pods, which resets the replicas
+            correct: false
+            why: Replicas live in the Deployment spec, not in pods.
+          - text: An autoscaler lowered the replicas again overnight
+            correct: false
+            why: There is no HPA in the case; Git says 3.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A sync of commit `9f3c2e1` failed on a webhook timeout. The webhook is back, but the
+          app stays `OutOfSync` for an hour with no new attempt. Auto-sync is on. Why?
+        hint: How often does auto-sync try one commit?
+        options:
+          - text: Auto-sync tries a commit once; without retry it waits
+            correct: true
+            why: Sync by hand, push a commit, or set syncPolicy.retry.
+          - text: Argo CD pauses auto-sync for a day after a failure
+            correct: false
+            why: There is no such pause; a new commit is tried at once.
+          - text: Polling doubles its interval after each failure
+            correct: false
+            why: Polling stays at its interval; the commit is simply not retried.
+          - text: An OutOfSync app needs selfHeal before it syncs again
+            correct: false
+            why: Self-heal covers live changes, not failed commits.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A platform team wants prune on for every app, but fears that one wrong commit could
+          delete the `orders` PersistentVolumeClaim and its data. What do you propose?
+        hint: Prune can be switched off for one object.
+        options:
+          - text: Prune on, with Prune=false on the PVC and review on deletions
+            correct: true
+            why: Leftovers are cleaned, and the data volume needs a human.
+          - text: Prune off for every app, and delete leftovers by hand
+            correct: false
+            why: Leftovers pile up, and the cluster drifts from Git.
+          - text: Prune on, and keep backups so any loss can be restored
+            correct: false
+            why: Backups are needed anyway, but a restore is an outage.
+          - text: Prune on, and set selfHeal off so deletions wait a day
+            correct: false
+            why: Self-heal does not delay pruning on a new commit.
+
+  - part: recap
+    cards:
+      - title: GitOps
+        items:
+          - Declarative, versioned, pulled, reconciled
+          - Change Git; the agent changes the cluster
+      - title: Statuses
+        items:
+          - Sync = cluster matches Git
+          - Health = what runs is working
+          - Synced + Degraded = Git holds the mistake
+      - title: Sync policy
+        items:
+          - '`automated` applies each new commit'
+          - '`selfHeal` undoes live edits; `prune` deletes what Git dropped'
+          - Both off by default; `Prune=false` protects one object
+      - title: Timing
+        items:
+          - Poll every 120 s + up to 60 s jitter
+          - '`argocd.argoproj.io/refresh=normal` to look now'
+          - One auto-sync try per commit unless `retry` is set
