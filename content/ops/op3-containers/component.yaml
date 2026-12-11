@@ -1,0 +1,65 @@
+id: op3-containers
+title: Containers
+order: 3
+source: intro-docker
+summary: >-
+  How Docker images and containers work in production, one decision at a time: layers and the
+  build cache, small and safe images, containers as processes, networks, storage, and hardened
+  Compose services. Every lesson uses real Dockerfiles and Compose files, including this app's
+  own.
+lessons:
+  - op3-containers/01-images-and-layers
+  - op3-containers/02-small-safe-images
+  - op3-containers/03-containers-are-processes
+  - op3-containers/04-networking
+  - op3-containers/05-storage
+  - op3-containers/06-compose-and-hardening
+outline:
+  - id: op3-containers/01-images-and-layers
+    title: Images, layers and the build cache
+    goals:
+      - Describe an image as read-only layers plus a config
+      - Pin images by tag or digest and know what each guarantees
+      - Order Dockerfile steps so the build cache works for you
+      - Keep the build context small and secrets out of layers
+    visuals: [docker-layer-cache]
+  - id: op3-containers/02-small-safe-images
+    title: Small and safe images
+    goals:
+      - Split build and runtime with multi-stage builds
+      - Choose a base image by size, tools and security updates
+      - Run as a non-root user with a fixed UID
+      - Pass build secrets and caches without baking them in
+    visuals: [docker-multistage]
+  - id: op3-containers/03-containers-are-processes
+    title: Containers are processes
+    goals:
+      - Explain namespaces and cgroups in one sentence each
+      - Make PID 1 receive SIGTERM and stop cleanly
+      - Read exit codes such as 137 and 143
+      - Pick a restart policy and set memory and CPU limits
+    visuals: [docker-stop-signals]
+  - id: op3-containers/04-networking
+    title: Networks and ports
+    goals:
+      - Use user-defined networks for name resolution
+      - Publish ports only where needed, and to the right address
+      - Isolate back-end services on internal networks
+      - Debug reachability with a throwaway container
+    visuals: [docker-network-reach]
+  - id: op3-containers/05-storage
+    title: Storage and data that survives
+    goals:
+      - Tell the writable layer, volumes, bind mounts and tmpfs apart
+      - Predict what survives a restart, a removal and a recreate
+      - Run with a read-only root filesystem
+      - Fix permission errors on mounts and back up a volume
+    visuals: [docker-storage-lifecycle]
+  - id: op3-containers/06-compose-and-hardening
+    title: Compose services, hardened
+    goals:
+      - Describe a service with health checks, limits and restart policy
+      - Drop capabilities and block privilege escalation
+      - Treat the Docker socket and privileged mode as root on the host
+      - Scan, update and pin images as part of the workflow
+    visuals: [docker-hardening]
