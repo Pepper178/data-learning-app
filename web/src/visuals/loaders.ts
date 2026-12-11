@@ -53,4 +53,5 @@ export const loaders = {
   'ds-access-path': () => import('./ds-access-path.tsx'),
   'docker-layer-cache': () => import('./docker-layer-cache.tsx'),
   'docker-multistage': () => import('./docker-multistage.tsx'),
+  'docker-stop-signals': () => import('./docker-stop-signals.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
