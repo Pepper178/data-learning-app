@@ -14,6 +14,7 @@ lessons:
   - de11-distributed/04-replication-and-consistency
   - de11-distributed/05-coordination-and-startup
   - de11-distributed/06-failures-and-recovery
+  - de11-distributed/07-identity-and-access
 outline:
   - id: de11-distributed/01-platform-architecture
     title: One platform, many processes
@@ -63,3 +64,11 @@ outline:
       - Set RPO and RTO and pick backups that meet them
       - Prove backups by restoring, and keep copies where failures do not reach
     visuals: [ds-rpo-timeline]
+  - id: de11-distributed/07-identity-and-access
+    title: Identity, access and secrets
+    goals:
+      - Separate authentication from authorization across services
+      - Validate single sign-on tokens and know when services check passwords themselves
+      - Manage authorization as code with allow-only policies
+      - Keep secrets out of Git and layer defences
+    visuals: [ds-access-path]
