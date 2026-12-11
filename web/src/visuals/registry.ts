@@ -284,6 +284,11 @@ export const registry = {
     description:
       'Choose which check fails (none, lint, test or scan), whether main requires the checks, and whether each environment deploys the image CI built or rebuilds it. Step through lint, test, build, scan, the merge, staging and production: jobs after a failure are skipped, a failure blocks the merge only when checks are required, and a rebuilt image is not the one that was tested. The matching workflow line is marked.',
   },
+  'gitops-reconcile-loop': {
+    title: 'What Argo CD does with commits and drift',
+    description:
+      'Choose manual or automated sync, and with automated sync whether selfHeal and prune are on. Step through four events on the orders-api Application: a commit that changes replicas, a kubectl scale by hand, a commit that deletes a ConfigMap, and a kubectl delete of the Deployment. Each shows the sync status, what the cluster now runs and why; a new commit re-syncs the whole app, so it also undoes earlier drift. The syncPolicy line that decides it is marked.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry

@@ -58,4 +58,5 @@ export const loaders = {
   'docker-storage-lifecycle': () => import('./docker-storage-lifecycle.tsx'),
   'docker-hardening': () => import('./docker-hardening.tsx'),
   'cicd-pipeline-gates': () => import('./cicd-pipeline-gates.tsx'),
+  'gitops-reconcile-loop': () => import('./gitops-reconcile-loop.tsx'),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
