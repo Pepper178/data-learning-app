@@ -1,0 +1,219 @@
+image: rancher/k3s:v1.37.3-k3s1
+steps:
+  - title: Start a cluster and a Git server
+    purpose: Run k3s and a small Git server on one Docker network, so Argo CD can pull from Git without the internet.
+    command: |
+      docker pull -q rancher/k3s:v1.37.3-k3s1 > /dev/null
+      docker pull -q alpine:3.24 > /dev/null
+      docker network create --subnet 172.29.15.0/24 gitops > /dev/null
+      docker run -d --name git --network gitops --ip 172.29.15.10 alpine:3.24 sh -c '
+        apk add -q git git-daemon > /dev/null
+        git config --global user.name "Lab" && git config --global user.email lab@example.org
+        git init -q --bare -b main /srv/orders.git
+        exec git daemon --reuseaddr --export-all --enable=receive-pack --base-path=/srv /srv' > /dev/null
+      docker run -d --name k3s --network gitops --privileged rancher/k3s:v1.37.3-k3s1 server --disable traefik,metrics-server > /dev/null
+      until docker exec k3s kubectl get nodes 2>/dev/null | grep -q " Ready"; do sleep 2; done
+      until docker exec git git ls-remote git://127.0.0.1/orders.git > /dev/null 2>&1; do sleep 2; done
+      docker exec k3s kubectl get nodes -o custom-columns=STATUS:.status.conditions[-1].type,VERSION:.status.nodeInfo.kubeletVersion
+      docker exec git git --version
+    expected: |-
+      STATUS   VERSION
+      Ready    v1.37.3+k3s1
+      git version 2.54.1
+
+  - title: Install Argo CD
+    purpose: Install Argo CD 3.6.6 in core mode (controller, repo server and Redis, no UI) plus the default project.
+    command: |
+      docker exec k3s kubectl create namespace argocd > /dev/null
+      docker exec k3s kubectl apply -n argocd --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.6/manifests/core-install.yaml > /dev/null
+      docker exec k3s kubectl wait --for=condition=Established crd/appprojects.argoproj.io crd/applications.argoproj.io --timeout=60s > /dev/null
+      cat > project.yaml <<'EOF'
+      apiVersion: argoproj.io/v1alpha1
+      kind: AppProject
+      metadata:
+        name: default
+        namespace: argocd
+      spec:
+        sourceRepos: ['*']
+        destinations: [{server: '*', namespace: '*'}]
+        clusterResourceWhitelist: [{group: '*', kind: '*'}]
+      EOF
+      docker exec -i k3s kubectl apply -f - < project.yaml > /dev/null
+      docker exec k3s kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=240s > /dev/null
+      docker exec k3s kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=240s > /dev/null
+      docker exec k3s kubectl -n argocd get pods -o custom-columns=POD:.metadata.labels.app\\.kubernetes\\.io/name,STATUS:.status.phase --no-headers | sort
+    expected: |-
+      argocd-application-controller      Running
+      argocd-applicationset-controller   Running
+      argocd-redis                       Running
+      argocd-repo-server                 Running
+
+  - title: Put the app in Git
+    purpose: Commit a Kustomize folder with the orders-api Deployment (2 replicas) and a ConfigMap of feature flags.
+    command: |
+      docker exec -i git sh -s <<'EOF'
+      set -e
+      git clone -q git://127.0.0.1/orders.git /work 2> /dev/null
+      cd /work && mkdir orders-api
+      cat > orders-api/deployment.yaml <<'Y'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: orders-api
+      spec:
+        replicas: 2
+        progressDeadlineSeconds: 30
+        selector:
+          matchLabels: {app: orders-api}
+        template:
+          metadata:
+            labels: {app: orders-api}
+          spec:
+            containers:
+              - name: api
+                image: busybox:1.37
+                command: [sleep, infinity]
+      Y
+      cat > orders-api/flags.yaml <<'Y'
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: orders-flags
+      data:
+        new_checkout: "off"
+      Y
+      echo 'resources: [deployment.yaml, flags.yaml]' > orders-api/kustomization.yaml
+      git add -A && git commit -qm "orders-api: 2 replicas" && git push -q origin main
+      git log --format=%s
+      EOF
+    expected: |-
+      orders-api: 2 replicas
+
+  - title: Point Argo CD at the folder
+    purpose: Create an Application with automated sync, but no self-heal and no prune yet, and wait until it is Synced and Healthy.
+    command: |
+      cat > app.yaml <<'EOF'
+      apiVersion: argoproj.io/v1alpha1
+      kind: Application
+      metadata:
+        name: orders-api
+        namespace: argocd
+      spec:
+        project: default
+        source:
+          repoURL: git://172.29.15.10/orders.git
+          targetRevision: main
+          path: orders-api
+        destination:
+          server: https://kubernetes.default.svc
+          namespace: orders
+        syncPolicy:
+          automated: {}
+          syncOptions: [CreateNamespace=true]
+      EOF
+      docker exec -i k3s kubectl apply -f - < app.yaml > /dev/null
+      docker exec k3s kubectl -n argocd wait app/orders-api --for=jsonpath='{.status.health.status}'=Healthy --timeout=180s > /dev/null
+      docker exec k3s kubectl -n argocd get app orders-api -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status
+      docker exec k3s kubectl -n orders get deploy orders-api -o custom-columns=READY:.status.readyReplicas
+    expected: |-
+      SYNC     HEALTH
+      Synced   Healthy
+      READY
+      2
+
+  - title: Change the app through Git
+    purpose: Commit 3 replicas, ask Argo CD to look now instead of at its next poll, and watch the cluster follow.
+    command: |
+      docker exec git sh -c 'cd /work && sed -i "s/replicas: 2/replicas: 3/" orders-api/deployment.yaml && git commit -qam "orders-api: 3 replicas" && git push -q origin main'
+      head=$(docker exec git git -C /work rev-parse HEAD)
+      docker exec k3s kubectl -n argocd annotate app orders-api argocd.argoproj.io/refresh=normal --overwrite > /dev/null
+      docker exec k3s kubectl -n argocd wait app/orders-api --for=jsonpath='{.status.sync.revision}'="$head" --timeout=120s > /dev/null
+      docker exec k3s kubectl -n orders rollout status deploy/orders-api --timeout=120s > /dev/null
+      echo "synced commit is HEAD: $([ "$(docker exec k3s kubectl -n argocd get app orders-api -o jsonpath='{.status.sync.revision}')" = "$head" ] && echo yes)"
+      docker exec k3s kubectl -n orders get deploy orders-api -o custom-columns=READY:.status.readyReplicas
+    expected: |-
+      synced commit is HEAD: yes
+      READY
+      3
+
+  - title: Drift, then self-heal
+    purpose: Scale by hand and see Argo CD report the drift but leave it; turn on selfHeal and see it put Git's value back.
+    command: |
+      K="docker exec k3s kubectl"
+      $K -n orders scale deploy/orders-api --replicas=5 > /dev/null
+      sleep 10
+      echo "after kubectl scale: $($K -n argocd get app orders-api -o jsonpath='{.status.sync.status}'), replicas $($K -n orders get deploy orders-api -o jsonpath='{.spec.replicas}')"
+      $K -n argocd patch app orders-api --type merge -p '{"spec":{"syncPolicy":{"automated":{"selfHeal":true}}}}' > /dev/null
+      $K -n orders wait deploy/orders-api --for=jsonpath='{.spec.replicas}'=3 --timeout=60s > /dev/null
+      $K -n argocd wait app/orders-api --for=jsonpath='{.status.sync.status}'=Synced --timeout=60s > /dev/null
+      echo "with selfHeal: $($K -n argocd get app orders-api -o jsonpath='{.status.sync.status}'), replicas $($K -n orders get deploy orders-api -o jsonpath='{.spec.replicas}')"
+    expected: |-
+      after kubectl scale: OutOfSync, replicas 5
+      with selfHeal: Synced, replicas 3
+
+  - title: Break it - ship a tag that does not exist
+    purpose: Commit an image tag with a typo and see an app that is Synced but not Healthy, while the old pods keep serving.
+    fails: true
+    command: |
+      K="docker exec k3s kubectl"
+      docker exec git sh -c 'cd /work && sed -i "s/busybox:1.37/busybox:1.37-typo/" orders-api/deployment.yaml && git commit -qam "orders-api: new image" && git push -q origin main'
+      $K -n argocd annotate app orders-api argocd.argoproj.io/refresh=normal --overwrite > /dev/null
+      $K -n argocd wait app/orders-api --for=jsonpath='{.status.health.status}'=Degraded --timeout=120s > /dev/null
+      $K -n argocd get app orders-api -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status
+      $K -n orders get pods --no-headers | awk '{print $3}' | sed 's/ErrImagePull/ImagePullBackOff/' | sort | uniq -c
+      $K -n argocd wait app/orders-api --for=jsonpath='{.status.health.status}'=Healthy --timeout=20s
+    expected: |-
+      SYNC     HEALTH
+      Synced   Degraded
+            1 ImagePullBackOff
+            3 Running
+      error: timed out waiting for the condition on applications/orders-api
+
+  - title: Fix it with git revert
+    purpose: Undo the bad commit in Git, not in the cluster, and see Argo CD roll back to the last good state.
+    command: |
+      K="docker exec k3s kubectl"
+      docker exec git sh -c 'cd /work && git revert --no-edit HEAD > /dev/null && git push -q origin main && git log --format=%s -3'
+      $K -n argocd annotate app orders-api argocd.argoproj.io/refresh=normal --overwrite > /dev/null
+      $K -n argocd wait app/orders-api --for=jsonpath='{.status.health.status}'=Healthy --timeout=120s > /dev/null
+      $K -n orders rollout status deploy/orders-api --timeout=120s > /dev/null
+      $K -n argocd get app orders-api -o custom-columns=SYNC:.status.sync.status,HEALTH:.status.health.status
+      $K -n orders get deploy orders-api -o custom-columns=READY:.status.readyReplicas,IMAGE:.spec.template.spec.containers[0].image
+    expected: |-
+      Revert "orders-api: new image"
+      orders-api: new image
+      orders-api: 3 replicas
+      SYNC     HEALTH
+      Synced   Healthy
+      READY   IMAGE
+      3       busybox:1.37
+
+  - title: Delete from Git, then prune
+    purpose: Remove the flags ConfigMap from Git and see it stay in the cluster until prune is on.
+    command: |
+      K="docker exec k3s kubectl"
+      docker exec git sh -c 'cd /work && git rm -q orders-api/flags.yaml && echo "resources: [deployment.yaml]" > orders-api/kustomization.yaml && git commit -qam "drop orders-flags" && git push -q origin main'
+      head=$(docker exec git git -C /work rev-parse HEAD)
+      $K -n argocd annotate app orders-api argocd.argoproj.io/refresh=normal --overwrite > /dev/null
+      $K -n argocd wait app/orders-api --for=jsonpath='{.status.sync.revision}'="$head" --timeout=120s > /dev/null
+      sleep 5
+      echo "prune off: app $($K -n argocd get app orders-api -o jsonpath='{.status.sync.status}'), $($K -n orders get cm -o name | grep orders-flags)"
+      $K -n argocd get app orders-api -o jsonpath='{range .status.resources[?(@.requiresPruning)]}needs pruning: {.kind}/{.name}{"\n"}{end}'
+      $K -n argocd patch app orders-api --type merge -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}' > /dev/null
+      $K -n argocd annotate app orders-api argocd.argoproj.io/refresh=normal --overwrite > /dev/null
+      $K -n orders wait cm/orders-flags --for=delete --timeout=120s > /dev/null
+      echo "prune on: app $($K -n argocd get app orders-api -o jsonpath='{.status.sync.status}'), $($K -n orders get cm -o name | grep -c orders-flags) orders-flags left"
+    expected: |-
+      prune off: app OutOfSync, configmap/orders-flags
+      needs pruning: ConfigMap/orders-flags
+      prune on: app Synced, 0 orders-flags left
+
+  - title: Clean up
+    purpose: Remove the cluster, the Git server, their volumes and the network.
+    command: |
+      docker rm -f -v k3s git > /dev/null
+      docker network rm gitops > /dev/null
+      rm -f project.yaml app.yaml
+      echo "containers left: $(docker ps -aq --filter name=k3s --filter name=git | wc -l)"
+    expected: |-
+      containers left: 0
