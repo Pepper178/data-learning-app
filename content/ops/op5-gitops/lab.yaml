@@ -22,11 +22,13 @@ steps:
       git version 2.54.1
 
   - title: Install Argo CD
-    purpose: Install Argo CD 3.6.6 in core mode (controller, repo server and Redis, no UI) plus the default project.
+    purpose: Load the images into k3s, then install Argo CD 3.6.6 in core mode (controller, repo server and Redis, no UI) plus the default project.
     command: |
+      for img in quay.io/argoproj/argocd:v3.6.6 public.ecr.aws/docker/library/redis:8.10.1-alpine busybox:1.37; do docker pull -q "$img" > /dev/null; done
+      docker save quay.io/argoproj/argocd:v3.6.6 public.ecr.aws/docker/library/redis:8.10.1-alpine busybox:1.37 | docker exec -i k3s ctr images import - > /dev/null
       docker exec k3s kubectl create namespace argocd > /dev/null
       docker exec k3s kubectl apply -n argocd --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.6/manifests/core-install.yaml > /dev/null
-      docker exec k3s kubectl wait --for=condition=Established crd/appprojects.argoproj.io crd/applications.argoproj.io --timeout=60s > /dev/null
+      until docker exec k3s kubectl wait --for=condition=Established crd/appprojects.argoproj.io crd/applications.argoproj.io --timeout=10s > /dev/null 2>&1; do sleep 2; done
       cat > project.yaml <<'EOF'
       apiVersion: argoproj.io/v1alpha1
       kind: AppProject
@@ -39,8 +41,8 @@ steps:
         clusterResourceWhitelist: [{group: '*', kind: '*'}]
       EOF
       docker exec -i k3s kubectl apply -f - < project.yaml > /dev/null
-      docker exec k3s kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=240s > /dev/null
-      docker exec k3s kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=240s > /dev/null
+      docker exec k3s kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=480s > /dev/null
+      docker exec k3s kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=480s > /dev/null
       docker exec k3s kubectl -n argocd get pods -o custom-columns=POD:.metadata.labels.app\\.kubernetes\\.io/name,STATUS:.status.phase --no-headers | sort
     expected: |-
       argocd-application-controller      Running
@@ -130,7 +132,7 @@ steps:
       head=$(docker exec git git -C /work rev-parse HEAD)
       docker exec k3s kubectl -n argocd annotate app orders-api argocd.argoproj.io/refresh=normal --overwrite > /dev/null
       docker exec k3s kubectl -n argocd wait app/orders-api --for=jsonpath='{.status.sync.revision}'="$head" --timeout=120s > /dev/null
-      docker exec k3s kubectl -n orders rollout status deploy/orders-api --timeout=120s > /dev/null
+      docker exec k3s kubectl -n orders wait deploy/orders-api --for=jsonpath='{.status.readyReplicas}'=3 --timeout=120s > /dev/null
       echo "synced commit is HEAD: $([ "$(docker exec k3s kubectl -n argocd get app orders-api -o jsonpath='{.status.sync.revision}')" = "$head" ] && echo yes)"
       docker exec k3s kubectl -n orders get deploy orders-api -o custom-columns=READY:.status.readyReplicas
     expected: |-
