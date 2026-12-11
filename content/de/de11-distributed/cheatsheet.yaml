@@ -1,0 +1,47 @@
+cards:
+  - title: Shape of the platform
+    items:
+      - 'Distributed = independent processes, messages over a network, partial failure'
+      - 'Layers: entry (Traefik) → apps → engine → catalog → object storage'
+      - 'One entry point = one place for TLS, logs and access rules'
+      - 'Fallacies: the network fails, latency is not zero, topology changes'
+  - title: Names and routing
+    items:
+      - 'Name (stable) → address (changes); use Service or Compose names, never pod IPs'
+      - "Cluster DNS: `<svc>.<ns>.svc.cluster.local`; short names use the caller's namespace"
+      - '`ndots:5`: a name with fewer than 5 dots tries the search list first'
+      - 'Compose: service name = DNS name; `*.localhost` = the container itself'
+      - 'Apps behind a path need their base or site URL set'
+  - title: Storage and compute
+    items:
+      - 'Shared-data: tables in object storage, compute nodes replaceable'
+      - 'StarRocks: `run_mode = shared_data` plus a storage volume'
+      - 'Catalog holds one pointer per table; catalog down = tables unreachable'
+      - 'Cache: cold first run; scan bigger than cache = no hits; new nodes start cold'
+  - title: Replication
+    items:
+      - 'One primary writes; replicas replay WAL in order'
+      - 'async: may lose the last commits; sync `on`: no loss; `remote_apply`: replica read sees it'
+      - 'A down sync replica blocks commits; CNPG `synchronous: {method: any, number: 1}`'
+      - 'CNPG services: `-rw` primary, `-ro` replicas, `-r` any; read your writes from `-rw`'
+      - 'Eventual by design: git-sync 30 s, ExternalSecret refresh 1 h'
+  - title: Startup and coordination
+    items:
+      - 'Compose `depends_on: {condition: service_healthy}`; started is not ready'
+      - '`service_completed_successfully` for one-shot init jobs'
+      - 'Kubernetes: no depends_on; Argo CD sync waves + retries with backoff'
+      - 'Init is idempotent: `CREATE ... IF NOT EXISTS`, re-apply settings every run'
+      - 'Backoff + jitter, a timeout per try, one leader or a lock for one doer'
+  - title: Failures and recovery
+    items:
+      - 'Crash, omission, timing, arbitrary; a timeout means unknown, not failed'
+      - 'Retries give at-least-once: replace by key (delete + insert, MERGE)'
+      - 'RPO: nightly dump up to 24 h; WAL archive minutes; sync replica zero for disk loss'
+      - 'Test restores on a schedule; keep one copy off the VM'
+      - '`set -o pipefail` in backup scripts'
+  - title: Identity and access
+    items:
+      - 'LDAP = who; Keycloak = browser sign-in; each service decides what'
+      - 'Tokens: check signature, issuer, audience and expiry'
+      - 'Rights go to groups; Ranger policies live in Git, allow only'
+      - 'Secrets: Vault + External Secrets, one role per namespace'
