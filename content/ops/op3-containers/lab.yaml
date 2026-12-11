@@ -1,0 +1,131 @@
+image: python:3.12.16-slim
+steps:
+  - title: Pin the base image
+    purpose: Pull the one base image this lab uses and print its Python version.
+    command: |
+      docker pull -q python:3.12.16-slim > /dev/null
+      docker run --rm python:3.12.16-slim python --version
+    expected: |-
+      Python 3.12.16
+
+  - title: Build a small non-root image
+    purpose: Write an app that closes cleanly on SIGTERM and a Dockerfile that installs dependencies before copying code and switches to UID 10001.
+    command: |
+      cat > app.py <<'EOF2'
+      import signal, sys, time
+
+      def stop(signum, frame):
+          print("SIGTERM: closing connections", flush=True)
+          sys.exit(0)
+
+      signal.signal(signal.SIGTERM, stop)
+      print("serving", flush=True)
+      while True:
+          time.sleep(1)
+      EOF2
+      : > requirements.txt
+      cat > Dockerfile <<'EOF2'
+      FROM python:3.12.16-slim
+      RUN useradd --system --uid 10001 app
+      WORKDIR /app
+      COPY requirements.txt .
+      RUN pip install --no-cache-dir -r requirements.txt
+      COPY app.py .
+      USER 10001
+      CMD ["python", "app.py"]
+      EOF2
+      docker build -q -t lab-app . > /dev/null
+      docker run --rm lab-app id -u
+    expected: |-
+      10001
+
+  - title: Rebuild after a code change
+    purpose: Change app.py and rebuild. Every step before COPY app.py comes from the cache.
+    command: |
+      echo "# edited at $(date +%s)" >> app.py
+      docker build --progress=plain -t lab-app . 2>&1 | awk '
+        /^#[0-9]+ \[[0-9]\/[0-9]\]/ && !/FROM/ { if (!($1 in s)) o[++n] = $1; s[$1] = substr($0, index($0, "[")) }
+        /^#[0-9]+ CACHED$/ { c[$1] = 1 }
+        END { for (i = 1; i <= n; i++) printf "%-7s%s\n", (c[o[i]] ? "CACHED" : "BUILT"), s[o[i]] }' \
+        | sort -t '[' -k 2
+    expected: |-
+      CACHED [2/6] RUN useradd --system --uid 10001 app
+      CACHED [3/6] WORKDIR /app
+      CACHED [4/6] COPY requirements.txt .
+      CACHED [5/6] RUN pip install --no-cache-dir -r requirements.txt
+      BUILT  [6/6] COPY app.py .
+
+  - title: Break it - start through a shell
+    purpose: Run the same image through sh -c, as a shell-form CMD would. sh is PID 1 and does not pass SIGTERM on, so docker stop waits 10 s and sends SIGKILL.
+    fails: true
+    command: |
+      docker run -d --name lab-shell lab-app sh -c "python app.py" > /dev/null
+      sleep 2
+      start=$(date +%s); docker stop lab-shell > /dev/null; end=$(date +%s)
+      code=$(docker inspect -f '{{.State.ExitCode}}' lab-shell)
+      [ $((end - start)) -ge 9 ] && took="the full 10 s grace period" || took="under 2 s"
+      echo "exit code $code after $took"
+      docker logs lab-shell | grep -c SIGTERM
+      [ "$code" -eq 0 ]
+    expected: |-
+      exit code 137 after the full 10 s grace period
+      0
+
+  - title: Fix it - exec form
+    purpose: Run the image's own exec-form CMD. Python is PID 1, its handler runs and the container exits 0 at once.
+    command: |
+      docker run -d --name lab-exec lab-app > /dev/null
+      sleep 2
+      start=$(date +%s); docker stop lab-exec > /dev/null; end=$(date +%s)
+      [ $((end - start)) -ge 9 ] && took="the full 10 s grace period" || took="under 2 s"
+      echo "exit code $(docker inspect -f '{{.State.ExitCode}}' lab-exec) after $took"
+      docker logs lab-exec | tail -1
+    expected: |-
+      exit code 0 after under 2 s
+      SIGTERM: closing connections
+
+  - title: Names need a user-defined network
+    purpose: On the default bridge a container's name does not resolve; on a network you create, Docker's DNS answers.
+    command: |
+      docker run -d --name lab-db-a python:3.12.16-slim sleep 300 > /dev/null
+      docker run --rm python:3.12.16-slim sh -c 'getent hosts lab-db-a > /dev/null && echo "default bridge: lab-db-a resolves" || echo "default bridge: lab-db-a not found"'
+      docker network create lab-net > /dev/null
+      docker run -d --name lab-db-b --network lab-net python:3.12.16-slim sleep 300 > /dev/null
+      docker run --rm --network lab-net python:3.12.16-slim sh -c 'getent hosts lab-db-b > /dev/null && echo "lab-net: lab-db-b resolves" || echo "lab-net: lab-db-b not found"'
+    expected: |-
+      default bridge: lab-db-a not found
+      lab-net: lab-db-b resolves
+
+  - title: Run it hardened
+    purpose: Read-only root with a tmpfs, no capabilities, no new privileges, UID 10001. The app folder cannot be changed, /tmp can, and the effective capability set is empty.
+    command: |
+      docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges lab-app sh -c '
+        id -u
+        touch /app/backdoor.py 2>&1 | sed "s/^touch: //"
+        touch /tmp/scratch && echo "/tmp is writable"
+        grep CapEff /proc/self/status'
+    expected: |-
+      10001
+      cannot touch '/app/backdoor.py': Read-only file system
+      /tmp is writable
+      CapEff:	0000000000000000
+
+  - title: What outlives a container
+    purpose: Write one file to a named volume and one to the writable layer, remove the container, and look again from a new one.
+    command: |
+      docker run --rm -v lab-data:/data python:3.12.16-slim sh -c 'echo order-1042 > /data/orders.txt; echo kept > /tmp/layer.txt'
+      docker run --rm -v lab-data:/data python:3.12.16-slim sh -c 'cat /data/orders.txt; cat /tmp/layer.txt 2> /dev/null || echo "layer file: gone with the old container"'
+    expected: |-
+      order-1042
+      layer file: gone with the old container
+
+  - title: Clean up
+    purpose: Remove the lab's containers, network, volume and image.
+    command: |
+      docker rm -f lab-shell lab-exec lab-db-a lab-db-b > /dev/null
+      docker network rm lab-net > /dev/null
+      docker volume rm lab-data > /dev/null
+      docker image rm lab-app > /dev/null
+      docker ps -aq --filter name=lab- | wc -l
+    expected: |-
+      0
