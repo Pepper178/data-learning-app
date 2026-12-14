@@ -3,8 +3,8 @@
 # only CA certificates and tzdata, so image scans stay meaningful.
 FROM cloudflare/cloudflared:2026.12.0 AS upstream
 
-# distroless static-debian13:nonroot, pinned by digest (the tag moves).
-FROM gcr.io/distroless/static-debian13@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+# Pinned by digest (the tag moves). Keep the tag: without it Dependabot follows latest, which runs as root.
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=upstream /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 ENV NO_AUTOUPDATE=true
 USER 65532:65532
