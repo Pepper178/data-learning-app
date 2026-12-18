@@ -31,9 +31,9 @@ questions:
       - text: 'orders.join(customers, "customer_id", "inner")'
         correct: false
         why: An inner join drops orders without a matching customer.
-      - text: 'orders.crossJoin(customers).distinct()'
+      - text: 'customers.join(orders, "customer_id", "left")'
         correct: false
-        why: A cross join pairs every order with every customer.
+        why: That keeps every customer; orders with no customer are lost.
       - text: 'orders.unionByName(customers, True).distinct()'
         correct: false
         why: A union stacks rows; it does not add columns.
