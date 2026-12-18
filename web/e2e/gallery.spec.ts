@@ -267,6 +267,52 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('Space')
     await expect(figure.locator('.readout__value', { hasText: '25%' })).toBeVisible()
   },
+  'medallion-cleaning': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: '3' })).toBeVisible()
+  },
+  'join-result-explorer': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'inner', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'left', exact: true })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: '4' })).toBeVisible()
+  },
+  'explode-arrays': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: '2 of 3' })).toBeVisible()
+  },
+  'dedupe-window': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'distinct()', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(
+      figure.getByRole('radio', { name: 'dropDuplicates(["order_id"])', exact: true }),
+    ).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: 'any one row' })).toBeVisible()
+  },
+  'spark-tuning-knobs': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: '10 MB (default)', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: '32 MB', exact: true })).toBeChecked()
+    await expect(
+      figure.locator('.readout__value', { hasText: 'broadcast hash join' }),
+    ).toBeVisible()
+  },
+  'gold-object-chooser': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'View', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(
+      figure.getByRole('radio', { name: 'Materialized view', exact: true }),
+    ).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: 'good fit' })).toBeVisible()
+  },
+  'expectations-flow': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'warn (no clause)', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'DROP ROW', exact: true })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: '4' })).toBeVisible()
+  },
 }
 
 const ids = Object.keys(flows)

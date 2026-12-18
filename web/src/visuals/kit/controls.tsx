@@ -135,6 +135,9 @@ export function CheckList<T extends string>({
 
 export type Tone = 'neutral' | 'good' | 'bad'
 
+const NUMERIC =
+  /^[-−+]?\d[\d.,]*( ?(of|\/) ?\d[\d.,]*)?( ?(%|[KMGT]i?B?|ms|s|min|h|×))?( \d[\d.,]* ?(ms|s|min|h))*$/
+
 export function Readout({
   value,
   label,
@@ -146,9 +149,12 @@ export function Readout({
 }) {
   return (
     <div className={`readout readout--${tone}`}>
-      {/* Tabular figures keep changing numbers steady, but they also widen commas, so
-          text values such as "works, not ideal" use normal spacing. */}
-      <span className={`readout__value${/\d/.test(value) ? ' readout__value--num' : ''}`}>
+      {/* Numbers ("3", "225 MB", "2 of 3") get tabular figures so they stay steady as they
+          change. Words ("succeeded", "works, not ideal") get a smaller size that breaks only
+          between words, so they do not split mid-word in a narrow column. */}
+      <span
+        className={`readout__value ${NUMERIC.test(value) ? 'readout__value--num' : 'readout__value--text'}`}
+      >
         {value}
       </span>
       <span className="readout__label">{label}</span>

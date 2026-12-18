@@ -319,6 +319,41 @@ export const registry = {
     description:
       'A table has order_id from 1 to 1,000,000. Without a partition column, Spark reads it in one query over one connection. Turn on partitioning by order_id and choose 4 or 8 partitions and an upperBound of 1,000,000 or 100,000. Spark sends one query per range. The bounds only set the size of each range: with upperBound 100,000 the last query takes every order_id above it, so it reads over 90% of the rows, but all 1,000,000 rows are still read. The PySpark options are shown.',
   },
+  'medallion-cleaning': {
+    title: 'Bronze to silver, one fix at a time',
+    description:
+      'Five bronze orders arrive as strings: one amount is n/a, one is empty and one country is missing. Step through the SQL: try_cast turns the bad amounts into NULL where a plain CAST would fail with ANSI mode on, coalesce fills the missing country with unknown, and to_date turns the day strings into dates. Choose whether rows with no valid amount are dropped, leaving 3 rows in silver, or kept with a NULL amount, leaving 5. The SQL line for each step is marked.',
+  },
+  'join-result-explorer': {
+    title: 'What each join returns',
+    description:
+      'Four orders (o1 for c1 in VN, o2 for c2 in US, o3 for c2 in DE, o4 for c9 in VN) meet three customers (c1 VN, c2 US, c3 JP). Choose an inner, left or cross join, whether to match on country as well as customer_id, and whether to broadcast customers. Inner on customer_id returns 3 rows and drops o4; left returns 4 with o4 paired to NULL; matching on both keys also leaves o3 unmatched; cross returns all 12 pairs. Broadcasting changes how Spark runs the join, not the rows.',
+  },
+  'explode-arrays': {
+    title: 'Split, explode, filter',
+    description:
+      'Three orders keep tags as one string: o1 has vip,eu, o2 has eu and o3 has none. Step through split, which makes arrays, then explode or explode_outer, then a filter that removes vip. explode drops o3 because its array is NULL, so 2 of 3 orders remain; explode_outer keeps o3 as a row with a NULL tag, so all 3 remain. The PySpark line for each step is marked.',
+  },
+  'dedupe-window': {
+    title: 'Three ways to deduplicate',
+    description:
+      'Four events arrive: o1 new at 09:00, o1 paid at 09:05 twice, and o2 new at 10:00. distinct() removes only the exact copy, so o1 keeps two rows. dropDuplicates on order_id keeps one row per order, but not a chosen one: o1 may keep new or paid. A row_number window ordered by updated_at, keeping row 1, keeps o1 paid every time. The PySpark for each method is shown.',
+  },
+  'spark-tuning-knobs': {
+    title: 'Tuning a join and a group by',
+    description:
+      'A 40 GB orders table joins a 20 MB customers table, then a group by shuffles 4 GB. Choose spark.sql.autoBroadcastJoinThreshold (off, the 10 MB default, or 32 MB), spark.sql.shuffle.partitions (8, the default 200, or 8000) and whether Adaptive Query Execution is on. At 32 MB customers is broadcast and orders is not shuffled; otherwise a sort-merge join shuffles 44 GB in all. 8 partitions give tasks of gigabytes that spill to disk; 8000 give tiny tasks, which AQE merges toward 64 MB. A teaching model, not a benchmark.',
+  },
+  'gold-object-chooser': {
+    title: 'Which gold object for which need',
+    description:
+      'Choose a need (a busy dashboard of daily totals, a live renamed slice for analysts, or an hourly feed of partner event files) and a gold object (a view, a materialized view, a streaming table, or a table a job writes). A materialized view fits the dashboard, a view fits the live slice, and a streaming table fits the feed; each other pairing works with a cost or does not fit, with the reason given. The SQL to create each object is shown.',
+  },
+  'expectations-flow': {
+    title: 'Expectations: warn, drop or fail',
+    description:
+      'Six payments flow into a silver streaming table with the expectation amount > 0; p2 is -5 and p4 is NULL, so both fail. With no ON VIOLATION clause all six are written and the failures are counted. With DROP ROW the two bad rows are removed before writing and the drop count is recorded. With FAIL UPDATE the update stops and rolls back, so nothing is written. The SQL constraint is shown.',
+  },
   'cicd-pipeline-gates': {
     title: 'A change through CI gates to production',
     description:
