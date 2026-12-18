@@ -9,9 +9,6 @@ import { bankItems, newAttempt, openAttempt } from '../final/scoring'
 import { useProgress, useProgressState } from '../progress/context'
 import type { FinalAttempt } from '../progress/state'
 
-/** Bank size the content guide asks for before a final test goes live (§ 3.5). */
-const BANK_TARGET = 150
-
 /** /de/final and /ops/final: start or resume a final test, and earlier attempts. */
 export function FinalPage({ syllabus }: { syllabus: SyllabusId }) {
   const info = getSyllabus(syllabus)
@@ -21,7 +18,9 @@ export function FinalPage({ syllabus }: { syllabus: SyllabusId }) {
       <p className="crumbs">
         <Link to={info.path}>{info.title}</Link>
       </p>
-      <h1 className="page__title">{info.title} final test</h1>
+      <h1 className="page__title">
+        {info.title} {info.final.name.toLowerCase()}
+      </h1>
       {summary.live ? (
         <Suspense fallback={<p className="muted">Loading the test…</p>}>
           <LiveFinal syllabus={syllabus} />
@@ -35,15 +34,16 @@ export function FinalPage({ syllabus }: { syllabus: SyllabusId }) {
 
 function ComingSoon({ syllabus, bankSize }: { syllabus: SyllabusId; bankSize: number }) {
   const info = getSyllabus(syllabus)
+  const { final } = info
   return (
     <>
       <p className="page__lead">
-        Coming soon. The final test draws 50 real-case questions from a bank of at least{' '}
-        {BANK_TARGET}, so every attempt is a different test. The bank grows as each component is
-        written.
+        Coming soon. {final.about} They come from a bank of at least {final.bankTarget}, so every
+        attempt is a different test. The bank grows as each component is written.
       </p>
       <p className="final__progress">
-        <strong>{Math.min(bankSize, BANK_TARGET)}</strong> of {BANK_TARGET} questions written
+        <strong>{Math.min(bankSize, final.bankTarget)}</strong> of {final.bankTarget} questions
+        written
       </p>
       <p>
         Until then, work through the <Link to={info.path}>{info.title}</Link> lessons and each
@@ -80,7 +80,8 @@ function LiveFinal({ syllabus }: { syllabus: SyllabusId }) {
 
   if (!blueprint) return null
   const size = fitBlueprint(blueprint, bankItems(bundle)).questions
-  const growing = size < blueprint.questions || bundle.questions.length < BANK_TARGET
+  const growing =
+    size < blueprint.questions || bundle.questions.length < getSyllabus(syllabus).final.bankTarget
   return (
     <>
       <p className="page__lead">
@@ -91,9 +92,9 @@ function LiveFinal({ syllabus }: { syllabus: SyllabusId }) {
       {growing && (
         <p className="final__growing">
           The question bank is still growing: <strong>{bundle.questions.length}</strong> of{' '}
-          {BANK_TARGET} questions are written, from the components that are ready. Each new
-          component adds questions, until a test has {blueprint.questions} and every retake is a
-          different test.
+          {getSyllabus(syllabus).final.bankTarget} questions are written, from the components that
+          are ready. Each new component adds questions, until a test has {blueprint.questions} and
+          every retake is a different test.
         </p>
       )}
       {done < lessons.length && (

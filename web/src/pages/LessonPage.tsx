@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 
 import { findLesson } from '../content/syllabus'
 import { LessonPlayer } from '../player/LessonPlayer'
@@ -7,7 +7,8 @@ import { NotFoundPage } from './NotFoundPage'
 
 export function LessonPage() {
   const { '*': lessonId } = useParams()
-  const found = findLesson(lessonId)
+  const [params] = useSearchParams()
+  const found = findLesson(lessonId, params.get('in'))
   if (!found) return <NotFoundPage />
   const { component, lesson } = found
   if (!lesson.available) {
@@ -25,7 +26,7 @@ export function LessonPage() {
   return (
     <Suspense fallback={<p className="muted">Loading lesson…</p>}>
       <LessonPlayer
-        key={lesson.id}
+        key={`${component.id}:${lesson.id}`}
         component={component}
         lesson={lesson}
         lessonCount={component.lessonCount}

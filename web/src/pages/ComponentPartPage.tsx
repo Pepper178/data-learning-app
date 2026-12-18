@@ -3,10 +3,11 @@ import { Link, useParams } from 'react-router'
 
 import { componentBundle } from '../content/bundle'
 import type { ComponentBundle } from '../content/content-types'
-import { findComponent, type ComponentInfo } from '../content/syllabus'
+import { findComponent, hasPracticeOnly, type ComponentInfo } from '../content/syllabus'
 import { Cards } from '../player/Cards'
 import { Exam } from '../player/Exam'
 import { LabSteps } from '../player/LabSteps'
+import { Practice } from '../player/Practice'
 import { NotFoundPage } from './NotFoundPage'
 
 const PARTS = {
@@ -21,7 +22,9 @@ export function ComponentPartPage({ part }: { part: ComponentPart }) {
   const { componentId } = useParams()
   const component = findComponent(componentId)
   if (!component) return <NotFoundPage />
-  const { title, missing } = PARTS[part]
+  const practiceOnly = part === 'lab' && hasPracticeOnly(component.id)
+  const { missing } = PARTS[part]
+  const title = practiceOnly ? 'Practice' : PARTS[part].title
   const promise = componentBundle(component.id)
 
   return (
@@ -70,7 +73,9 @@ export function PartView({ part, component, bundle, missing }: PartViewProps) {
         <p className="page__lead">{missing}</p>
       )
     case 'lab':
-      return bundle.lab ? <LabSteps lab={bundle.lab} /> : <p className="page__lead">{missing}</p>
+      if (bundle.lab) return <LabSteps lab={bundle.lab} />
+      if (bundle.practice) return <Practice practice={bundle.practice} />
+      return <p className="page__lead">{missing}</p>
     case 'cheatsheet':
       return bundle.cheatsheet ? (
         <>

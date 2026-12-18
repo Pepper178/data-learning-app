@@ -5,6 +5,10 @@ const PAGES = [
   { path: '/de', heading: 'Data Engineering' },
   { path: '/ops', heading: 'DataOps' },
   { path: '/c/de1-postgres', heading: 'SQL and PostgreSQL internals' },
+  { path: '/dbx', heading: 'Databricks Data Engineer Associate prep' },
+  { path: '/c/dbx3-transform', heading: 'Data transformation and modeling' },
+  { path: '/c/dbx3-transform/lab', heading: 'Practice' },
+  { path: '/l/de6-spark/04-joins?in=dbx3-transform', heading: 'Join strategies' },
   { path: '/does-not-exist', heading: 'Page not found' },
 ]
 

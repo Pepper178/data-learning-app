@@ -18,6 +18,7 @@ import { levelLabel } from '../player/levels'
 import { useProgress, useProgressState } from '../progress/context'
 import type { FinalAttempt } from '../progress/state'
 import { formatDate } from '../final/format'
+import { Timer } from '../final/Timer'
 
 type Item = ReturnType<typeof attemptQuestions>[number]
 
@@ -30,7 +31,8 @@ export function FinalAttemptPage({ syllabus }: { syllabus: SyllabusId }) {
   return (
     <>
       <p className="crumbs">
-        <Link to={info.path}>{info.title}</Link> / <Link to={`/${syllabus}/final`}>Final test</Link>
+        <Link to={info.path}>{info.title}</Link> /{' '}
+        <Link to={`/${syllabus}/final`}>{info.final.name}</Link>
       </p>
       <Suspense fallback={<p className="muted">Loading the test…</p>}>
         <Attempt syllabus={syllabus} />
@@ -101,10 +103,15 @@ function Taking({
   if (!item) return <p>This attempt has no questions left in the bank.</p>
   return (
     <>
-      <h1 className="page__title">{getSyllabus(syllabus).title} final test</h1>
+      <h1 className="page__title">
+        {getSyllabus(syllabus).title} {getSyllabus(syllabus).final.name.toLowerCase()}
+      </h1>
       <p className="final__status" aria-live="polite">
         {answered} of {n} answered · {flagged.size} flagged
       </p>
+      {bundle.blueprint?.timeLimitMinutes && (
+        <Timer attemptId={attemptId} minutes={bundle.blueprint.timeLimitMinutes} />
+      )}
 
       {reviewing ? (
         <SubmitCheck
