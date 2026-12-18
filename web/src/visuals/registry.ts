@@ -279,6 +279,21 @@ export const registry = {
     description:
       'An attacker has code execution in the API container. Turn on a non-root user, a read-only root file system, dropped capabilities and no-new-privileges, and choose whether the Docker socket is mounted. Step through five moves, from becoming root to taking over the host, and see which work and which setting blocks each, with that line of the compose file marked.',
   },
+  'dbx-platform-planes': {
+    title: 'Where a Databricks query runs',
+    description:
+      'Choose classic or serverless compute and follow one query on the orders table: from Run in your browser to the web app in the control plane, to the compute plane, to Unity Catalog for the grant check, to cloud storage for the December files, and back with about 40 result rows. Classic compute runs in your cloud account; serverless compute runs in the Databricks account in the same region; the table files stay in your cloud storage either way. The query line for each step is marked.',
+  },
+  'delta-log-versions': {
+    title: 'A Delta table, version by version',
+    description:
+      'Step through four commits to an orders table without deletion vectors: a create with three files, an insert, an update that rewrites one file and a bad DELETE that drops two. Each commit is a JSON file in _delta_log that adds and removes data files; removed files stay on storage. Then choose to read the latest version, read VERSION AS OF 1, or RESTORE to version 1, with or without a VACUUM 8 days later. Without VACUUM, version 1 reads 4,000 orders and RESTORE makes version 4; after VACUUM the files of version 1 are gone and both fail. The SQL for each step is marked.',
+  },
+  'dbx-compute-chooser': {
+    title: 'Which compute for which workload',
+    description:
+      'Choose a workload (a nightly PySpark job, 30 analysts running ad hoc SQL, or a nightly job that uses the RDD API) and a compute type (serverless SQL warehouse, serverless notebooks and jobs, classic all-purpose or classic jobs compute). Step through four checks: does it run the code, does it start fast enough, does it serve the users, does it stop when not needed. A SQL warehouse runs SQL only, serverless fails on the RDD API, jobs compute ends with its run, and all-purpose compute waits for its idle timeout. The verdict is good fit, works but not ideal, or does not fit.',
+  },
   'cicd-pipeline-gates': {
     title: 'A change through CI gates to production',
     description:

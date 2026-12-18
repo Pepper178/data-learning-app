@@ -214,6 +214,28 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'yes' })).toBeVisible()
     await expect(figure.locator('.code-panel .is-current')).toHaveCount(1)
   },
+  'dbx-platform-planes': async (page, figure) => {
+    // A radio group takes one Tab stop (the checked radio); arrows move the choice.
+    await focusByTab(page, figure.getByRole('radio', { name: 'Classic compute' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Serverless' })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: 'Databricks account' })).toBeVisible()
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.code-panel .is-current')).toHaveCount(1)
+  },
+  'delta-log-versions': async (page, figure) => {
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: '4,000' })).toBeVisible()
+  },
+  'dbx-compute-chooser': async (page, figure) => {
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: 'works, not ideal' })).toBeVisible()
+  },
 }
 
 const ids = Object.keys(flows)

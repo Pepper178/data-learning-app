@@ -54,6 +54,9 @@ import DockerNetworkReach from './docker-network-reach'
 import DockerStorageLifecycle from './docker-storage-lifecycle'
 import DockerHardening from './docker-hardening'
 import CicdPipelineGates from './cicd-pipeline-gates'
+import DbxComputeChooser from './dbx-compute-chooser'
+import DbxPlatformPlanes from './dbx-platform-planes'
+import DeltaLogVersions from './delta-log-versions'
 import GitopsReconcileLoop from './gitops-reconcile-loop'
 import HelmValuesLayers from './helm-values-layers'
 import KustomizeOverlays from './kustomize-overlays'
@@ -116,6 +119,9 @@ const real = [
   ['kustomize-overlays', KustomizeOverlays],
   ['argocd-sync-waves', ArgocdSyncWaves],
   ['gitops-rollback', GitopsRollback],
+  ['dbx-platform-planes', DbxPlatformPlanes],
+  ['delta-log-versions', DeltaLogVersions],
+  ['dbx-compute-chooser', DbxComputeChooser],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -781,4 +787,62 @@ test('gitops-rollback: self-heal undoes kubectl; git revert sticks; argocd rollb
   await user.click(screen.getByRole('button', { name: 'Auto-sync with self-heal' }))
   await forward()
   expect(screen.getByText('Undo: running 8a1b0c2')).toBeInTheDocument()
+})
+
+test('dbx-platform-planes: classic compute runs in your account, serverless in Databricks; data stays put', async () => {
+  const user = userEvent.setup()
+  render(<DbxPlatformPlanes />)
+  expect(
+    screen.getByText('your cloud account', { selector: '.readout__value' }),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText('your cloud storage', { selector: '.readout__value' }),
+  ).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Serverless' }))
+  expect(
+    screen.getByText('Databricks account', { selector: '.readout__value' }),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText('your cloud storage', { selector: '.readout__value' }),
+  ).toBeInTheDocument()
+})
+
+test('delta-log-versions: time travel and RESTORE work until VACUUM removes the old files', async () => {
+  const user = userEvent.setup()
+  render(<DeltaLogVersions />)
+  const toEnd = async () => {
+    for (let i = 0; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  }
+  await toEnd()
+  expect(screen.getByText('4,000', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'RESTORE to 1' }))
+  await toEnd()
+  expect(screen.getByText('4', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'VACUUM after 8 days' }))
+  await toEnd()
+  expect(screen.getByText('fails', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Read latest' }))
+  await toEnd()
+  expect(screen.getByText('2,000', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('dbx-compute-chooser: jobs compute fits the nightly job; RDD code fails on serverless', async () => {
+  const user = userEvent.setup()
+  render(<DbxComputeChooser />)
+  const toEnd = async () => {
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+  }
+  await toEnd()
+  expect(screen.getByText('works, not ideal', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Jobs compute (classic)' }))
+  await toEnd()
+  expect(screen.getByText('good fit', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Nightly job with RDD code' }))
+  await user.click(screen.getByRole('radio', { name: 'Serverless notebooks and jobs' }))
+  await toEnd()
+  expect(screen.getByText('does not fit', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Analysts’ ad hoc SQL' }))
+  await user.click(screen.getByRole('radio', { name: 'Serverless SQL warehouse' }))
+  await toEnd()
+  expect(screen.getByText('good fit', { selector: '.readout__value' })).toBeInTheDocument()
 })
