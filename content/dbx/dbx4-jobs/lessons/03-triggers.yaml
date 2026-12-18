@@ -1,0 +1,256 @@
+id: dbx4-jobs/03-triggers
+title: Scheduled, file arrival, table update and continuous triggers
+minutes: 17
+source:
+  id: databricks-docs
+  sections:
+    - Automating jobs with triggers
+    - Run jobs on a schedule
+    - Trigger jobs when new files arrive
+    - Trigger jobs when source tables are updated
+steps:
+  - part: learn
+    title: Scheduled triggers run on the clock
+    body: |
+      A **scheduled** trigger starts a run at set times. A **simple** schedule is an
+      interval such as every 12 hours. An **advanced** schedule uses Quartz cron syntax and
+      a time zone:
+
+      ```yaml
+      schedule:
+        quartz_cron_expression: "0 30 2 * * ?"   # 02:30 every day
+        timezone_id: "UTC"
+        pause_status: UNPAUSED
+      ```
+
+      Quartz cron starts with **seconds**: `sec min hour day month weekday`. In a time zone
+      with daylight saving, an hourly job can be skipped or delayed around the change, so
+      choose UTC when exact hours matter. Scheduled runs can start a few minutes late, so
+      they do not suit low-latency work.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Which Quartz cron expression runs a job at 06:15 every day?
+      hint: Quartz begins with seconds.
+      options:
+        - text: '"0 15 6 * * ?"'
+          correct: true
+          why: Second 0, minute 15, hour 6, every day.
+        - text: '"15 6 * * *"'
+          correct: false
+          why: That is five-field Unix cron; Quartz starts with seconds.
+        - text: '"0 6 15 * * ?"'
+          correct: false
+          why: That is 15:06, minute 6 of hour 15.
+
+  - part: learn
+    title: File arrival watches a location
+    body: |
+      A **file arrival** trigger starts a run when new files land in a Unity Catalog
+      **volume** or **external location**, at its root or a sub-path. Databricks checks
+      about once a minute, best effort, and looks in sub-folders too. Wildcards are not
+      allowed.
+
+      ```yaml
+      trigger:
+        file_arrival:
+          url: /Volumes/raw/sales/orders/
+          min_time_between_triggers_seconds: 300
+          wait_after_last_change_seconds: 120
+      ```
+
+      **Wait after last change** holds the run until files stop arriving, so a batch of 50
+      files starts one run. **Minimum time between triggers** spaces runs out. Setting up
+      the trigger needs `READ` on the location. Without file events, a location is
+      watched up to 10,000 files, and overwriting a file with the same name does not count
+      as new.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A partner uploads 200 files over about 3 minutes. Each upload starts its own run.
+        Which setting gives one run per upload batch?
+      hint: Wait until the files stop.
+      options:
+        - text: Wait after last change, for example 300 s
+          correct: true
+          why: The run waits until no new file has arrived for that long.
+        - text: A Quartz schedule every 3 minutes instead
+          correct: false
+          why: A schedule ignores when the batch really ends.
+        - text: Max concurrent runs set to 200 on the job
+          correct: false
+          why: That allows 200 parallel runs, the opposite of the goal.
+
+  - part: learn
+    title: Table update watches Unity Catalog tables
+    body: |
+      A **table update** trigger starts a run when source tables change: Unity Catalog
+      managed tables, external Delta tables, materialized views, streaming tables, or views
+      over supported tables. With several tables you choose **Any table is updated** or
+      **All tables are updated**.
+
+      ```yaml
+      trigger:
+        table_update:
+          table_names:
+            - main.silver.orders
+            - main.silver.customers
+          condition: ALL_UPDATED
+      ```
+
+      The run-as identity needs `SELECT` on each table, plus `USE CATALOG` and `USE SCHEMA`;
+      without them the trigger cannot evaluate and the job does not run. The same wait and
+      minimum-time options exist.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A gold job must start only after both `silver.orders` and `silver.payments` have
+        new data. Which table update condition fits?
+      hint: Both, not either.
+      options:
+        - text: All tables are updated
+          correct: true
+          why: The run waits until every listed table has changed.
+        - text: Any table is updated
+          correct: false
+          why: It would start when only one of the two had changed.
+        - text: An hourly schedule
+          correct: false
+          why: A schedule runs whether the tables changed or not.
+
+  - part: learn
+    title: Continuous, manual and pausing
+    body: |
+      A **continuous** job keeps **one run active** at all times: when a run ends, a new
+      one starts within a minute. Failed tasks retry with exponential backoff. Continuous
+      jobs cannot have task dependencies or other triggers, and you pay for compute even
+      while no data arrives.
+
+      Any job can also be started by hand with **Run now**. Each trigger can be **paused**:
+      no new runs start, and runs already going finish.
+
+      **Max concurrent runs** defaults to 1. If a trigger fires while a run is active, the
+      new run is **queued** when queueing is on (the default for jobs made in the UI) and
+      **skipped** when it is off.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A team pauses a scheduled job's trigger while a 2-hour run is half done. What
+        happens to that run?
+      hint: Pausing affects new runs.
+      options:
+        - text: It keeps running; only new runs stop
+          correct: true
+          why: A paused trigger starts no runs but leaves active runs alone.
+        - text: It is canceled at once, with no output
+          correct: false
+          why: Pausing does not cancel runs already in progress.
+        - text: It pauses and resumes when unpaused
+          correct: false
+          why: Runs do not pause; they go on to the end.
+
+  - part: see
+    title: One day of runs under each trigger
+    body: >-
+      A daily batch lands as files or as a table commit, sometimes late. Pick a trigger and
+      see when runs start, how many find nothing, and how long the batch waits.
+    visual: job-trigger-timeline
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          An hourly job in the Europe/Paris time zone skipped a run one night in March.
+          Nothing failed. What is the likely cause?
+        hint: Clocks changed that night.
+        options:
+          - text: The daylight saving change skipped that hour
+            correct: true
+            why: In a DST zone an hourly schedule can skip or shift a run.
+          - text: Quartz cron cannot run more often than daily
+            correct: false
+            why: Quartz cron supports hourly and finer schedules.
+          - text: The trigger was paused for maintenance
+            correct: false
+            why: Nothing says it was paused; the date points to DST.
+          - text: The run sat in the queue for 48 hours
+            correct: false
+            why: A queued run would still appear in the history.
+      - level: 3
+        type: single
+        prompt: >-
+          A file arrival job watches `/Volumes/raw/feed/`. The partner overwrites `daily.csv`
+          each day with the same name. The job stopped starting. File events are off. Why?
+        hint: Is it a new file?
+        options:
+          - text: Overwriting a same-name file is not a new arrival
+            correct: true
+            why: Without file events, a same-name overwrite does not trigger.
+          - text: The volume is over its limit of 10,000 files
+            correct: false
+            why: One file per day is far below that limit.
+          - text: File arrival works only on external locations
+            correct: false
+            why: Volumes are a supported location for file arrival.
+          - text: The trigger checks only once a day for files
+            correct: false
+            why: It checks about once a minute.
+      - level: 4
+        type: single
+        prompt: >-
+          A table update trigger on `main.silver.orders` never fires, though the table gets
+          new rows every hour. The trigger shows an evaluation error. What do you check?
+        hint: Who reads the table?
+        options:
+          - text: SELECT and USE grants for the run-as identity
+            correct: true
+            why: Without SELECT, USE CATALOG and USE SCHEMA it cannot evaluate.
+          - text: Whether the table has more than 25 columns
+            correct: false
+            why: The limit is 25 tables per trigger, not columns.
+          - text: The job's max concurrent runs setting value
+            correct: false
+            why: That limits parallel runs; it does not stop evaluation.
+          - text: The Quartz cron expression on the trigger
+            correct: false
+            why: A table update trigger has no cron expression.
+      - level: 5
+        type: single
+        prompt: >-
+          A job runs every 15 minutes and sometimes takes 25. Runs pile up and the team wants
+          late starts dropped, never stacked. Which settings fit?
+        hint: One active run, no queue.
+        options:
+          - text: Max concurrent runs 1 and queueing turned off
+            correct: true
+            why: A trigger that fires during an active run is then skipped.
+          - text: Max concurrent runs 1 and queueing left on
+            correct: false
+            why: Queued runs wait and then stack up behind the active run.
+          - text: Max concurrent runs 2 so they can overlap
+            correct: false
+            why: Overlapping runs is the opposite of what they asked.
+          - text: A continuous trigger instead of a schedule
+            correct: false
+            why: It changes the timing model but drops no late starts.
+
+  - part: recap
+    cards:
+      - title: Scheduled
+        items:
+          - Simple interval, or Quartz cron with a time zone (seconds first)
+          - UTC avoids daylight saving surprises; runs may start minutes late
+      - title: Data-driven
+        items:
+          - 'File arrival: UC volume or external location, checked about every minute'
+          - 'Table update: UC tables, MVs, STs, views; Any or All updated; needs SELECT'
+          - Wait after last change and minimum time between triggers
+      - title: Continuous and control
+        items:
+          - One run always active; no dependencies, no other triggers
+          - Pause stops new runs; max concurrent runs 1, then queue or skip

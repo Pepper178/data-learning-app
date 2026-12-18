@@ -1,0 +1,205 @@
+id: dbx4-jobs/04-time-or-data
+title: 'Time-based or data-driven: choosing a trigger'
+minutes: 14
+source:
+  id: databricks-docs
+  sections:
+    - Automating jobs with triggers
+    - Run continuous jobs
+steps:
+  - part: learn
+    title: Two questions pick the trigger
+    body: |
+      Ask two questions about the data the job reads:
+
+      1. **When does it arrive?** At a fixed, reliable time, or whenever the source is
+         ready?
+      2. **Who needs the result, and when?** At a business time such as 07:00, or as soon as
+         possible after the data lands?
+
+      A **time-based** trigger (a schedule) fits when the result is due at a set time and
+      the data is reliably there before it. A **data-driven** trigger (file arrival or table
+      update) fits when arrival time varies, or when the result should follow the data as
+      soon as it lands.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A finance report must be ready at 07:00 each day. Its input table is always loaded
+        by 04:00. Which trigger fits?
+      hint: Fixed time, reliable data.
+      options:
+        - text: A schedule at a set time like 05:00
+          correct: true
+          why: The data is reliably there and the output is due at a set time.
+        - text: A continuous job reading the input table
+          correct: false
+          why: It would pay for compute all day for a once-a-day report.
+        - text: A file arrival trigger on the table
+          correct: false
+          why: File arrival watches locations of files, not tables.
+
+  - part: learn
+    title: The cost of guessing a time
+    body: |
+      A schedule guesses when data will be there. If the upstream load is late, the run
+      starts anyway and reads **missing or partial** data. The job succeeds, so nobody is
+      warned, and the report is wrong until the next run.
+
+      Two common fixes, both worse than a data-driven trigger:
+
+      - schedule later "to be safe", which delays every day, not just late days;
+      - schedule often, such as every 10 minutes, which starts compute dozens of times to
+        find nothing new.
+
+      When the source is a file drop or a table, a file arrival or table update trigger
+      starts the run **when the data is there**, late or not.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job runs at 06:00. Upstream usually lands at 05:30 but was late at 08:10 twice
+        this month, and both reports were silently wrong. What fixes the root cause?
+      hint: Start on the data, not the clock.
+      options:
+        - text: A table update trigger on the upstream table
+          correct: true
+          why: The run starts when the table changes, so late data is never missed.
+        - text: Move the schedule from 06:00 to 09:00 daily
+          correct: false
+          why: It delays every day and still breaks if upstream is later still.
+        - text: Retries on the job so it tries again on failure
+          correct: false
+          why: The runs succeeded on missing data; nothing failed to retry.
+
+  - part: learn
+    title: Match the trigger to the source
+    body: |
+      - Files land in a volume or external location → **file arrival**.
+      - Another team's pipeline updates a Unity Catalog table → **table update**.
+      - Several upstream tables must all be fresh → table update with **All tables are
+        updated**.
+      - Data arrives all the time and minutes matter → **continuous**, or a streaming table
+        on a short schedule.
+      - Output due at a business time, input reliable → **schedule**.
+
+      A data-driven job still needs a guard for days when nothing arrives: a duration
+      warning or a check that alerts when no run has happened by a set time.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Sensor readings arrive every few seconds all day, and the operations screen must be
+        under a minute behind. Which trigger fits?
+      hint: Always arriving, minutes matter.
+      options:
+        - text: A continuous job that keeps one run active
+          correct: true
+          why: One run always active keeps up with a constant flow.
+        - text: A daily schedule at midnight each day
+          correct: false
+          why: The screen would be up to a day behind.
+        - text: A file arrival trigger with a 10-minute wait
+          correct: false
+          why: The wait alone puts the screen 10 minutes behind.
+
+  - part: see
+    title: Compare triggers on a late day
+    body: >-
+      Turn on Batch is late today, then compare the daily schedule, the hourly schedule and
+      the data-driven triggers. Then switch the source and see which trigger cannot see it.
+    visual: job-trigger-timeline
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A job runs every 5 minutes to check a folder for a partner file that arrives once
+          a day at an unknown time. What is the problem, and the fix?
+        hint: Count the empty runs.
+        options:
+          - text: 287 empty runs a day; use file arrival
+            correct: true
+            why: File arrival starts one run when the file lands.
+          - text: Too slow a check; schedule it every minute
+            correct: false
+            why: That makes even more empty runs.
+          - text: Runs overlap; set max concurrent runs to 5
+            correct: false
+            why: More overlap is not the issue; empty runs are.
+          - text: Files are missed; add retries to the job
+            correct: false
+            why: Retries rerun failures; empty runs do not fail.
+      - level: 4
+        type: single
+        prompt: >-
+          A gold job reads `silver.orders` and `silver.refunds`, built by two other teams at
+          different times. It must run once both are fresh. What do you set up?
+        hint: Two tables, both needed.
+        options:
+          - text: Table update on both tables, All tables are updated
+            correct: true
+            why: The run starts only after both tables have changed.
+          - text: Table update on both tables, Any table is updated
+            correct: false
+            why: It would start when only one of the two is fresh.
+          - text: A schedule set after the later of the two loads
+            correct: false
+            why: A late load on either side breaks the guess.
+          - text: File arrival on the folder of each silver table
+            correct: false
+            why: These are tables; use the table update trigger.
+      - level: 4
+        type: single
+        prompt: >-
+          A team switched a 06:00 schedule to a file arrival trigger. Now they worry about
+          days when the partner sends nothing at all. What do you add?
+        hint: Data-driven jobs are silent when nothing comes.
+        options:
+          - text: An alert when no run has happened by a set time
+            correct: true
+            why: A data-driven job does not run without data, so watch for silence.
+          - text: Retries on the job's tasks for those days
+            correct: false
+            why: No run starts, so there is nothing to retry.
+          - text: A continuous trigger alongside the file one
+            correct: false
+            why: A continuous job cannot have other triggers.
+          - text: A wait after last change set to 24 hours
+            correct: false
+            why: That delays normal days and never alerts on empty ones.
+      - level: 5
+        type: single
+        prompt: >-
+          Leadership wants a dashboard at 08:00 sharp. Its input arrives between 02:00 and
+          07:30, and building it takes 20 minutes. Which design fits best?
+        hint: Data-driven build, time-based delivery.
+        options:
+          - text: Build on table update; dashboard reads the latest
+            correct: true
+            why: The build follows the data, and 07:30 plus 20 minutes is before 08:00.
+          - text: A schedule at 02:00 that builds the dashboard
+            correct: false
+            why: Most days the input is not there yet at 02:00.
+          - text: A continuous job that rebuilds every minute
+            correct: false
+            why: It pays all day for one daily result.
+          - text: A schedule at 07:40, after the latest arrival
+            correct: false
+            why: It works until upstream is late once, then is wrong.
+
+  - part: recap
+    cards:
+      - title: Time-based
+        items:
+          - Output due at a set time and input reliably there before it
+          - Risk of running on missing data when upstream is late
+      - title: Data-driven
+        items:
+          - File arrival for files, table update for UC tables
+          - All tables are updated when several inputs must be fresh
+      - title: Guards and cost
+        items:
+          - Alert when no run happens by a set time
+          - Frequent schedules and continuous jobs pay while nothing arrives

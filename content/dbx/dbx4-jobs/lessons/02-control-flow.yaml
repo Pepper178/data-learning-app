@@ -1,0 +1,292 @@
+id: dbx4-jobs/02-control-flow
+title: Retries, conditions, If/else and For each
+minutes: 18
+source:
+  id: databricks-docs
+  sections:
+    - Configure task dependencies (Run if)
+    - Add branching logic with If/else
+    - Use a For each task
+    - Repair job failures
+steps:
+  - part: learn
+    title: Retries are opt-in
+    body: |
+      In most setups a failed task is **not** retried: you add a retry policy per task.
+      Serverless jobs are the exception: they optimise retries for you unless you turn that
+      off. If a task has both a timeout and retries, the timeout applies to **each** attempt.
+
+      ```yaml
+        - task_key: ingest
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          timeout_seconds: 1800
+      ```
+
+      A retry runs the task again from the start, so the task must be safe to run twice:
+      write with `MERGE` or overwrite a partition rather than a blind append.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A notebook task on classic jobs compute fails from a short network blip. No retry
+        policy is set. What happens?
+      hint: Retries are opt-in on classic compute.
+      options:
+        - text: The task fails and is not tried again
+          correct: true
+          why: Without a retry policy a failed task stays failed.
+        - text: The task is retried three times by default
+          correct: false
+          why: There is no default retry count on classic compute.
+        - text: The whole job restarts from the first task
+          correct: false
+          why: Jobs do not restart themselves after a task fails.
+
+  - part: learn
+    title: Run if decides who runs after a failure
+    body: |
+      Each task has a **Run if** condition over its upstream tasks:
+
+      - **All succeeded** (default), **At least one succeeded**, **None failed**,
+        **All done**, **At least one failed**, **All failed**.
+
+      When the condition is not met, the task does not run. It shows **Upstream failed**
+      for the first three conditions and **Excluded** for the two failure conditions. An
+      excluded upstream task counts as a success. A cleanup or alert task often uses
+      `run_if: AT_LEAST_ONE_FAILED` or `ALL_DONE`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `cleanup` must delete temp files after `load` whether `load` succeeded or failed.
+        Which Run if do you set on cleanup?
+      hint: Any finished outcome.
+      options:
+        - text: All done (any result)
+          correct: true
+          why: All done runs once upstream tasks finish, whatever the result.
+        - text: All succeeded (default)
+          correct: false
+          why: It would skip cleanup whenever load fails.
+        - text: At least one failed
+          correct: false
+          why: It would skip cleanup whenever load succeeds.
+
+  - part: learn
+    title: If/else branches on a value
+    body: |
+      An **If/else** task compares two values and succeeds with **true** or **false**.
+      Downstream tasks depend on one outcome. The left side is often a **task value** set
+      by an earlier notebook:
+
+      ```python
+      # in the count notebook
+      dbutils.jobs.taskValues.set(key="n", value=new_rows)
+      ```
+
+      ```yaml
+        - task_key: has_rows
+          condition_task:
+            op: GREATER_THAN
+            left: "{{tasks.count.values.n}}"
+            right: "0"
+        - task_key: per_region
+          depends_on:
+            - task_key: has_rows
+              outcome: "true"
+      ```
+
+      `==` and `!=` compare **strings**, so `12.0 == 12` is false. `>`, `>=`, `<` and `<=`
+      compare numbers. Tasks on the branch not taken are **excluded**, which is not a
+      failure.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An If/else checks `{{job.parameters.threshold}} == 10`. The parameter is `10.0`. The
+        false branch runs. Why?
+      hint: How does == compare?
+      options:
+        - text: == compares the two values as strings
+          correct: true
+          why: '"10.0" and "10" are different strings, so the result is false.'
+        - text: Job parameters cannot be used in If/else
+          correct: false
+          why: Job parameters are a normal left operand.
+        - text: If/else rounds numbers down before == runs
+          correct: false
+          why: Nothing is rounded; == compares strings.
+
+  - part: learn
+    title: For each loops one task over a list
+    body: |
+      A **For each** task runs one nested task once per item of a JSON array. The nested
+      task reads the item as `{{input}}`, or a field as `{{input.region}}` for objects.
+
+      ```yaml
+        - task_key: per_region
+          for_each_task:
+            inputs: '["eu", "us", "apac"]'
+            concurrency: 3
+            task:
+              task_key: per_region_iteration
+              notebook_task:
+                notebook_path: ../src/region.py
+                base_parameters:
+                  region: "{{input}}"
+      ```
+
+      **Concurrency** defaults to 1, so iterations run one at a time unless you raise it.
+      There is exactly one nested task, and it cannot be another For each.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A For each over 12 countries takes 12 times as long as one country. Each run is
+        independent. What do you change first?
+      hint: Check the default.
+      options:
+        - text: Raise concurrency above its default of 1
+          correct: true
+          why: With concurrency 1 the iterations run one after another.
+        - text: Nest a second For each inside the first
+          correct: false
+          why: A For each cannot hold another For each.
+        - text: Split the list into 12 separate jobs now
+          correct: false
+          why: Concurrency does this inside one task with far less to manage.
+
+  - part: learn
+    title: Repair a failed run
+    body: |
+      **Repair run** re-runs the unsuccessful tasks of a run and the tasks that depend on
+      them; tasks that already succeeded keep their results (you can also pick them to
+      re-run). You may change parameters for the repair. The task graph must match the
+      original run.
+
+      A repair starts each chosen task from the beginning, so non-idempotent tasks can write
+      twice. A single-task job has nothing to repair around: use Run now instead.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        In a 10-task run, task 8 failed on a bad parameter and tasks 9 and 10 did not run.
+        You fixed the parameter. What re-runs the least work?
+      hint: Keep tasks 1 to 7.
+      options:
+        - text: Repair the run with the new parameter value
+          correct: true
+          why: A repair re-runs task 8 and its dependents, not the earlier tasks.
+        - text: Run now with the new parameter value
+          correct: false
+          why: Run now starts all ten tasks again.
+        - text: Retry the job from its first task by hand
+          correct: false
+          why: That repeats the seven tasks that already succeeded.
+
+  - part: see
+    title: Retries, branches and repair in one job
+    body: >-
+      Turn the retry on and off and try each scenario. Watch which tasks run, which are
+      excluded, and what a repair would re-run.
+    visual: lakeflow-job-dag
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `notify_failure` depends on `load` with Run if At least one failed. In a good run
+          its status is not Succeeded or Failed. What is it?
+        hint: The condition was not met.
+        options:
+          - text: Excluded by its Run if
+            correct: true
+            why: An unmet At least one failed condition marks the task Excluded.
+          - text: Marked Upstream failed
+            correct: false
+            why: That status follows unmet All succeeded style conditions.
+          - text: Timed out before start
+            correct: false
+            why: The task never started, so it could not time out.
+          - text: Canceled by the job
+            correct: false
+            why: Nobody canceled it; its condition was simply not met.
+      - level: 4
+        type: single
+        prompt: >-
+          A daily job appends a file's rows to a table. Its task now has `max_retries: 2`.
+          After a timeout late in the write, the table has the day twice. What is the root
+          cause?
+        hint: Retries run the task again from the start.
+        options:
+          - text: The append is not safe to run twice
+            correct: true
+            why: The retry appended again; MERGE or a partition overwrite would not.
+          - text: The retry interval is far too short
+            correct: false
+            why: A longer wait would still append the same rows again.
+          - text: max_retries counts from zero, so 3 ran
+            correct: false
+            why: The count is not the issue; any second run duplicates.
+          - text: Timeouts never apply to retried tasks
+            correct: false
+            why: The timeout applies to each attempt; the write is the problem.
+      - level: 4
+        type: single
+        prompt: >-
+          A job must process a list of 40 tables, the same notebook for each, and finish
+          faster than one table at a time. Which design fits?
+        hint: One task, a list, parallel runs.
+        options:
+          - text: For each over the list with concurrency 8
+            correct: true
+            why: One nested task runs per table, eight at a time.
+          - text: 40 notebook tasks that each depend on the last
+            correct: false
+            why: A chain runs them one at a time and is hard to keep.
+          - text: For each over the list with default settings
+            correct: false
+            why: Concurrency defaults to 1, so they run one at a time.
+          - text: An If/else task that picks one table per run
+            correct: false
+            why: If/else branches; it does not loop over a list.
+      - level: 5
+        type: single
+        prompt: >-
+          `count` sets task value `n`. `has_rows` checks n > 0. On days with 0 rows,
+          `publish` (true branch) and `report` (depends on publish) show Excluded, and the
+          team calls it a failure. What do you tell them?
+        hint: What does Excluded mean?
+        options:
+          - text: Excluded is the expected state of an untaken branch
+            correct: true
+            why: The false outcome excludes the true branch and its dependents.
+          - text: has_rows failed, so everything after was skipped
+            correct: false
+            why: has_rows succeeded with the outcome false.
+          - text: Task values reset to 0 when a job is repaired
+            correct: false
+            why: Nothing was repaired; 0 was the real count.
+          - text: report needs Run if All done to avoid failing
+            correct: false
+            why: Nothing failed; report is excluded with its branch.
+
+  - part: recap
+    cards:
+      - title: Retries
+        items:
+          - Opt-in per task on classic compute; serverless optimises them by default
+          - A timeout applies to each attempt; tasks must be safe to rerun
+      - title: Run if
+        items:
+          - All succeeded (default), At least one succeeded, None failed, All done
+          - 'At least one failed, All failed; unmet: Upstream failed or Excluded'
+      - title: If/else and For each
+        items:
+          - '== and != compare strings; > >= < <= compare numbers'
+          - 'For each: one nested task, {{input}}, concurrency default 1'
+      - title: Repair
+        items:
+          - Re-runs unsuccessful tasks and their dependents, with new parameters if needed
