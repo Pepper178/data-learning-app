@@ -164,3 +164,16 @@ def test_bob_never_sees_alices_attempts(alice: TestClient, bob: TestClient) -> N
     put_finals(bob, {ATTEMPT: final_attempt(flags=[])})
     assert finals_of(bob)[ATTEMPT]["flags"] == []
     assert finals_of(alice)[ATTEMPT]["flags"] == [BANK_Q[1]]
+
+
+def test_every_syllabus_is_accepted(alice: TestClient) -> None:
+    # The database check constraint (migration 0003) and the schema agree on the list.
+    qs = [f"dbx3-transform/bank#q{i}" for i in range(3)]
+    dbx = final_attempt(
+        syllabus="dbx",
+        questions=[{"id": q, "order": [0, 1, 2, 3]} for q in qs],
+        answers={qs[0]: {"answer": [1], "at": "2026-03-01T09:05:00Z"}},
+        flags=[],
+    )
+    assert put_finals(alice, {ATTEMPT: dbx}).status_code == 200
+    assert finals_of(alice)[ATTEMPT]["syllabus"] == "dbx"

@@ -130,7 +130,7 @@ class FinalAttempt(Base):
     __tablename__ = "final_attempts"
     __table_args__ = (
         UniqueConstraint("user_id", "attempt_id"),
-        CheckConstraint("syllabus IN ('de', 'ops')", name="syllabus"),
+        CheckConstraint("syllabus IN ('de', 'ops', 'dbx')", name="syllabus"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
