@@ -7,6 +7,8 @@ import { finalSummary } from '../final/bundle'
 import { MasteryRing } from '../components/MasteryRing'
 import {
   componentsOf,
+  DBX_DISCLAIMER,
+  DBX_EXAM_GUIDE,
   findLesson,
   getSyllabus,
   lessonsOf,
@@ -50,6 +52,16 @@ export function SyllabusPage({ syllabus }: { syllabus: SyllabusId }) {
     <>
       <h1 className="page__title">{info.title}</h1>
       <p className="page__lead">{info.summary}</p>
+      {syllabus === 'dbx' && (
+        <p className="disclaimer">
+          Matches the{' '}
+          <a href={DBX_EXAM_GUIDE.url} rel="noopener noreferrer" target="_blank">
+            official exam guide
+            <span className="visually-hidden"> (opens in a new tab)</span>
+          </a>{' '}
+          updated {DBX_EXAM_GUIDE.updated}. {DBX_DISCLAIMER}
+        </p>
+      )}
 
       {resume ? (
         <section className="continue" aria-labelledby="continue-title">
@@ -80,7 +92,7 @@ export function SyllabusPage({ syllabus }: { syllabus: SyllabusId }) {
                 {first.title}
               </h2>
               <p className="muted">
-                {firstLesson.title} of {first.lessonCount}
+                Lesson 1 of {first.lessonCount}: {firstLesson.title}
               </p>
             </div>
             <Link className="btn btn--solid" to={`/c/${first.id}`}>
@@ -103,23 +115,24 @@ export function SyllabusPage({ syllabus }: { syllabus: SyllabusId }) {
 
 function FinalCard({ syllabus }: { syllabus: SyllabusId }) {
   const { live, bankSize } = finalSummary(syllabus)
-  // While the bank grows, a test holds every question written so far (up to 50).
-  const size = Math.min(50, bankSize)
+  const { final } = getSyllabus(syllabus)
+  // While the bank grows, a test holds every question written so far (up to its size).
+  const size = Math.min(final.questions, bankSize)
   return (
     <section className="continue final-card" aria-labelledby="final-card-title">
       <div>
         <p className="continue__label">After the last component</p>
         <h2 id="final-card-title" className="continue__title">
-          Final test
+          {final.name}
         </h2>
         <p className="muted">
-          {live && size < 50
+          {live && size < final.questions
             ? `${size} real-case questions for now, from the components written so far.`
-            : `50 real-case questions, drawn fresh for every attempt.${live ? '' : ' Coming soon.'}`}
+            : `${final.about}${live ? '' : ' Coming soon.'}`}
         </p>
       </div>
       <Link className="btn" to={`/${syllabus}/final`}>
-        {live ? 'Open the final test' : 'See what it covers'}
+        {live ? `Open the ${final.name.toLowerCase()}` : 'See what it covers'}
       </Link>
     </section>
   )

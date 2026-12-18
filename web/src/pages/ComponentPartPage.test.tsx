@@ -32,3 +32,31 @@ test.each(['exam', 'lab', 'cheatsheet'] as const)('a missing %s shows the placeh
   )
   expect(screen.getByText('Being written.')).toBeInTheDocument()
 })
+
+test('a practice panel replaces the lab: safe external links, no steps', async () => {
+  const { container } = render(
+    <PartView
+      part="lab"
+      component={spark}
+      bundle={{
+        lessons: [],
+        practice: {
+          body: 'Open a free workspace and try the steps of this section.',
+          links: [
+            {
+              title: 'Databricks Free Edition',
+              url: 'https://www.databricks.com/learn/free-edition',
+            },
+          ],
+        },
+      }}
+      missing="x"
+    />,
+  )
+  const link = screen.getByRole('link', { name: /Databricks Free Edition/ })
+  expect(link).toHaveAttribute('href', 'https://www.databricks.com/learn/free-edition')
+  expect(link).toHaveAttribute('target', '_blank')
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  expect(screen.queryByText('x')).not.toBeInTheDocument()
+  expect(await seriousViolations(container)).toEqual([])
+})

@@ -8,6 +8,8 @@ import { MasteryRing } from '../components/MasteryRing'
 import {
   findComponent,
   getSyllabus,
+  hasPracticeOnly,
+  lessonHref,
   lessonsOf,
   type ComponentInfo,
   type LessonInfo,
@@ -50,7 +52,7 @@ function ComponentView({ component }: { component: ComponentInfo }) {
       <h2 className="section-title">Lessons</h2>
       <ol className="lessons">
         {lessons.map((l) => (
-          <LessonRow key={l.id} lesson={l} />
+          <LessonRow key={l.id} lesson={l} component={component} />
         ))}
       </ol>
 
@@ -60,10 +62,17 @@ function ComponentView({ component }: { component: ComponentInfo }) {
           <span className="card__title">Exam</span>
           <span className="card__meta">15 questions, five levels</span>
         </Link>
-        <Link className="card" to={`${base}/lab`}>
-          <span className="card__title">Self-lab</span>
-          <span className="card__meta">Step-by-step commands to run yourself</span>
-        </Link>
+        {hasPracticeOnly(component.id) ? (
+          <Link className="card" to={`${base}/lab`}>
+            <span className="card__title">Practice</span>
+            <span className="card__meta">Try it in a free Databricks workspace</span>
+          </Link>
+        ) : (
+          <Link className="card" to={`${base}/lab`}>
+            <span className="card__title">Self-lab</span>
+            <span className="card__meta">Step-by-step commands to run yourself</span>
+          </Link>
+        )}
         <Link className="card" to={`${base}/cheatsheet`}>
           <span className="card__title">Cheat sheet</span>
           <span className="card__meta">The essentials on one page</span>
@@ -73,11 +82,11 @@ function ComponentView({ component }: { component: ComponentInfo }) {
   )
 }
 
-function LessonRow({ lesson }: { lesson: LessonInfo }) {
+function LessonRow({ lesson, component }: { lesson: LessonInfo; component: ComponentInfo }) {
   const mastery = useLessonMastery(lesson.id)
   return (
     <li>
-      <Link className="lesson-row" to={`/l/${lesson.id}`}>
+      <Link className="lesson-row" to={lessonHref(lesson, component)}>
         <LessonRing mastery={mastery} />
         <span className="lesson-row__title">
           {lesson.title}
@@ -85,12 +94,19 @@ function LessonRow({ lesson }: { lesson: LessonInfo }) {
             , {mastery ? MASTERY_LABEL[mastery].toLowerCase() : 'not started'}
           </span>
         </span>
-        {mastery && (
-          <span className="tag tag--level" aria-hidden="true">
-            {MASTERY_LABEL[mastery]}
-          </span>
-        )}
-        <span className="tag">{lesson.available ? `${lesson.minutes} min` : 'Planned'}</span>
+        <span className="lesson-row__tags">
+          {mastery && (
+            <span className="tag tag--level" aria-hidden="true">
+              {MASTERY_LABEL[mastery]}
+            </span>
+          )}
+          {lesson.shared && (
+            <span className="tag tag--shared">
+              From {findComponent(lesson.shared.home)?.code ?? lesson.shared.home}
+            </span>
+          )}
+          <span className="tag">{lesson.available ? `${lesson.minutes} min` : 'Planned'}</span>
+        </span>
       </Link>
     </li>
   )

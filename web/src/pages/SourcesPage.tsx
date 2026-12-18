@@ -1,4 +1,10 @@
-import { componentsOf, syllabi, type SyllabusInfo } from '../content/syllabus'
+import {
+  componentsOf,
+  DBX_DISCLAIMER,
+  DBX_EXAM_GUIDE,
+  syllabi,
+  type SyllabusInfo,
+} from '../content/syllabus'
 
 export function SourcesPage() {
   return (
@@ -47,6 +53,17 @@ function SyllabusSources({ syllabus }: { syllabus: SyllabusInfo }) {
           </tbody>
         </table>
       </div>
+      {syllabus.id === 'dbx' && (
+        <p className="disclaimer">
+          The scope of this section follows the{' '}
+          <a href={DBX_EXAM_GUIDE.url} rel="noopener noreferrer" target="_blank">
+            Databricks Certified Data Engineer Associate exam guide
+            <span className="visually-hidden"> (opens in a new tab)</span>
+          </a>{' '}
+          (updated {DBX_EXAM_GUIDE.updated}); every fact is checked against the Databricks
+          documentation. {DBX_DISCLAIMER}
+        </p>
+      )}
     </section>
   )
 }

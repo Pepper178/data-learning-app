@@ -2204,3 +2204,77 @@ ol.box__chips {
   background: var(--panel);
   border-radius: 4px;
 }
+
+/* ---------- Databricks section ---------- */
+.disclaimer {
+  max-width: 70ch;
+  margin: 8px 0 20px;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.shared-note {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--em);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: color-mix(in srgb, var(--em) 8%, transparent);
+  font-size: 15px;
+}
+.shared-note p {
+  margin: 0;
+}
+
+.tag--shared {
+  border-color: var(--em);
+  color: var(--em-ink);
+}
+
+.practice {
+  max-width: 70ch;
+  margin-top: 16px;
+}
+.practice p {
+  margin: 0 0 12px;
+}
+.practice ul:not(.practice__links) {
+  margin: 0 0 12px;
+}
+.practice__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.timer__clock {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.timer--over .timer__clock {
+  color: var(--pk-ink);
+}
+
+.lesson-row__tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Narrow screens: tags go under the title, so titles keep their width. */
+@media (max-width: 520px) {
+  .lesson-row__tags {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+}

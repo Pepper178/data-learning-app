@@ -5,7 +5,7 @@ import { Markdown } from '../components/Markdown'
 import { componentBundle } from '../content/bundle'
 import { checkQuestionId, quickCheckId } from '../content/ids'
 import type { Lesson, Step } from '../content/schema'
-import { findSource, type ComponentInfo, type LessonInfo } from '../content/syllabus'
+import { findComponent, findSource, type ComponentInfo, type LessonInfo } from '../content/syllabus'
 import { useProgress, useProgressState } from '../progress/context'
 import { Cards } from './Cards'
 import { levelLabel } from './levels'
@@ -38,18 +38,25 @@ export function LessonPlayer({ component, lesson: info, lessonCount }: LessonPla
   const lesson = bundle.lessons.find((l) => l.id === info.id)
   if (!lesson) throw new Error(`Lesson ${info.id} is missing from its bundle`)
   return (
-    <Player component={component} lesson={lesson} number={info.number} lessonCount={lessonCount} />
+    <Player
+      component={component}
+      lesson={lesson}
+      number={info.number}
+      lessonCount={lessonCount}
+      {...(info.shared && { shared: info.shared })}
+    />
   )
 }
 
 interface PlayerProps {
+  shared?: LessonInfo['shared']
   component: ComponentInfo
   lesson: Lesson
   number: number
   lessonCount: number
 }
 
-function Player({ component, lesson, number, lessonCount }: PlayerProps) {
+function Player({ component, lesson, number, lessonCount, shared }: PlayerProps) {
   const progress = useProgress()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -109,7 +116,14 @@ function Player({ component, lesson, number, lessonCount }: PlayerProps) {
   }
   const go = (i: number) => {
     leave()
-    setParams(i === 0 ? {} : { step: String(i + 1) }, { preventScrollReset: true })
+    const inComponent = params.get('in')
+    setParams(
+      {
+        ...(inComponent && { in: inComponent }),
+        ...(i > 0 && { step: String(i + 1) }),
+      },
+      { preventScrollReset: true },
+    )
   }
 
   const answered = (questionId: string, result: QuestionResult) => {
@@ -144,6 +158,17 @@ function Player({ component, lesson, number, lessonCount }: PlayerProps) {
         <p className="player__meta">
           Lesson {number} of {lessonCount} · about {lesson.minutes} min
         </p>
+        {shared && (
+          <aside className="shared-note" aria-label="About this lesson here">
+            <p>
+              <strong>
+                From {findComponent(shared.home)?.code ?? shared.home} ·{' '}
+                {findComponent(shared.home)?.title}.
+              </strong>{' '}
+              {shared.note}
+            </p>
+          </aside>
+        )}
       </header>
 
       <div className="prog" aria-hidden="true">

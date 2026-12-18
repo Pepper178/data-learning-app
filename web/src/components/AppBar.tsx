@@ -19,8 +19,8 @@ export function AppBar() {
         </Link>
         <nav className="bar__tabs" aria-label="Syllabi">
           {syllabi.map((s) => (
-            <NavLink key={s.id} to={s.path}>
-              {s.title}
+            <NavLink key={s.id} to={s.path} {...(s.short !== s.title && { title: s.title })}>
+              {s.short}
             </NavLink>
           ))}
         </nav>
