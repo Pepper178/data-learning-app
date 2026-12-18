@@ -1,0 +1,74 @@
+id: dbx1-platform
+title: Databricks platform and compute
+order: 1
+source: databricks-docs
+summary:
+  'What the Databricks platform is made of and how to pick compute: the control plane and the compute
+  plane, Delta Lake tables governed by Unity Catalog, and the compute types (all-purpose, job, serverless
+  and SQL warehouses) with their limits and cost models. Exam section 1, 6% of the questions.'
+lessons:
+  - dbx1-platform/01-control-and-compute-planes
+  - dbx1-platform/02-delta-and-unity-catalog
+  - de8-table-formats/03-snapshots-and-time-travel
+  - dbx1-platform/03-compute-types
+  - dbx1-platform/04-picking-compute
+shared:
+  - lesson: de8-table-formats/03-snapshots-and-time-travel
+    note:
+      'This lesson uses Apache Iceberg. Delta Lake, the default table format on Databricks, works the
+      same way at heart: every commit makes a new table version, you can read an older one with VERSION
+      AS OF or TIMESTAMP AS OF, and RESTORE TABLE rolls the table back.'
+practice:
+  body:
+    "Practise this section in **Databricks Free Edition**: a free workspace for learning, with no
+    credit card and no commercial use. It runs on serverless compute with daily quotas.
+
+
+    Things to try:
+
+
+    - Create a catalog, a schema and a table, and find them in Catalog Explorer.
+
+    - Run DESCRIBE HISTORY on your table after a few changes, then read an older version.
+
+    - Open a SQL warehouse and a notebook and compare how each starts and what it can run.
+
+
+    The exam guide's companion course for this section is *Get Started with Databricks Free Edition*
+    in Databricks Academy."
+  links:
+    - title: Databricks Free Edition
+      url: https://www.databricks.com/learn/free-edition
+    - title: Databricks Academy courses (free)
+      url: https://www.databricks.com/learn/training/home
+    - title: What Free Edition can and cannot do
+      url: https://docs.databricks.com/aws/en/getting-started/free-edition-limitations
+outline:
+  - id: dbx1-platform/01-control-and-compute-planes
+    title: Control plane, compute plane and where data lives
+    goals:
+      - Tell what runs in the control plane and what runs in the compute plane
+      - Say where table data is stored and who can read it
+    visuals:
+      - dbx-platform-planes
+  - id: dbx1-platform/02-delta-and-unity-catalog
+    title: Delta Lake and Unity Catalog at the core
+    goals:
+      - Explain how a Delta table records each change as a new version
+      - Place catalogs, schemas and tables in the Unity Catalog hierarchy
+    visuals:
+      - delta-log-versions
+  - id: dbx1-platform/03-compute-types
+    title: Compute types and what each costs
+    goals:
+      - Compare all-purpose, job, serverless and SQL warehouse compute
+      - Name the limits and the cost model of each type
+    visuals:
+      - dbx-compute-chooser
+  - id: dbx1-platform/04-picking-compute
+    title: Picking compute for a workload
+    goals:
+      - Pick compute for scheduled ETL, ad hoc SQL and development
+      - Spot a choice that wastes money or blocks users
+    visuals:
+      - dbx-compute-chooser

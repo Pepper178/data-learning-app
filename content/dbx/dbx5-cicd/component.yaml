@@ -1,0 +1,73 @@
+id: dbx5-cicd
+title: CI/CD with Git folders and bundles
+order: 5
+source: databricks-docs
+summary:
+  'Taking Databricks code from a branch to production: Git folders for branches, commits and pull
+  requests, Declarative Automation Bundles (formerly Databricks Asset Bundles) with targets, variables
+  and overrides, and the Databricks CLI in a CI pipeline. Exam section 5, 10% of the questions.'
+lessons:
+  - dbx5-cicd/01-git-folders
+  - op5-gitops/01-pipelines-and-gates
+  - dbx5-cicd/02-bundles
+  - dbx5-cicd/03-variables-and-overrides
+  - dbx5-cicd/04-cli-in-ci
+shared:
+  - lesson: op5-gitops/01-pipelines-and-gates
+    note:
+      'The same gates apply to Databricks code: a pull request runs the tests, then the pipeline validates
+      and deploys a bundle with databricks bundle validate and databricks bundle deploy.'
+practice:
+  body:
+    "Practise this section in **Databricks Free Edition**: a free workspace for learning, with no
+    credit card and no commercial use. It runs on serverless compute with daily quotas.
+
+
+    Things to try:
+
+
+    - Clone a public repository into a Git folder and create a branch.
+
+    - Create a bundle from a template with the Databricks CLI, then validate and deploy it to your workspace.
+
+    - Add a dev and a prod target that set different values for one variable.
+
+
+    The exam guide's companion course for this section is *DevOps Essentials for Data Engineering* in
+    Databricks Academy."
+  links:
+    - title: Databricks Free Edition
+      url: https://www.databricks.com/learn/free-edition
+    - title: Databricks Academy courses (free)
+      url: https://www.databricks.com/learn/training/home
+    - title: What Free Edition can and cannot do
+      url: https://docs.databricks.com/aws/en/getting-started/free-edition-limitations
+outline:
+  - id: dbx5-cicd/01-git-folders
+    title: 'Git folders: branches, commits and pull requests'
+    goals:
+      - Create and switch branches in a Git folder
+      - Commit, push and open a pull request from the workspace
+    visuals:
+      - git-folder-flow
+  - id: dbx5-cicd/02-bundles
+    title: Declarative Automation Bundles and databricks.yml
+    goals:
+      - 'Read a databricks.yml: bundle, resources and targets'
+      - Say what a bundle deploys and where
+    visuals:
+      - bundle-targets
+  - id: dbx5-cicd/03-variables-and-overrides
+    title: Variables and overrides for dev, test and prod
+    goals:
+      - Use variables and target overrides to change settings per environment
+      - Keep secrets out of the bundle with BUNDLE_VAR_ environment variables
+    visuals:
+      - bundle-targets
+  - id: dbx5-cicd/04-cli-in-ci
+    title: The Databricks CLI in a CI pipeline
+    goals:
+      - Run validate, deploy and run in the right order
+      - Authenticate a pipeline without a personal token
+    visuals:
+      - bundle-ci-pipeline
