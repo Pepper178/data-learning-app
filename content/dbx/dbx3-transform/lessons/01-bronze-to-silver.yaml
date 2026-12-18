@@ -1,0 +1,249 @@
+id: dbx3-transform/01-bronze-to-silver
+title: 'Bronze to silver: cleaning nulls and types'
+minutes: 16
+source:
+  id: databricks-docs
+  sections:
+    - What is the medallion lakehouse architecture?
+    - try_cast function
+    - ANSI compliance in Databricks Runtime
+steps:
+  - part: learn
+    title: What silver promises
+    body: |
+      **Bronze** keeps data as it arrived, often as strings, so nothing is lost. **Silver**
+      is the cleaned version that other teams build on. Typical silver work:
+
+      - give every column its real type: numbers, dates, timestamps;
+      - decide what a missing or broken value becomes: NULL, a default, or a dropped row;
+      - rename columns to the team's standard;
+      - remove duplicates (covered later in this component).
+
+      The rule of thumb: never edit bronze. Read it, clean it, and **write a new silver
+      table**, so you can always rebuild silver after a fix.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A teammate wants to fix bad dates by running UPDATE on `bronze.orders`. What do you
+        suggest instead?
+      hint: Bronze is the raw record you rebuild from.
+      options:
+        - text: Fix them while writing a new silver table
+          correct: true
+          why: Bronze stays raw, so silver can be rebuilt if the fix is wrong.
+        - text: Run the UPDATE, then VACUUM the old files
+          correct: false
+          why: That destroys the raw data you would need to redo the fix.
+        - text: Copy bronze to a backup, then run the UPDATE
+          correct: false
+          why: The fix still belongs in silver; bronze should stay as it arrived.
+
+  - part: learn
+    title: Casting without failing
+    body: |
+      Bronze amounts often arrive as strings, some broken: `'n/a'`, `''`. With **ANSI mode**
+      on, the default on serverless and on Databricks Runtime 17.0 and above, a plain `CAST('n/a' AS DECIMAL)` **fails the
+      whole query**. `try_cast` returns NULL instead:
+
+      ```sql
+      SELECT order_id,
+             try_cast(amount AS DECIMAL(12,2)) AS amount,
+             to_date(order_day)                AS order_day
+      FROM main.bronze.orders;
+      ```
+
+      In PySpark, run the same SQL expression:
+
+      ```python
+      silver = bronze.select(
+          "order_id",
+          F.expr("try_cast(amount AS DECIMAL(12,2))").alias("amount"),
+          F.to_date("order_day").alias("order_day"))
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A nightly silver job on serverless fails with a cast error because one row has
+        amount 'N/A'. How do you keep the job running and keep the row?
+      hint: One cast returns NULL instead of an error.
+      options:
+        - text: Use try_cast, so the bad value becomes NULL
+          correct: true
+          why: try_cast turns values it cannot convert into NULL.
+        - text: Cast the amount column to STRING in silver
+          correct: false
+          why: Silver then keeps the same untyped mess as bronze.
+        - text: Delete the row from bronze before casting
+          correct: false
+          why: Bronze stays raw, and the row is lost for good.
+
+  - part: learn
+    title: Deciding about NULLs
+    body: |
+      Each missing value needs a rule, chosen with the people who use the data:
+
+      ```python
+      silver = (silver
+          .fillna({"country": "unknown"})        # a default
+          .dropna(subset=["amount"]))             # or drop the row
+      ```
+
+      In SQL the same is `coalesce(country, 'unknown')` and `WHERE amount IS NOT NULL`.
+
+      Keep in mind what NULL does downstream: `sum` and `avg` skip NULLs, and `count(amount)`
+      counts only non-NULL values while `count(*)` counts rows.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Silver keeps 5 orders, 2 with a NULL amount. An analyst runs `SELECT count(*),
+        count(amount) FROM silver.orders`. What do they get?
+      hint: One count looks at rows, the other at values.
+      options:
+        - text: 5 and 3
+          correct: true
+          why: count(*) counts rows; count(amount) skips the NULLs.
+        - text: 5 and 5
+          correct: false
+          why: count of a column skips NULL values.
+        - text: 3 and 3
+          correct: false
+          why: count(*) counts every row, NULLs or not.
+
+  - part: learn
+    title: Writing the silver table
+    body: |
+      Write silver as its own Delta table in Unity Catalog:
+
+      ```python
+      silver.write.mode("overwrite").saveAsTable("main.silver.orders")
+      ```
+
+      ```sql
+      CREATE OR REPLACE TABLE main.silver.orders AS
+      SELECT ... FROM main.bronze.orders;
+      ```
+
+      Both keep the table's history, so a bad run can be undone with RESTORE. For large
+      tables that grow each day, load only new rows instead of rebuilding: that is what
+      streaming tables and incremental loads are for (see gold objects and DBX2).
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A rerun of `CREATE OR REPLACE TABLE silver.orders AS SELECT ...` wrote wrong data.
+        What is the quickest way back?
+      hint: Replacing a Delta table keeps its history.
+      options:
+        - text: RESTORE silver.orders to the previous version
+          correct: true
+          why: CREATE OR REPLACE adds a version, so the old one can be restored.
+        - text: Rebuild bronze, then rerun the silver job
+          correct: false
+          why: Bronze was never changed; the old silver version is still there.
+        - text: UNDROP TABLE silver.orders to undo the replace
+          correct: false
+          why: UNDROP is for dropped tables; this table was replaced.
+
+  - part: see
+    title: Five bronze rows into silver
+    body: >-
+      Step through casting, filling and parsing five bronze orders. Choose whether rows with
+      no valid amount are dropped or kept with NULL.
+    visual: medallion-cleaning
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Silver `amount` is DECIMAL. A finance report shows revenue 4% lower than the source
+          system. Bronze has amounts like '1,250.00'. What happened?
+        hint: What does try_cast do with a comma in a number?
+        options:
+          - text: try_cast made comma amounts NULL; sum skips them
+            correct: true
+            why: The comma breaks the cast, so those rows add nothing to the sum.
+          - text: DECIMAL(12,2) rounded every amount down by a cent
+            correct: false
+            why: Rounding to cents cannot lose 4% of revenue.
+          - text: sum() ignores amounts that have two decimals
+            correct: false
+            why: sum adds every non-NULL number, whatever its scale.
+          - text: Bronze dropped the rows with commas on load
+            correct: false
+            why: Bronze keeps strings as they arrive; the loss is in the cast.
+      - level: 3
+        type: single
+        prompt: >-
+          You must keep every order in silver, even with a broken amount, and still let
+          analysts find the broken ones. What do you do?
+        hint: Keep the row and the evidence.
+        options:
+          - text: try_cast to NULL; keep the raw string too
+            correct: true
+            why: Rows stay, and the raw string shows what was wrong.
+          - text: Drop the rows whose amount does not cast
+            correct: false
+            why: That loses orders, which the rule forbids.
+          - text: Replace broken amounts with 0 in silver
+            correct: false
+            why: A zero looks like a real amount and hides the problem.
+          - text: Keep amount as a STRING column in silver
+            correct: false
+            why: Every user would have to cast it again, and sums break.
+      - level: 4
+        type: single
+        prompt: >-
+          A silver job works on a classic cluster on Databricks Runtime 15.4 LTS but fails on
+          serverless with a cast error on 'n/a'. The code uses CAST. What explains it?
+        hint: One setting decides whether a bad cast is an error.
+        options:
+          - text: ANSI mode is on by default on serverless
+            correct: true
+            why: With ANSI on, CAST raises an error instead of returning NULL.
+          - text: Serverless cannot read string columns
+            correct: false
+            why: Strings read fine; the cast of 'n/a' is what fails.
+          - text: Serverless needs a schema hint for casts
+            correct: false
+            why: Schema hints are an Auto Loader option, not a cast setting.
+          - text: Classic clusters skip rows that fail a cast
+            correct: false
+            why: Without ANSI, CAST returns NULL; it does not skip rows.
+      - level: 5
+        type: single
+        prompt: >-
+          Silver feeds finance and data science. Finance wants no rows without an amount; data
+          science wants every row. One silver table must serve both. What do you design?
+        hint: Silver keeps data; consumers filter for their need.
+        options:
+          - text: Keep NULL amounts; a gold object filters
+            correct: true
+            why: Silver keeps every row; a finance gold object drops the NULLs.
+          - text: Drop NULL amounts in silver for both teams
+            correct: false
+            why: Data science loses rows it asked to keep.
+          - text: Two silver tables, each cleaned its own way
+            correct: false
+            why: Two cleanings drift apart and double the work.
+          - text: Fill NULL amounts with the average amount
+            correct: false
+            why: Invented amounts mislead finance and data science alike.
+
+  - part: recap
+    cards:
+      - title: Bronze to silver
+        items:
+          - Bronze stays raw; write cleaned data to a new silver table
+          - Types, NULL rules, names, duplicates
+      - title: Casting
+        items:
+          - With ANSI mode on (serverless, DBR 17.0+), CAST fails on bad values
+          - try_cast returns NULL instead; to_date parses dates
+      - title: NULLs
+        items:
+          - fillna / coalesce for defaults; dropna / IS NOT NULL to drop
+          - count(*) counts rows; count(col), sum, avg skip NULLs

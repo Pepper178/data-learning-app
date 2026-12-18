@@ -1,0 +1,250 @@
+id: dbx3-transform/04-dedupe-and-aggregate
+title: Deduplication and aggregates
+minutes: 16
+source:
+  id: databricks-docs
+  sections:
+    - PySpark DataFrame.dropDuplicates, summary and describe
+    - approx_count_distinct function
+    - Window functions
+steps:
+  - part: learn
+    title: Exact copies and duplicate keys
+    body: |
+      Two kinds of duplicates need different tools:
+
+      - **Exact copies**, the same row twice from a retried load: `distinct()` removes
+        rows that are equal in every column.
+      - **Several rows per key**, such as an order that was created and then paid:
+        `dropDuplicates(["order_id"])` keeps **one row per key**.
+
+      ```python
+      clean = events.distinct()
+      one_per_order = events.dropDuplicates(["order_id"])
+      ```
+
+      In SQL, `SELECT DISTINCT *` matches `distinct()`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A retried load wrote the same 500 rows twice, identical in every column. What removes
+        the copies?
+      hint: The rows are equal in every column.
+      options:
+        - text: distinct() on the DataFrame
+          correct: true
+          why: distinct drops rows that are equal in all columns.
+        - text: A left join with itself
+          correct: false
+          why: A self join multiplies the copies instead.
+        - text: unionByName with itself
+          correct: false
+          why: A union stacks the rows again, adding more copies.
+
+  - part: learn
+    title: Keeping the latest row per key
+    body: |
+      `dropDuplicates(["order_id"])` keeps one row per order, but Spark **does not promise
+      which**. To keep the newest on purpose, number the rows per key with a window and keep
+      row 1:
+
+      ```python
+      from pyspark.sql import Window
+      w = Window.partitionBy("order_id").orderBy(F.col("updated_at").desc())
+      latest = (events
+          .withColumn("rn", F.row_number().over(w))
+          .filter("rn = 1").drop("rn"))
+      ```
+
+      ```sql
+      SELECT * FROM events
+      QUALIFY row_number() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1;
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Silver must hold each customer's most recent address. The code uses
+        `dropDuplicates(["customer_id"])`, and some customers show an old address. Why?
+      hint: Which row does dropDuplicates keep?
+      options:
+        - text: It keeps any one row per key, not the newest
+          correct: true
+          why: Without ordering, the kept row is not chosen; use a window.
+        - text: It keeps the first row written to bronze
+          correct: false
+          why: There is no promise about which row it keeps.
+        - text: It needs the address column in the subset
+          correct: false
+          why: Then old and new addresses would both be kept.
+
+  - part: learn
+    title: Counting and averaging
+    body: |
+      The common aggregates, by group:
+
+      ```python
+      daily = orders.groupBy("order_day").agg(
+          F.count("*").alias("orders"),
+          F.countDistinct("customer_id").alias("customers"),
+          F.approx_count_distinct("customer_id").alias("customers_approx"),
+          F.mean("amount").alias("avg_amount"))
+      ```
+
+      `approx_count_distinct` estimates the number of distinct values with far less memory.
+      Its error target, `rsd`, is 5% by default; below 1%, the docs suggest an exact
+      `count_distinct` instead. On billions of rows the estimate is often worth it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A dashboard shows daily unique visitors over 3 billion events, and a 2% error is
+        fine. The exact count is slow. What do you use?
+      hint: The answer may be a little off.
+      options:
+        - text: approx_count_distinct(visitor_id)
+          correct: true
+          why: It estimates distinct counts cheaply within the allowed error.
+        - text: count(visitor_id), which is faster
+          correct: false
+          why: count counts all non-NULL values, not distinct ones.
+        - text: countDistinct on a bigger cluster
+          correct: false
+          why: It works but stays slow; the estimate meets the need.
+
+  - part: learn
+    title: summary and describe
+    body: |
+      For a quick profile of a DataFrame:
+
+      - `describe()` gives count, mean, stddev, min and max per column.
+      - `summary()` gives those plus the **25%, 50% and 75%** percentiles (approximate),
+        and you can ask for only some: `summary("count", "min", "50%", "max")`.
+
+      ```python
+      orders.select("amount", "qty").summary().show()
+      ```
+
+      Use them to check a new silver table: a minimum of -40 or a count far below the row
+      count says the cleaning needs work.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You want the median of `amount` along with min and max, in one quick call. What do
+        you run?
+      hint: Only one of the two profiles has percentiles.
+      options:
+        - text: 'summary("min", "50%", "max")'
+          correct: true
+          why: summary includes approximate percentiles; 50% is the median.
+        - text: describe("amount").show()
+          correct: false
+          why: describe has count, mean, stddev, min and max, no median.
+        - text: 'agg(F.mean("amount")).show()'
+          correct: false
+          why: The mean is not the median, and min and max are missing.
+
+  - part: see
+    title: Three ways to deduplicate
+    body: >-
+      Four order events, one an exact copy. Try distinct, dropDuplicates and a window, and
+      see which row each one keeps for o1.
+    visual: dedupe-window
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A CDC feed sends several updates per order a day. Silver must show each order's
+          latest status. Which code do you write?
+        hint: Order the rows, then keep the first.
+        options:
+          - text: Window by order_id, newest first, keep 1
+            correct: true
+            why: The window picks the newest update per order every time.
+          - text: dropDuplicates(["order_id"]) on the feed
+            correct: false
+            why: It keeps one row per order but not a chosen one.
+          - text: distinct() on the whole feed first
+            correct: false
+            why: Updates differ in status, so all of them stay.
+          - text: groupBy order_id with max(status)
+            correct: false
+            why: The highest status string is not the latest one.
+      - level: 3
+        type: single
+        prompt: >-
+          `count("*")` and `count("email")` on customers return 10,000 and 9,200. What does the
+          difference tell you?
+        hint: What does count of a column skip?
+        options:
+          - text: 800 customers have no email
+            correct: true
+            why: count(col) skips NULLs; count("*") counts all rows.
+          - text: 800 emails are duplicates
+            correct: false
+            why: count(col) counts duplicates; it skips only NULLs.
+          - text: 800 rows failed to load
+            correct: false
+            why: count("*") shows all 10,000 rows loaded.
+          - text: 800 emails are not valid
+            correct: false
+            why: count does not check content, only NULL or not.
+      - level: 4
+        type: single
+        prompt: >-
+          Product wants exact daily distinct buyers for billing. A teammate proposes
+          approx_count_distinct to speed it up. What do you say?
+        hint: Billing needs exact numbers.
+        options:
+          - text: Keep the exact count for billing
+            correct: true
+            why: approx_count_distinct trades accuracy for speed, which billing cannot accept.
+          - text: Use it; rsd 0.05 is exact enough
+            correct: false
+            why: A 5% error target is far from exact.
+          - text: Use mean of buyer_id instead
+            correct: false
+            why: The mean of ids says nothing about how many buyers there are.
+          - text: Use describe(), which counts them
+            correct: false
+            why: describe counts non-NULL values, not distinct ones.
+      - level: 5
+        type: single
+        prompt: >-
+          Bronze events can arrive twice (retries) and also hold several real updates per
+          order. Silver needs one row per order, the latest. Which design is correct and
+          cheapest?
+        hint: One step handles both kinds of duplicates.
+        options:
+          - text: A window by order_id, newest first, keep 1
+            correct: true
+            why: Exact copies and older updates both fall away in the same step.
+          - text: distinct(), then dropDuplicates(["order_id"])
+            correct: false
+            why: The second step still keeps an unchosen row per order.
+          - text: distinct() alone, run twice to be safe
+            correct: false
+            why: Real updates differ, so distinct keeps every one.
+          - text: groupBy order_id with first() of each column
+            correct: false
+            why: first() is not ordered, so the latest row is not promised.
+
+  - part: recap
+    cards:
+      - title: Duplicates
+        items:
+          - 'distinct(): rows equal in every column'
+          - 'dropDuplicates([key]): one row per key, not a chosen one'
+          - 'Latest per key: row_number() over a window, keep 1 (SQL: QUALIFY)'
+      - title: Aggregates
+        items:
+          - count("*") counts rows; count(col) skips NULLs
+          - countDistinct exact; approx_count_distinct estimates (rsd 0.05 default)
+      - title: Profiles
+        items:
+          - 'describe: count, mean, stddev, min, max'
+          - 'summary: the same plus approximate 25%, 50%, 75%'

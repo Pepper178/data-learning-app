@@ -1,0 +1,595 @@
+questions:
+  - id: dbx3-silver-new-table
+    level: 1
+    type: single
+    prompt: >-
+      A cleaning job reads `bronze.events`. Where should it write the cleaned rows?
+    hint: Bronze stays raw.
+    options:
+      - text: To a new table such as silver.events
+        correct: true
+        why: Writing a separate silver table keeps bronze raw for rebuilds.
+      - text: Back into bronze.events, overwriting it
+        correct: false
+        why: That loses the raw data you may need to redo the cleaning.
+      - text: To a temporary view in the notebook
+        correct: false
+        why: A temporary view is not stored for other jobs to use.
+
+  - id: dbx3-inner-join
+    level: 1
+    type: single
+    prompt: >-
+      Which join keeps only rows that match on both sides?
+    hint: The strictest join.
+    options:
+      - text: An inner join
+        correct: true
+        why: Inner joins return only matching pairs.
+      - text: A left join
+        correct: false
+        why: A left join also keeps unmatched left rows.
+      - text: A cross join
+        correct: false
+        why: A cross join pairs every row with every row.
+
+  - id: dbx3-mv-definition
+    level: 1
+    type: single
+    prompt: >-
+      What does a materialized view keep that a view does not?
+    hint: Think about reads.
+    options:
+      - text: The stored results of its query
+        correct: true
+        why: An MV stores results and refreshes them; a view stores only the query.
+      - text: A list of users who read it
+        correct: false
+        why: Neither object keeps a reader list as its data.
+      - text: A copy of every source file
+        correct: false
+        why: It stores the query results, not source files.
+
+  - id: dbx3-count-null
+    level: 2
+    type: single
+    prompt: >-
+      A table has 1,000 rows; 50 have a NULL `discount`. What does `avg(discount)` divide by?
+    hint: Aggregates skip NULLs.
+    options:
+      - text: 950, the non-NULL values
+        correct: true
+        why: avg ignores NULL values in both the sum and the count.
+      - text: 1,000, every row in the table
+        correct: false
+        why: NULL rows are not counted by avg.
+      - text: 50, only the NULL values
+        correct: false
+        why: NULLs are the values avg skips.
+
+  - id: dbx3-fillna-dict
+    level: 2
+    type: single
+    prompt: >-
+      You want NULL `country` to become 'unknown' and NULL `qty` to become 0 in one call.
+      Which PySpark call?
+    hint: One call can take a dict.
+    options:
+      - text: 'fillna({"country": "unknown", "qty": 0})'
+        correct: true
+        why: A dict sets a default per column in one call.
+      - text: 'dropna(subset=["country", "qty"]).show()'
+        correct: false
+        why: That removes the rows instead of filling them.
+      - text: 'na.replace("NULL", "unknown").show()'
+        correct: false
+        why: replace swaps values; NULL is not the string 'NULL'.
+
+  - id: dbx3-broadcast-rows
+    level: 2
+    type: single
+    prompt: >-
+      Adding `F.broadcast(dim)` to a join changes the row count of the result. Is that
+      expected?
+    hint: Broadcast is a strategy.
+    options:
+      - text: No; broadcast changes how, never which rows
+        correct: true
+        why: The result must be the same; look for another change.
+      - text: Yes; broadcast drops rows that do not fit
+        correct: false
+        why: A broadcast never drops rows; a too-big side fails instead.
+      - text: Yes; broadcast turns a left join into inner
+        correct: false
+        why: The join type stays as written.
+
+  - id: dbx3-union-position
+    level: 2
+    type: single
+    prompt: >-
+      `a` has (id, name) and `b` has (name, id). What does `a.union(b)` do?
+    hint: union lines up columns one way.
+    options:
+      - text: Puts b's names under id and ids under name
+        correct: true
+        why: union matches columns by position, not by name.
+      - text: Matches the columns by name automatically
+        correct: false
+        why: That is unionByName.
+      - text: Fails because the column order differs
+        correct: false
+        why: It runs if types allow; values land in the wrong columns.
+
+  - id: dbx3-split-limit
+    level: 2
+    type: single
+    prompt: >-
+      `F.split("path", "/")` on '/a/b/c' starts with an empty string. Why?
+    hint: What is before the first slash?
+    options:
+      - text: Text before the first slash is empty
+        correct: true
+        why: The leading slash makes an empty first part.
+      - text: split always adds an empty first element
+        correct: false
+        why: Only a leading separator causes it.
+      - text: The slash must be escaped as a regex
+        correct: false
+        why: A slash is not special in a regex.
+
+  - id: dbx3-temp-view-scope
+    level: 2
+    type: single
+    prompt: >-
+      A notebook creates a temporary view. A teammate's job cannot find it. Why?
+    hint: Where do temporary views live?
+    options:
+      - text: Temporary views are not in Unity Catalog
+        correct: true
+        why: They exist only for the notebook or script that made them.
+      - text: The teammate lacks SELECT on the view
+        correct: false
+        why: There is no Unity Catalog object to grant on.
+      - text: Temporary views expire after an hour
+        correct: false
+        why: They last for the notebook's session, not a timer.
+
+  - id: dbx3-expect-default
+    level: 2
+    type: single
+    prompt: >-
+      An expectation `EXPECT (email LIKE '%@%')` has no ON VIOLATION. 3% of rows fail. What
+      does the pipeline do?
+    hint: The default warns.
+    options:
+      - text: Writes all rows and counts the failures
+        correct: true
+        why: Warn keeps rows and reports how many failed.
+      - text: Drops the 3% and writes the other rows
+        correct: false
+        why: That needs DROP ROW.
+      - text: Stops the update at the first failure
+        correct: false
+        why: That needs FAIL UPDATE.
+
+  - id: dbx3-multi-key-sql
+    level: 3
+    type: single
+    prompt: >-
+      Prices change per store and day. Which SQL join condition pairs each sale with the right
+      price?
+    hint: A price is unique per store and day.
+    options:
+      - text: ON s.store_id = p.store_id AND s.day = p.day
+        correct: true
+        why: Both keys must match to find the price for that store and day.
+      - text: ON s.store_id = p.store_id, store only
+        correct: false
+        why: Each sale would match every day's price for its store.
+      - text: ON s.day = p.day, day only, no store
+        correct: false
+        why: Each sale would match every store's price that day.
+      - text: CROSS JOIN with a WHERE on the store
+        correct: false
+        why: Still matches every day's price for the store.
+
+  - id: dbx3-left-duplicates
+    level: 3
+    type: single
+    prompt: >-
+      `orders LEFT JOIN shipments` returns 1.3 million rows from 1 million orders. What does
+      that tell you?
+    hint: Each match makes a row.
+    options:
+      - text: Some orders have several shipments each
+        correct: true
+        why: One order with three shipments becomes three rows.
+      - text: The left join added rows for unmatched orders
+        correct: false
+        why: Unmatched orders appear once, not several times.
+      - text: Shipments has 300,000 rows without orders
+        correct: false
+        why: A left join drops right rows that match no order.
+      - text: The join used broadcast and duplicated rows
+        correct: false
+        why: Strategies never change the result rows.
+
+  - id: dbx3-qualify
+    level: 3
+    type: single
+    prompt: >-
+      In Databricks SQL, which clause keeps only the latest row per account in one query?
+    hint: It filters on a window function.
+    options:
+      - text: QUALIFY row_number() OVER (...) = 1
+        correct: true
+        why: QUALIFY filters on the result of a window function.
+      - text: HAVING row_number() OVER (...) = 1
+        correct: false
+        why: HAVING filters groups, not window results.
+      - text: WHERE row_number() OVER (...) = 1
+        correct: false
+        why: Window functions cannot be used in WHERE.
+      - text: GROUP BY account_id LIMIT 1 row
+        correct: false
+        why: LIMIT keeps one row in total, not per account.
+
+  - id: dbx3-approx-rsd
+    level: 3
+    type: single
+    prompt: >-
+      You need distinct users within 0.5% and approx_count_distinct is suggested. What do
+      the docs advise?
+    hint: There is a point below which the estimate is not worth it.
+    options:
+      - text: Below 1%, use an exact count_distinct
+        correct: true
+        why: The docs suggest the exact count for such tight targets.
+      - text: Set rsd to 0.005 and keep the estimate
+        correct: false
+        why: The docs say an exact count is more efficient there.
+      - text: Use the mean of user_id instead
+        correct: false
+        why: A mean of ids does not count users.
+      - text: Use describe() on user_id instead
+        correct: false
+        why: describe counts non-NULL values, not distinct ones.
+
+  - id: dbx3-st-full-refresh
+    level: 3
+    type: single
+    prompt: >-
+      A streaming table's query got a new column. New rows have it; old rows show NULL.
+      The team wants old rows filled too. What do you run?
+    hint: A normal refresh only reads new data.
+    options:
+      - text: A full refresh of the streaming table
+        correct: true
+        why: It reprocesses all source data with the new query.
+      - text: A normal refresh, run twice in a row
+        correct: false
+        why: Old rows are never reprocessed by normal refreshes.
+      - text: VACUUM, then a normal refresh after
+        correct: false
+        why: VACUUM removes files; it does not recompute rows.
+      - text: OPTIMIZE on the streaming table
+        correct: false
+        why: OPTIMIZE compacts files; it does not change values.
+
+  - id: dbx3-mv-time-travel
+    level: 3
+    type: single
+    prompt: >-
+      An auditor wants yesterday's numbers from a materialized view with VERSION AS OF. It
+      fails. Why?
+    hint: Materialized views have a limit here.
+    options:
+      - text: Materialized views lack time travel
+        correct: true
+        why: Keep snapshots in a table if old numbers must be kept.
+      - text: The MV was vacuumed after one day
+        correct: false
+        why: The limit is time travel itself, not VACUUM.
+      - text: VERSION AS OF needs a SQL warehouse
+        correct: false
+        why: The compute type is not the reason.
+      - text: Only the owner can time travel on an MV
+        correct: false
+        why: It is not supported for anyone.
+
+  - id: dbx3-constraint-existing
+    level: 3
+    type: single
+    prompt: >-
+      `ALTER TABLE gold.refunds ADD CONSTRAINT pos CHECK (amount > 0)` fails. New writes are
+      all positive. Why?
+    hint: The table already has data.
+    options:
+      - text: Existing rows already break the rule
+        correct: true
+        why: Adding a constraint checks the rows already there.
+      - text: CHECK constraints need a pipeline
+        correct: false
+        why: They are Delta table constraints; no pipeline needed.
+      - text: CHECK cannot compare numeric values
+        correct: false
+        why: Comparisons are allowed; UDFs and aggregates are not.
+      - text: Constraints apply only to new tables
+        correct: false
+        why: They can be added to existing tables once rows comply.
+
+  - id: dbx3-explode-count
+    level: 3
+    type: single
+    prompt: >-
+      After exploding `items`, a report counts orders with `count("*")` and doubles the real
+      number. What do you use instead?
+    hint: Rows are now per item.
+    options:
+      - text: countDistinct("order_id")
+        correct: true
+        why: It counts each order once, however many item rows it has.
+      - text: count("items") on the rows
+        correct: false
+        why: That counts item rows that are not NULL.
+      - text: sum of 1 over all the rows
+        correct: false
+        why: That equals count("*") over item rows.
+      - text: approx_count_distinct(items)
+        correct: false
+        why: That estimates distinct items, not orders.
+
+  - id: dbx3-parallelism-scope
+    level: 3
+    type: single
+    prompt: >-
+      A teammate raises spark.default.parallelism to speed up a DataFrame group by. Nothing
+      changes. Why?
+    hint: Which setting do DataFrame shuffles use?
+    options:
+      - text: DataFrame shuffles use shuffle.partitions
+        correct: true
+        why: default.parallelism is the default for RDD operations.
+      - text: The setting needs a restart of the notebook
+        correct: false
+        why: Even after a restart, it would not drive this shuffle.
+      - text: AQE overrides every parallelism setting
+        correct: false
+        why: AQE adjusts shuffle partitions; this setting is for RDDs.
+      - text: Group by never shuffles any data at all
+        correct: false
+        why: Group by shuffles rows to bring keys together.
+
+  - id: dbx3-driver-collect
+    level: 4
+    type: single
+    prompt: >-
+      A notebook calls `toPandas()` on a 60 GB DataFrame and the driver crashes. Raising
+      driver memory is suggested. What do you say?
+    hint: The work should stay on the executors.
+    options:
+      - text: Write the result to a table instead
+        correct: true
+        why: Large results belong in tables, not in driver memory.
+      - text: Set spark.driver.memory in the notebook
+        correct: false
+        why: Driver memory is fixed when the compute starts.
+      - text: Raise spark.sql.shuffle.partitions first
+        correct: false
+        why: The crash is from pulling data to the driver, not a shuffle.
+      - text: Broadcast the DataFrame before toPandas()
+        correct: false
+        why: Broadcasting copies data more widely, using more memory.
+
+  - id: dbx3-threshold-huge
+    level: 4
+    type: single
+    prompt: >-
+      After setting autoBroadcastJoinThreshold to 4 GB, jobs fail with out-of-memory errors.
+      What do you do?
+    hint: Broadcast tables must fit everywhere.
+    options:
+      - text: Lower it; hint only small tables
+        correct: true
+        why: Huge broadcasts exhaust memory on the driver and executors.
+      - text: Raise shuffle partitions to spread it
+        correct: false
+        why: Broadcast tables are not split by shuffle partitions.
+      - text: Set it to 8 GB so all joins broadcast
+        correct: false
+        why: Bigger broadcasts make memory errors worse.
+      - text: Turn off AQE so broadcasts are smaller
+        correct: false
+        why: AQE does not shrink broadcast tables.
+
+  - id: dbx3-tiny-tasks
+    level: 4
+    type: single
+    prompt: >-
+      A job shuffles 100 MB with shuffle partitions set to 4,000 and AQE off. The stage takes
+      minutes of scheduling. What do you change?
+    hint: Each task holds about 25 KB.
+    options:
+      - text: Turn on AQE or lower the partitions
+        correct: true
+        why: Fewer, larger tasks cut the scheduling overhead.
+      - text: Raise executor memory for the stage
+        correct: false
+        why: The tasks are tiny; memory is not the issue.
+      - text: Raise shuffle partitions to 8,000
+        correct: false
+        why: That doubles the number of tiny tasks.
+      - text: Broadcast the shuffled data instead
+        correct: false
+        why: A group by's shuffle is not a join to broadcast.
+
+  - id: dbx3-gold-view-stack
+    level: 4
+    type: single
+    prompt: >-
+      A gold view over a gold view over silver runs a 4-table join on every read, and a
+      dashboard reads it 1,000 times a day. Data may be an hour old. What do you change?
+    hint: Store the heavy result.
+    options:
+      - text: Make the top view a materialized view
+        correct: true
+        why: The join runs once per refresh instead of per read.
+      - text: Make both of the views temporary views
+        correct: false
+        why: They still recompute and are not shared.
+      - text: Add a streaming table on top of the view
+        correct: false
+        why: A join result changes; streaming tables only append.
+      - text: Raise shuffle partitions for the dashboard
+        correct: false
+        why: Every read still runs the whole join.
+
+  - id: dbx3-expect-or-drop-join
+    level: 4
+    type: single
+    prompt: >-
+      Silver rows with NULL `customer_id` break a gold join later. You must keep silver
+      running and know how many were removed. Which rule?
+    hint: Remove and count.
+    options:
+      - text: EXPECT (customer_id IS NOT NULL) ON VIOLATION DROP ROW
+        correct: true
+        why: Bad rows are dropped and the drop count is recorded.
+      - text: EXPECT (customer_id IS NOT NULL) with no clause
+        correct: false
+        why: The rows are kept and still break the join.
+      - text: EXPECT (customer_id IS NOT NULL) ON VIOLATION FAIL UPDATE
+        correct: false
+        why: Silver would stop instead of running.
+      - text: A CHECK constraint on the silver streaming table
+        correct: false
+        why: A violation would fail the write instead of dropping rows.
+
+  - id: dbx3-dedupe-then-join
+    level: 4
+    type: single
+    prompt: >-
+      Customers has several rows per id from updates. Joining orders to it multiplies
+      orders. What do you do before the join?
+    hint: One row per key on the right side.
+    options:
+      - text: Keep the latest customer row per id
+        correct: true
+        why: One right row per key means each order matches once.
+      - text: distinct() on orders after the join
+        correct: false
+        why: The repeated orders differ in customer columns, so they stay.
+      - text: Switch to an inner join instead
+        correct: false
+        why: Inner joins multiply rows the same way.
+      - text: Broadcast customers in the join
+        correct: false
+        why: Broadcasting does not change how many rows match.
+
+  - id: dbx3-summary-check
+    level: 4
+    type: single
+    prompt: >-
+      After a new silver job, `summary()` on `amount` shows min -9,999 and 25% at 0. Source
+      amounts are always positive. What do you conclude?
+    hint: Profiles reveal cleaning gaps.
+    options:
+      - text: Cleaning lets bad values through; add a rule
+        correct: true
+        why: Negative and zero amounts show a parse or default problem.
+      - text: summary() is approximate, so ignore it
+        correct: false
+        why: Percentiles are approximate, but min is exact.
+      - text: The 25% percentile is always 0 for money
+        correct: false
+        why: It depends on the data; positive amounts give a positive 25%.
+      - text: describe() would show the true minimum
+        correct: false
+        why: describe and summary report the same min.
+
+  - id: dbx3-full-silver-design
+    level: 5
+    type: single
+    prompt: >-
+      Bronze payments arrive as JSON strings, with retries creating copies and updates
+      changing status. Silver must have typed columns, one latest row per payment, and no
+      lost rows. Which pipeline?
+    hint: Type, keep, then pick the latest.
+    options:
+      - text: try_cast, keep NULLs, window the latest
+        correct: true
+        why: Typing never fails, rows stay, and the window picks the latest.
+      - text: CAST, drop failed rows, dropDuplicates
+        correct: false
+        why: CAST can fail the job, rows are lost, and the kept row is unchosen.
+      - text: Keep strings, distinct(), then publish
+        correct: false
+        why: No types, and updates survive distinct as separate rows.
+      - text: try_cast types, then distinct() only
+        correct: false
+        why: Updates differ in status, so distinct keeps them all.
+
+  - id: dbx3-full-gold-design
+    level: 5
+    type: single
+    prompt: >-
+      Gold needs: a live list of active customers, daily revenue for a dashboard read 2,000
+      times a day, and an append-only log of device events from files. What do you build?
+    hint: One object per need.
+    options:
+      - text: View; materialized view; streaming table
+        correct: true
+        why: Each matches the need for freshness and read cost.
+      - text: Three materialized views on schedules
+        correct: false
+        why: The live list would lag, and the log would recompute.
+      - text: Three plain views over silver tables
+        correct: false
+        why: The dashboard would recompute revenue 2,000 times.
+      - text: Three streaming tables from silver
+        correct: false
+        why: Customer status and revenue change, not just append.
+
+  - id: dbx3-full-tuning
+    level: 5
+    type: single
+    prompt: >-
+      A job joins 8 TB of logs with a 30 MB lookup and then aggregates. The Spark UI shows
+      both sides shuffled and a 900 GB spill in the aggregate. Budget allows one run per
+      change. What order do you go in?
+    hint: Fix the biggest cause first, measure each.
+    options:
+      - text: Broadcast; measure; raise partitions; measure
+        correct: true
+        why: Removing the 8 TB shuffle first, then sizing tasks, each measured.
+      - text: Raise partitions, memory and threshold at once
+        correct: false
+        why: One run cannot show which change helped.
+      - text: Lower partitions to cut overhead, then measure
+        correct: false
+        why: Fewer partitions make the spill worse.
+      - text: Set the threshold to -1 to stop broadcasts
+        correct: false
+        why: That keeps the 8 TB shuffle in place.
+
+  - id: dbx3-full-quality
+    level: 5
+    type: single
+    prompt: >-
+      A new partner feed may contain negative quantities. Silver must keep all rows for
+      investigation; gold inventory must never include them; a plain INSERT job writes gold.
+      What do you set up?
+    hint: Pipeline rules in silver, table rules in gold.
+    options:
+      - text: Warn in silver; CHECK (qty >= 0) on gold
+        correct: true
+        why: Silver keeps and counts; gold rejects writes with negatives.
+      - text: DROP ROW in silver; nothing at all on gold
+        correct: false
+        why: Silver would lose rows needed for investigation.
+      - text: FAIL UPDATE on the gold INSERT job
+        correct: false
+        why: Expectations apply to pipeline datasets, not a plain INSERT.
+      - text: A view on gold that hides negative rows
+        correct: false
+        why: Negative rows would still be stored in gold.

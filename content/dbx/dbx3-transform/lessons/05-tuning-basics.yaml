@@ -1,0 +1,237 @@
+id: dbx3-transform/05-tuning-basics
+title: Basic tuning settings and measuring again
+minutes: 16
+source:
+  id: databricks-docs
+  sections:
+    - Set Spark configuration properties on Databricks
+    - Adaptive query execution
+    - Apache Spark configuration and SQL tuning guides
+steps:
+  - part: learn
+    title: Measure first
+    body: |
+      Tuning starts with a number. Run the job, open the **Spark UI** (or the **query
+      profile** on serverless and SQL warehouses) and note the slow stage: how long it took,
+      how much it shuffled, whether tasks spilled to disk, and whether one task ran far
+      longer than the rest.
+
+      Change **one setting**, run again on the same data, and compare. Keep the change only
+      if the number improved. Databricks recommends against setting most Spark properties:
+      the defaults and Adaptive Query Execution handle most jobs.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A job is slow. A teammate changes four Spark settings at once and it gets faster.
+        What is the problem?
+      hint: Which change helped?
+      options:
+        - text: Nobody knows which change helped or hurt
+          correct: true
+          why: Change one setting at a time and measure, so each effect is clear.
+        - text: Spark allows only one setting per job
+          correct: false
+          why: Many settings can be set; the method is the issue.
+        - text: Faster runs mean every change was right
+          correct: false
+          why: One change may help and another hurt, hidden by the total.
+
+  - part: learn
+    title: Shuffle partitions and parallelism
+    body: |
+      `spark.sql.shuffle.partitions` sets how many tasks each **shuffle** of a join or
+      aggregation has, **200** by default on classic compute. Data shuffled ÷ partitions is
+      the data per task: too few partitions make huge tasks that spill to disk; too many make
+      tiny tasks whose overhead dominates. With **AQE**, on by default, Spark merges small
+      shuffle partitions after it sees their real sizes. On serverless the default is
+      `auto`.
+
+      ```python
+      spark.conf.set("spark.sql.shuffle.partitions", "400")
+      ```
+
+      `spark.default.parallelism` is the default partition count for **RDD** operations such
+      as `parallelize` and `reduceByKey`. DataFrame and SQL shuffles use
+      `spark.sql.shuffle.partitions`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A group by shuffles 2 TB with the default 200 partitions, and the Spark UI shows heavy
+        spill to disk. What do you try first?
+      hint: 2 TB in 200 tasks is about 10 GB each.
+      options:
+        - text: Raise spark.sql.shuffle.partitions, then measure
+          correct: true
+          why: More partitions make smaller tasks that fit in memory.
+        - text: Lower spark.sql.shuffle.partitions to 50
+          correct: false
+          why: Fewer partitions make each task even bigger.
+        - text: Raise spark.default.parallelism instead
+          correct: false
+          why: That setting is for RDD operations, not this shuffle.
+
+  - part: learn
+    title: Driver and executor memory
+    body: |
+      `spark.executor.memory` and `spark.driver.memory` size the JVMs. They are fixed when
+      the compute **starts**: you cannot change them from a running notebook. On classic
+      compute you set Spark properties in the compute's **Advanced → Spark** settings, one
+      `key value` per line. Databricks runs one executor per worker, so the usual fix is a
+      **bigger or memory-optimized instance type**.
+      Serverless does not let you set them.
+
+      A driver that runs out of memory usually means data is being pulled to it:
+      `collect()` or `toPandas()` on a large DataFrame. Write the result to a table instead.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A notebook runs `spark.conf.set("spark.executor.memory", "64g")` and executors still
+        run out of memory. Why?
+      hint: When is executor memory fixed?
+      options:
+        - text: It is set when the compute starts
+          correct: true
+          why: Change the compute's settings or instance type, then restart.
+        - text: The value must be written as 64000m
+          correct: false
+          why: The unit is fine; the timing is the problem.
+        - text: spark.conf.set works only for the driver
+          correct: false
+          why: Memory for both is fixed at start; neither changes at runtime.
+
+  - part: learn
+    title: The broadcast threshold
+    body: |
+      `spark.sql.autoBroadcastJoinThreshold`, **10 MB** by default, is the size under which
+      Spark broadcasts a join side instead of shuffling both. `-1` turns automatic
+      broadcasting off.
+
+      ```python
+      spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "50MB")
+      ```
+
+      Raise it a little when a dimension just above 10 MB causes a big shuffle, or use a
+      broadcast hint on that one join. Do not raise it to gigabytes: every executor and the
+      driver must hold the broadcast table.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A teammate sets the broadcast threshold to 8 GB so "every join is fast". Jobs start
+        failing with driver out-of-memory errors. Why?
+      hint: Where does a broadcast table live?
+      options:
+        - text: Huge tables are now copied to the driver and executors
+          correct: true
+          why: A broadcast must fit in memory everywhere it is sent.
+        - text: The threshold accepts at most 1 GB and wraps
+          correct: false
+          why: The value is accepted; the large broadcasts are the problem.
+        - text: Broadcast joins return more rows than shuffles
+          correct: false
+          why: The join strategy never changes the rows returned.
+
+  - part: see
+    title: Turn the knobs, read the numbers
+    body: >-
+      A 40 GB table joins a 20 MB table, then a group by. Change the broadcast threshold,
+      the shuffle partitions and AQE, and read the join strategy and the data per task.
+    visual: spark-tuning-knobs
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A job joins a 25 MB `stores` table with a 1 TB `sales` table and shuffles both. What
+          one change do you try, and how do you judge it?
+        hint: Change one thing, then measure.
+        options:
+          - text: Broadcast stores; compare the stage
+            correct: true
+            why: Broadcasting the small side should remove the big shuffle.
+          - text: Raise executor memory in a notebook
+            correct: false
+            why: Memory is fixed at start, and the shuffle stays.
+          - text: Set spark.default.parallelism to 2000
+            correct: false
+            why: That affects RDD operations, not this join.
+          - text: Change three settings, rerun once
+            correct: false
+            why: You could not tell which change made the difference.
+      - level: 3
+        type: single
+        prompt: >-
+          A job on serverless sets `spark.executor.memory` and fails at start with an error
+          about the property. What do you tell the team?
+        hint: Serverless allows only a few Spark settings.
+        options:
+          - text: Serverless does not allow that setting
+            correct: true
+            why: Serverless supports only a short list of Spark properties.
+          - text: Set it in the notebook's first cell instead
+            correct: false
+            why: It is not allowed on serverless wherever it is set.
+          - text: Use spark.driver.memory, which is allowed
+            correct: false
+            why: Driver memory is not settable on serverless either.
+          - text: Restart the serverless session to apply it
+            correct: false
+            why: The property is not allowed on serverless, restart or not.
+      - level: 4
+        type: single
+        prompt: >-
+          A small daily job on classic compute shuffles 300 MB and has 200 tasks of about
+          1.5 MB each in the Spark UI. AQE was turned off. What do you change?
+        hint: Two settings could merge the tiny tasks.
+        options:
+          - text: Turn AQE on, or lower partitions
+            correct: true
+            why: AQE merges tiny partitions; fewer partitions does it by hand.
+          - text: Raise shuffle partitions to 2000
+            correct: false
+            why: That makes the tiny tasks ten times smaller still.
+          - text: Raise executor memory to 64 GB
+            correct: false
+            why: The tasks are tiny; memory is not the problem.
+          - text: Set the broadcast threshold to -1
+            correct: false
+            why: That turns off broadcasts and can add shuffles.
+      - level: 5
+        type: single
+        prompt: >-
+          A nightly job grew from 20 to 90 minutes. The Spark UI shows a join with a 12 MB
+          dimension now done as sort-merge, and a group by spilling 400 GB. What is your plan?
+        hint: Two problems, one change at a time, measured.
+        options:
+          - text: Broadcast; measure; raise partitions; measure
+            correct: true
+            why: Each fix targets one symptom and is checked on its own.
+          - text: Raise memory and threshold to 8 GB at once
+            correct: false
+            why: Two changes at once, and an 8 GB threshold risks OOM.
+          - text: Lower shuffle partitions to 20 for less overhead
+            correct: false
+            why: Fewer partitions make the spilling tasks even bigger.
+          - text: Move the job to a SQL warehouse, then retest
+            correct: false
+            why: A warehouse runs SQL only and does not fix the causes.
+
+  - part: recap
+    cards:
+      - title: Method
+        items:
+          - Measure in the Spark UI or query profile; change one setting; measure again
+          - Databricks recommends against setting most Spark properties
+      - title: The exam's settings
+        items:
+          - 'spark.sql.shuffle.partitions: tasks per shuffle, 200 default (serverless auto)'
+          - 'spark.default.parallelism: default partitions for RDD operations'
+          - 'spark.executor/driver.memory: fixed at start; pick the instance type'
+      - title: Broadcast threshold
+        items:
+          - 'spark.sql.autoBroadcastJoinThreshold: 10 MB default, -1 off'
+          - Keep it small; broadcasts must fit on the driver and every executor

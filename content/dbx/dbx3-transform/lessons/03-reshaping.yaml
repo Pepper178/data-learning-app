@@ -1,0 +1,247 @@
+id: dbx3-transform/03-reshaping
+title: Adding, splitting, renaming and exploding
+minutes: 14
+source:
+  id: databricks-docs
+  sections:
+    - PySpark DataFrame API
+    - split function
+    - explode table-valued generator function
+steps:
+  - part: learn
+    title: Adding and dropping columns
+    body: |
+      DataFrames never change in place. Each call returns a new DataFrame:
+
+      ```python
+      orders = (orders
+          .withColumn("amount_eur", F.col("amount") * F.col("fx_rate"))
+          .withColumn("loaded_at", F.current_timestamp())
+          .drop("fx_rate", "raw_json"))
+      ```
+
+      In SQL, compute columns in the `SELECT` list. Databricks SQL can also leave columns
+      out with `SELECT * EXCEPT (fx_rate, raw_json)`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A notebook runs `orders.withColumn("vat", F.col("amount") * 0.2)` and then
+        `orders.show()`. There is no vat column. Why?
+      hint: What does withColumn return?
+      options:
+        - text: withColumn returns a new DataFrame; assign it
+          correct: true
+          why: The original orders is unchanged unless you keep the result.
+        - text: withColumn needs a SQL warehouse to run
+          correct: false
+          why: It runs on any Spark compute; the result was not kept.
+        - text: show() hides columns added after the read
+          correct: false
+          why: show prints every column of the DataFrame it is called on.
+
+  - part: learn
+    title: Renaming and splitting
+    body: |
+      Rename one column with `withColumnRenamed`, or several at once with
+      `withColumnsRenamed` (Spark 3.4 and later):
+
+      ```python
+      orders = orders.withColumnsRenamed({"cust": "customer_id", "amt": "amount"})
+      ```
+
+      `split` turns a string into an array using a **regular expression**, and `getItem`
+      takes one part:
+
+      ```python
+      parts = F.split("full_name", " ")
+      people = people.withColumn("first", parts.getItem(0)) \
+                     .withColumn("last", parts.getItem(1))
+      ```
+
+      Because the pattern is a regex, a dot or a pipe needs escaping: `F.split("ip", r"\.")`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `F.split("ip", ".")` on '10.0.0.1' returns an array of empty strings. What is wrong?
+      hint: How does split read its pattern?
+      options:
+        - text: The pattern is a regex; escape the dot
+          correct: true
+          why: An unescaped dot matches any character, so every char splits.
+        - text: split works only on comma-separated text
+          correct: false
+          why: Any regex pattern works, once it is written correctly.
+        - text: The ip column must be cast to an array first
+          correct: false
+          why: split takes a string and returns the array itself.
+
+  - part: learn
+    title: Filtering rows
+    body: |
+      `filter` and `where` are the same call. Combine conditions with `&` and `|`, each in
+      brackets:
+
+      ```python
+      eu_big = orders.filter((F.col("region") == "EU") & (F.col("amount") > 100))
+      ```
+
+      ```sql
+      SELECT * FROM orders WHERE region = 'EU' AND amount > 100;
+      ```
+
+      Comparisons with NULL are never true: `F.col("country") != "DE"` drops rows where
+      country is NULL. Add `| F.col("country").isNull()` to keep them.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `orders.filter(F.col("status") != "cancelled")` returns fewer rows than expected.
+        Some orders have a NULL status. What happened?
+      hint: What is NULL != 'cancelled'?
+      options:
+        - text: The comparison is NULL, so those rows drop
+          correct: true
+          why: A filter keeps only rows where the condition is true.
+        - text: filter drops NULL rows before checking
+          correct: false
+          why: It is the comparison with NULL that is not true.
+        - text: '!= compares text without regard to case'
+          correct: false
+          why: Case is not the issue; NULL comparisons are.
+
+  - part: learn
+    title: Arrays into rows
+    body: |
+      `explode` makes one row per element of an array, so you can filter and group on the
+      elements. A NULL or empty array makes **no row**; `explode_outer` keeps one row with
+      NULL:
+
+      ```python
+      tags = (orders
+          .withColumn("tag_list", F.split("tags", ","))
+          .select("order_id", F.explode_outer("tag_list").alias("tag")))
+      ```
+
+      In Databricks SQL, call `explode` in the `FROM` clause; calling it from the `SELECT`
+      list is deprecated there.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A count of orders per tag should include orders with no tags under a NULL tag. Which
+        function do you use?
+      hint: One generator keeps empty arrays.
+      options:
+        - text: explode_outer(tag_list)
+          correct: true
+          why: It keeps orders with no tags as one row with NULL.
+        - text: explode(tag_list) here
+          correct: false
+          why: Orders with no tags would make no row at all.
+        - text: split(tag_list, ",")
+          correct: false
+          why: split makes arrays from strings; it does not make rows.
+
+  - part: see
+    title: Tags into rows
+    body: >-
+      Step through split, explode and a filter on three orders. Switch between explode and
+      explode_outer and watch what happens to the order with no tags.
+    visual: explode-arrays
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Product codes look like 'EU|4411|blue'. `F.split("code", "|")` returns single
+          characters. What do you write instead?
+        hint: The pipe means something in a regex.
+        options:
+          - text: 'F.split("code", r"\|")'
+            correct: true
+            why: Escaping the pipe makes it a literal separator.
+          - text: 'F.split("code", "||")'
+            correct: false
+            why: An empty alternation still matches between every character.
+          - text: 'F.split("code", ",")'
+            correct: false
+            why: There are no commas in the codes.
+          - text: 'F.split("code", "|", 3)'
+            correct: false
+            why: A limit caps the parts, but the bare pipe still splits every character.
+      - level: 3
+        type: single
+        prompt: >-
+          After exploding `items` and filtering `item.qty > 0`, the team counts orders with
+          `count("*")` and gets a number far above the order count. Why?
+        hint: How many rows does one order become?
+        options:
+          - text: Each order now has one row per item
+            correct: true
+            why: Counting rows after explode counts items; use countDistinct on order_id.
+          - text: The filter duplicates rows with qty above 0
+            correct: false
+            why: A filter only removes rows; it never adds any.
+          - text: explode keeps the original row as well
+            correct: false
+            why: The original row is replaced by its element rows.
+          - text: count("*") counts columns as well as rows
+            correct: false
+            why: It counts rows; the rows are per item now.
+      - level: 4
+        type: single
+        prompt: >-
+          A rename step uses withColumnRenamed for 40 columns in a loop, and a typo in one old
+          name leaves that column unrenamed with no error. What do you do?
+        hint: Renaming a missing column is not an error.
+        options:
+          - text: Check the result's columns against the target list
+            correct: true
+            why: Renames of missing names are silent no-ops, so assert the schema.
+          - text: Switch to withColumnsRenamed, which raises on typos
+            correct: false
+            why: It is also a no-op for names that are not there.
+          - text: Use select with alias for the first 20 only
+            correct: false
+            why: Half the columns would be left out of the result.
+          - text: Run the loop twice to catch missed columns
+            correct: false
+            why: The typo is the same on every run.
+      - level: 5
+        type: single
+        prompt: >-
+          Silver `orders` keeps `items` as an array. Gold needs revenue per SKU and a count of
+          orders with no items. What do you build?
+        hint: One explode can serve both, if no order is lost.
+        options:
+          - text: explode_outer, group by SKU; NULL = no items
+            correct: true
+            why: Every order stays; the NULL group counts the empty ones.
+          - text: explode items, then group by SKU for both numbers
+            correct: false
+            why: Orders with no items vanish, so their count is lost.
+          - text: Group by the items array as it is stored
+            correct: false
+            why: That groups whole baskets, not single SKUs.
+          - text: Cross join orders with a list of every SKU
+            correct: false
+            why: That invents a row for every SKU on every order.
+
+  - part: recap
+    cards:
+      - title: Columns
+        items:
+          - withColumn adds or replaces; drop removes; each returns a new DataFrame
+          - withColumnRenamed / withColumnsRenamed (3.4+); missing names are a silent no-op
+      - title: Splitting
+        items:
+          - 'split(col, regex) makes an array; escape . and |'
+          - getItem(i) picks one part
+      - title: Rows
+        items:
+          - filter == where; combine with & and | in brackets
+          - Comparisons with NULL are not true; add isNull() to keep them
+          - explode drops empty arrays; explode_outer keeps them with NULL
