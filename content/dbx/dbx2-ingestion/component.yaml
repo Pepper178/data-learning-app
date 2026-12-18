@@ -1,0 +1,92 @@
+id: dbx2-ingestion
+title: Data ingestion and loading
+order: 2
+source: databricks-docs
+summary:
+  'How data gets into Unity Catalog tables: batch, streaming and incremental patterns, COPY INTO,
+  Auto Loader with schema enforcement and evolution, Lakeflow Connect standard and managed connectors,
+  JDBC and REST pulls from notebooks, and nested JSON. Exam section 2, 21% of the questions.'
+lessons:
+  - dbx2-ingestion/01-ingestion-patterns
+  - dbx2-ingestion/02-copy-into
+  - dbx2-ingestion/03-auto-loader
+  - de6-spark/08-structured-streaming
+  - dbx2-ingestion/04-lakeflow-connect
+  - dbx2-ingestion/05-jdbc-and-rest
+  - dbx2-ingestion/06-nested-data-and-choosing
+shared:
+  - lesson: de6-spark/08-structured-streaming
+    note:
+      Auto Loader and streaming tables on Databricks run on Spark Structured Streaming, so the checkpoints,
+      state and watermarks in this lesson apply to them as they are. Auto Loader is the cloudFiles source
+      of a stream.
+practice:
+  body:
+    "Practise this section in **Databricks Free Edition**: a free workspace for learning, with no
+    credit card and no commercial use. It runs on serverless compute with daily quotas.
+
+
+    Things to try:
+
+
+    - Upload a CSV file to a volume and load it into a table with COPY INTO; run it twice and count the
+    rows.
+
+    - Point Auto Loader at a volume folder with an availableNow trigger, add a file with a new column,
+    and see what happens to the schema.
+
+    - Load a nested JSON file and flatten it with explode.
+
+
+    The exam guide's companion course for this section is *Data Ingestion with Lakeflow Connect* in Databricks
+    Academy."
+  links:
+    - title: Databricks Free Edition
+      url: https://www.databricks.com/learn/free-edition
+    - title: Databricks Academy courses (free)
+      url: https://www.databricks.com/learn/training/home
+    - title: What Free Edition can and cannot do
+      url: https://docs.databricks.com/aws/en/getting-started/free-edition-limitations
+outline:
+  - id: dbx2-ingestion/01-ingestion-patterns
+    title: Batch, streaming and incremental ingestion
+    goals:
+      - Tell batch, streaming and incremental loads apart by what they reread
+      - Load local files into a volume and then into a table
+    visuals:
+      - dbx-ingestion-patterns
+  - id: dbx2-ingestion/02-copy-into
+    title: 'COPY INTO: idempotent loads from cloud storage'
+    goals:
+      - Explain why running COPY INTO twice does not load a file twice
+      - Write COPY INTO with a format and options
+    visuals:
+      - copy-into-ledger
+  - id: dbx2-ingestion/03-auto-loader
+    title: Auto Loader, schema enforcement and evolution
+    goals:
+      - Choose directory listing or file notification mode
+      - Predict what Auto Loader does with a new column under each schema evolution mode
+    visuals:
+      - auto-loader-schema
+  - id: dbx2-ingestion/04-lakeflow-connect
+    title: Lakeflow Connect connectors
+    goals:
+      - Tell standard connectors from managed connectors
+      - Pick a connector for a database, a SaaS app and files
+    visuals:
+      - dbx-connector-chooser
+  - id: dbx2-ingestion/05-jdbc-and-rest
+    title: JDBC, ODBC and REST pulls from notebooks
+    goals:
+      - Read a database table over JDBC in parallel
+      - Land a paged REST API into storage, run by a job
+    visuals:
+      - jdbc-parallel-read
+  - id: dbx2-ingestion/06-nested-data-and-choosing
+    title: Nested JSON and choosing an ingestion method
+    goals:
+      - Flatten nested JSON into columns and rows
+      - Choose among Auto Loader, Lakeflow Connect and partner tools from the requirements
+    visuals:
+      - dbx-ingestion-patterns

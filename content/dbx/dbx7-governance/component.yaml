@@ -1,0 +1,81 @@
+id: dbx7-governance
+title: Governance and security with Unity Catalog
+order: 7
+source: databricks-docs
+summary:
+  'Who can see what in Unity Catalog: the object hierarchy and principals, managed and external
+  tables and converting between them, GRANT, REVOKE and DENY at the right level, row filters and column
+  masks by group, and ABAC policies. Exam section 7, 15% of the questions.'
+lessons:
+  - de11-distributed/07-identity-and-access
+  - dbx7-governance/01-hierarchy-and-principals
+  - dbx7-governance/02-managed-and-external
+  - dbx7-governance/03-grants
+  - dbx7-governance/04-row-filters-and-masks
+  - dbx7-governance/05-abac
+shared:
+  - lesson: de11-distributed/07-identity-and-access
+    note:
+      'The same ideas govern Databricks: users sign in through the identity provider, Unity Catalog
+      grants decide what each principal can read, and secrets stay out of code in secret scopes.'
+practice:
+  body:
+    "Practise this section in **Databricks Free Edition**: a free workspace for learning, with no
+    credit card and no commercial use. It runs on serverless compute with daily quotas.
+
+
+    Things to try:
+
+
+    - Run SHOW GRANTS on a table and on its schema, and compare them.
+
+    - Add a row filter that uses current_user() and query the table.
+
+    - Add a column mask that uses is_account_group_member() and see what you get.
+
+
+    The exam guide's companion course for this section is *Getting started with Governance* in Databricks
+    Academy."
+  links:
+    - title: Databricks Free Edition
+      url: https://www.databricks.com/learn/free-edition
+    - title: Databricks Academy courses (free)
+      url: https://www.databricks.com/learn/training/home
+    - title: What Free Edition can and cannot do
+      url: https://docs.databricks.com/aws/en/getting-started/free-edition-limitations
+outline:
+  - id: dbx7-governance/01-hierarchy-and-principals
+    title: The Unity Catalog hierarchy and principals
+    goals:
+      - Place metastore, catalog, schema and objects in order
+      - Tell users, groups and service principals apart
+    visuals:
+      - uc-hierarchy
+  - id: dbx7-governance/02-managed-and-external
+    title: Managed and external tables
+    goals:
+      - Tell what DROP TABLE removes for each table type
+      - Convert a table between managed and external and undo it
+    visuals:
+      - managed-vs-external
+  - id: dbx7-governance/03-grants
+    title: GRANT, REVOKE and DENY at the right level
+    goals:
+      - Grant the privileges a reader needs at each level
+      - Predict what a user can do after a grant at a parent level
+    visuals:
+      - uc-grant-inheritance
+  - id: dbx7-governance/04-row-filters-and-masks
+    title: Row filters and column masks
+    goals:
+      - Write a column mask that uses group membership
+      - Write a row filter and test it as two users
+    visuals:
+      - row-filter-mask
+  - id: dbx7-governance/05-abac
+    title: ABAC policies for central filtering and masking
+    goals:
+      - Explain how tags and ABAC policies apply filters and masks
+      - Choose between a per-table mask and an ABAC policy
+    visuals:
+      - row-filter-mask

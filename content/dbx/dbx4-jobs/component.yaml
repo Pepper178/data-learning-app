@@ -1,0 +1,86 @@
+id: dbx4-jobs
+title: Lakeflow Jobs
+order: 4
+source: databricks-docs
+summary:
+  'Running work on a schedule or when data arrives: tasks and their dependencies in a job’s task
+  graph, retries and conditions, If/else and For each, scheduled, file arrival, table update and continuous
+  triggers, and parameters and timeouts. Exam section 4, 16% of the questions.'
+lessons:
+  - dbx4-jobs/01-tasks-and-dag
+  - de9-airflow/04-dependencies-and-trigger-rules
+  - dbx4-jobs/02-control-flow
+  - de9-airflow/03-idempotent-tasks
+  - dbx4-jobs/03-triggers
+  - dbx4-jobs/04-time-or-data
+  - dbx4-jobs/05-parameters-and-timeouts
+shared:
+  - lesson: de9-airflow/03-idempotent-tasks
+    note:
+      'The same rule holds in Lakeflow Jobs: a task can retry or be repaired and run again, so it must
+      be safe to run twice. The examples use Airflow; the reasoning carries over unchanged.'
+  - lesson: de9-airflow/04-dependencies-and-trigger-rules
+    note:
+      'Lakeflow Jobs has the same idea under a different name: each task’s Run if condition, such as
+      All succeeded or At least one failed, decides whether it runs after its upstream tasks.'
+practice:
+  body:
+    "Practise this section in **Databricks Free Edition**: a free workspace for learning, with no
+    credit card and no commercial use. It runs on serverless compute with daily quotas.
+
+
+    Things to try:
+
+
+    - Make a job with two notebook tasks where the second depends on the first, and run it.
+
+    - Add a retry to a task that fails on purpose and watch the run history.
+
+    - Add a file arrival trigger on a volume folder and drop a file in it.
+
+
+    The exam guide's companion course for this section is *Deploy Workloads with Lakeflow Jobs* in Databricks
+    Academy."
+  links:
+    - title: Databricks Free Edition
+      url: https://www.databricks.com/learn/free-edition
+    - title: Databricks Academy courses (free)
+      url: https://www.databricks.com/learn/training/home
+    - title: What Free Edition can and cannot do
+      url: https://docs.databricks.com/aws/en/getting-started/free-edition-limitations
+outline:
+  - id: dbx4-jobs/01-tasks-and-dag
+    title: Tasks and the task graph
+    goals:
+      - Build a job from notebook, SQL, dashboard and pipeline tasks
+      - Read the task graph to see what runs after what
+    visuals:
+      - lakeflow-job-dag
+  - id: dbx4-jobs/02-control-flow
+    title: Retries, conditions, If/else and For each
+    goals:
+      - Set retries on a task and know when they run
+      - Branch with If/else and loop with For each
+    visuals:
+      - lakeflow-job-dag
+  - id: dbx4-jobs/03-triggers
+    title: Scheduled, file arrival, table update and continuous triggers
+    goals:
+      - Tell what starts a run under each trigger type
+      - Know what each trigger costs while nothing happens
+    visuals:
+      - job-trigger-timeline
+  - id: dbx4-jobs/04-time-or-data
+    title: 'Time-based or data-driven: choosing a trigger'
+    goals:
+      - Choose a trigger from when data arrives and what depends on it
+      - Spot a schedule that runs on missing data
+    visuals:
+      - job-trigger-timeline
+  - id: dbx4-jobs/05-parameters-and-timeouts
+    title: Parameters, timeouts and notifications
+    goals:
+      - Pass parameters between tasks and runs
+      - Set timeouts and notifications that catch a stuck run
+    visuals:
+      - lakeflow-job-dag

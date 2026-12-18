@@ -1,0 +1,109 @@
+id: dbx3-transform
+title: Data transformation and modeling
+order: 3
+source: databricks-docs
+summary:
+  'Turning bronze data into silver and gold tables with PySpark and SQL: cleaning, joins and set
+  operations, reshaping columns and arrays, deduplication and aggregates, the basic tuning settings, gold
+  objects such as materialized views and streaming tables, and data quality checks. Exam section 3, 22%
+  of the questions.'
+lessons:
+  - de8-table-formats/06-lakehouse
+  - dbx3-transform/01-bronze-to-silver
+  - dbx3-transform/02-joins-and-unions
+  - de6-spark/04-joins
+  - dbx3-transform/03-reshaping
+  - dbx3-transform/04-dedupe-and-aggregate
+  - de6-spark/03-partitions-and-shuffle
+  - dbx3-transform/05-tuning-basics
+  - dbx3-transform/06-gold-objects
+  - dbx3-transform/07-data-quality
+shared:
+  - lesson: de8-table-formats/06-lakehouse
+    note:
+      This lesson builds a lakehouse on open tools. On Databricks the same bronze, silver and gold layers
+      are Delta tables in Unity Catalog, and table maintenance can be left to predictive optimization.
+  - lesson: de6-spark/04-joins
+    note:
+      On Databricks the same join strategies apply. The exam names broadcast joins and spark.sql.autoBroadcastJoinThreshold,
+      which this lesson explains.
+  - lesson: de6-spark/03-partitions-and-shuffle
+    note:
+      On Databricks, Adaptive Query Execution is on by default, as in Spark 3.2 and later. The exam
+      asks about spark.sql.shuffle.partitions, which this lesson explains.
+practice:
+  body:
+    "Practise this section in **Databricks Free Edition**: a free workspace for learning, with no
+    credit card and no commercial use. It runs on serverless compute with daily quotas.
+
+
+    Things to try:
+
+
+    - Read a bronze table, clean nulls and types, and write a silver table.
+
+    - Join two tables, then compare union and union all on the same data.
+
+    - Build a small pipeline with one expectation that drops bad rows, and read the pipeline’s data quality
+    numbers.
+
+
+    The exam guide's companion course for this section is *Build Data Pipelines with Apache Spark Declarative
+    Pipelines* in Databricks Academy."
+  links:
+    - title: Databricks Free Edition
+      url: https://www.databricks.com/learn/free-edition
+    - title: Databricks Academy courses (free)
+      url: https://www.databricks.com/learn/training/home
+    - title: What Free Edition can and cannot do
+      url: https://docs.databricks.com/aws/en/getting-started/free-edition-limitations
+outline:
+  - id: dbx3-transform/01-bronze-to-silver
+    title: 'Bronze to silver: cleaning nulls and types'
+    goals:
+      - Clean nulls and cast types in PySpark and SQL
+      - Write the result to a new silver table
+    visuals:
+      - medallion-cleaning
+  - id: dbx3-transform/02-joins-and-unions
+    title: Joins and set operations in PySpark and SQL
+    goals:
+      - Pick inner, left, cross or a multi-key join for a question
+      - Tell union from union all and unionByName
+    visuals:
+      - join-result-explorer
+  - id: dbx3-transform/03-reshaping
+    title: Adding, splitting, renaming and exploding
+    goals:
+      - Add, drop, rename and split columns
+      - Explode an array into rows and filter the result
+    visuals:
+      - explode-arrays
+  - id: dbx3-transform/04-dedupe-and-aggregate
+    title: Deduplication and aggregates
+    goals:
+      - Remove duplicates on a key and keep the latest row
+      - Choose count, approx_count_distinct, mean or summary for a question
+    visuals:
+      - dedupe-window
+  - id: dbx3-transform/05-tuning-basics
+    title: Basic tuning settings and measuring again
+    goals:
+      - Name what each of the exam’s tuning settings changes
+      - Change one setting and measure the effect
+    visuals:
+      - spark-tuning-knobs
+  - id: dbx3-transform/06-gold-objects
+    title: 'Gold objects: tables, views, materialized views, streaming tables'
+    goals:
+      - Tell a view, a materialized view, a streaming table and a table apart
+      - Pick the gold object for a BI need
+    visuals:
+      - gold-object-chooser
+  - id: dbx3-transform/07-data-quality
+    title: Data quality checks and expectations
+    goals:
+      - Write expectations that warn, drop or fail
+      - Decide which checks belong in silver and which in gold
+    visuals:
+      - expectations-flow

@@ -1,0 +1,80 @@
+id: dbx6-troubleshoot
+title: Troubleshooting, monitoring and optimization
+order: 6
+source: databricks-docs
+summary:
+  'Finding out why a pipeline is slow or failing: job run history against a baseline, statuses
+  and upstream blockers in the task graph, skew, shuffle and spill in the Spark UI, liquid clustering
+  and predictive optimization, and cluster start, library and out-of-memory failures. Exam section 6,
+  10% of the questions.'
+lessons:
+  - dbx6-troubleshoot/01-run-history
+  - dbx6-troubleshoot/02-job-health
+  - de6-spark/05-data-skew
+  - de6-spark/06-memory-and-spill
+  - dbx6-troubleshoot/03-liquid-clustering
+  - dbx6-troubleshoot/04-common-failures
+shared:
+  - lesson: de6-spark/05-data-skew
+    note:
+      The Spark UI stage metrics in this lesson, such as task time and shuffle read min, median and
+      max, are the ones the exam asks you to read. Note that AQE splits skewed partitions in joins, not
+      in a groupBy aggregation.
+  - lesson: de6-spark/06-memory-and-spill
+    note:
+      On Databricks, spill and memory pressure show up in the same Spark UI stage metrics. The exam
+      names spark.executor.memory and spark.driver.memory among the basic settings.
+practice:
+  body:
+    "Practise this section in **Databricks Free Edition**: a free workspace for learning, with no
+    credit card and no commercial use. It runs on serverless compute with daily quotas.
+
+
+    Things to try:
+
+
+    - Run a job a few times and compare the durations in its run history.
+
+    - Make a task fail and repair the run from the failed task.
+
+    - Run a groupBy on a skewed key and read the query profile of that query.
+
+
+    The exam guide's companion course for this section is *Deploy Workloads with Lakeflow Jobs* in Databricks
+    Academy."
+  links:
+    - title: Databricks Free Edition
+      url: https://www.databricks.com/learn/free-edition
+    - title: Databricks Academy courses (free)
+      url: https://www.databricks.com/learn/training/home
+    - title: What Free Edition can and cannot do
+      url: https://docs.databricks.com/aws/en/getting-started/free-edition-limitations
+outline:
+  - id: dbx6-troubleshoot/01-run-history
+    title: 'Run history: trends against a baseline'
+    goals:
+      - Compare a run’s duration with its history
+      - Tell a one-off slow run from a trend
+    visuals:
+      - job-run-history
+  - id: dbx6-troubleshoot/02-job-health
+    title: Statuses, the task graph and upstream blockers
+    goals:
+      - Read job and task statuses, including timed out and skipped
+      - Find the upstream task that blocks a run
+    visuals:
+      - lakeflow-job-dag
+  - id: dbx6-troubleshoot/03-liquid-clustering
+    title: Liquid clustering and predictive optimization
+    goals:
+      - Explain what liquid clustering changes compared with partitioning
+      - Say what predictive optimization runs for you
+    visuals:
+      - liquid-clustering
+  - id: dbx6-troubleshoot/04-common-failures
+    title: Start failures, library conflicts and out-of-memory errors
+    goals:
+      - Diagnose a cluster that fails to start
+      - Tell a library conflict from a driver or executor out-of-memory error
+    visuals:
+      - dbx-failure-triage
