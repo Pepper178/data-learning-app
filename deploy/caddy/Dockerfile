@@ -20,7 +20,7 @@ RUN pnpm --filter web build
 # are newer than the official binary (see `--replace` below).
 FROM caddy:2.11.9-builder-alpine AS builder
 RUN xcaddy build v2.11.9 \
-    --replace golang.org/x/net=golang.org/x/net@v0.62.0 \
+    --replace golang.org/x/net=golang.org/x/net@v0.64.0 \
     --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.5 \
     --output /tmp/caddy-built \
     # A plain copy drops file capabilities: we listen on 8080 and run with no
