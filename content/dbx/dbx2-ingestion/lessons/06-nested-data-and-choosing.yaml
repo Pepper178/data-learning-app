@@ -1,0 +1,249 @@
+id: dbx2-ingestion/06-nested-data-and-choosing
+title: Nested JSON and choosing an ingestion method
+minutes: 17
+source:
+  id: databricks-docs
+  sections:
+    - Query JSON strings
+    - explode table-valued generator function
+    - from_json function
+    - Query variant data
+    - Ingest data into Databricks
+steps:
+  - part: learn
+    title: Reaching into a JSON string
+    body: |
+      Bronze often keeps each record as a raw JSON string. Databricks SQL reads inside it with
+      a **colon** and a path, and `::` casts the result, which is a string by default:
+
+      ```sql
+      SELECT raw:customer.id::BIGINT        AS customer_id,
+             raw:customer.address.city       AS city,
+             raw:items[0].sku                AS first_sku,
+             raw:total::DECIMAL(12,2)        AS total
+      FROM main.bronze.orders_raw;
+      ```
+
+      Array positions start at 0. Plain names match without regard to case; names in
+      brackets, `raw:['Total']`, match case exactly.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `bronze.events` has a string column `payload` like {"user": {"id": 42}}. Which SQL
+        returns the user id as a number?
+      hint: A colon reads into the string; two colons cast.
+      options:
+        - text: 'SELECT payload:user.id::INT FROM bronze.events'
+          correct: true
+          why: The colon path extracts the value and ::INT casts it.
+        - text: 'SELECT payload.user.id FROM bronze.events'
+          correct: false
+          why: Dots alone work on structs, not on a JSON string column.
+        - text: 'SELECT payload[user][id] FROM bronze.events'
+          correct: false
+          why: Brackets index arrays and maps, not a JSON string.
+
+  - part: learn
+    title: Parsing into structs
+    body: |
+      For typed columns, parse the string into a **struct** with `from_json` and a schema.
+      `schema_of_json` can build the schema from a sample:
+
+      ```python
+      from pyspark.sql import functions as F
+
+      schema = "customer STRUCT<id: BIGINT, city: STRING>, items ARRAY<STRUCT<sku: STRING, qty: INT>>"
+      orders = (spark.table("main.bronze.orders_raw")
+          .withColumn("o", F.from_json("raw", schema))
+          .select("o.customer.id", "o.customer.city", "o.items"))
+      ```
+
+      Once it is a struct, dots reach the fields: `o.customer.city`. For data whose shape
+      changes often, the **VARIANT** type (Databricks Runtime 15.4 LTS and above) stores
+      JSON in a binary form: `parse_json(raw)` makes one, and `v:customer.city` reads it.
+      Databricks prefers VARIANT over JSON strings.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Silver needs `customer.id` as BIGINT and `items` as an array of structs, checked on
+        every load. Which function turns the raw string into those types?
+      hint: You give it a schema.
+      options:
+        - text: from_json with a schema string
+          correct: true
+          why: It parses the string into typed structs and arrays.
+        - text: schema_of_json on each row
+          correct: false
+          why: That returns a schema, not the parsed values.
+        - text: to_json on the raw column
+          correct: false
+          why: to_json turns structs into strings, the other way round.
+
+  - part: learn
+    title: One row per array element
+    body: |
+      An order holds an array of items. To get one row per item, **explode** the array:
+
+      ```python
+      lines = (orders
+          .select("id", F.explode("items").alias("item"))
+          .select("id", "item.sku", "item.qty"))
+      ```
+
+      An order with an **empty or NULL** `items` array produces **no rows** with `explode`.
+      `explode_outer` keeps it as one row with NULLs, so no order disappears. In SQL, call
+      the generator in the `FROM` clause.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After exploding `items`, finance counts 980 orders where the raw table has 1,000.
+        Twenty orders have an empty items array. What do you change?
+      hint: One function keeps rows with nothing to explode.
+      options:
+        - text: Use explode_outer instead of explode
+          correct: true
+          why: explode_outer keeps orders with empty arrays as one NULL row.
+        - text: Filter out NULL items before the explode
+          correct: false
+          why: That drops the same 20 orders, on purpose this time.
+        - text: Add a distinct after the explode
+          correct: false
+          why: Distinct removes duplicates; it cannot bring rows back.
+
+  - part: learn
+    title: Choosing an ingestion method
+    body: |
+      Start from the source and the need, then pick:
+
+      - **Files in cloud storage**, millions or schemas that change: **Auto Loader**.
+      - **Files**, thousands, simple SQL, reload a few on demand: **COPY INTO**.
+      - **A database or SaaS app with a managed connector**: **Lakeflow Connect**.
+      - **A database to query in place**, nothing copied: **Lakehouse Federation**.
+      - **A source nothing else covers**: **Spark JDBC** or a REST pull into a volume.
+      - **A tool Databricks does not cover, already in use**: a partner tool through
+        **Partner Connect**.
+
+      Then choose **streaming** or **incremental batch** by how fresh the data must be.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A team gets 500 CSV files a month from one partner, wants plain SQL, and sometimes
+        reloads a single file. What fits best?
+      hint: Thousands of files at most, SQL, picking files.
+      options:
+        - text: COPY INTO with a FILES list for reloads
+          correct: true
+          why: COPY INTO suits thousands of files and can pick files by name.
+        - text: A managed connector for the partner
+          correct: false
+          why: Managed connectors cover apps and databases, not a partner's CSVs.
+        - text: A Spark JDBC read of the CSV folder
+          correct: false
+          why: JDBC reads databases; it cannot read a folder of files.
+
+  - part: see
+    title: Patterns again, with a choice to make
+    body: >-
+      Revisit the three load patterns. Decide which one each source in the questions below
+      needs before you answer them.
+    visual: dbx-ingestion-patterns
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A column `tags` holds arrays such as ["vip","eu"]. An analyst wants a count of
+          customers per tag. What do you do first?
+        hint: One row per tag.
+        options:
+          - text: Explode tags into one row per tag, then group
+            correct: true
+            why: Each tag becomes a row, so a GROUP BY can count them.
+          - text: Group by the tags array as it is stored
+            correct: false
+            why: That counts whole arrays, not single tags.
+          - text: Cast tags to a string and count the commas
+            correct: false
+            why: Text tricks break on odd values and do not give per-tag counts.
+          - text: Use from_json on tags with an array schema
+            correct: false
+            why: tags is already an array; it needs exploding, not parsing.
+      - level: 4
+        type: single
+        prompt: >-
+          Events arrive as JSON whose fields change weekly. Analysts query a few paths, and a
+          strict struct schema breaks the load each week. What do you store?
+        hint: One type is built for shapes that change.
+        options:
+          - text: A VARIANT column made with parse_json
+            correct: true
+            why: VARIANT holds changing JSON and is read with paths like v:a.b.
+          - text: A struct from from_json, updated every week
+            correct: false
+            why: That is the weekly breakage the team wants to end.
+          - text: Only the fields known today, dropping new ones
+            correct: false
+            why: New fields would be lost for good.
+          - text: The JSON split across one table per field
+            correct: false
+            why: That multiplies tables and joins for little gain.
+      - level: 4
+        type: single
+        prompt: >-
+          A query uses `raw:items[*].sku` on a VARIANT column and fails. On the old JSON string
+          column it worked. Why?
+        hint: Not every path feature works on every type.
+        options:
+          - text: '[*] works only on JSON strings, not VARIANT'
+            correct: true
+            why: The star path is a JSON-string feature; VARIANT needs another way.
+          - text: VARIANT columns cannot hold arrays at all
+            correct: false
+            why: VARIANT holds arrays; the star path is what is missing.
+          - text: Paths on VARIANT must start from position 1
+            correct: false
+            why: Positions start at 0 for both types.
+          - text: VARIANT needs a SQL warehouse to read paths
+            correct: false
+            why: Clusters on 15.4 LTS and above read VARIANT too.
+      - level: 5
+        type: single
+        prompt: >-
+          You must load MySQL orders with updates, Workday HR data, 5 million JSON clickstream
+          files a month, and a weekly CSV from finance. Which plan fits?
+        hint: Match each source to its best method.
+        options:
+          - text: Managed for MySQL, Workday; Auto Loader; COPY INTO
+            correct: true
+            why: Each source gets the method built for it.
+          - text: Auto Loader for all four after exporting to files
+            correct: false
+            why: Exports add work and lose the database's change stream.
+          - text: Spark JDBC for all four, run once each hour
+            correct: false
+            why: JDBC reads neither files nor Workday, and rereads tables.
+          - text: COPY INTO for all four on one nightly schedule
+            correct: false
+            why: COPY INTO reads files only, and 5 million a month is too many.
+
+  - part: recap
+    cards:
+      - title: JSON strings
+        items:
+          - 'raw:a.b reads a path; ::TYPE casts; [0] is the first element'
+          - '[*] works on JSON strings only'
+          - from_json(raw, schema) gives typed structs; schema_of_json builds a schema
+      - title: Arrays and VARIANT
+        items:
+          - explode drops empty or NULL arrays; explode_outer keeps them
+          - 'VARIANT (DBR 15.4 LTS+): parse_json(raw), then v:a.b'
+      - title: Choosing
+        items:
+          - 'Millions of files: Auto Loader. Thousands, SQL: COPY INTO'
+          - 'Apps and databases: managed connectors. In place: federation'
+          - 'Nothing else fits: Spark JDBC or REST into a volume'

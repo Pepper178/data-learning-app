@@ -1,0 +1,253 @@
+id: dbx2-ingestion/01-ingestion-patterns
+title: Batch, streaming and incremental ingestion
+minutes: 14
+source:
+  id: databricks-docs
+  sections:
+    - Ingest data into Databricks
+    - What are Unity Catalog volumes?
+    - Upload files to a volume
+steps:
+  - part: learn
+    title: Three ways to load the same folder
+    body: |
+      Files land in a folder every day. There are three ways to get them into a table:
+
+      - **Full batch reload**: read every file each run and overwrite the table. Simple, but
+        the work grows with every file ever received.
+      - **Incremental batch**: read only the files that are new since the last run, then stop.
+        Auto Loader with an `availableNow` trigger and `COPY INTO` both work this way.
+      - **Streaming**: keep a job running that picks up each new file within seconds or
+        minutes.
+
+      Incremental batch and streaming both remember what they have loaded, so each file is
+      read once. They differ in **when** data shows up and **how long compute runs**.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A nightly job reloads 3 years of order files every run to add one day of new files. Its
+        run time grows every week. Which pattern fixes the growth?
+      hint: Which pattern reads each file only once?
+      options:
+        - text: Incremental batch that reads only the new files
+          correct: true
+          why: Each run reads one day of files, so run time stays flat.
+        - text: A bigger cluster for the same full reload
+          correct: false
+          why: More machines hide the growth for a while but still reread every file.
+        - text: Running the same full reload twice a day
+          correct: false
+          why: Each run still reads every file, so the total work doubles.
+
+  - part: learn
+    title: How incremental loads remember
+    body: |
+      An incremental load needs somewhere to keep what it has seen:
+
+      - **Auto Loader** stores the files it has found in its **checkpoint** location. A
+        restarted stream reads the checkpoint and skips them.
+      - **COPY INTO** records which files it has loaded into the target table, so a rerun
+        skips them.
+
+      ```python
+      (spark.readStream.format("cloudFiles")
+          .option("cloudFiles.format", "json")
+          .option("cloudFiles.schemaLocation", ckpt)
+          .load("/Volumes/main/raw/orders/")
+          .writeStream.option("checkpointLocation", ckpt)
+          .trigger(availableNow=True)      # read what is new, then stop
+          .toTable("main.bronze.orders"))
+      ```
+
+      A new, empty checkpoint means a new stream, and a new stream loads the files already
+      in the folder by default. Delete the checkpoint, and every file looks new again.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        To "clean up", a teammate deletes the checkpoint folder of a nightly Auto Loader job
+        that has loaded 400 files into `bronze.orders`. What happens on the next run?
+      hint: Where does Auto Loader keep the files it has seen?
+      options:
+        - text: It loads all 400 files again into the table
+          correct: true
+          why: Without the checkpoint, every file in the folder looks new.
+        - text: It loads only the files added since last night
+          correct: false
+          why: That record lived in the checkpoint that was deleted.
+        - text: It fails until the table is dropped and rebuilt
+          correct: false
+          why: It starts a new checkpoint and runs; the cost is duplicate rows.
+
+  - part: learn
+    title: Streaming or incremental batch
+    body: |
+      The same Auto Loader code runs both ways. Only the trigger changes:
+
+      ```python
+      .trigger(availableNow=True)          # incremental batch: run, then stop
+      .trigger(processingTime="1 minute")  # stream: run every minute, all day
+      ```
+
+      Pick **streaming** when people need the data within minutes. Pick **incremental batch**
+      when once an hour or once a day is enough. Compute then runs only while the job runs,
+      which costs much less than a cluster waiting all day.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Finance reads `bronze.invoices` once a day at 08:00. The load runs as an Auto Loader
+        stream all day on a cluster. How do you cut cost without losing data?
+      hint: The code can stay the same; only one option changes.
+      options:
+        - text: Use availableNow and schedule the job before 08:00
+          correct: true
+          why: The run reads all new files and stops, so compute runs minutes, not all day.
+        - text: Switch to a full reload of every file each day
+          correct: false
+          why: Rereading every file costs more and gains nothing.
+        - text: Keep the stream but delete its checkpoint daily
+          correct: false
+          why: Each restart would reload every file as new.
+
+  - part: learn
+    title: Local files go to a volume first
+    body: |
+      A **volume** is a Unity Catalog object for files, with paths like
+      `/Volumes/<catalog>/<schema>/<volume>/<path>`. A **managed** volume keeps its files in
+      Unity Catalog storage. An **external** volume points at a cloud path you already have,
+      and dropping it leaves the files in place.
+
+      To load a CSV from your laptop, upload it to a volume. In Catalog Explorer that is
+      **New → Add or upload data → Upload files to a volume**; the UI takes files up to 5 GB. Then load it:
+
+      ```sql
+      CREATE TABLE main.sales.targets AS
+      SELECT * FROM read_files(
+        '/Volumes/main/raw/uploads/targets.csv',
+        format => 'csv');
+      ```
+
+      Uploading needs `WRITE VOLUME` on the volume, plus `USE SCHEMA` and `USE CATALOG`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An analyst has `targets_2027.csv` on their laptop and wants it as a table in
+        `main.sales`. What is the first step?
+      hint: Tables read files from storage Unity Catalog governs.
+      options:
+        - text: Upload the file to a volume in Unity Catalog
+          correct: true
+          why: Once it is in a volume, SQL or Python can read it into a table.
+        - text: Email the file to a workspace admin to load
+          correct: false
+          why: Anyone with WRITE VOLUME can upload it themselves.
+        - text: Paste the rows into a notebook cell as text
+          correct: false
+          why: That is error-prone and skips the governed file path.
+
+  - part: see
+    title: Three patterns, three days
+    body: >-
+      Files arrive over three days. Choose a pattern and step through the days to see how many
+      files each one reads and how long its compute runs.
+    visual: dbx-ingestion-patterns
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A fraud team needs card events from a folder in `bronze.events` within two minutes of
+          arrival. Files land all day. Which load do you build?
+        hint: How fresh must the data be?
+        options:
+          - text: An Auto Loader stream with a one-minute trigger
+            correct: true
+            why: A running stream picks up each file within the trigger interval.
+          - text: An availableNow job scheduled once each hour
+            correct: false
+            why: Data could wait up to an hour, far past two minutes.
+          - text: A nightly COPY INTO that loads the whole day
+            correct: false
+            why: The fraud team would see events a day late.
+          - text: A full reload of the folder every two minutes
+            correct: false
+            why: Rereading every file each time gets slower and costlier all day.
+      - level: 4
+        type: single
+        prompt: >-
+          An availableNow job ran at 02:00 and loaded 50 new files. At 02:30 someone reruns it
+          by hand. No files arrived in between. What does the rerun load?
+        hint: What did the 02:00 run leave behind?
+        options:
+          - text: Nothing, as the checkpoint lists all 50 files
+            correct: true
+            why: The checkpoint marks those files as loaded, so none is new.
+          - text: The same 50 files again, giving duplicates
+            correct: false
+            why: That happens only if the checkpoint is lost or changed.
+          - text: Every file in the folder from the first day
+            correct: false
+            why: An incremental load never rereads files it has recorded.
+          - text: It waits until a new file lands, then loads it
+            correct: false
+            why: availableNow reads what is new now and stops, even if that is nothing.
+      - level: 4
+        type: single
+        prompt: >-
+          Two jobs read the same folder into two tables, `bronze.a` and `bronze.b`, with Auto
+          Loader. Both use the same checkpoint path. `bronze.b` gets almost no rows. Why?
+        hint: Each stream needs its own record of what it has read.
+        options:
+          - text: They share one checkpoint, so b skips files a loaded
+            correct: true
+            why: One checkpoint means one list of seen files, shared by both streams.
+          - text: Auto Loader can read a folder for only one table
+            correct: false
+            why: Many streams can read one folder if each has its own checkpoint.
+          - text: Table b needs a SQL warehouse to receive rows
+            correct: false
+            why: The compute type is not the problem; the shared checkpoint is.
+          - text: The second stream waits for the first one to end
+            correct: false
+            why: Streams do not queue on a folder; they read on their own.
+      - level: 5
+        type: single
+        prompt: >-
+          Partners drop files all day. Sales wants hourly numbers and the budget is tight. A
+          teammate proposes an always-on stream. What do you choose, and why?
+        hint: Match freshness to the need, then pay only for that.
+        options:
+          - text: availableNow run each hour; compute only during runs
+            correct: true
+            why: Hourly freshness meets the need, and compute stops after each run.
+          - text: The always-on stream; it is the only safe option
+            correct: false
+            why: A scheduled incremental run is just as safe and costs far less.
+          - text: A nightly full reload, then copy to an hourly table
+            correct: false
+            why: A nightly load cannot give hourly numbers.
+          - text: COPY INTO each minute to keep the data fresh
+            correct: false
+            why: Minute runs pay for freshness that sales does not need.
+
+  - part: recap
+    cards:
+      - title: Patterns
+        items:
+          - 'Full reload: rereads everything; cost grows with history'
+          - 'Incremental batch: new files only, then stops (availableNow, COPY INTO)'
+          - 'Streaming: new files within minutes; compute runs all the time'
+      - title: Remembering files
+        items:
+          - Auto Loader keeps seen files in its checkpoint; one checkpoint per stream
+          - COPY INTO records the files it loaded into the target table
+          - Lose the checkpoint and every file looks new
+      - title: Volumes
+        items:
+          - /Volumes/catalog/schema/volume/path
+          - 'Managed: files in Unity Catalog storage. External: your cloud path'
+          - UI upload up to 5 GB per file; needs WRITE VOLUME

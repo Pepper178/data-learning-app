@@ -1,0 +1,252 @@
+id: dbx2-ingestion/02-copy-into
+title: 'COPY INTO: idempotent loads from cloud storage'
+minutes: 14
+source:
+  id: databricks-docs
+  sections:
+    - Get started using COPY INTO to load data
+    - COPY INTO (SQL reference)
+    - Ingest data from cloud object storage
+steps:
+  - part: learn
+    title: A load you can run twice
+    body: |
+      `COPY INTO` loads files from a folder in cloud storage or a volume into a Delta table:
+
+      ```sql
+      COPY INTO main.bronze.payments
+      FROM '/Volumes/main/raw/payments/'
+      FILEFORMAT = CSV
+      FORMAT_OPTIONS ('header' = 'true')
+      COPY_OPTIONS ('mergeSchema' = 'true');
+      ```
+
+      It records which files it has loaded into the table. Run it again and it skips them,
+      loading only files that are new. That makes it **idempotent**: a retry after a failure,
+      or a second run by mistake, does not duplicate rows.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A COPY INTO job loaded 12 files at 06:00. The scheduler fires it again at 06:05 by
+        mistake; no files arrived. How many rows does the second run add?
+      hint: What does COPY INTO keep about each file?
+      options:
+        - text: None, as all 12 files are already recorded
+          correct: true
+          why: COPY INTO skips files it has already loaded into the table.
+        - text: The rows of all 12 files once more
+          correct: false
+          why: That would need the force option, which turns idempotency off.
+        - text: The rows of the newest of the 12 files
+          correct: false
+          why: The newest file was loaded at 06:00 too, so it is skipped.
+
+  - part: learn
+    title: FORMAT_OPTIONS and COPY_OPTIONS
+    body: |
+      The two option lists do different jobs:
+
+      - **FORMAT_OPTIONS** go to the file reader: `header`, `delimiter`, `multiLine` for JSON
+        that spans lines, and so on.
+      - **COPY_OPTIONS** control the load itself: `mergeSchema` lets new columns into the
+        table, and `force` loads files again even if they were loaded before.
+
+      `FILEFORMAT` names the format: CSV, JSON, AVRO, ORC, PARQUET, TEXT or BINARYFILE. You
+      can also pick files with `FILES = ('a.csv', 'b.csv')` (up to 1,000 names) or
+      `PATTERN = '2026-12-*.csv'`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Partner JSON files hold one record spread over many lines. COPY INTO loads only
+        corrupt rows. Where does the fix go?
+      hint: Is this about reading the file or about the load?
+      options:
+        - text: "FORMAT_OPTIONS ('multiLine' = 'true')"
+          correct: true
+          why: Parsing a file is the reader's job, so it is a format option.
+        - text: "COPY_OPTIONS ('multiLine' = 'true')"
+          correct: false
+          why: Copy options control the load, not how a file is parsed.
+        - text: "COPY_OPTIONS ('force' = 'true')"
+          correct: false
+          why: Force reloads files; it does not change how they are parsed.
+
+  - part: learn
+    title: Starting from an empty table
+    body: |
+      You do not have to write the columns first. Create a table with no columns and let
+      COPY INTO set the schema from the files. `mergeSchema` must be on in **both** option
+      lists:
+
+      ```sql
+      CREATE TABLE IF NOT EXISTS main.bronze.payments;
+
+      COPY INTO main.bronze.payments
+      FROM '/Volumes/main/raw/payments/'
+      FILEFORMAT = CSV
+      FORMAT_OPTIONS ('header' = 'true', 'mergeSchema' = 'true')
+      COPY_OPTIONS ('mergeSchema' = 'true');
+      ```
+
+      Until the first COPY INTO has loaded data, the table cannot take INSERT INTO or MERGE
+      INTO.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You created `bronze.leads` with no columns. A teammate wants to MERGE into it before
+        the first load runs. What happens?
+      hint: The table has no schema yet.
+      options:
+        - text: The MERGE is not supported until COPY INTO loads data
+          correct: true
+          why: A schemaless placeholder table needs a COPY INTO first.
+        - text: The MERGE creates the columns from its source
+          correct: false
+          why: Only COPY INTO with mergeSchema sets the schema of this table.
+        - text: The MERGE runs and adds rows with no columns
+          correct: false
+          why: Rows need columns; the table must get a schema first.
+
+  - part: learn
+    title: Changed files and force
+    body: |
+      COPY INTO decides by file, not by content. If someone fixes `a.csv` and uploads it again
+      under the same name, a normal run **skips it**: that file was already loaded.
+
+      `COPY_OPTIONS ('force' = 'true')` turns the check off and loads every matching file again,
+      so the old rows of `a.csv` stay and the fixed rows are added beside them. To replace bad
+      data, delete or fix the old rows in the table, then load the fixed file once with force
+      and a `FILES` list:
+
+      ```sql
+      DELETE FROM main.bronze.payments WHERE _source_file = 'a.csv';
+      COPY INTO main.bronze.payments FROM '/Volumes/main/raw/payments/'
+      FILEFORMAT = CSV FILES = ('a.csv')
+      FORMAT_OPTIONS ('header' = 'true') COPY_OPTIONS ('force' = 'true');
+      ```
+
+      This example assumes the table keeps a `_source_file` column filled at load time.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A partner re-uploads a corrected `jan.csv` under the same name. The nightly COPY INTO
+        runs as usual. What is in the table next morning?
+      hint: COPY INTO checks file names it has seen.
+      options:
+        - text: The old January rows; the fixed file is skipped
+          correct: true
+          why: The file was loaded once, so a normal run ignores the new upload.
+        - text: The corrected January rows in place of the old ones
+          correct: false
+          why: COPY INTO never replaces rows; at most it appends.
+        - text: Both the old and the corrected January rows
+          correct: false
+          why: That happens only with force; a normal run skips the file.
+
+  - part: see
+    title: Two runs of a COPY INTO job
+    body: >-
+      Run 1 loads two files. Choose what happens before run 2, and whether run 2 sets force,
+      then step through both runs.
+    visual: copy-into-ledger
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A COPY INTO job failed halfway through 40 new files. You rerun it. What does the
+          rerun load?
+        hint: Which files are recorded as loaded?
+        options:
+          - text: Only the files the failed run did not load
+            correct: true
+            why: Loaded files are recorded and skipped; the rest load now.
+          - text: All 40 files, so some rows appear twice
+            correct: false
+            why: Idempotency stops recorded files from loading again.
+          - text: Nothing, since the job is marked as failed
+            correct: false
+            why: A failed run leaves the unloaded files new for the next run.
+          - text: Every file in the folder since the job began
+            correct: false
+            why: Only new files load; older ones were recorded long ago.
+      - level: 4
+        type: single
+        prompt: >-
+          A folder gets 3 million small files a month, and the COPY INTO job spends most of its
+          time listing files. What do the Databricks docs point to?
+        hint: COPY INTO suits thousands of files.
+        options:
+          - text: Auto Loader, built for millions of files
+            correct: true
+            why: The docs suggest Auto Loader for very large numbers of files.
+          - text: COPY INTO with force on to skip the check
+            correct: false
+            why: Force reloads every file and duplicates rows.
+          - text: A full reload of the folder each night
+            correct: false
+            why: Rereading millions of files is slower still.
+          - text: A FILES list naming each file to load
+            correct: false
+            why: A FILES list takes at most 1,000 names.
+      - level: 4
+        type: single
+        prompt: >-
+          New CSV files gain a column `channel`. The COPY INTO job has no copy options set, and
+          the table does not get the column. What do you add?
+        hint: New columns must be allowed into the table.
+        options:
+          - text: "COPY_OPTIONS ('mergeSchema' = 'true')"
+            correct: true
+            why: mergeSchema lets the incoming column evolve the table schema.
+          - text: "FORMAT_OPTIONS ('header' = 'false')"
+            correct: false
+            why: Without a header, column names are lost, not added.
+          - text: "COPY_OPTIONS ('force' = 'true')"
+            correct: false
+            why: Force reloads files; it does not change the schema.
+          - text: "PATTERN = '*channel*.csv' on the job"
+            correct: false
+            why: PATTERN picks file names; it does not add columns.
+      - level: 5
+        type: single
+        prompt: >-
+          A partner sends wrong amounts in `2026-12-15.csv`, then a fixed file with the same
+          name. Finance needs the table right today without duplicates. What do you run?
+        hint: Remove the bad rows, then load the fixed file once.
+        options:
+          - text: Delete that file's rows, then force-load only it
+            correct: true
+            why: The delete removes the bad rows; FILES plus force loads the fix once.
+          - text: Rerun the nightly COPY INTO with no changes
+            correct: false
+            why: The file name was seen, so the fix is skipped.
+          - text: Force-load the whole folder to pick up the fix
+            correct: false
+            why: Every file loads again, duplicating the whole table.
+          - text: RESTORE the table to before the bad file loaded
+            correct: false
+            why: That also undoes every good load since, and still skips the fix.
+
+  - part: recap
+    cards:
+      - title: COPY INTO
+        items:
+          - Loads files from cloud storage or a volume into a Delta table
+          - Records loaded files; reruns skip them (idempotent)
+          - Fits thousands of files; Auto Loader fits millions
+      - title: Options
+        items:
+          - 'FORMAT_OPTIONS: reader settings such as header, multiLine'
+          - 'COPY_OPTIONS: mergeSchema to add columns, force to reload'
+          - FILES (up to 1,000 names) or PATTERN to pick files
+      - title: Gotchas
+        items:
+          - A changed file with a seen name is skipped
+          - force reloads every matching file, so rows repeat
+          - 'Empty placeholder table: mergeSchema in both option lists'

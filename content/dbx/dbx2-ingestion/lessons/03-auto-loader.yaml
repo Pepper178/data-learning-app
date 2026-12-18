@@ -1,0 +1,256 @@
+id: dbx2-ingestion/03-auto-loader
+title: Auto Loader, schema enforcement and evolution
+minutes: 18
+source:
+  id: databricks-docs
+  sections:
+    - What is Auto Loader?
+    - Auto Loader file detection modes
+    - Configure schema inference and evolution in Auto Loader
+    - Configure Auto Loader for production workloads
+steps:
+  - part: learn
+    title: A stream source for files
+    body: |
+      **Auto Loader** is a Structured Streaming source named `cloudFiles`. Point it at a
+      folder, and it loads each new file as it arrives:
+
+      ```python
+      (spark.readStream.format("cloudFiles")
+          .option("cloudFiles.format", "json")
+          .option("cloudFiles.schemaLocation", "/Volumes/main/meta/ckpt/orders")
+          .load("/Volumes/main/raw/orders/")
+          .writeStream
+          .option("checkpointLocation", "/Volumes/main/meta/ckpt/orders")
+          .trigger(availableNow=True)
+          .toTable("main.bronze.orders"))
+      ```
+
+      The **checkpoint** keeps the files already found, in a RocksDB store, so each file is
+      processed exactly once, even after a failure. Each stream needs its own checkpoint. The
+      **schema location** keeps the schema Auto Loader inferred and every change to it; it can
+      be the same folder as the checkpoint.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A teammate asks which format name starts an Auto Loader stream in PySpark. What do you
+        tell them?
+      hint: The source has its own name.
+      options:
+        - text: readStream.format("cloudFiles")
+          correct: true
+          why: cloudFiles is the Auto Loader source; cloudFiles.format sets the file type.
+        - text: readStream.format("autoloader")
+          correct: false
+          why: There is no source with that name; the source is cloudFiles.
+        - text: read.format("cloudStorage")
+          correct: false
+          why: That is not a source name, and a batch read is not a stream.
+
+  - part: learn
+    title: Finding new files
+    body: |
+      Auto Loader finds new files in one of two ways:
+
+      - **Directory listing** (the default): it lists the folder to find new files. It needs
+        no permissions beyond reading the data.
+      - **File notification**: it uses notification and queue services in your cloud account,
+        so it learns about new files without listing the folder.
+
+      Databricks recommends **file notification with file events** for most workloads, as it
+      performs and scales better than listing. File events are turned on for the external
+      location that holds the files; then no extra permissions are needed when the stream is
+      set up. You can switch modes between restarts and still process each file exactly once.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An Auto Loader stream on a folder with millions of files spends most of each run
+        listing the folder. What change do the docs recommend?
+      hint: The other mode does not list the folder.
+      options:
+        - text: Switch to file notification with file events
+          correct: true
+          why: Notifications tell Auto Loader about new files without listing.
+        - text: Delete the checkpoint so listing starts fresh
+          correct: false
+          why: A new checkpoint makes every file look new and duplicates rows.
+        - text: Move the load to COPY INTO for speed
+          correct: false
+          why: COPY INTO suits thousands of files, not millions.
+
+  - part: learn
+    title: Inferred schemas start as strings
+    body: |
+      Without a schema, Auto Loader samples the files (the first 50 GB or 1,000 files) and
+      infers one. For **JSON, CSV and XML** every column comes out as a **string**, even
+      nested fields, so a bad value cannot break the stream. Parquet and Avro keep the types
+      stored in the files.
+
+      Two options change that:
+
+      ```python
+      .option("cloudFiles.inferColumnTypes", "true")     # infer int, double, ...
+      .option("cloudFiles.schemaHints", "amount DECIMAL(12,2), order_ts TIMESTAMP")
+      ```
+
+      **Schema hints** fix the types of the columns you name and leave the rest inferred.
+      Values that do not fit the schema go into the **rescued data column**,
+      `_rescued_data`, as JSON with the source file path, instead of being lost.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Auto Loader loads JSON orders, and `amount` arrives as a string. You want it as
+        DECIMAL(12,2) and every other column inferred. What do you set?
+      hint: Name the one column you care about.
+      options:
+        - text: 'schemaHints with amount DECIMAL(12,2)'
+          correct: true
+          why: Hints fix the named column's type and leave the rest inferred.
+        - text: A full .schema() listing every column by hand
+          correct: false
+          why: That fixes every column and stops new columns from evolving.
+        - text: cloudFiles.format set to decimal for the file
+          correct: false
+          why: The format names the file type, such as json, not a column type.
+
+  - part: learn
+    title: When a new column arrives
+    body: |
+      `cloudFiles.schemaEvolutionMode` decides what happens when a file brings a column the
+      schema does not have:
+
+      - `addNewColumns`, the default when no schema is given: saves the column to the
+        schema, then the stream **fails**; a restart loads it.
+      - `rescue`: the schema stays; the stream keeps running; values go to `_rescued_data`.
+      - `failOnNewColumns`: the stream fails and **stays failed** until you change the
+        schema or remove the file.
+      - `none`, the default when you give a schema: the column is ignored and the stream
+        keeps running.
+
+      With `addNewColumns`, run the stream as a Lakeflow Jobs task with retries, so the restart
+      that picks up the new column happens on its own. Existing column types never change.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A stream with an inferred schema stops with UnknownFieldException after a file adds
+        `coupon`. What do you do?
+      hint: In the default mode, the failure is part of the plan.
+      options:
+        - text: Restart it; the new column is already saved
+          correct: true
+          why: addNewColumns saves coupon to the schema, so the restart loads it.
+        - text: Drop the table and load all files from scratch
+          correct: false
+          why: A restart is enough; the schema location already has coupon.
+        - text: Delete the file that added the coupon column
+          correct: false
+          why: That loses data; in this mode a restart handles it.
+
+  - part: see
+    title: A new column, four modes
+    body: >-
+      File 1 has two columns; file 2 adds coupon. Choose a schema evolution mode and step
+      through to see what happens to the stream and to coupon.
+    visual: auto-loader-schema
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A partner's files must never change the bronze schema, but no field may be lost and
+          the stream must not stop. Which mode fits?
+        hint: Keep the schema, keep the values, keep running.
+        options:
+          - text: rescue, so new fields land in _rescued_data
+            correct: true
+            why: The schema stays fixed, values are kept and the stream runs.
+          - text: addNewColumns, so new fields become columns
+            correct: false
+            why: That changes the schema and stops the stream once.
+          - text: failOnNewColumns, so nothing slips through
+            correct: false
+            why: The stream stops until someone acts, which breaks the rule.
+          - text: none with a schema, so new fields are skipped
+            correct: false
+            why: The new fields are dropped, so data is lost.
+      - level: 3
+        type: single
+        prompt: >-
+          A CSV feed sometimes sends `amount` as "12,50" instead of 12.50. The schema hints say
+          amount is DECIMAL. Where do those bad values go?
+        hint: Values that do not fit the schema are kept somewhere.
+        options:
+          - text: Into _rescued_data, with the source file path
+            correct: true
+            why: The rescued data column keeps values that do not match the schema.
+          - text: They stop the stream until the file is removed
+            correct: false
+            why: A type mismatch is rescued; it does not stop the stream.
+          - text: They are cast to 12 and the cents are dropped
+            correct: false
+            why: Auto Loader does not guess; it keeps the raw value aside.
+          - text: They load as NULL with no record of the value
+            correct: false
+            why: The raw value is kept in the rescued data column.
+      - level: 4
+        type: single
+        prompt: >-
+          An Auto Loader job with an inferred schema fails every few weeks with
+          UnknownFieldException, and someone restarts it by hand next morning. How do you stop
+          the late data?
+        hint: The failure is expected; the restart should be too.
+        options:
+          - text: Run it as a job task with retries on failure
+            correct: true
+            why: The retry restarts the stream, which then loads the new column.
+          - text: Switch to failOnNewColumns for clearer errors
+            correct: false
+            why: That stream would stay down until a person fixes the schema.
+          - text: Turn off the checkpoint so restarts are clean
+            correct: false
+            why: Without a checkpoint, every file would load again.
+          - text: Add every possible future column to schemaHints
+            correct: false
+            why: You cannot know future columns; retries handle them.
+      - level: 5
+        type: single
+        prompt: >-
+          Bronze must keep raw data safely; silver needs typed columns. Partners add fields
+          often. A teammate wants a strict hand-written schema at bronze. What do you propose?
+        hint: Let bronze take what comes; enforce types later.
+        options:
+          - text: Inferred bronze, addNewColumns; types in silver
+            correct: true
+            why: Bronze keeps every field as it evolves; silver enforces the types.
+          - text: A strict hand-written bronze schema, mode none
+            correct: false
+            why: New partner fields would be silently dropped at bronze.
+          - text: failOnNewColumns at bronze to review each change
+            correct: false
+            why: Every new field would halt ingestion until someone acts.
+          - text: Skip bronze and write partner files to silver
+            correct: false
+            why: Without a raw layer there is nothing to rebuild silver from.
+
+  - part: recap
+    cards:
+      - title: Auto Loader
+        items:
+          - 'Source cloudFiles; cloudFiles.format sets the file type'
+          - Checkpoint (RocksDB) keeps found files; exactly once; one per stream
+          - schemaLocation keeps the inferred schema and its changes
+      - title: File detection
+        items:
+          - 'Directory listing: default, lists the folder'
+          - 'File notification with file events: recommended, scales better'
+      - title: Schema
+        items:
+          - JSON, CSV and XML infer as strings unless inferColumnTypes is true
+          - schemaHints fix the types of named columns
+          - '_rescued_data keeps values that do not fit, with the file path'
+          - 'Modes: addNewColumns (default), rescue, failOnNewColumns, none'
