@@ -313,6 +313,26 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByRole('radio', { name: 'DROP ROW', exact: true })).toBeChecked()
     await expect(figure.locator('.readout__value', { hasText: '4' })).toBeVisible()
   },
+  'lakeflow-job-dag': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'All goes well', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(
+      figure.getByRole('radio', { name: 'ingest fails once', exact: true }),
+    ).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: '6 of 6' })).toBeVisible()
+    await focusByTab(page, figure.getByRole('button', { name: 'Retry ingest once' }))
+    await page.keyboard.press('Space')
+    await expect(figure.locator('.readout__value', { hasText: 'none' })).toBeVisible()
+  },
+  'job-trigger-timeline': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Daily at 06:00', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Hourly', exact: true })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: '24' })).toBeVisible()
+    await focusByTab(page, figure.getByRole('button', { name: 'Batch is late today' }))
+    await page.keyboard.press('Space')
+    await expect(figure.locator('.readout__value', { hasText: '20 min' })).toBeVisible()
+  },
 }
 
 const ids = Object.keys(flows)

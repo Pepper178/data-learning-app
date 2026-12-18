@@ -354,6 +354,16 @@ export const registry = {
     description:
       'Six payments flow into a silver streaming table with the expectation amount > 0; p2 is -5 and p4 is NULL, so both fail. With no ON VIOLATION clause all six are written and the failures are counted. With DROP ROW the two bad rows are removed before writing and the drop count is recorded. With FAIL UPDATE the update stops and rolls back, so nothing is written. The SQL constraint is shown.',
   },
+  'lakeflow-job-dag': {
+    title: 'A Lakeflow job run, task by task',
+    description:
+      'A six-task job: ingest (pipeline task), count (notebook that sets task value n), has_rows (If/else n > 0), per_region (For each over eu, us, apac on the true branch), refresh_dash (dashboard task) and alert_on_fail (Run if At least one failed, after ingest and refresh_dash). When all goes well, alert_on_fail is excluded. If ingest fails with no retry, the four tasks after it are Upstream failed, alert_on_fail runs, and a repair re-runs ingest and everything after it; with one retry, ingest succeeds on the second attempt. With no new rows, has_rows is false, per_region and refresh_dash are excluded and nothing fails. If the dashboard fails, a repair re-runs only refresh_dash and alert_on_fail. The task settings are shown as YAML.',
+  },
+  'job-trigger-timeline': {
+    title: 'One day of runs under each trigger',
+    description:
+      'A daily batch lands at 05:20 UTC, or 07:40 when late, either as files in a volume or as a commit to a table. A daily 06:00 schedule runs once: on time it processes the batch 40 minutes after arrival; when late it runs on missing data and the batch waits 22 h 20 min for tomorrow. An hourly schedule runs 24 times, 23 of them finding nothing, and the batch waits under an hour. File arrival and table update start one run minutes after the data lands, but only when they watch the right kind of source; otherwise the job never runs. A continuous job keeps one run active all day and pays while idle. The trigger setting is shown as YAML.',
+  },
   'cicd-pipeline-gates': {
     title: 'A change through CI gates to production',
     description:
