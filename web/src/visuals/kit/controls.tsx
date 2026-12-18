@@ -146,7 +146,11 @@ export function Readout({
 }) {
   return (
     <div className={`readout readout--${tone}`}>
-      <span className="readout__value">{value}</span>
+      {/* Tabular figures keep changing numbers steady, but they also widen commas, so
+          text values such as "works, not ideal" use normal spacing. */}
+      <span className={`readout__value${/\d/.test(value) ? ' readout__value--num' : ''}`}>
+        {value}
+      </span>
       <span className="readout__label">{label}</span>
     </div>
   )
