@@ -1062,6 +1062,11 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.readout__value--text {
+  font-size: 16px;
+  overflow-wrap: break-word;
+}
+
 .readout__label {
   color: var(--soft);
   font-size: 13px;

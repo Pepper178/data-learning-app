@@ -1,3 +1,4 @@
+import { Readout } from './kit/controls'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test } from 'vitest'
@@ -60,6 +61,20 @@ import CopyIntoLedger from './copy-into-ledger'
 import AutoLoaderSchema from './auto-loader-schema'
 import DbxConnectorChooser from './dbx-connector-chooser'
 import JdbcParallelRead from './jdbc-parallel-read'
+import MedallionCleaning from './medallion-cleaning'
+import JoinResultExplorer from './join-result-explorer'
+import ExplodeArrays from './explode-arrays'
+import DedupeWindow from './dedupe-window'
+import SparkTuningKnobs from './spark-tuning-knobs'
+import GoldObjectChooser from './gold-object-chooser'
+import ExpectationsFlow from './expectations-flow'
+import { code as medallionCode } from './models/medallion-cleaning'
+import { code as joinCode } from './models/join-result-explorer'
+import { code as explodeCode } from './models/explode-arrays'
+import { code as dedupeCode } from './models/dedupe-window'
+import { code as tuningCode } from './models/spark-tuning-knobs'
+import { code as goldCode } from './models/gold-object-chooser'
+import { code as expectationsCode } from './models/expectations-flow'
 import DbxPlatformPlanes from './dbx-platform-planes'
 import DeltaLogVersions from './delta-log-versions'
 import GitopsReconcileLoop from './gitops-reconcile-loop'
@@ -132,6 +147,13 @@ const real = [
   ['auto-loader-schema', AutoLoaderSchema],
   ['dbx-connector-chooser', DbxConnectorChooser],
   ['jdbc-parallel-read', JdbcParallelRead],
+  ['medallion-cleaning', MedallionCleaning],
+  ['join-result-explorer', JoinResultExplorer],
+  ['explode-arrays', ExplodeArrays],
+  ['dedupe-window', DedupeWindow],
+  ['spark-tuning-knobs', SparkTuningKnobs],
+  ['gold-object-chooser', GoldObjectChooser],
+  ['expectations-flow', ExpectationsFlow],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -933,4 +955,128 @@ test('jdbc-parallel-read: bounds set the ranges but never drop rows', async () =
   await user.click(screen.getByRole('radio', { name: 'upperBound 100,000' }))
   expect(screen.getByText('100%', { selector: '.readout__value' })).toBeInTheDocument()
   expect(screen.getByText('93%', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('medallion-cleaning: drop leaves 3 clean rows; keep leaves 5 with 2 NULL amounts', async () => {
+  const user = userEvent.setup()
+  render(<MedallionCleaning />)
+  await fwd(user, 4)()
+  expect(screen.getByText('3', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Keep with NULL' }))
+  await fwd(user, 4)()
+  expect(screen.getByText('5', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('join-result-explorer: inner 3, left 4, two keys 2, cross 12', async () => {
+  const user = userEvent.setup()
+  render(<JoinResultExplorer />)
+  const rows = () => screen.getAllByText(/./, { selector: '.readout__value' })[0]
+  expect(rows()).toHaveTextContent('3')
+  await user.click(screen.getByRole('button', { name: 'Also match on country' }))
+  expect(rows()).toHaveTextContent('2')
+  await user.click(screen.getByRole('radio', { name: 'left' }))
+  expect(rows()).toHaveTextContent('4')
+  await user.click(screen.getByRole('radio', { name: 'cross' }))
+  expect(rows()).toHaveTextContent('12')
+  await user.click(screen.getByRole('button', { name: 'Broadcast customers' }))
+  expect(rows()).toHaveTextContent('12')
+})
+
+test('explode-arrays: explode loses the order with no tags; explode_outer keeps it', async () => {
+  const user = userEvent.setup()
+  render(<ExplodeArrays />)
+  await fwd(user, 3)()
+  expect(screen.getByText('2 of 3', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'explode_outer' }))
+  await fwd(user, 3)()
+  expect(screen.getByText('3 of 3', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('dedupe-window: only the window keeps the latest row on purpose', async () => {
+  const user = userEvent.setup()
+  render(<DedupeWindow />)
+  expect(screen.getByText('new and paid', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'dropDuplicates(["order_id"])' }))
+  expect(screen.getByText('any one row', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'row_number() window' }))
+  expect(screen.getByText('paid (latest)', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('spark-tuning-knobs: a higher threshold broadcasts; 8 partitions spill', async () => {
+  const user = userEvent.setup()
+  render(<SparkTuningKnobs />)
+  expect(screen.getByText('sort-merge join', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: '32 MB' }))
+  expect(
+    screen.getByText('broadcast hash join', { selector: '.readout__value' }),
+  ).toBeInTheDocument()
+  expect(screen.getByText('4 GB', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: '-1 (off)' }))
+  await user.click(screen.getByRole('radio', { name: '8' }))
+  expect(screen.getByText('5632 MB', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: '8000' }))
+  expect(screen.getByText('64 MB', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Adaptive Query Execution' }))
+  expect(screen.getByText('6 MB', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('gold-object-chooser: MV for the dashboard, view for live, streaming table for the feed', async () => {
+  const user = userEvent.setup()
+  render(<GoldObjectChooser />)
+  expect(screen.getByText('works, not ideal', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Materialized view' }))
+  expect(screen.getByText('good fit', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Live slice for analysts' }))
+  await user.click(screen.getByRole('radio', { name: 'View' }))
+  expect(screen.getByText('good fit', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Hourly event feed' }))
+  await user.click(screen.getByRole('radio', { name: 'Streaming table' }))
+  expect(screen.getByText('good fit', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('expectations-flow: warn writes 6, drop writes 4, fail writes nothing', async () => {
+  const user = userEvent.setup()
+  render(<ExpectationsFlow />)
+  expect(screen.getByText('6', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'DROP ROW' }))
+  expect(screen.getByText('4', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'FAIL UPDATE' }))
+  expect(screen.getByText('failed', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+// At 360 px a code panel shows about 34 monospace columns after its marker and padding.
+test('DBX3 code samples fit a 360 px code panel (34 columns)', () => {
+  const samples: string[][] = [
+    medallionCode('drop'),
+    medallionCode('keep'),
+    joinCode({ type: 'inner', twoKeys: true, broadcast: true }),
+    joinCode({ type: 'left', twoKeys: false, broadcast: false }),
+    joinCode({ type: 'cross', twoKeys: false, broadcast: true }),
+    explodeCode('explode'),
+    explodeCode('explode_outer'),
+    dedupeCode('window'),
+    dedupeCode('dropDuplicates'),
+    dedupeCode('distinct'),
+    tuningCode({ threshold: '-1', partitions: 200, aqe: false }),
+    tuningCode({ threshold: '10MB', partitions: 8000, aqe: true }),
+    ...(['view', 'mv', 'st', 'table'] as const).map((o) => goldCode(o)),
+    ...(['warn', 'drop', 'fail'] as const).map((a) => expectationsCode(a)),
+  ]
+  expect(samples.flat().filter((line) => line.length > 34)).toEqual([])
+})
+
+test('readouts size numbers and words differently', () => {
+  render(
+    <>
+      <Readout value="225 MB" label="a" />
+      <Readout value="12 min 0 s" label="b" />
+      <Readout value="2 of 3" label="c" />
+      <Readout value="succeeded" label="d" />
+      <Readout value="2 rows failed, kept" label="e" />
+    </>,
+  )
+  for (const v of ['225 MB', '12 min 0 s', '2 of 3'])
+    expect(screen.getByText(v)).toHaveClass('readout__value--num')
+  for (const v of ['succeeded', '2 rows failed, kept'])
+    expect(screen.getByText(v)).toHaveClass('readout__value--text')
 })
