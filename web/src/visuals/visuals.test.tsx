@@ -55,6 +55,11 @@ import DockerStorageLifecycle from './docker-storage-lifecycle'
 import DockerHardening from './docker-hardening'
 import CicdPipelineGates from './cicd-pipeline-gates'
 import DbxComputeChooser from './dbx-compute-chooser'
+import DbxIngestionPatterns from './dbx-ingestion-patterns'
+import CopyIntoLedger from './copy-into-ledger'
+import AutoLoaderSchema from './auto-loader-schema'
+import DbxConnectorChooser from './dbx-connector-chooser'
+import JdbcParallelRead from './jdbc-parallel-read'
 import DbxPlatformPlanes from './dbx-platform-planes'
 import DeltaLogVersions from './delta-log-versions'
 import GitopsReconcileLoop from './gitops-reconcile-loop'
@@ -122,6 +127,11 @@ const real = [
   ['dbx-platform-planes', DbxPlatformPlanes],
   ['delta-log-versions', DeltaLogVersions],
   ['dbx-compute-chooser', DbxComputeChooser],
+  ['dbx-ingestion-patterns', DbxIngestionPatterns],
+  ['copy-into-ledger', CopyIntoLedger],
+  ['auto-loader-schema', AutoLoaderSchema],
+  ['dbx-connector-chooser', DbxConnectorChooser],
+  ['jdbc-parallel-read', JdbcParallelRead],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -845,4 +855,82 @@ test('dbx-compute-chooser: jobs compute fits the nightly job; RDD code fails on 
   await user.click(screen.getByRole('radio', { name: 'Serverless SQL warehouse' }))
   await toEnd()
   expect(screen.getByText('good fit', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+const fwd = (user: ReturnType<typeof userEvent.setup>, times: number) => async () => {
+  for (let i = 0; i < times; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
+}
+
+test('dbx-ingestion-patterns: a full reload rereads files; incremental reads each once', async () => {
+  const user = userEvent.setup()
+  render(<DbxIngestionPatterns />)
+  await fwd(user, 2)()
+  expect(screen.getByText('14', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Incremental batch' }))
+  await fwd(user, 2)()
+  expect(screen.getByText('6', { selector: '.readout__value' })).toBeInTheDocument()
+  expect(screen.getByText('once a day', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Continuous stream' }))
+  await fwd(user, 2)()
+  expect(screen.getByText('runs all day', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('copy-into-ledger: reruns skip loaded files, even changed ones, unless force is set', async () => {
+  const user = userEvent.setup()
+  render(<CopyIntoLedger />)
+  await fwd(user, 1)()
+  expect(screen.getByText('200', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'c.csv lands, then the job runs' }))
+  await fwd(user, 1)()
+  expect(screen.getByText('300', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'a.csv is fixed and re-uploaded' }))
+  await fwd(user, 1)()
+  expect(screen.getByText('200', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'force = true on run 2' }))
+  await fwd(user, 1)()
+  expect(screen.getByText('400', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('auto-loader-schema: each mode handles the new coupon column its own way', async () => {
+  const user = userEvent.setup()
+  render(<AutoLoaderSchema />)
+  const cases = [
+    ['addNewColumns', 'a new column'],
+    ['rescue', '_rescued_data'],
+    ['failOnNewColumns', 'not loaded'],
+    ['none (schema given)', 'dropped'],
+  ] as const
+  for (const [mode, where] of cases) {
+    await user.click(screen.getByRole('radio', { name: mode }))
+    await fwd(user, 2)()
+    expect(screen.getByText(where, { selector: '.readout__value' })).toBeInTheDocument()
+  }
+})
+
+test('dbx-connector-chooser: managed connector for SQL Server, Auto Loader for many files', async () => {
+  const user = userEvent.setup()
+  render(<DbxConnectorChooser />)
+  await fwd(user, 2)()
+  expect(screen.getByText('works, not ideal', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Managed connector' }))
+  await fwd(user, 2)()
+  expect(screen.getByText('good fit', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Files in cloud storage' }))
+  await fwd(user, 2)()
+  expect(screen.getByText('does not fit', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Auto Loader' }))
+  await fwd(user, 2)()
+  expect(screen.getByText('good fit', { selector: '.readout__value' })).toBeInTheDocument()
+})
+
+test('jdbc-parallel-read: bounds set the ranges but never drop rows', async () => {
+  const user = userEvent.setup()
+  render(<JdbcParallelRead />)
+  expect(screen.getByText('1', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Partition on order_id' }))
+  expect(screen.getByText('4', { selector: '.readout__value' })).toBeInTheDocument()
+  expect(screen.getByText('25%', { selector: '.readout__value' })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'upperBound 100,000' }))
+  expect(screen.getByText('100%', { selector: '.readout__value' })).toBeInTheDocument()
+  expect(screen.getByText('93%', { selector: '.readout__value' })).toBeInTheDocument()
 })

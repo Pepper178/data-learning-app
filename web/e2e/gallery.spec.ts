@@ -236,6 +236,37 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
     await expect(figure.locator('.readout__value', { hasText: 'works, not ideal' })).toBeVisible()
   },
+  'dbx-ingestion-patterns': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Full batch reload' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Incremental batch' })).toBeChecked()
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: 'once a day' })).toBeVisible()
+  },
+  'copy-into-ledger': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: '200' })).toBeVisible()
+  },
+  'auto-loader-schema': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'addNewColumns' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'rescue' })).toBeChecked()
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: '_rescued_data' })).toBeVisible()
+  },
+  'dbx-connector-chooser': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: 'works, not ideal' })).toBeVisible()
+  },
+  'jdbc-parallel-read': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Partition on order_id' }))
+    await page.keyboard.press('Space')
+    await expect(figure.locator('.readout__value', { hasText: '25%' })).toBeVisible()
+  },
 }
 
 const ids = Object.keys(flows)

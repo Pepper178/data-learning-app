@@ -294,6 +294,31 @@ export const registry = {
     description:
       'Choose a workload (a nightly PySpark job, 30 analysts running ad hoc SQL, or a nightly job that uses the RDD API) and a compute type (serverless SQL warehouse, serverless notebooks and jobs, classic all-purpose or classic jobs compute). Step through four checks: does it run the code, does it start fast enough, does it serve the users, does it stop when not needed. A SQL warehouse runs SQL only, serverless fails on the RDD API, jobs compute ends with its run, and all-purpose compute waits for its idle timeout. The verdict is good fit, works but not ideal, or does not fit.',
   },
+  'dbx-ingestion-patterns': {
+    title: 'Full reload, incremental batch or stream',
+    description:
+      'Files land in a folder over three days: 3, then 2, then 1. Choose a full batch reload, an incremental batch (Auto Loader with an availableNow trigger) or a continuous stream, and step through the days. The full reload rereads every file each day, 14 reads in all; the incremental batch and the stream read each file once, 6 reads. The incremental batch shows new data once a day and uses compute only while it runs; the stream shows it within about a minute but keeps compute running all day. The PySpark for each pattern is shown.',
+  },
+  'copy-into-ledger': {
+    title: 'COPY INTO loads each file once',
+    description:
+      'Run 1 of a COPY INTO job loads a.csv and b.csv, 200 rows, and records both files. Before run 2 choose what happens: a plain rerun, a new file c.csv, or a fixed a.csv uploaded again, and choose whether run 2 sets force = true. Without force, run 2 skips the files it already loaded, even the changed one, and loads only c.csv when it is new. With force it loads every file again, so rows are loaded twice. The SQL of the job is shown.',
+  },
+  'auto-loader-schema': {
+    title: 'Auto Loader meets a new column',
+    description:
+      'An Auto Loader stream reads file 1 with order_id and amount, then file 2, which adds a coupon column. Choose the schema evolution mode. addNewColumns saves coupon to the schema and stops the stream; the retry loads file 2 with a new coupon column. rescue keeps the schema and puts coupon in _rescued_data without stopping. failOnNewColumns stops the stream and keeps failing until someone changes the schema or removes the file. none, with a schema you give, ignores coupon. The stream code with the mode is shown.',
+  },
+  'dbx-connector-chooser': {
+    title: 'Which ingestion method for which source',
+    description:
+      'Choose a source (Salesforce, a SQL Server database, or millions of JSON files in cloud storage) and a method (a Lakeflow Connect managed connector, Auto Loader, COPY INTO or a Spark JDBC read). Step through three checks: does it read this source, does it pick up only changes, does it fit the volume and upkeep. Managed connectors fit Salesforce and SQL Server, Auto Loader fits millions of files, COPY INTO works but suits thousands of files, and a JDBC read works on the database but rereads the table and leaves the upkeep to you. The verdict is good fit, works but not ideal, or does not fit.',
+  },
+  'jdbc-parallel-read': {
+    title: 'A JDBC read, split into parallel queries',
+    description:
+      'A table has order_id from 1 to 1,000,000. Without a partition column, Spark reads it in one query over one connection. Turn on partitioning by order_id and choose 4 or 8 partitions and an upperBound of 1,000,000 or 100,000. Spark sends one query per range. The bounds only set the size of each range: with upperBound 100,000 the last query takes every order_id above it, so it reads over 90% of the rows, but all 1,000,000 rows are still read. The PySpark options are shown.',
+  },
   'cicd-pipeline-gates': {
     title: 'A change through CI gates to production',
     description:
