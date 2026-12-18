@@ -34,8 +34,11 @@ def test_upgrade_downgrade_upgrade(empty_db: Engine) -> None:
     migrate(empty_db)
     expected = set(Base.metadata.tables)
     assert tables(empty_db) == expected
-    # One step down removes only the newest migration's tables; base removes all.
+    # 0003 only widens a check constraint: one step down keeps every table.
     migrate(empty_db, "-1", down=True)
+    assert tables(empty_db) == expected
+    # Down to 0001 removes the final-test tables; base removes all.
+    migrate(empty_db, "0001", down=True)
     assert tables(empty_db) == expected - {"final_attempts", "final_answers"}
     migrate(empty_db, "base", down=True)
     assert tables(empty_db) == set()

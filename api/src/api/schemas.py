@@ -84,7 +84,7 @@ class FinalAnswerModel(ApiModel):
 class FinalAttemptModel(ApiModel):
     """One final-test attempt; the browser keeps the same shape (state.ts)."""
 
-    syllabus: Literal["de", "ops"]
+    syllabus: Literal["de", "ops", "dbx"]
     started_at: AwareDatetime
     updated_at: AwareDatetime
     submitted_at: AwareDatetime | None = None
