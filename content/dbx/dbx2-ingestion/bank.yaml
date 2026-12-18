@@ -3,17 +3,17 @@ questions:
     level: 1
     type: single
     prompt: >-
-      A file sits in the volume `landing` of schema `raw` in catalog `main`. Which path does a
+      The file `a.csv` sits in the volume `drop` of schema `raw` in catalog `main`. Which path does a
       notebook use to read it?
     hint: Volume paths have a fixed shape.
     options:
-      - text: /Volumes/main/raw/landing/file.csv
+      - text: /Volumes/main/raw/drop/a.csv
         correct: true
         why: Volume paths read /Volumes/catalog/schema/volume/path.
-      - text: /Volumes/landing/raw/main/file.csv
+      - text: /Volumes/drop/raw/main/a.csv
         correct: false
         why: The catalog comes first, then the schema, then the volume.
-      - text: /Workspace/main/raw/landing/file.csv
+      - text: /Workspace/main/raw/drop/a.csv
         correct: false
         why: /Workspace holds notebooks and files of the workspace, not volumes.
 
