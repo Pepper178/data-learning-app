@@ -1,0 +1,39 @@
+cards:
+  - title: Patterns
+    items:
+      - 'Full reload: rereads every file; cost grows with history'
+      - 'Incremental batch: new files only, then stop (`availableNow`, COPY INTO)'
+      - 'Streaming: new files within minutes; compute always on'
+      - 'Local files: upload to a volume (UI up to 5 GB), then `read_files` or COPY INTO'
+  - title: COPY INTO
+    items:
+      - "`COPY INTO t FROM '/Volumes/...' FILEFORMAT = CSV`"
+      - Skips files already loaded, even if changed; thousands of files
+      - 'FORMAT_OPTIONS: reader (header, multiLine). COPY_OPTIONS: mergeSchema, force'
+      - 'Empty placeholder table: mergeSchema in both option lists'
+  - title: Auto Loader
+    items:
+      - '`readStream.format("cloudFiles")` + `cloudFiles.format`'
+      - Checkpoint keeps found files (exactly once); one per stream
+      - 'Directory listing (default) or file notification with file events (recommended)'
+      - JSON, CSV, XML infer as strings; `inferColumnTypes`, `schemaHints`
+      - '`_rescued_data`: values that do not fit, with the file path'
+      - 'Modes: addNewColumns (fail, restart picks up), rescue, failOnNewColumns, none'
+  - title: Lakeflow Connect
+    items:
+      - 'Managed: databases, SaaS apps, some file sources; Databricks runs it'
+      - Ingestion pipeline on serverless writes streaming tables
+      - 'Databases: gateway on classic compute (always on) + staging volume'
+      - SQL Server needs change tracking or CDC; SCD type 2 for history
+      - 'Federation: query in place via a foreign catalog, read-only'
+  - title: JDBC and REST
+    items:
+      - 'Credentials: `dbutils.secrets.get(scope, key)`'
+      - partitionColumn + lowerBound + upperBound + numPartitions; bounds never filter
+      - numPartitions caps connections to the database
+      - 'REST: land raw JSON in a volume, then load; run as Lakeflow Jobs tasks'
+  - title: Nested JSON
+    items:
+      - '`raw:a.b::INT` reads a JSON string path and casts'
+      - '`from_json(raw, schema)` gives structs; `explode` / `explode_outer` for arrays'
+      - 'VARIANT (15.4 LTS+): `parse_json`, then `v:a.b`'

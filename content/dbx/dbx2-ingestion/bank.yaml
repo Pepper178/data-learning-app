@@ -1,0 +1,537 @@
+questions:
+  - id: dbx2-volume-path
+    level: 1
+    type: single
+    prompt: >-
+      A file sits in the volume `landing` of schema `raw` in catalog `main`. Which path does a
+      notebook use to read it?
+    hint: Volume paths have a fixed shape.
+    options:
+      - text: /Volumes/main/raw/landing/file.csv
+        correct: true
+        why: Volume paths read /Volumes/catalog/schema/volume/path.
+      - text: /Volumes/landing/raw/main/file.csv
+        correct: false
+        why: The catalog comes first, then the schema, then the volume.
+      - text: /Workspace/main/raw/landing/file.csv
+        correct: false
+        why: /Workspace holds notebooks and files of the workspace, not volumes.
+
+  - id: dbx2-copy-into-target
+    level: 1
+    type: single
+    prompt: >-
+      A new hire asks what kind of table COPY INTO writes into. What do you tell them?
+    hint: Databricks loads into one table format.
+    options:
+      - text: A Delta table, new or existing
+        correct: true
+        why: COPY INTO loads files into a Delta table.
+      - text: Only an external CSV table
+        correct: false
+        why: The target is Delta; CSV is a possible input format.
+      - text: A temporary view for the session
+        correct: false
+        why: Views hold no data; COPY INTO writes rows to a table.
+
+  - id: dbx2-checkpoint-purpose
+    level: 1
+    type: single
+    prompt: >-
+      Why does an Auto Loader stream need a checkpoint location?
+    hint: What would a restart forget without it?
+    options:
+      - text: To record files it has processed
+        correct: true
+        why: The checkpoint lets restarts skip files already loaded.
+      - text: To cache rows for faster queries
+        correct: false
+        why: Queries read the table; the checkpoint tracks progress.
+      - text: To store the cluster's settings
+        correct: false
+        why: Cluster settings live with the compute, not the checkpoint.
+
+  - id: dbx2-availablenow-meaning
+    level: 2
+    type: single
+    prompt: >-
+      A job uses Auto Loader with `.trigger(availableNow=True)`. A file lands while the run is
+      going. When is it loaded?
+    hint: availableNow reads what was there when it started.
+    options:
+      - text: On the next run of the job, not this one
+        correct: true
+        why: availableNow processes files present at start, then stops.
+      - text: In the same run, before the job stops
+        correct: false
+        why: Files that land after the start wait for the next trigger.
+      - text: Never, unless force is set on the job
+        correct: false
+        why: It is a new file, so the next run picks it up.
+
+  - id: dbx2-force-duplicates
+    level: 2
+    type: single
+    prompt: >-
+      To "make sure everything is in", someone adds `'force' = 'true'` to a daily COPY INTO
+      job and leaves it. What happens over the next week?
+    hint: Force turns off one guarantee.
+    options:
+      - text: Every run reloads all files, duplicating rows
+        correct: true
+        why: Force loads every matching file each run, already loaded or not.
+      - text: Runs load only new files, but slower
+        correct: false
+        why: Force ignores the record of loaded files.
+      - text: The first run reloads; later runs skip
+        correct: false
+        why: Force applies on every run while it is set.
+
+  - id: dbx2-schemahints-scope
+    level: 2
+    type: single
+    prompt: >-
+      An Auto Loader stream reads CSV with schemaHints "price DOUBLE" and no other type
+      options. What type do the other columns get?
+    hint: Hints only touch the named columns.
+    options:
+      - text: STRING, as CSV infers strings by default
+        correct: true
+        why: Without inferColumnTypes, unnamed CSV columns stay strings.
+      - text: DOUBLE, the same as the hinted column
+        correct: false
+        why: Hints apply only to the columns they name.
+      - text: Whatever types the first file suggests
+        correct: false
+        why: That needs inferColumnTypes set to true.
+
+  - id: dbx2-file-events-setup
+    level: 2
+    type: single
+    prompt: >-
+      You want Auto Loader to use file notification with file events. Where are file events
+      turned on?
+    hint: File events belong to the storage Unity Catalog knows about.
+    options:
+      - text: On the external location holding the files
+        correct: true
+        why: File events are enabled on the external location.
+      - text: In the notebook's Spark config at start
+        correct: false
+        why: They are a property of the location, not of one session.
+      - text: On the target Delta table's properties
+        correct: false
+        why: The target table has nothing to do with finding new files.
+
+  - id: dbx2-managed-vs-external-volume
+    level: 2
+    type: single
+    prompt: >-
+      A team drops the volume `raw.partner_drop`, which points at an existing S3 path. What
+      happens to the files?
+    hint: Which kind of volume points at your own path?
+    options:
+      - text: They stay, since it is an external volume
+        correct: true
+        why: Dropping an external volume removes only the Unity Catalog object.
+      - text: They are deleted at once with the volume
+        correct: false
+        why: Only managed volumes have their files cleaned up by Unity Catalog.
+      - text: They move into managed storage for 7 days
+        correct: false
+        why: Nothing moves; the files stay at the S3 path.
+
+  - id: dbx2-colon-cast
+    level: 2
+    type: single
+    prompt: >-
+      `SELECT raw:price FROM bronze.items` returns "19.99" and a SUM fails. How do you get a
+      number?
+    hint: Colon paths return strings.
+    options:
+      - text: 'Write raw:price::DECIMAL(10,2)'
+        correct: true
+        why: The double-colon cast turns the extracted string into a number.
+      - text: 'Write raw.price instead of raw:price'
+        correct: false
+        why: Dots do not read inside a JSON string column.
+      - text: "Write raw:['price'] to get the type"
+        correct: false
+        why: Brackets change case matching, not the type.
+
+  - id: dbx2-two-streams-one-folder
+    level: 3
+    type: single
+    prompt: >-
+      Two Auto Loader streams read the same folder into `bronze.a` and `bronze.b`. What must
+      differ between them?
+    hint: Each stream tracks its own progress.
+    options:
+      - text: Their checkpoint locations
+        correct: true
+        why: Each stream needs its own checkpoint to track its own files.
+      - text: The file format of the folder
+        correct: false
+        why: Both read the same files, so the format is the same.
+      - text: The cluster each one runs on
+        correct: false
+        why: Streams can share compute; the checkpoint must not be shared.
+      - text: The schema evolution mode
+        correct: false
+        why: Modes may match; the checkpoints must not.
+
+  - id: dbx2-rescued-case
+    level: 3
+    type: single
+    prompt: >-
+      Some partner files spell a field `Amount`, others `amount`. Auto Loader inferred
+      `amount`. Where do the `Amount` values go?
+    hint: Case mismatches are one of the rescued cases.
+    options:
+      - text: Into _rescued_data with the file path
+        correct: true
+        why: Values with a case mismatch are kept in the rescued data column.
+      - text: Into amount, since case is ignored there
+        correct: false
+        why: Auto Loader rescues case mismatches instead of merging them.
+      - text: Into a new, second column named Amount
+        correct: false
+        why: A case variant does not create a second column.
+      - text: Nowhere, as those rows are dropped
+        correct: false
+        why: Rows load; the odd value is rescued.
+
+  - id: dbx2-copy-into-subset
+    level: 3
+    type: single
+    prompt: >-
+      Two files from last month were loaded with a wrong delimiter. You deleted their rows.
+      How do you load just those two again with COPY INTO?
+    hint: Name the files and turn off the skip.
+    options:
+      - text: FILES = ('a.csv','b.csv') with force set
+        correct: true
+        why: FILES limits the load to two files; force lets them load again.
+      - text: Rerun the normal job; it sees the deletes
+        correct: false
+        why: COPY INTO skips loaded files no matter what the table holds.
+      - text: PATTERN = '*' with mergeSchema set
+        correct: false
+        why: That picks every file and still skips loaded ones.
+      - text: Drop the table and run COPY INTO again
+        correct: false
+        why: That reloads every file, not just two, and loses other data.
+
+  - id: dbx2-addnewcolumns-types
+    level: 3
+    type: single
+    prompt: >-
+      With addNewColumns, a file sends `qty` as "3.5" where earlier files had whole numbers
+      and the schema says INT. What does Auto Loader do?
+    hint: addNewColumns adds columns; it does not change existing types.
+    options:
+      - text: Keeps qty INT and rescues the odd value
+        correct: true
+        why: Existing types stay; values that do not fit are rescued.
+      - text: Widens qty to DOUBLE and restarts
+        correct: false
+        why: Plain addNewColumns never changes the type of a column.
+      - text: Adds a second column named qty_2
+        correct: false
+        why: It does not add columns for type changes.
+      - text: Fails and waits for a schema fix
+        correct: false
+        why: Type mismatches are rescued, not fatal, in this mode.
+
+  - id: dbx2-connector-target
+    level: 3
+    type: single
+    prompt: >-
+      A HubSpot connector feeds `crm.hubspot`. An analyst wants to add a column by hand to
+      one of its tables. What do you advise?
+    hint: The connector owns those tables.
+    options:
+      - text: Build a view or silver table on top instead
+        correct: true
+        why: Connector tables are managed by the pipeline; derive from them.
+      - text: ALTER TABLE to add it; the pipeline keeps it
+        correct: false
+        why: The pipeline manages those tables; hand edits can conflict.
+      - text: Ask HubSpot support to add the column
+        correct: false
+        why: The need is a derived column in Databricks, not a source change.
+      - text: Turn on SCD type 2 to make room for it
+        correct: false
+        why: History tracking keeps past rows; it adds no custom columns.
+
+  - id: dbx2-jdbc-query-option
+    level: 3
+    type: single
+    prompt: >-
+      You want a parallel JDBC read of `SELECT * FROM orders WHERE region = 'EU'` and set it
+      as the `query` option with partitionColumn. Spark refuses. What do you do?
+    hint: query and partitionColumn do not mix.
+    options:
+      - text: Put the SQL in dbtable as an aliased subquery
+        correct: true
+        why: dbtable takes "(SELECT ...) AS t", which allows partitioning.
+      - text: Drop partitionColumn and keep numPartitions
+        correct: false
+        why: Without partitionColumn the read is one query.
+      - text: Filter for EU in Spark after a full read
+        correct: false
+        why: That reads every region over the wire first.
+      - text: Raise fetchsize so the query is split
+        correct: false
+        why: fetchsize sets rows per round trip, not parallel queries.
+
+  - id: dbx2-explode-map
+    level: 3
+    type: single
+    prompt: >-
+      A column `attrs` is a MAP<STRING,STRING>. What does `explode(attrs)` return?
+    hint: A map has two parts per entry.
+    options:
+      - text: One row per entry, with key and value
+        correct: true
+        why: Exploding a map gives key and value columns per entry.
+      - text: One row per map, with a list of keys
+        correct: false
+        why: explode makes a row per entry, not per map.
+      - text: An error; only arrays can be exploded
+        correct: false
+        why: explode accepts arrays and maps.
+      - text: One row per value, with the keys dropped
+        correct: false
+        why: Keys come back in their own column.
+
+  - id: dbx2-read-files-ctas
+    level: 3
+    type: single
+    prompt: >-
+      An analyst wants a one-off table from a folder of Parquet files in a volume, in SQL,
+      with no stream. What fits?
+    hint: One SQL function reads files as a table.
+    options:
+      - text: CREATE TABLE AS SELECT from read_files
+        correct: true
+        why: read_files reads the folder, and CTAS makes the table once.
+      - text: CREATE STREAMING TABLE on the folder
+        correct: false
+        why: That sets up incremental loading, more than a one-off needs.
+      - text: A Lakeflow Connect managed file connector
+        correct: false
+        why: Managed file connectors cover sources such as SharePoint.
+      - text: A JDBC read pointed at the volume path
+        correct: false
+        why: JDBC reads databases, not files.
+
+  - id: dbx2-staging-retention
+    level: 3
+    type: single
+    prompt: >-
+      A SQL Server connector's pipeline was paused for six weeks. The gateway kept running.
+      What risk does that carry?
+    hint: Staged changes do not wait forever.
+    options:
+      - text: Staged changes older than 30 days are purged
+        correct: true
+        why: Staging data is purged after 30 days, so a resync may be needed.
+      - text: The gateway fills the source database's disk
+        correct: false
+        why: The gateway stages changes in a Databricks volume.
+      - text: The tables lose their SCD type 2 history
+        correct: false
+        why: History already applied stays in the destination tables.
+      - text: Nothing, as staging keeps changes forever
+        correct: false
+        why: Staged data is purged after 30 days.
+
+  - id: dbx2-notification-vs-listing
+    level: 4
+    type: single
+    prompt: >-
+      An Auto Loader job on a folder with 40 million files takes 20 minutes per run just to
+      find 200 new files. What change cuts that time?
+    hint: Stop listing the whole folder.
+    options:
+      - text: File notification mode with file events
+        correct: true
+        why: Notifications report new files without listing all 40 million.
+      - text: A larger cluster for the same listing
+        correct: false
+        why: Listing is a storage call; more machines barely help.
+      - text: Switch the whole load over to COPY INTO
+        correct: false
+        why: COPY INTO also lists and suits far fewer files.
+      - text: Lower maxFilesPerTrigger down to 100
+        correct: false
+        why: That limits files per batch, not the cost of finding them.
+
+  - id: dbx2-checkpoint-lifecycle
+    level: 4
+    type: single
+    prompt: >-
+      The cloud team adds a rule that deletes files older than 30 days in a bucket. Auto
+      Loader checkpoints live there. What breaks?
+    hint: Checkpoints keep long-lived state.
+    options:
+      - text: Stream state is corrupted and must restart
+        correct: true
+        why: Lost checkpoint files corrupt the state; the docs warn against it.
+      - text: Nothing; checkpoints rebuild on their own
+        correct: false
+        why: A checkpoint cannot rebuild what it lost.
+      - text: Only old source files vanish, which is fine
+        correct: false
+        why: The checkpoint files are deleted too, which breaks the stream.
+      - text: The schema location resets to strings
+        correct: false
+        why: The main damage is to the stream's progress state.
+
+  - id: dbx2-history-cost
+    level: 4
+    type: single
+    prompt: >-
+      A team turned on SCD type 2 for every connector table "just in case". Storage grows
+      fast, and queries got harder. What do you advise?
+    hint: History has a cost.
+    options:
+      - text: Keep history only on tables that need it
+        correct: true
+        why: Type 2 adds rows per change; use it where past values matter.
+      - text: Turn off the gateway at night to save rows
+        correct: false
+        why: Changes would still arrive, just late.
+      - text: VACUUM the tables daily to remove history
+        correct: false
+        why: VACUUM removes old files, not SCD history rows.
+      - text: Switch every table to federation instead
+        correct: false
+        why: Federation keeps no history at all.
+
+  - id: dbx2-jdbc-skew-column
+    level: 4
+    type: single
+    prompt: >-
+      A parallel JDBC read uses `customer_id` as partitionColumn, but 60% of orders belong to
+      one marketplace account. One task runs far longer than the rest. Why?
+    hint: Ranges are even in value, not in rows.
+    options:
+      - text: One range holds that account's many rows
+        correct: true
+        why: Even value ranges can hold very uneven row counts.
+      - text: customer_id is not a numeric column
+        correct: false
+        why: It is numeric; the problem is the uneven row counts.
+      - text: numPartitions is too high for the table
+        correct: false
+        why: More partitions would still leave one range very large.
+      - text: The bounds filtered other accounts out
+        correct: false
+        why: Bounds never filter rows.
+
+  - id: dbx2-variant-vs-string
+    level: 4
+    type: single
+    prompt: >-
+      Bronze stores events as JSON strings, and queries that read many paths are slow. The
+      runtime is 15.4 LTS. What change does Databricks recommend?
+    hint: One type is built for semi-structured data.
+    options:
+      - text: Store the events as VARIANT via parse_json
+        correct: true
+        why: Databricks prefers VARIANT over JSON strings for this data.
+      - text: Add more workers for the JSON string queries
+        correct: false
+        why: The string still has to be parsed on every query.
+      - text: Explode the strings into one row per key
+        correct: false
+        why: That reshapes the data and makes queries harder.
+      - text: Store the JSON as BINARY to save space
+        correct: false
+        why: Binary bytes cannot be queried by path at all.
+
+  - id: dbx2-federation-limits
+    level: 4
+    type: single
+    prompt: >-
+      A team uses a foreign catalog on PostgreSQL and now needs to write cleaned rows back to
+      it from Databricks. What do you tell them?
+    hint: Federation has one direction.
+    options:
+      - text: Federation is read-only; use Spark JDBC to write
+        correct: true
+        why: Foreign catalogs are read-only; JDBC can write.
+      - text: INSERT INTO the foreign table works as usual
+        correct: false
+        why: Foreign catalog tables cannot be written to.
+      - text: Use a managed connector in reverse mode
+        correct: false
+        why: Connectors bring data in; they do not write out.
+      - text: COPY INTO the PostgreSQL table directly
+        correct: false
+        why: COPY INTO loads files into Delta tables only.
+
+  - id: dbx2-full-design-files
+    level: 5
+    type: single
+    prompt: >-
+      IoT devices write 10 million small JSON files a month. Ops needs data within 5 minutes,
+      fields change often, and nothing may be lost. What do you build?
+    hint: Scale, freshness, evolving schema, no loss.
+    options:
+      - text: Auto Loader stream, addNewColumns, retries
+        correct: true
+        why: Scales to millions, near real time, evolves schema, restarts itself.
+      - text: COPY INTO every 5 minutes, mergeSchema on
+        correct: false
+        why: COPY INTO suits thousands of files, not 10 million a month.
+      - text: Auto Loader availableNow once a day with rescue
+        correct: false
+        why: Once a day misses the 5-minute need.
+      - text: Auto Loader stream with a fixed schema, mode none
+        correct: false
+        why: New fields would be dropped, which loses data.
+
+  - id: dbx2-full-design-db
+    level: 5
+    type: single
+    prompt: >-
+      A MySQL billing database must feed silver hourly with updates and deletes, and the DBA
+      forbids heavy queries. What do you propose?
+    hint: Read changes, not tables.
+    options:
+      - text: The managed MySQL connector, reading changes
+        correct: true
+        why: It reads the change stream, light on the source, with updates.
+      - text: An hourly full JDBC read with 64 partitions
+        correct: false
+        why: Full reads with many connections are the heavy load to avoid.
+      - text: Federation queries from silver every hour
+        correct: false
+        why: Each query hits MySQL, and deletes are not tracked.
+      - text: Hourly CSV exports from MySQL plus COPY INTO
+        correct: false
+        why: Exports are heavy queries and miss deletes.
+
+  - id: dbx2-full-design-mixed
+    level: 5
+    type: single
+    prompt: >-
+      A retailer brings in Salesforce, a weekly supplier CSV, 3 million web log files a month,
+      and a niche inventory API. Which plan fits?
+    hint: Four sources, four best fits.
+    options:
+      - text: Connector, COPY INTO, Auto Loader, REST pull
+        correct: true
+        why: Each source gets the method built for its shape and size.
+      - text: Auto Loader for everything after exports
+        correct: false
+        why: Exports add work and lose Salesforce's incremental feed.
+      - text: Spark JDBC for all four, scheduled hourly
+        correct: false
+        why: JDBC reads databases, none of which these four are.
+      - text: Federation for all four, nothing copied
+        correct: false
+        why: Federation queries databases, not apps, files or APIs.

@@ -1,0 +1,257 @@
+id: dbx2-ingestion/05-jdbc-and-rest
+title: JDBC, ODBC and REST pulls from notebooks
+minutes: 16
+source:
+  id: databricks-docs
+  sections:
+    - Query databases using JDBC
+    - Manage files in volumes
+    - What is Lakehouse Federation?
+steps:
+  - part: learn
+    title: Reading a database with JDBC
+    body: |
+      When no managed connector or federation covers a database, read it from a notebook
+      with Spark's **JDBC** source. Keep the password in a **secret**, never in the code:
+
+      ```python
+      user = dbutils.secrets.get("erp", "db-user")
+      password = dbutils.secrets.get("erp", "db-password")
+
+      orders = (spark.read.format("jdbc")
+          .option("url", "jdbc:postgresql://erp-db:5432/erp")
+          .option("dbtable", "sales.orders")
+          .option("user", user).option("password", password)
+          .load())
+      orders.write.mode("overwrite").saveAsTable("main.bronze.erp_orders")
+      ```
+
+      Run like this, Spark sends **one query over one connection**, and a single task reads
+      the whole table. Databricks recommends Lakehouse Federation instead when it supports
+      the source database.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A notebook reads a database over JDBC with the password typed in the code. A reviewer
+        blocks the change. What should the notebook do?
+      hint: Databricks has a store for credentials.
+      options:
+        - text: Read the password with dbutils.secrets.get
+          correct: true
+          why: Secrets keep credentials out of code and out of notebook output.
+        - text: Put the password in a widget at the top
+          correct: false
+          why: Widget values show in the notebook and in job settings.
+        - text: Save the password in a file in a volume
+          correct: false
+          why: Anyone who can read the volume could read the password.
+
+  - part: learn
+    title: Reading in parallel
+    body: |
+      To split the read, give Spark a numeric, date or timestamp column and a range:
+
+      ```python
+      .option("partitionColumn", "order_id")
+      .option("lowerBound", "1")
+      .option("upperBound", "1000000")
+      .option("numPartitions", "8")
+      ```
+
+      Spark sends 8 queries, one per range of `order_id`, over up to **8 connections**. The
+      bounds only set the **size of each range**: the first query also takes every value
+      below the range, and the last every value above it. **No row is filtered out.** Bounds
+      far from the real values make one query do most of the work.
+
+      `numPartitions` is also the most connections Spark opens to the database, so keep it
+      at a level the database can take. `fetchsize` sets rows per round trip; some drivers
+      default to very few.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `order_id` runs from 1 to 5,000,000. The read sets lowerBound 1 and upperBound
+        1,000,000. What happens to orders above 1,000,000?
+      hint: Bounds are not a filter.
+      options:
+        - text: They are read, all in the last partition
+          correct: true
+          why: The last range is open-ended, so it takes everything above it.
+        - text: They are skipped, as they are out of bounds
+          correct: false
+          why: Bounds only size the ranges; every row is read.
+        - text: The read fails with an out-of-range error
+          correct: false
+          why: Values outside the bounds are allowed and fall into the end ranges.
+
+  - part: learn
+    title: Pulling from a REST API
+    body: |
+      Many sources offer only a REST API. A common pattern: a notebook pages through the API
+      with Python, **lands the raw JSON in a volume**, and Auto Loader or COPY INTO loads it
+      into bronze. Landing the raw files first means you can reload without calling the API
+      again.
+
+      ```python
+      import json, requests
+      token = dbutils.secrets.get("crm", "api-token")
+      page, url = 0, "https://api.example.com/v1/tickets?since=2026-12-17"
+      while url:
+          r = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=30)
+          r.raise_for_status()
+          body = r.json()
+          with open(f"/Volumes/main/raw/tickets/2026-12-17/page-{page:04}.json", "w") as f:
+              json.dump(body["items"], f)
+          url, page = body.get("next"), page + 1
+      ```
+
+      Schedule it as a **Lakeflow Jobs** task, with the load as the next task.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A ticket API is slow and rate-limited. Your notebook calls it and writes straight into
+        a silver table. A bug in the cleaning step means calling the API again. How do you
+        avoid that?
+      hint: Keep what the API returned before you transform it.
+      options:
+        - text: Land the raw JSON in a volume, then load from it
+          correct: true
+          why: Raw files can be reloaded and reprocessed without new API calls.
+        - text: Call the API twice and compare both answers
+          correct: false
+          why: That doubles the calls to a rate-limited API.
+        - text: Cache the API answer in the driver's memory
+          correct: false
+          why: Memory is lost when the job ends or the cluster restarts.
+
+  - part: learn
+    title: ODBC and JDBC drivers the other way
+    body: |
+      The **Databricks** JDBC and ODBC drivers work in the other direction: outside tools use
+      them to connect **to** Databricks, for example to run SQL on a SQL warehouse or to move
+      files in and out of volumes. Spark's JDBC source, above, is how Databricks reads **from**
+      another database.
+
+      Keep the two apart: "connect a BI tool to Databricks" means the Databricks driver;
+      "read a table from Oracle into Databricks" means a connector, federation or Spark JDBC.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A desktop reporting tool must run SQL on a Databricks SQL warehouse. What does it need?
+      hint: The tool connects to Databricks, not the other way round.
+      options:
+        - text: The Databricks ODBC or JDBC driver
+          correct: true
+          why: The drivers let outside tools connect to Databricks compute.
+        - text: Spark's JDBC source in a notebook
+          correct: false
+          why: That reads other databases from Databricks, the other direction.
+        - text: A managed Lakeflow Connect connector
+          correct: false
+          why: Connectors bring data in; the tool needs to query out.
+
+  - part: see
+    title: Split a JDBC read
+    body: >-
+      Turn on partitioning, choose how many partitions and where the upper bound is, and see
+      the queries Spark sends and how many rows each one reads.
+    visual: jdbc-parallel-read
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A JDBC read of a 200-million-row table takes 3 hours, and the Spark UI shows one task
+          doing all the work. What do you add?
+        hint: Spark needs a column and a range to split the read.
+        options:
+          - text: partitionColumn, bounds and numPartitions
+            correct: true
+            why: These split the read into parallel range queries.
+          - text: A bigger driver with more memory for the read
+            correct: false
+            why: One task still reads everything over one connection.
+          - text: repartition(64) right after the load call
+            correct: false
+            why: The read itself is still one query; repartition comes too late.
+          - text: A higher fetchsize so pages come in faster
+            correct: false
+            why: It helps a little, but the read stays on one connection.
+      - level: 4
+        type: single
+        prompt: >-
+          A JDBC read uses numPartitions 200 against a production database. The DBA reports 200
+          new sessions and slow queries for the app. What do you change?
+        hint: numPartitions is also the connection count.
+        options:
+          - text: Lower numPartitions to what the DB can serve
+            correct: true
+            why: Each partition can open a connection; fewer protect the database.
+          - text: Raise fetchsize so each connection finishes sooner
+            correct: false
+            why: There would still be 200 connections at once.
+          - text: Remove lowerBound and upperBound from the read
+            correct: false
+            why: Those options must be set together with partitionColumn.
+          - text: Move the read to a serverless SQL warehouse
+            correct: false
+            why: A warehouse does not run a PySpark JDBC read.
+      - level: 4
+        type: single
+        prompt: >-
+          A parallel JDBC read uses `created_at` with bounds for 2020 to 2021, but most orders
+          are from 2025 and 2026. The read is no faster than before. Why?
+        hint: Where do the rows outside the bounds go?
+        options:
+          - text: Rows after 2021 all fall into the last query
+            correct: true
+            why: The open-ended last range does nearly all the work.
+          - text: Dates cannot be used as a partitionColumn
+            correct: false
+            why: Numeric, date and timestamp columns are all allowed.
+          - text: Rows outside the bounds are read twice
+            correct: false
+            why: Each row lands in exactly one range.
+          - text: The bounds filter out the newer orders
+            correct: false
+            why: Bounds never filter; the rows are read, just unevenly.
+      - level: 5
+        type: single
+        prompt: >-
+          A CRM has only a paged REST API. You need its tickets in bronze daily, with a cheap
+          way to reprocess history after fixes. What design do you choose?
+        hint: Separate the API call from the load.
+        options:
+          - text: A job lands raw JSON in a volume; Auto Loader loads it
+            correct: true
+            why: Raw files make reprocessing cheap, and the load stays incremental.
+          - text: Notebook calls the API and MERGEs into silver at once
+            correct: false
+            why: Any fix means calling the API again for all history.
+          - text: Federation with a foreign catalog on the CRM's API
+            correct: false
+            why: Federation queries databases, not a paged REST API.
+          - text: A Spark JDBC read pointed at the CRM's API URL
+            correct: false
+            why: JDBC needs a database driver, not a REST endpoint.
+
+  - part: recap
+    cards:
+      - title: Spark JDBC
+        items:
+          - format("jdbc") with url and dbtable; credentials from dbutils.secrets.get
+          - partitionColumn + lowerBound + upperBound + numPartitions split the read
+          - Bounds size the ranges; they never filter rows
+          - numPartitions = the most connections to the database
+      - title: REST
+        items:
+          - Page through with Python; land raw JSON in a volume
+          - Load with Auto Loader or COPY INTO; run as Lakeflow Jobs tasks
+      - title: Drivers
+        items:
+          - Databricks JDBC/ODBC drivers let outside tools connect to Databricks
+          - Prefer a managed connector or federation when they support the source

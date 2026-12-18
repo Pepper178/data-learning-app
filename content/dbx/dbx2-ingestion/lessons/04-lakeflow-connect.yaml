@@ -1,0 +1,239 @@
+id: dbx2-ingestion/04-lakeflow-connect
+title: Lakeflow Connect connectors
+minutes: 15
+source:
+  id: databricks-docs
+  sections:
+    - Lakeflow Connect overview
+    - Database connectors (CDC) overview
+    - Microsoft SQL Server connector overview
+    - What is Lakehouse Federation?
+steps:
+  - part: learn
+    title: Two kinds of ingestion
+    body: |
+      **Lakeflow Connect** is the Databricks name for its ingestion tools. The exam guide splits
+      them in two:
+
+      - **Managed connectors**: you pick a source and a target schema, and Databricks runs
+        the rest: authentication, retries, incremental reads and schema changes.
+      - **Standard connectors**: the exam guide's word for the SQL and Spark APIs you
+        write yourself: Auto Loader and COPY INTO for files, Structured Streaming for Kafka,
+        and code for SFTP. The docs call these customizable APIs.
+
+      Managed connectors cover **databases** (MySQL, PostgreSQL, SQL Server, Oracle),
+      **SaaS apps** (Salesforce, Workday, HubSpot, Jira and more), **file sources** such as
+      SharePoint and Google Drive, and **message buses** such as Kafka.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Sales wants Salesforce opportunities in Unity Catalog every hour, and the team does not
+        want to write or maintain API code. What do you use?
+      hint: Who should own retries and authentication?
+      options:
+        - text: The managed Salesforce connector
+          correct: true
+          why: Databricks runs the API calls, retries and schema changes for you.
+        - text: Auto Loader on the Salesforce site
+          correct: false
+          why: Auto Loader reads files in storage, not a SaaS API.
+        - text: A COPY INTO job pointed at Salesforce
+          correct: false
+          why: COPY INTO reads files in storage, not an app's API.
+
+  - part: learn
+    title: What a managed connector builds
+    body: |
+      Setting up a managed connector creates an **ingestion pipeline** that runs on
+      **serverless** compute and writes **streaming tables** in Unity Catalog, one per source
+      table or object. A schedule runs it as a job.
+
+      **Database** connectors add two pieces, because they read the database's change log:
+
+      - an **ingestion gateway**, which runs all the time on classic compute and pulls
+        changes from the source;
+      - **staging storage**, a Unity Catalog volume where the gateway puts changes until
+        the pipeline applies them; data there is purged after 30 days.
+
+      For SQL Server, the source must have **change tracking** or **CDC** turned on.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After you set up the SQL Server connector, a cost review finds a classic cluster that
+        never stops. What is it?
+      hint: Database connectors have one part that runs all the time.
+      options:
+        - text: The ingestion gateway reading the change log
+          correct: true
+          why: The gateway runs continuously on classic compute to pull changes.
+        - text: A leftover all-purpose cluster nobody stopped
+          correct: false
+          why: The connector itself runs a continuous gateway; this is it.
+        - text: The ingestion pipeline's serverless compute
+          correct: false
+          why: The pipeline is serverless, so it is not a classic cluster.
+
+  - part: learn
+    title: Keeping history with SCD type 2
+    body: |
+      Without history tracking, a connector keeps each destination table in step with the
+      source: an update replaces the row. A connector can also **track history** as SCD type 2: each change
+      closes the old version of the row and adds a new one, so you can see what a customer's
+      address was last March.
+
+      Pick history tracking when someone needs past values. It costs more storage, and every
+      query has to filter to the current row.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Auditors need every past credit limit of each customer from the SQL Server
+        `customers` table. What do you turn on in the connector?
+      hint: Past values must stay as rows.
+      options:
+        - text: History tracking (SCD type 2) for customers
+          correct: true
+          why: Type 2 keeps every past version of a row with its dates.
+        - text: A daily full snapshot into a new table
+          correct: false
+          why: Snapshots miss changes between days and pile up copies.
+        - text: Delta time travel on the customers table
+          correct: false
+          why: Time travel ends when VACUUM removes old files.
+
+  - part: learn
+    title: Connect, federate or write code
+    body: |
+      Three ways to reach a database, from least to most code:
+
+      - **Managed connector**: copies data into Unity Catalog and keeps it up to date.
+      - **Lakehouse Federation**: queries the database where it lives through a
+        **foreign catalog**, read-only, with filters pushed down. Nothing is copied.
+      - **Spark JDBC read**: your own code, for sources the others do not support, for writes
+        or for control over parallelism.
+
+      If a source supports both, Databricks recommends Lakeflow Connect when volume is high
+      or latency matters. Federation fits when you want to query in place without a copy.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An analyst needs a few lookups a week against a small PostgreSQL table and nothing
+        copied. What fits best?
+      hint: Query it where it lives.
+      options:
+        - text: A foreign catalog with Lakehouse Federation
+          correct: true
+          why: Federation queries the source in place without copying data.
+        - text: A managed connector with history tracking on
+          correct: false
+          why: That copies and keeps data, which the analyst does not need.
+        - text: An Auto Loader stream on the database
+          correct: false
+          why: Auto Loader reads files, not a database.
+
+  - part: see
+    title: Match a method to a source
+    body: >-
+      Pick a source and an ingestion method, then step through three checks to see whether
+      the method fits.
+    visual: dbx-connector-chooser
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          An orders database in SQL Server gets updates all day. Today a notebook reads the
+          whole table over JDBC each hour. What is the better design?
+        hint: Read changes, not the whole table.
+        options:
+          - text: The managed SQL Server connector with CDC
+            correct: true
+            why: It reads only changes, and Databricks runs it.
+          - text: The same full JDBC read every 10 minutes
+            correct: false
+            why: More full reads cost more and still reread everything.
+          - text: Export the table to CSV and use COPY INTO
+            correct: false
+            why: Exports add a step and still copy the whole table each time.
+          - text: Federation plus an hourly full copy
+            correct: false
+            why: A full copy each hour rereads the whole table again.
+      - level: 3
+        type: single
+        prompt: >-
+          A team asks where the SQL Server connector puts changes before they reach the
+          destination tables. What do you say?
+        hint: Database connectors stage changes first.
+        options:
+          - text: In a UC volume, purged after 30 days
+            correct: true
+            why: The gateway stages changes in a volume; the pipeline applies them.
+          - text: In the SQL Server's own tempdb database
+            correct: false
+            why: Staging is in Databricks, in a Unity Catalog volume.
+          - text: In the driver memory of the gateway cluster
+            correct: false
+            why: Changes go to storage, so a restart does not lose them.
+          - text: Straight into the tables, with no staging
+            correct: false
+            why: Database connectors stage changes in a volume first.
+      - level: 4
+        type: single
+        prompt: >-
+          The SQL Server connector setup fails while checking the source. The DBA says nothing
+          special is enabled on the database. What is missing?
+        hint: The connector reads changes from the source.
+        options:
+          - text: Change tracking or CDC on the source database
+            correct: true
+            why: The connector reads changes through one of these two features.
+          - text: A Lakehouse Federation foreign catalog for it
+            correct: false
+            why: Federation is a separate way to query; the connector does not need it.
+          - text: A SQL warehouse attached to the connector
+            correct: false
+            why: The pipeline runs on serverless compute; no warehouse is needed.
+          - text: A volume holding a nightly backup of the DB
+            correct: false
+            why: The connector reads changes, not backup files.
+      - level: 5
+        type: single
+        prompt: >-
+          You must bring in Workday HR data, a PostgreSQL billing database with heavy updates,
+          and 2 million partner JSON files a month. Which mix do you propose?
+        hint: One method per source, each the best fit.
+        options:
+          - text: Managed for Workday and Postgres; Auto Loader
+            correct: true
+            why: Managed connectors fit the app and the database; Auto Loader fits files.
+          - text: JDBC reads for all three, scheduled hourly
+            correct: false
+            why: JDBC cannot read files or Workday, and rereads the database.
+          - text: COPY INTO for all three after exporting files
+            correct: false
+            why: Exports add work, and COPY INTO is for thousands of files.
+          - text: Federation for all three, with nothing copied
+            correct: false
+            why: Federation queries databases; it does not read files or Workday.
+
+  - part: recap
+    cards:
+      - title: Managed connectors
+        items:
+          - Databases, SaaS apps, some file sources and message buses
+          - Ingestion pipeline on serverless; writes streaming tables
+          - 'Databases: gateway on classic compute + staging volume (30 days)'
+          - 'SQL Server: change tracking or CDC on the source'
+      - title: Standard (your code)
+        items:
+          - Auto Loader and COPY INTO for files
+          - Structured Streaming for Kafka; code for SFTP
+      - title: Choosing
+        items:
+          - 'History needed: SCD type 2 tracking'
+          - 'Query in place, nothing copied: Lakehouse Federation'
+          - 'Unsupported source or writes: Spark JDBC'

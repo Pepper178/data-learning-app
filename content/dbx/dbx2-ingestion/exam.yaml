@@ -1,0 +1,299 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      A teammate wants to load a CSV from their laptop into `main.sales`. Where must the file
+      go before SQL can read it?
+    hint: Unity Catalog governs files as well as tables.
+    options:
+      - text: Into a Unity Catalog volume, by upload
+        correct: true
+        why: Volumes hold files that SQL and Python can then read into tables.
+      - text: Into the workspace's Repos folder
+        correct: false
+        why: Repos hold code, not data files for tables.
+      - text: Into the driver's local temp folder
+        correct: false
+        why: Local disk is lost when the cluster stops and is not governed.
+      - text: Into the SQL editor's result grid
+        correct: false
+        why: Query results are not a place to store input files.
+
+  - level: 1
+    type: single
+    prompt: >-
+      Which Auto Loader option tells it the files are JSON?
+    hint: Auto Loader options start with its source name.
+    options:
+      - text: 'option("cloudFiles.format", "json")'
+        correct: true
+        why: cloudFiles.format sets the type of the incoming files.
+      - text: 'option("fileFormat", "json") on writeStream'
+        correct: false
+        why: The writer writes Delta; the reader needs the input format.
+      - text: 'format("json") instead of "cloudFiles"'
+        correct: false
+        why: That is a plain JSON source, not Auto Loader.
+      - text: 'option("schemaHints", "json") on the reader'
+        correct: false
+        why: Schema hints set column types, not the file format.
+
+  - level: 1
+    type: single
+    prompt: >-
+      A COPY INTO job runs every hour. Most hours no new file has landed. What does such a
+      run load?
+    hint: COPY INTO remembers what it loaded.
+    options:
+      - text: Nothing, as every file was already loaded
+        correct: true
+        why: COPY INTO skips files it has loaded, so the run adds no rows.
+      - text: Every file in the folder, once more
+        correct: false
+        why: Only force would reload them, and it is not set.
+      - text: The newest file again, to keep it fresh
+        correct: false
+        why: A loaded file is never loaded again without force.
+      - text: It fails because the folder has no new file
+        correct: false
+        why: A run with nothing new ends normally.
+
+  - level: 2
+    type: single
+    prompt: >-
+      An Auto Loader stream on JSON infers all columns as strings, and analysts complain that
+      `qty` is text. You want types inferred for every column. What do you set?
+    hint: Auto Loader does not infer types for JSON by default.
+    options:
+      - text: cloudFiles.inferColumnTypes set to true
+        correct: true
+        why: That turns on type inference for JSON, CSV and XML.
+      - text: cloudFiles.schemaEvolutionMode set to rescue
+        correct: false
+        why: That decides what happens to new columns, not types.
+      - text: mergeSchema set to true on the writer
+        correct: false
+        why: mergeSchema adds columns; it does not change inferred types.
+      - text: cloudFiles.format set to parquet instead
+        correct: false
+        why: The files are JSON; the format must match them.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A Workday connector is set up in Lakeflow Connect. What does it write to in Unity
+      Catalog?
+    hint: Managed connectors run as pipelines.
+    options:
+      - text: Streaming tables kept up to date by a pipeline
+        correct: true
+        why: The ingestion pipeline writes one streaming table per source object.
+      - text: CSV files in a volume for you to load later
+        correct: false
+        why: The connector loads the data itself; no second step is needed.
+      - text: Views that query Workday each time they run
+        correct: false
+        why: That is federation; connectors copy the data in.
+      - text: A single JSON column holding every object
+        correct: false
+        why: Each source object gets its own table with columns.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A JDBC read sets partitionColumn `id`, lowerBound 1, upperBound 100 and numPartitions
+      4. The table has ids from 1 to 10,000. How many rows does it read?
+    hint: Bounds do not filter.
+    options:
+      - text: All 10,000 rows of the table
+        correct: true
+        why: The last range is open-ended, so every row is read.
+      - text: Only the 100 rows inside the bounds
+        correct: false
+        why: Bounds set range sizes; they never drop rows.
+      - text: 400 rows, 100 rows per partition
+        correct: false
+        why: Ranges are not capped at a row count.
+      - text: None, as the read fails on bounds
+        correct: false
+        why: Values outside the bounds are allowed.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A new field `promo` appears in files read by an Auto Loader stream that was given a
+      full schema with `.schema(...)`. Nothing else is set. What happens to promo?
+    hint: Giving a schema changes the default mode.
+    options:
+      - text: It is ignored, since the default mode is none
+        correct: true
+        why: With a given schema, new columns are dropped and the stream runs on.
+      - text: It becomes a new column after a restart
+        correct: false
+        why: That is addNewColumns, the default only for inferred schemas.
+      - text: It goes into _rescued_data with the file path
+        correct: false
+        why: Without a rescued data column set, nothing keeps it.
+      - text: The stream stops until the schema is updated
+        correct: false
+        why: That is failOnNewColumns, which is not the default.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A partner fixes errors in `week48.csv` and uploads it with the same name. The COPY INTO
+      job runs as usual. A day later finance still sees the errors. Why?
+    hint: How does COPY INTO decide a file is new?
+    options:
+      - text: The file name was loaded, so the fix was skipped
+        correct: true
+        why: Changed files with a seen name are skipped without force.
+      - text: COPY INTO caches each file's rows for a week
+        correct: false
+        why: There is no row cache; the file was simply skipped.
+      - text: The table needs VACUUM before reloads work
+        correct: false
+        why: VACUUM deletes old files; it does not change what COPY INTO loads.
+      - text: The new upload needs another FILEFORMAT
+        correct: false
+        why: The format is still CSV; the name is what was seen.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Orders hold an `items` array. After `explode(items)`, the order count drops by 3% in
+      silver. What explains it?
+    hint: What does explode do with an empty array?
+    options:
+      - text: Orders with empty or NULL items produce no rows
+        correct: true
+        why: explode emits nothing for them; explode_outer would keep them.
+      - text: explode removes orders that have duplicate items
+        correct: false
+        why: explode never deduplicates; each element becomes a row.
+      - text: explode keeps only the first item of each order
+        correct: false
+        why: Every element becomes its own row.
+      - text: explode drops orders with more than 100 items
+        correct: false
+        why: There is no limit; large arrays give many rows.
+
+  - level: 4
+    type: single
+    prompt: >-
+      An Auto Loader job fails every few days with UnknownFieldException, and the data is
+      late until someone restarts it. The schema is inferred. What is the fix?
+    hint: In this mode, failing then restarting is the design.
+    options:
+      - text: Run it as a job task with automatic retries
+        correct: true
+        why: The retry restarts the stream, which picks up the saved new column.
+      - text: Switch to failOnNewColumns so it fails loudly
+        correct: false
+        why: It would stay down until someone changed the schema.
+      - text: Delete the schema location before each run
+        correct: false
+        why: The schema would be inferred again, and history is lost.
+      - text: Give it a fixed schema so nothing can change
+        correct: false
+        why: New fields would be dropped without notice.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A SQL Server connector is running. The bill shows a classic cluster up all month, and
+      a teammate wants to set it to stop after 30 idle minutes. What do you say?
+    hint: One part of a database connector must keep running.
+    options:
+      - text: It is the gateway; it must run to catch changes
+        correct: true
+        why: The ingestion gateway runs continuously to read the change log.
+      - text: Yes, it is an orphan cluster left from setup
+        correct: false
+        why: The connector created it on purpose as the gateway.
+      - text: Yes, the pipeline will restart it when needed
+        correct: false
+        why: The gateway is meant to be always on to capture changes.
+      - text: It is the serverless pipeline, billed as classic
+        correct: false
+        why: The pipeline is serverless; the classic cluster is the gateway.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A parallel JDBC read on a production Oracle database uses numPartitions 120, and the
+      DBA reports the app slowing down. The table is not large. What do you change?
+    hint: Each partition can be a connection.
+    options:
+      - text: Lower numPartitions to what the DB can take
+        correct: true
+        why: Fewer partitions mean fewer connections hitting the database.
+      - text: Raise fetchsize so each connection is shorter
+        correct: false
+        why: Still 120 connections at once on the database.
+      - text: Remove partitionColumn and keep numPartitions
+        correct: false
+        why: That reads in one query and ignores the count.
+      - text: Add repartition(120) right after the read
+        correct: false
+        why: That reshuffles in Spark; the database load stays.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A marketing feed sends 2 million JSON files a month whose fields change often. It must
+      be in bronze hourly, nothing lost, at low cost. What do you build?
+    hint: Scale, changing schema, hourly, cheap.
+    options:
+      - text: Auto Loader, addNewColumns, availableNow hourly
+        correct: true
+        why: Built for millions of files, evolves schema, compute only per run.
+      - text: COPY INTO with mergeSchema, run every minute
+        correct: false
+        why: COPY INTO suits thousands of files, and minute runs cost more.
+      - text: A full reload of the whole folder every hour
+        correct: false
+        why: Rereading millions of files each hour is slow and costly.
+      - text: Auto Loader, schema given, mode none, streaming
+        correct: false
+        why: New fields would be dropped, and always-on compute costs more.
+
+  - level: 5
+    type: single
+    prompt: >-
+      The ERP is PostgreSQL with heavy updates; auditors need past values of each customer.
+      Analysts also want ad hoc lookups on a small reference table there. What do you propose?
+    hint: Two needs, two methods.
+    options:
+      - text: Managed connector, SCD type 2; federation
+        correct: true
+        why: The connector tracks history; federation queries the small table in place.
+      - text: Federation for both, with time travel for history
+        correct: false
+        why: Federation does not copy data, so there is nothing to time travel.
+      - text: Nightly JDBC full copies as dated tables
+        correct: false
+        why: Copies miss changes within a day and pile up storage.
+      - text: Auto Loader on a nightly CSV export of the ERP
+        correct: false
+        why: Exports lose the change stream and add a step to maintain.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A CRM offers only a paged REST API with tight rate limits. Bronze must be rebuildable
+      after logic fixes without new API calls. What do you build?
+    hint: Separate the call from the load.
+    options:
+      - text: Land raw JSON pages in a volume; Auto Loader loads them
+        correct: true
+        why: Raw files let you rebuild bronze without calling the API again.
+      - text: A notebook that MERGEs each page straight into silver
+        correct: false
+        why: Any fix needs every page fetched again from the API.
+      - text: A JDBC read pointed at the CRM's REST endpoint
+        correct: false
+        why: JDBC needs a database driver, not a REST URL.
+      - text: Federation through a foreign catalog on the CRM
+        correct: false
+        why: Federation connects to databases, not to REST APIs.
