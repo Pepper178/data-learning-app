@@ -1,0 +1,187 @@
+questions:
+  - id: dbx1-three-level-name
+    level: 1
+    type: single
+    prompt: >-
+      A pipeline writes to `finance.ledger.entries`. A new teammate asks which part names the
+      schema. What do you answer?
+    hint: Count the levels from the left.
+    options:
+      - text: ledger, the middle part of the name
+        correct: true
+        why: Three-level names read catalog.schema.table, so ledger is the schema.
+      - text: finance, the first part of the name
+        correct: false
+        why: The first part is the catalog.
+      - text: entries, the last part of the name
+        correct: false
+        why: The last part is the table itself.
+
+  - id: dbx1-overwrite-history
+    level: 2
+    type: single
+    prompt: >-
+      A job runs `INSERT OVERWRITE inventory SELECT ...` every hour. After a day, `DESCRIBE
+      HISTORY inventory` shows 24 new versions. Why does each run add one?
+    hint: What does every write to a Delta table produce?
+    options:
+      - text: Each overwrite is a commit, so each is a version
+        correct: true
+        why: Every write commits to the log, even one that replaces all rows.
+      - text: History adds a version for every hour of the day
+        correct: false
+        why: Versions come from commits, not from the clock.
+      - text: Overwrites copy the table once for every reader
+        correct: false
+        why: Readers do not create versions; writes do.
+      - text: The job runs OPTIMIZE after each insert by default
+        correct: false
+        why: The versions shown are the job's own overwrites.
+
+  - id: dbx1-serverless-network-rule
+    level: 2
+    type: single
+    prompt: >-
+      Your network team asks for the IP addresses of the machines that run the serverless
+      `merchants` job, to find them among the company's VMs. What do you tell them?
+    hint: Whose account holds serverless machines?
+    options:
+      - text: They are not company VMs; they run in Databricks' account
+        correct: true
+        why: Serverless compute runs in the Databricks account, in the same region.
+      - text: They are the control plane's web servers, so ask support
+        correct: false
+        why: Jobs run in a compute plane, not in the control plane.
+      - text: They are listed in the job's DESCRIBE HISTORY output
+        correct: false
+        why: Table history lists commits, not machines.
+      - text: They are the VMs of the team's all-purpose cluster
+        correct: false
+        why: A serverless job does not use the team's classic cluster.
+
+  - id: dbx1-restore-keeps-history
+    level: 3
+    type: single
+    prompt: >-
+      You restored `customers` to version 12 after a bad MERGE at version 13. An auditor now
+      asks to see exactly what the bad MERGE wrote. Is that still possible?
+    hint: What does RESTORE do to versions after the target?
+    options:
+      - text: Yes, VERSION AS OF 13 while its files are kept
+        correct: true
+        why: RESTORE adds a commit; version 13 stays in history and readable.
+      - text: No, RESTORE deleted version 13 from the log
+        correct: false
+        why: RESTORE never rewrites history; it adds a new version.
+      - text: No, versions after a RESTORE are vacuumed at once
+        correct: false
+        why: Only VACUUM deletes files, and only after the retention.
+      - text: Yes, but only by running UNDROP TABLE first
+        correct: false
+        why: UNDROP is for dropped tables; this one was never dropped.
+
+  - id: dbx1-warehouse-for-bi
+    level: 3
+    type: single
+    prompt: >-
+      A BI tool must query `daily_sales` for 50 regional managers from 08:00, and the company
+      allows serverless. The first query must not wait for minutes. Which compute?
+    hint: SQL users, a BI tool and fast starts.
+    options:
+      - text: A serverless SQL warehouse
+        correct: true
+        why: It serves BI tools over JDBC/ODBC and starts in seconds.
+      - text: A classic all-purpose cluster
+        correct: false
+        why: It starts in minutes and is not built for 50 SQL users.
+      - text: Serverless compute for jobs
+        correct: false
+        why: BI tools connect to SQL warehouses, not to jobs compute.
+      - text: A pro SQL warehouse kept small
+        correct: false
+        why: Pro warehouses typically take about 4 minutes to start.
+
+  - id: dbx1-managed-drop-files
+    level: 3
+    type: single
+    prompt: >-
+      An external table `raw.events_2025` points at an S3 path. After `DROP TABLE`, the storage
+      bill does not change. Why?
+    hint: Who owns an external table's files?
+    options:
+      - text: Dropping an external table leaves its files in place
+        correct: true
+        why: DROP removes only the metadata; you delete the files yourself.
+      - text: The files are deleted only after a 30-day log period
+        correct: false
+        why: External table files are never deleted by Databricks.
+      - text: S3 bills for deleted files during the next month
+        correct: false
+        why: The files were not deleted; the drop left them in place.
+      - text: DROP moves external files into managed storage
+        correct: false
+        why: Nothing is moved; the files stay at the external path.
+
+  - id: dbx1-photon-not-cause
+    level: 4
+    type: single
+    prompt: >-
+      A pro SQL warehouse makes the first query of the day wait about 4 minutes. A colleague
+      wants to turn Photon on to fix it. Will that help?
+    hint: Is the wait in the query or before it?
+    options:
+      - text: No; the wait is start-up, and Photon is already on
+        correct: true
+        why: Photon is on for warehouses; the 4 minutes is the pro start-up time.
+      - text: Yes; Photon makes warehouses start in seconds
+        correct: false
+        why: Photon speeds up queries, not the warehouse start.
+      - text: Yes; without Photon, SQL warehouses run row by row
+        correct: false
+        why: Photon is already on; the delay comes before any query runs.
+      - text: No; Photon only works on classic all-purpose clusters
+        correct: false
+        why: Photon is on for SQL warehouses and serverless too.
+
+  - id: dbx1-usage-system-table
+    level: 4
+    type: single
+    prompt: >-
+      DBU use doubled this month. `system.billing.usage` grouped by `sku_name` shows the
+      all-purpose SKU grew most, while job SKUs stayed flat. What do you check first?
+    hint: Which compute is all-purpose usage?
+    options:
+      - text: Interactive clusters left running or running scheduled work
+        correct: true
+        why: All-purpose usage grows when clusters idle long or host jobs.
+      - text: The serverless SQL warehouses used by the BI tools
+        correct: false
+        why: Warehouse usage has its own SKUs, which did not grow.
+      - text: The nightly jobs on jobs compute and their run times
+        correct: false
+        why: The job SKUs stayed flat, so the jobs are not the cause.
+      - text: The size of the _delta_log folders of large tables
+        correct: false
+        why: Storage of logs is not compute usage in DBUs.
+
+  - id: dbx1-classic-vs-serverless-tradeoff
+    level: 5
+    type: single
+    prompt: >-
+      A nightly DataFrame job must finish by 06:00 and runs 40 minutes on classic jobs compute,
+      plus 6 minutes of start-up. There are no network rules. The team wants less to manage.
+      What do you advise?
+    hint: Check the code against serverless limits first.
+    options:
+      - text: Move it to serverless jobs; it fits and needs no cluster setup
+        correct: true
+        why: DataFrame code runs on serverless, which starts fast and needs no config.
+      - text: Keep classic and raise workers to cut the start-up time
+        correct: false
+        why: More workers do not shorten start-up and add more to manage.
+      - text: Move it to the team's all-purpose cluster to skip start-up
+        correct: false
+        why: It shares a cluster that then idles until its timeout.
+      - text: Move it to a serverless SQL warehouse to start in seconds
+        correct: false
+        why: A SQL warehouse cannot run DataFrame code.

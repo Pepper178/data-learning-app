@@ -1,0 +1,36 @@
+cards:
+  - title: Architecture
+    items:
+      - 'Control plane: backend services Databricks runs, such as the web app'
+      - 'Classic compute plane: machines in your cloud account, your network rules'
+      - 'Serverless compute plane: machines in the Databricks account, same region'
+      - Table files stay in cloud object storage, whatever compute reads them
+  - title: Delta Lake
+    items:
+      - 'Parquet data files + JSON commits in `_delta_log`; checkpoints in Parquet'
+      - '`DESCRIBE HISTORY t`: version, operation, user, time'
+      - 'Deletion vectors: UPDATE/DELETE mark rows; OPTIMIZE or REORG ... APPLY (PURGE) rewrites'
+      - '`SELECT ... VERSION AS OF n` / `TIMESTAMP AS OF ts`: read, table unchanged'
+      - '`RESTORE TABLE t TO VERSION AS OF n`: new commit with the old files'
+      - '`VACUUM t`: deletes unreferenced files older than 7 days (default)'
+      - 'Log kept 30 days (`delta.logRetentionDuration`); recent runtimes block time travel past file retention'
+  - title: Unity Catalog
+    items:
+      - 'metastore → catalog → schema → table, view, volume, function, model'
+      - 'Names: `catalog.schema.table`; every compute asks Unity Catalog for access'
+      - 'Managed: DROP deletes files after 7 days; `UNDROP TABLE` within that time'
+      - 'External: DROP removes metadata only; files stay at your path'
+  - title: Compute
+    items:
+      - 'Serverless notebooks, jobs, pipelines: seconds to start; Spark Connect only (no RDD)'
+      - 'Serverless: few Spark configs, no init scripts, no Scala/R notebooks, query profile'
+      - 'All-purpose: interactive; Standard (shared, isolated) or Dedicated; idle timeout'
+      - '`autotermination_minutes: 0` turns auto termination off'
+      - 'Jobs compute: created for a run, ends with it'
+      - 'SQL warehouse: SQL only; serverless 2–6 s, pro and classic about 4 min to start'
+  - title: Picking and cost
+    items:
+      - 'Scheduled DataFrame job: serverless jobs; RDD, Spark settings, network rule: classic jobs compute'
+      - 'SQL users, dashboards, BI over JDBC/ODBC: SQL warehouse'
+      - 'Billed in DBUs; classic also bills VMs in your account; see `system.billing.usage`'
+      - 'Photon: on for warehouses and serverless, on by default for classic'

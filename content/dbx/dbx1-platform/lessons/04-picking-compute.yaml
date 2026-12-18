@@ -1,0 +1,237 @@
+id: dbx1-platform/04-picking-compute
+title: Picking compute for a workload
+minutes: 15
+source:
+  id: databricks-docs
+  sections:
+    - Compute
+    - Serverless compute limitations
+    - Configure compute for jobs
+    - SQL warehouse types
+steps:
+  - part: learn
+    title: Start from the workload, not the compute
+    body: |
+      Before you pick compute, answer four questions about the work:
+
+      - **What code?** SQL only, DataFrames, or RDD and Scala notebooks?
+      - **Who uses it?** One scheduled job, a few engineers, or dozens of analysts?
+      - **When?** On a schedule, all day, or in bursts?
+      - **What rules?** Must machines run in your network, or need special Spark settings?
+
+      The answers point to a compute type almost by themselves. The usual mistake is the
+      reverse: one familiar cluster for everything.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A new team asks for "a big cluster" for their project. What do you ask them first?
+      hint: The workload decides the compute.
+      options:
+        - text: What code they run, who uses it and when
+          correct: true
+          why: Code, users and timing point to the right compute type.
+        - text: How many workers they want on the cluster
+          correct: false
+          why: Size comes after choosing the type of compute.
+        - text: Which Spark version they used most recently
+          correct: false
+          why: The runtime matters less than what the work is.
+
+  - part: learn
+    title: Scheduled pipelines
+    body: |
+      A pipeline that runs on a schedule wants compute that exists only while it runs:
+
+      - **serverless jobs**: no cluster to set up, starts in seconds, stops with the run;
+        fits DataFrame and SQL code;
+      - **classic jobs compute**: created for the run and ended after it; use it when the code
+        needs the RDD API, Scala notebooks, Spark settings serverless does not allow, or
+        machines inside your network.
+
+      Running a scheduled job on an all-purpose cluster works, but the cluster stays up until
+      its idle timeout and shares its machines with whoever else is attached.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The nightly `orders` job is pure DataFrame code, has no network rule, and must not
+        leave anything running afterwards. Which compute fits with the least setup?
+      hint: Which option needs no cluster settings and ends with the run?
+      options:
+        - text: Serverless compute for jobs
+          correct: true
+          why: It starts fast, needs no cluster config and stops with the run.
+        - text: A shared all-purpose cluster
+          correct: false
+          why: It keeps running until its idle timeout after the job.
+        - text: A classic pro SQL warehouse
+          correct: false
+          why: A SQL warehouse cannot run a DataFrame job.
+
+  - part: learn
+    title: SQL users, dashboards and BI tools
+    body: |
+      People who write SQL, and the dashboards and BI tools they use, belong on a **SQL
+      warehouse**. BI tools connect to warehouses over JDBC or ODBC, and a warehouse queues and
+      scales for many concurrent queries.
+
+      Pick **serverless** when start-up time matters: it is ready in seconds, while pro and
+      classic warehouses take minutes. A warehouse stops after it has been idle for its auto
+      stop time, so it costs nothing overnight.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A BI tool used by 25 managers needs to query `daily_sales` over JDBC. Which compute
+        does the tool connect to?
+      hint: Which compute is made for SQL clients?
+      options:
+        - text: A SQL warehouse
+          correct: true
+          why: SQL warehouses serve SQL editors, dashboards and BI tools.
+        - text: A jobs cluster
+          correct: false
+          why: A job cluster belongs to one job run and is not shared.
+        - text: A notebook cell
+          correct: false
+          why: A notebook is not an endpoint a BI tool can connect to.
+
+  - part: learn
+    title: Development and the idle tail
+    body: |
+      Engineers writing notebooks need compute that answers each command quickly. Two fits:
+
+      - **serverless notebooks** for DataFrame and SQL work: nothing to configure;
+      - an **all-purpose** cluster in Standard mode, shared by the team, when they need
+        classic features. Set an idle timeout so it stops at night:
+
+      ```json
+      { "cluster_name": "team-dev", "autotermination_minutes": 30 }
+      ```
+
+      With `autotermination_minutes` set to 0, automatic termination is off and the cluster
+      runs until someone stops it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The cost report shows the `team-dev` cluster running 24 hours a day although the team
+        works 8. Its config has `"autotermination_minutes": 0`. What is the fix?
+      hint: What does 0 mean for this setting?
+      options:
+        - text: Set a real idle timeout, such as 30 minutes
+          correct: true
+          why: 0 turns automatic termination off; a timeout stops it when idle.
+        - text: Switch the cluster to Dedicated access mode
+          correct: false
+          why: Access mode controls who uses it, not when it stops.
+        - text: Lower num_workers to one worker overnight
+          correct: false
+          why: A smaller cluster still runs all night and still costs.
+
+  - part: see
+    title: Try every pairing
+    body: >-
+      Go through the three workloads and try each compute type on them. Note which checks fail
+      and why the verdict changes.
+    visual: dbx-compute-chooser
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A data scientist's nightly job uses `pairs = orders.rdd.map(...)` and a Spark setting
+          that serverless rejects. The team wants nothing left running after the job. Which
+          compute do you pick?
+        hint: Two constraints rule out serverless; one rules out all-purpose.
+        options:
+          - text: Classic jobs compute declared in the job
+            correct: true
+            why: It supports the RDD API and Spark settings, and ends with the run.
+          - text: Serverless compute for jobs, as the default
+            correct: false
+            why: Serverless supports neither the RDD API nor most Spark settings.
+          - text: The team's all-purpose cluster at night
+            correct: false
+            why: It works, but it stays up until its idle timeout afterwards.
+          - text: A serverless SQL warehouse, run on a schedule
+            correct: false
+            why: A SQL warehouse runs SQL only, not RDD code in a notebook.
+      - level: 4
+        type: single
+        prompt: >-
+          Monday 08:00: analysts wait 4 minutes for the first query; later queries are fast.
+          They use a pro SQL warehouse with a 10-minute auto stop. What change cuts the morning
+          wait?
+        hint: Which warehouse type starts in seconds?
+        options:
+          - text: Switch the warehouse type to serverless
+            correct: true
+            why: Serverless warehouses start in about 2 to 6 seconds instead of minutes.
+          - text: Raise auto stop to 24 hours to keep it warm
+            correct: false
+            why: It would cut the wait by paying for a warehouse that runs all night.
+          - text: Move the analysts to the jobs compute cluster
+            correct: false
+            why: Job clusters are created per run; analysts cannot attach to one.
+          - text: Turn Photon on for the pro SQL warehouse
+            correct: false
+            why: Photon is already on for warehouses and does not change start-up.
+      - level: 4
+        type: single
+        prompt: >-
+          Security requires that every machine processing `payments` runs in the company's
+          cloud network. The `payments` job is plain DataFrame code. Which compute fits?
+        hint: The network rule matters more than the code here.
+        options:
+          - text: Classic jobs compute in the company's account
+            correct: true
+            why: Classic machines run in your account, inside your network rules.
+          - text: Serverless jobs, since the code is DataFrames
+            correct: false
+            why: Serverless machines run in the Databricks account, not in yours.
+          - text: A serverless SQL warehouse called on a schedule
+            correct: false
+            why: It runs outside your account and cannot run DataFrame code.
+          - text: Any compute, as data stays in the company bucket
+            correct: false
+            why: The rule is about where machines run, not where files are.
+      - level: 5
+        type: single
+        prompt: >-
+          One all-purpose cluster runs three nightly jobs, the engineers' notebooks by day, and
+          a dashboard for 30 managers. Costs are high and the dashboard is slow at 09:00. What
+          split do you propose?
+        hint: Give each kind of work the compute made for it.
+        options:
+          - text: Jobs compute for jobs, all-purpose for notebooks, a warehouse for BI
+            correct: true
+            why: Each workload gets compute that fits its code, users and timing.
+          - text: One bigger all-purpose cluster with a longer idle timeout for all
+            correct: false
+            why: It keeps the mix, the slow start and the idle cost, only larger.
+          - text: Everything on a serverless SQL warehouse to start fast and save
+            correct: false
+            why: The warehouse cannot run the PySpark jobs or the notebooks' Python.
+          - text: Everything on serverless jobs, including the dashboard and notebooks
+            correct: false
+            why: Dashboards and BI tools need a SQL warehouse, not jobs compute.
+
+  - part: recap
+    cards:
+      - title: Ask first
+        items:
+          - What code, who uses it, when it runs, which rules apply
+      - title: Usual fits
+        items:
+          - 'Scheduled DataFrame or SQL job: serverless jobs'
+          - 'Job needing RDD, Spark settings or your network: classic jobs compute'
+          - 'SQL users, dashboards, BI tools: SQL warehouse, serverless for fast start'
+          - 'Notebook development: serverless notebooks or a shared all-purpose cluster'
+      - title: Cost smells
+        items:
+          - A scheduled job on an all-purpose cluster
+          - autotermination_minutes set to 0
+          - Analysts waiting minutes for a classic warehouse each morning
