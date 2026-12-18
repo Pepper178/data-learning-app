@@ -1,0 +1,443 @@
+questions:
+  - id: dbx4-run-job-task
+    level: 1
+    type: single
+    prompt: >-
+      Which task type starts another existing job as a step of this one?
+    hint: Its name says it.
+    options:
+      - text: A Run Job task
+        correct: true
+        why: Run Job triggers another job in the workspace.
+      - text: A Pipeline task
+        correct: false
+        why: A Pipeline task runs a Lakeflow pipeline.
+      - text: An If/else task
+        correct: false
+        why: If/else branches; it does not start jobs.
+
+  - id: dbx4-quartz-seconds
+    level: 1
+    type: single
+    prompt: >-
+      What does the first field of a Quartz cron expression hold?
+    hint: Quartz has one more field than Unix cron.
+    options:
+      - text: The seconds
+        correct: true
+        why: Quartz cron starts with seconds, then minutes and hours.
+      - text: The minutes
+        correct: false
+        why: Minutes come second in Quartz cron.
+      - text: The hours
+        correct: false
+        why: Hours come third in Quartz cron.
+
+  - id: dbx4-sql-task-warehouse
+    level: 2
+    type: single
+    prompt: >-
+      A SQL task that runs a saved query fails to start on a classic SQL warehouse. What
+      kind of warehouse does it need?
+    hint: Not classic.
+    options:
+      - text: A serverless or a pro SQL warehouse
+        correct: true
+        why: SQL tasks need a serverless or pro warehouse.
+      - text: Any all-purpose cluster in the workspace
+        correct: false
+        why: SQL tasks run on SQL warehouses, not clusters.
+      - text: A larger classic warehouse of the same type
+        correct: false
+        why: Size does not help; the type is the issue.
+
+  - id: dbx4-all-done-cleanup
+    level: 2
+    type: single
+    prompt: >-
+      `drop_temp` must remove a staging table after `merge`, success or failure. Which Run
+      if fits `drop_temp`?
+    hint: Any finished result.
+    options:
+      - text: All done, any result
+        correct: true
+        why: It runs once upstream finishes, whatever the result.
+      - text: None failed upstream
+        correct: false
+        why: It would skip cleanup when merge fails.
+      - text: All failed upstream
+        correct: false
+        why: It would skip cleanup when merge succeeds.
+
+  - id: dbx4-foreach-input
+    level: 2
+    type: single
+    prompt: >-
+      A For each task has inputs `[{"table": "a"}, {"table": "b"}]`. How does the nested
+      notebook task get the table name as a parameter?
+    hint: A field of each item.
+    options:
+      - text: '{{input.table}}'
+        correct: true
+        why: '{{input.<key>}} picks a field of an object item.'
+      - text: '{{item.table}}'
+        correct: false
+        why: The loop item is called input, not item.
+      - text: '{{inputs.table}}'
+        correct: false
+        why: The reference is input, singular.
+      - text: '{{task.input}}'
+        correct: false
+        why: There is no task.input reference; use input.
+
+  - id: dbx4-pause-trigger
+    level: 2
+    type: single
+    prompt: >-
+      During a source outage, a team wants a scheduled job to start no new runs for a day,
+      without deleting its schedule. What do they do?
+    hint: Each trigger has a status.
+    options:
+      - text: Pause the trigger, then unpause it later
+        correct: true
+        why: A paused trigger starts no runs and keeps its settings.
+      - text: Set the cron expression to an empty string
+        correct: false
+        why: A schedule needs a valid expression.
+      - text: Set max concurrent runs to 1 for that day
+        correct: false
+        why: Runs still start, one at a time.
+
+  - id: dbx4-task-value-size
+    level: 2
+    type: single
+    prompt: >-
+      What is the size limit of one task value set with `dbutils.jobs.taskValues.set`?
+    hint: Small JSON only.
+    options:
+      - text: 48 KiB of JSON
+        correct: true
+        why: Larger results should go to a table instead.
+      - text: 10 MB of JSON
+        correct: false
+        why: The limit is far smaller.
+      - text: No limit at all
+        correct: false
+        why: Task values are capped at 48 KiB.
+
+  - id: dbx4-continuous-no-deps
+    level: 3
+    type: single
+    prompt: >-
+      A team tries to add a second task, with a dependency, to a continuous job. The editor
+      refuses. Why?
+    hint: What continuous jobs cannot have.
+    options:
+      - text: Continuous jobs cannot use task dependencies
+        correct: true
+        why: A continuous job runs without a task graph of dependencies.
+      - text: Continuous jobs allow only SQL task types
+        correct: false
+        why: The limit is on dependencies, not task types.
+      - text: The job must be paused before every edit
+        correct: false
+        why: Pausing is not what blocks the dependency.
+      - text: Dependencies need a schedule on the job
+        correct: false
+        why: Schedules and dependencies are separate settings.
+
+  - id: dbx4-dst-utc
+    level: 3
+    type: single
+    prompt: >-
+      A job must run every hour on the hour, all year, with no gaps or doubles. Which time
+      zone setting is safest?
+    hint: Clocks change in some zones.
+    options:
+      - text: UTC, which has no daylight saving change
+        correct: true
+        why: In a DST zone an hourly run can be skipped or shifted.
+      - text: The local zone of the data team's office
+        correct: false
+        why: A DST zone can skip or shift runs at the change.
+      - text: Any zone, since cron ignores time zones
+        correct: false
+        why: The schedule uses its time zone to decide when to run.
+      - text: The zone of the cluster's cloud region
+        correct: false
+        why: The schedule's own time zone setting decides, not the region.
+
+  - id: dbx4-wait-after-change
+    level: 3
+    type: single
+    prompt: >-
+      A table update trigger fires many times while an upstream job writes a table in 30
+      small commits over 5 minutes. What reduces it to one run?
+    hint: Wait for the commits to stop.
+    options:
+      - text: Wait after last change of 600 s
+        correct: true
+        why: The timer resets on each commit, so one run follows the last.
+      - text: Condition All tables are updated
+        correct: false
+        why: With one table, All and Any behave the same.
+      - text: Max concurrent runs set to 30
+        correct: false
+        why: That allows more runs, not fewer.
+      - text: Retries on the first task of the job
+        correct: false
+        why: Retries do not change how often the trigger fires.
+
+  - id: dbx4-queue-skip
+    level: 3
+    type: single
+    prompt: >-
+      A trigger fires while the job's only allowed run is still active. Queueing is off.
+      What happens to the new run?
+    hint: No queue, no room.
+    options:
+      - text: It is skipped and never starts
+        correct: true
+        why: With queueing off, a run over the limit is skipped.
+      - text: It waits in a queue up to 48 hours
+        correct: false
+        why: Waiting happens only when queueing is on.
+      - text: It cancels the run that is active
+        correct: false
+        why: A new run does not cancel the active one.
+      - text: It runs next to the active one
+        correct: false
+        why: Max concurrent runs is reached, so it cannot start.
+
+  - id: dbx4-repair-params
+    level: 3
+    type: single
+    prompt: >-
+      A repair is needed after a task failed on a wrong `env` parameter. What can you change
+      in the repair?
+    hint: Parameters, not the graph.
+    options:
+      - text: The parameter values for the repaired tasks
+        correct: true
+        why: A repair can override parameters for that repair.
+      - text: The tasks and dependencies of the run
+        correct: false
+        why: The graph must match the original run.
+      - text: The run's start time, to look like a new run
+        correct: false
+        why: A repair keeps the original run; it does not restart it.
+      - text: Nothing at all; a repair reuses old values
+        correct: false
+        why: Parameter overrides are allowed in a repair.
+
+  - id: dbx4-table-update-grants
+    level: 3
+    type: single
+    prompt: >-
+      A table update trigger shows an evaluation error and the job never runs. The table is
+      updated hourly. What is the likely cause?
+    hint: Who reads the table?
+    options:
+      - text: The run-as identity lacks SELECT on the table
+        correct: true
+        why: Without SELECT, USE CATALOG and USE SCHEMA it cannot evaluate.
+      - text: Table update works only for streaming tables
+        correct: false
+        why: Managed and external tables are supported too.
+      - text: The table has too many columns to watch
+        correct: false
+        why: The limit is on tables per trigger, not columns.
+      - text: Table update needs a Quartz cron expression
+        correct: false
+        why: It has no cron; it reacts to commits.
+
+  - id: dbx4-ifelse-numeric
+    level: 3
+    type: single
+    prompt: >-
+      An If/else checks `{{tasks.score.values.pct}} >= 0.9`. The task value is `0.95`. Which
+      branch runs?
+    hint: How does >= compare?
+    options:
+      - text: The true branch, as >= compares numbers
+        correct: true
+        why: Ordering operators compare numerically.
+      - text: The false branch, as >= compares strings
+        correct: false
+        why: Only == and != compare strings.
+      - text: Neither; If/else only supports ==
+        correct: false
+        why: It also supports != > >= < <=.
+      - text: Both branches, as the value is a decimal
+        correct: false
+        why: An If/else picks exactly one outcome.
+
+  - id: dbx4-foreach-not-nested
+    level: 4
+    type: single
+    prompt: >-
+      A job must run a notebook for every (region, product) pair. A team tries a For each
+      inside a For each and fails. What works?
+    hint: One loop, richer items.
+    options:
+      - text: One For each over {region, product} objects
+        correct: true
+        why: Objects let {{input.region}} and {{input.product}} carry both.
+      - text: A Run Job task inside the outer For each
+        correct: false
+        why: It works around the limit with a second job to maintain.
+      - text: An If/else per region, each with a For each
+        correct: false
+        why: It hard-codes regions and multiplies tasks.
+      - text: Raise concurrency so nesting is allowed
+        correct: false
+        why: Concurrency does not lift the no-nesting rule.
+
+  - id: dbx4-schedule-vs-file
+    level: 4
+    type: single
+    prompt: >-
+      A partner drops a file once a day between 01:00 and 09:00. The job runs every 10
+      minutes from 00:00 to 10:00 to catch it. What is the better design?
+    hint: Count the empty runs.
+    options:
+      - text: A file arrival trigger on the drop folder
+        correct: true
+        why: One run starts when the file lands, with no empty runs.
+      - text: A schedule at 09:30 every day of the week
+        correct: false
+        why: Every day waits until 09:30, even when the file came at 01:00.
+      - text: A continuous job watching the drop folder
+        correct: false
+        why: It pays all day for one file.
+      - text: Every 2 minutes, to catch the file sooner
+        correct: false
+        why: More empty runs, more cost.
+
+  - id: dbx4-timeout-retry
+    level: 4
+    type: single
+    prompt: >-
+      A task has a 30-minute timeout and 2 retries. Each attempt hangs. How long can the
+      task run in total, not counting the waits between attempts?
+    hint: The timeout is per attempt.
+    options:
+      - text: About 90 minutes, three attempts of 30
+        correct: true
+        why: The timeout applies to each attempt, and there are three.
+      - text: 30 minutes, for all attempts together
+        correct: false
+        why: The timeout is per attempt, not shared.
+      - text: 60 minutes, two retries of 30 each
+        correct: false
+        why: The first attempt also counts, so there are three.
+      - text: No limit, as retries ignore the timeout
+        correct: false
+        why: Each retry has the same timeout.
+
+  - id: dbx4-literal-reference
+    level: 4
+    type: single
+    prompt: >-
+      A SQL file reads `:run_date`. The task passes `{{job.start_time.iso_dat}}`. The query
+      returns no rows and nothing fails. What happened?
+    hint: Look closely at the reference.
+    options:
+      - text: The typo was passed on as literal text
+        correct: true
+        why: An invalid reference is not an error; it stays as typed.
+      - text: start_time is empty on manual runs
+        correct: false
+        why: start_time is set on every run.
+      - text: SQL tasks ignore dynamic references
+        correct: false
+        why: References fill parameters for SQL tasks too.
+      - text: The date was in local time, not UTC
+        correct: false
+        why: The reference was never filled, so no date was sent.
+
+  - id: dbx4-excluded-chain
+    level: 4
+    type: single
+    prompt: >-
+      On the false branch of `has_data`, `skip_note` runs. On the true branch, `load` then
+      `publish`. Data arrives; what is `skip_note`'s status?
+    hint: The untaken branch.
+    options:
+      - text: Excluded, as its branch was not taken
+        correct: true
+        why: Tasks on the branch not taken are excluded.
+      - text: Upstream failed, as has_data said no
+        correct: false
+        why: has_data succeeded; it only chose the true branch.
+      - text: Succeeded with no output written
+        correct: false
+        why: It never ran.
+      - text: Canceled by the job when load started
+        correct: false
+        why: Nothing was canceled; the branch was not taken.
+
+  - id: dbx4-trigger-choice-mix
+    level: 5
+    type: single
+    prompt: >-
+      Three jobs: (1) a CFO report due 08:00 from data loaded by 03:00; (2) a load of
+      partner files that arrive at random times; (3) a gold job that needs silver.orders
+      and silver.refunds both fresh. Which triggers fit?
+    hint: One per job.
+    options:
+      - text: Schedule; file arrival; table update (All)
+        correct: true
+        why: Each trigger matches how its data arrives.
+      - text: File arrival; schedule; table update (Any)
+        correct: false
+        why: The report reads a table, the files arrive at random, and Any is too early.
+      - text: Continuous triggers for all three jobs
+        correct: false
+        why: Each would pay all day for work that arrives in bursts.
+      - text: Schedule for all three, an hour apart
+        correct: false
+        why: Random arrivals and two upstream tables break guessed times.
+
+  - id: dbx4-idempotent-repair
+    level: 5
+    type: single
+    prompt: >-
+      After a repair, a gold table has some rows twice. The repaired task does
+      `INSERT INTO gold SELECT ... WHERE day = :run_date`. What is the most robust fix?
+    hint: Make a second run harmless.
+    options:
+      - text: Rewrite the day with REPLACE WHERE
+        correct: true
+        why: INSERT INTO gold REPLACE WHERE day = :run_date rewrites the day, so a rerun is harmless.
+      - text: Always use Run now instead of a repair
+        correct: false
+        why: Run now also reruns the insert and duplicates.
+      - text: Set max_retries to 0 on that one task
+        correct: false
+        why: Repairs still rerun it; the insert is the problem.
+      - text: Add DISTINCT to every query on gold
+        correct: false
+        why: It hides duplicates instead of preventing them.
+
+  - id: dbx4-backfill-design
+    level: 5
+    type: single
+    prompt: >-
+      A daily job reads `run_date` from a job parameter, default
+      `{{job.start_time.iso_date}}`. You must backfill 30 past days quickly and safely.
+      What fits?
+    hint: A loop over dates.
+    options:
+      - text: For each over the 30 dates, {{input}} as run_date
+        correct: true
+        why: One loop runs the same task per date, with concurrency if safe.
+      - text: Edit the default 30 times and Run now each time
+        correct: false
+        why: Slow, error-prone, and it risks the scheduled run.
+      - text: Repair the last 30 runs of the job in turn
+        correct: false
+        why: Repairs reuse old runs and may not exist for every day.
+      - text: Change the schedule to every minute for 30 min
+        correct: false
+        why: start_time would be today each time, not past days.

@@ -1,0 +1,298 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      Which task type runs an existing Lakeflow pipeline as one step of a job?
+    hint: Named after what it runs.
+    options:
+      - text: A Pipeline task
+        correct: true
+        why: A Pipeline task starts an update of an existing pipeline.
+      - text: A Run Job task
+        correct: false
+        why: Run Job starts another job, not a pipeline.
+      - text: A Dashboard task
+        correct: false
+        why: A Dashboard task is for dashboards.
+      - text: A For each task
+        correct: false
+        why: For each loops a nested task over a list.
+
+  - level: 1
+    type: single
+    prompt: >-
+      What is the default Run if condition of a task with upstream dependencies?
+    hint: The strictest one.
+    options:
+      - text: All succeeded upstream
+        correct: true
+        why: By default a task runs only if every upstream task succeeded.
+      - text: All done, any result
+        correct: false
+        why: All done must be chosen; it is not the default.
+      - text: None failed upstream
+        correct: false
+        why: None failed must be chosen; it is not the default.
+      - text: At least one succeeded
+        correct: false
+        why: This must be chosen; it is not the default.
+
+  - level: 1
+    type: single
+    prompt: >-
+      Which trigger starts a job when new files land in a Unity Catalog volume?
+    hint: It watches a location.
+    options:
+      - text: File arrival
+        correct: true
+        why: File arrival watches a volume or external location for new files.
+      - text: Table update
+        correct: false
+        why: Table update watches Unity Catalog tables, not files.
+      - text: Continuous
+        correct: false
+        why: Continuous keeps a run active; it does not watch files.
+      - text: A schedule
+        correct: false
+        why: A schedule runs on the clock, whatever is in the volume.
+
+  - level: 2
+    type: single
+    prompt: >-
+      `report_a` and `report_b` both depend only on `clean`. What happens after `clean`
+      succeeds?
+    hint: No link between the two reports.
+    options:
+      - text: They may run at the same time
+        correct: true
+        why: Tasks with no dependency between them can run in parallel.
+      - text: report_a runs first, then report_b
+        correct: false
+        why: Names and list order do not create a dependency.
+      - text: Only one runs, chosen by the job
+        correct: false
+        why: Both run; nothing excludes either.
+      - text: They wait for the next scheduled run
+        correct: false
+        why: They start in the same run, once clean is done.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A For each task over 30 regions runs them one at a time. They are independent. What
+      do you change?
+    hint: Check the default.
+    options:
+      - text: Raise the concurrency from its default of 1
+        correct: true
+        why: Concurrency 1 runs iterations one after another.
+      - text: Nest a second For each inside the first
+        correct: false
+        why: A For each cannot hold another For each.
+      - text: Add a retry policy to the nested task
+        correct: false
+        why: Retries do not make iterations run in parallel.
+      - text: Turn on run queueing for the whole job
+        correct: false
+        why: Queueing affects whole runs, not iterations.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A daily report is due at 07:00, and its input is always loaded by 04:00. Which
+      trigger fits?
+    hint: Fixed time, reliable data.
+    options:
+      - text: A schedule, for example at 05:00 UTC
+        correct: true
+        why: Reliable input and a fixed deadline suit a schedule.
+      - text: A continuous job reading the input
+        correct: false
+        why: It would pay for compute all day for one report.
+      - text: A file arrival trigger on the input table
+        correct: false
+        why: File arrival watches files, not tables.
+      - text: A Run Job task inside the input job
+        correct: false
+        why: It ties the report to another team's job for no reason.
+
+  - level: 3
+    type: single
+    prompt: >-
+      An If/else compares `{{job.parameters.limit}} == 5`. The job runs with limit `5.0`
+      and takes the false branch. Why?
+    hint: How does == compare?
+    options:
+      - text: == compares the two values as strings
+        correct: true
+        why: '"5.0" and "5" are different strings.'
+      - text: Job parameters cannot be read by If/else
+        correct: false
+        why: Job parameters are a normal operand.
+      - text: If/else always rounds values down first
+        correct: false
+        why: Nothing is rounded.
+      - text: The false branch runs when values are equal
+        correct: false
+        why: Equal values give true.
+
+  - level: 3
+    type: single
+    prompt: >-
+      `notify` depends on `load` with Run if At least one failed. In a good run, what status
+      does `notify` show?
+    hint: Its condition was not met.
+    options:
+      - text: Excluded by its Run if
+        correct: true
+        why: An unmet failure condition marks the task Excluded.
+      - text: Marked Upstream failed
+        correct: false
+        why: That follows unmet All succeeded style conditions.
+      - text: Succeeded with no work
+        correct: false
+        why: It never ran, so it did not succeed.
+      - text: Skipped by a timeout
+        correct: false
+        why: It never started, so no timeout applied.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A file arrival trigger stopped firing. The partner now overwrites `feed.csv` each day
+      with the same name, and file events are off. Why?
+    hint: Is it a new file?
+    options:
+      - text: A same-name overwrite is not a new arrival
+        correct: true
+        why: Without file events, overwriting a file does not trigger.
+      - text: The trigger checks only once a day
+        correct: false
+        why: It checks about once a minute.
+      - text: File arrival does not work on volumes
+        correct: false
+        why: Volumes are a supported location.
+      - text: The 10,000-file limit has been reached
+        correct: false
+        why: One file is far below that limit.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A 12-task run failed at task 9. Tasks 10 to 12 did not run. You fixed the parameter
+      that broke task 9. What re-runs the least?
+    hint: Keep tasks 1 to 8.
+    options:
+      - text: Repair the run with the fixed parameter
+        correct: true
+        why: A repair re-runs task 9 and its dependents only.
+      - text: Run now with the fixed parameter
+        correct: false
+        why: Run now starts all 12 tasks again.
+      - text: Add retries, then wait for the next run
+        correct: false
+        why: It delays the result and reruns everything.
+      - text: Clone the job with only tasks 9 to 12
+        correct: false
+        why: It works but adds a job to maintain.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A job runs at 06:00, but upstream was late twice this month and both runs read
+      missing data without failing. What is the best fix?
+    hint: Start on the data, not the clock.
+    options:
+      - text: A table update trigger on the upstream table
+        correct: true
+        why: The run starts when the data is there, late or not.
+      - text: Move the schedule to 09:00 to be safe
+        correct: false
+        why: Every day is delayed, and a later upstream still breaks it.
+      - text: Add retries to the first task of the job
+        correct: false
+        why: Nothing failed, so retries never run.
+      - text: Schedule the job every 10 minutes instead
+        correct: false
+        why: Most runs find nothing, and each still needs a guard.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A daily task appends a file's rows to a table and has `max_retries: 2`. After a
+      timeout during the write, the day is in the table twice. What is the root cause?
+    hint: Retries start the task over.
+    options:
+      - text: The append is not safe to run twice
+        correct: true
+        why: The retry appended again; a MERGE would not.
+      - text: The retry interval was far too short
+        correct: false
+        why: Any retry would append the same rows again.
+      - text: Timeouts are not applied to retries
+        correct: false
+        why: They are applied to each attempt.
+      - text: max_retries should be 0 for timeouts
+        correct: false
+        why: That hides the problem instead of fixing the write.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A gold job must run after both `silver.orders` and `silver.refunds` refresh, at
+      different times, and on-call must hear if it runs over an hour. Which setup fits?
+    hint: Both inputs, plus a warning.
+    options:
+      - text: Table update, All updated, plus a duration warning
+        correct: true
+        why: It waits for both tables and warns on a slow run.
+      - text: Table update, Any updated, plus a 1-hour timeout
+        correct: false
+        why: It starts on one table, and a timeout stops instead of warning.
+      - text: A schedule after both loads, plus a retry
+        correct: false
+        why: A guessed time breaks on a late load.
+      - text: A continuous job reading both silver tables
+        correct: false
+        why: It pays all day and has no warning.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Ten load tasks feed one report task. Most nights one load fails on bad data, so the
+      report never runs. The team wants the report from the loads that worked, and an
+      alert for the failure. What do you set?
+    hint: Run if on two tasks.
+    options:
+      - text: Report on All done, alert on At least one failed
+        correct: true
+        why: The report runs anyway, and the alert fires on the failure.
+      - text: Run the ten loads one after another in a chain
+        correct: false
+        why: A chain stops at the first failure, so even less runs.
+      - text: Add retries to the loads and keep All succeeded
+        correct: false
+        why: Bad data fails every retry, so the report still stops.
+      - text: Split the loads into ten jobs with schedules
+        correct: false
+        why: It multiplies jobs and still does not alert in one place.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A job runs every 15 minutes and sometimes takes 25. The team wants late starts
+      dropped, never stacked behind an active run. Which settings fit?
+    hint: One run at a time, no queue.
+    options:
+      - text: Max concurrent runs 1, queueing off
+        correct: true
+        why: A start during an active run is then skipped.
+      - text: Max concurrent runs 1, queueing on
+        correct: false
+        why: Queued runs wait and then stack up.
+      - text: Max concurrent runs 2, queueing off
+        correct: false
+        why: Runs would overlap, which they want to avoid.
+      - text: A continuous trigger in place of it
+        correct: false
+        why: It changes the model and drops no late starts.

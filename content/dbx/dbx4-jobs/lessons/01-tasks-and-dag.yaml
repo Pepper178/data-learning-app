@@ -1,0 +1,221 @@
+id: dbx4-jobs/01-tasks-and-dag
+title: Tasks and the task graph
+minutes: 15
+source:
+  id: databricks-docs
+  sections:
+    - Lakeflow Jobs
+    - Configure and edit tasks
+    - SQL task for jobs
+steps:
+  - part: learn
+    title: A job is tasks plus a graph
+    body: |
+      A **Lakeflow job** runs a set of **tasks**. Each task does one piece of work, and the
+      job decides the order. The task types you meet most:
+
+      - **Notebook**: runs a notebook, with parameters passed as widgets;
+      - **Python script**: runs a `.py` file, with parameters as command-line arguments;
+      - **SQL**: runs a query, a `.sql` file or an alert on a SQL warehouse;
+      - **Dashboard**: a separate task type for a dashboard;
+      - **Pipeline**: runs a Lakeflow pipeline, such as its materialized views and
+        streaming tables;
+      - **Run Job**: starts another job in the workspace.
+
+      Control-flow tasks, **If/else** and **For each**, come in the next lesson.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A job must refresh an existing Lakeflow pipeline that builds three streaming tables.
+        Which task type do you add?
+      hint: The pipeline already exists.
+      options:
+        - text: A Pipeline task that names the pipeline
+          correct: true
+          why: A Pipeline task runs an existing pipeline as one step of the job.
+        - text: A Notebook task that reads the tables
+          correct: false
+          why: Reading the tables does not refresh the pipeline that builds them.
+        - text: A Run Job task pointing at the tables
+          correct: false
+          why: Run Job starts another job, not a pipeline or a table.
+
+  - part: learn
+    title: Depends on draws the graph
+    body: |
+      Each task lists the tasks it **depends on**. The tasks and their dependencies form a
+      directed acyclic graph (DAG), shown in the job's Graph view. A task starts after its
+      upstream tasks finish; tasks with no path between them can run **at the same time**.
+
+      ```yaml
+      tasks:
+        - task_key: ingest
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.orders.id}
+        - task_key: clean
+          depends_on:
+            - task_key: ingest
+          notebook_task:
+            notebook_path: ../src/clean.py
+      ```
+
+      By default a task runs only if **all** its upstream tasks succeeded. Other Run if
+      conditions come in the next lesson.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `report_eu` and `report_us` both depend only on `clean`. Nothing links them. How do
+        they run after `clean` succeeds?
+      hint: No path joins them.
+      options:
+        - text: Both at once, as nothing links them
+          correct: true
+          why: Tasks with no dependency between them may run in parallel.
+        - text: In the order they were added to the job
+          correct: false
+          why: Order in the list does not create a dependency.
+        - text: report_eu first, in alphabetical order
+          correct: false
+          why: Names do not decide the order; dependencies do.
+
+  - part: learn
+    title: SQL tasks and compute
+    body: |
+      Every task needs compute. **Serverless** sets it up for you. On classic compute,
+      Databricks recommends **jobs compute**, which starts for the run and stops after it,
+      over an all-purpose cluster that stays up between runs.
+
+      SQL tasks are different: a query, `.sql` file or alert runs on a **SQL warehouse**
+      (serverless or pro). A `.sql` file may hold several statements separated by
+      semicolons.
+
+      ```yaml
+        - task_key: daily_kpis
+          depends_on:
+            - task_key: clean
+          sql_task:
+            file:
+              path: ../src/daily_kpis.sql
+            warehouse_id: ${var.warehouse_id}
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A nightly job runs on an all-purpose cluster that stays up all day for that one job.
+        What does Databricks recommend instead for classic compute?
+      hint: Compute that lives only for the run.
+      options:
+        - text: Jobs compute that starts and stops with the run
+          correct: true
+          why: Jobs compute exists only for the run, so you stop paying when it ends.
+        - text: A larger all-purpose cluster for the night run
+          correct: false
+          why: A larger always-on cluster costs more and still idles all day.
+        - text: A SQL warehouse for every notebook task here
+          correct: false
+          why: Notebook tasks need cluster or serverless compute, not a warehouse.
+
+  - part: see
+    title: Watch a job run through its graph
+    body: >-
+      This job ingests orders, counts the new rows, branches on the count, loops over regions
+      and refreshes a dashboard. Pick what happens and read each task's state.
+    visual: lakeflow-job-dag
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A job has `load` then `transform`, and `transform` must not start until `load` is
+          done. Both tasks start at the same moment. What is missing?
+        hint: Order comes from one field.
+        options:
+          - text: transform does not list load in depends_on
+            correct: true
+            why: Without the dependency, both tasks are free to start at once.
+          - text: The job is set to run tasks in parallel
+            correct: false
+            why: There is no such switch; dependencies decide the order.
+          - text: load has a retry policy that skips waits
+            correct: false
+            why: Retries do not change when downstream tasks may start.
+          - text: transform uses serverless compute instead
+            correct: false
+            why: Compute type does not change the task order.
+      - level: 3
+        type: single
+        prompt: >-
+          A team wants a job step that runs `weekly_kpis.sql`, a file with three statements,
+          on their pro SQL warehouse. Which task do they add?
+        hint: SQL on a warehouse.
+        options:
+          - text: A SQL task with the file option
+            correct: true
+            why: The SQL task runs a .sql file, statement by statement, on a warehouse.
+          - text: A Notebook task that opens the file
+            correct: false
+            why: It would need code to read and run it; the SQL task does this directly.
+          - text: A Dashboard task fed by the file
+            correct: false
+            why: A Dashboard task is for dashboards, not SQL files.
+          - text: A Pipeline task naming the file
+            correct: false
+            why: A Pipeline task runs a Lakeflow pipeline, not a SQL file.
+      - level: 4
+        type: single
+        prompt: >-
+          `daily_orders` must start only after the job `ingest_partners` finishes. The two
+          jobs are owned by different teams and run on their own today. What fits?
+        hint: One job can start another.
+        options:
+          - text: A Run Job task for ingest_partners, then daily_orders
+            correct: true
+            why: Run Job starts the other job as a task, so order is explicit.
+          - text: Schedule daily_orders an hour after ingest_partners
+            correct: false
+            why: A gap guesses at timing; a slow run breaks it.
+          - text: Copy the ingest notebooks into the daily_orders job
+            correct: false
+            why: Two copies drift apart and split ownership.
+          - text: Set max concurrent runs to 1 on both of the jobs
+            correct: false
+            why: That limits runs per job; it does not order two jobs.
+      - level: 5
+        type: single
+        prompt: >-
+          A job: ingest, then clean, then three reports that each read only the clean table.
+          The reports now run one after another and the job takes 90 minutes. What do you
+          change?
+        hint: Look at the graph, not the compute.
+        options:
+          - text: Make each report depend only on clean
+            correct: true
+            why: With no chain between them, the reports can run in parallel.
+          - text: Move all three reports into a single notebook
+            correct: false
+            why: One notebook runs them one after another, as now.
+          - text: Use a bigger cluster for the whole job
+            correct: false
+            why: More compute does not remove the chain that serializes them.
+          - text: Add retries to the slowest of the reports
+            correct: false
+            why: Retries rerun failures; they do not change the order.
+
+  - part: recap
+    cards:
+      - title: Task types
+        items:
+          - 'Notebook, Python script, SQL (query, file, alert), Dashboard, Pipeline, Run Job'
+          - Control flow with If/else and For each
+      - title: The graph
+        items:
+          - depends_on draws a DAG; upstream first, unlinked tasks in parallel
+          - 'Default Run if: All succeeded'
+      - title: Compute
+        items:
+          - Serverless, or jobs compute that lives for the run
+          - SQL tasks run on a serverless or pro SQL warehouse

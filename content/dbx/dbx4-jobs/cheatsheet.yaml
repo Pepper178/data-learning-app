@@ -1,0 +1,36 @@
+cards:
+  - title: Tasks and the graph
+    items:
+      - 'Notebook, Python script, SQL (query, file, alert on a pro or serverless warehouse), Dashboard, Pipeline, Run Job'
+      - '`depends_on` draws a DAG; unlinked tasks may run in parallel'
+      - Serverless, or jobs compute that lives only for the run
+  - title: Run if and retries
+    items:
+      - 'All succeeded (default), At least one succeeded, None failed, All done, At least one failed, All failed'
+      - 'Unmet: Upstream failed, or Excluded for the two failure conditions; Excluded counts as success'
+      - No retries by default on classic compute; a timeout applies to each attempt
+      - Retries and repairs rerun tasks from the start, so keep tasks idempotent
+  - title: If/else, For each, repair
+    items:
+      - '`==` and `!=` compare strings (`12.0 == 12` is false); `>` `<` compare numbers'
+      - 'Untaken branch: Excluded, not failed. Link with `outcome: "true"`'
+      - 'For each: one nested task, `{{input}}`, concurrency 1 by default, no nested For each'
+      - 'Repair: reruns unsuccessful tasks and dependents; new parameters allowed'
+  - title: Triggers
+    items:
+      - 'Scheduled: simple interval or Quartz cron (seconds first) + time zone; prefer UTC'
+      - 'File arrival: UC volume or external location, checked about every minute'
+      - 'Table update: UC tables, MVs, streaming tables, views; Any or All updated; needs SELECT'
+      - 'Continuous: one run always active; no dependencies, no other triggers'
+      - Pause stops new runs only. Max concurrent runs 1; then queue or skip
+  - title: Choosing a trigger
+    items:
+      - Output due at a set time and input reliable → schedule
+      - Arrival time varies, or follow the data → file arrival or table update
+      - Data-driven jobs need an alert when no run happens
+  - title: Parameters and alerts
+    items:
+      - 'Job parameters push down; notebooks use `dbutils.widgets.get`'
+      - '`{{job.run_id}}`, `{{job.start_time.iso_date}}` (UTC), `{{task.execution_count}}`; typos stay literal'
+      - '`taskValues.set/get`: JSON up to 48 KiB, `debugValue` outside a job'
+      - Timeout stops (none by default); duration warning only notifies
