@@ -1,0 +1,244 @@
+id: dbx3-transform/07-data-quality
+title: Data quality checks and expectations
+minutes: 16
+source:
+  id: databricks-docs
+  sections:
+    - Manage data quality with pipeline expectations
+    - Constraints on Databricks
+steps:
+  - part: learn
+    title: Expectations in pipelines
+    body: |
+      An **expectation** is a named rule on each row of a pipeline dataset: a streaming
+      table, a materialized view or a temporary view in a Lakeflow pipeline. What happens to
+      a row that breaks it depends on the clause:
+
+      ```sql
+      CREATE OR REFRESH STREAMING TABLE silver_payments (
+        CONSTRAINT has_id       EXPECT (payment_id IS NOT NULL) ON VIOLATION DROP ROW,
+        CONSTRAINT positive_amt EXPECT (amount > 0)
+      ) AS SELECT * FROM STREAM bronze_payments;
+      ```
+
+      - no clause (**warn**): the row is written, and the failure is counted;
+      - `ON VIOLATION DROP ROW`: the row is dropped, and the drop is counted;
+      - `ON VIOLATION FAIL UPDATE`: the update stops and is rolled back.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        An expectation has no ON VIOLATION clause. A row breaks it. What happens to the row?
+      hint: The default only warns.
+      options:
+        - text: It is written, and the failure is counted
+          correct: true
+          why: Without a clause, expectations record metrics and keep the row.
+        - text: It is dropped, and the drop is counted
+          correct: false
+          why: Dropping needs ON VIOLATION DROP ROW.
+        - text: The update stops and is rolled back
+          correct: false
+          why: Stopping needs ON VIOLATION FAIL UPDATE.
+
+  - part: learn
+    title: Expectations in Python
+    body: |
+      In Python pipelines the same rules are decorators from `pyspark.pipelines`:
+
+      ```python
+      from pyspark import pipelines as dp
+
+      @dp.table
+      @dp.expect_or_drop("has_id", "payment_id IS NOT NULL")
+      @dp.expect("positive_amt", "amount > 0")
+      def silver_payments():
+          return spark.readStream.table("bronze_payments")
+      ```
+
+      `expect`, `expect_or_drop` and `expect_or_fail` match warn, drop and fail. The
+      `expect_all` versions take a dict of several rules at once. The counts appear in the
+      pipeline UI's data quality view and in the pipeline's **event log**.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Python pipeline must stop entirely if any payment has a NULL currency. Which
+        decorator do you add?
+      hint: Stop, not drop.
+      options:
+        - text: '@dp.expect_or_fail("has_currency", "currency IS NOT NULL")'
+          correct: true
+          why: expect_or_fail stops the update when a row breaks the rule.
+        - text: '@dp.expect_or_drop("has_currency", "currency IS NOT NULL")'
+          correct: false
+          why: That drops the bad rows and lets the update finish.
+        - text: '@dp.expect("has_currency", "currency IS NOT NULL")'
+          correct: false
+          why: That only counts the failures and keeps the rows.
+
+  - part: learn
+    title: Table constraints
+    body: |
+      Outside pipelines, a Delta table can enforce **NOT NULL** and **CHECK** constraints.
+      A write with a row that breaks one **fails as a whole**: nothing is written.
+
+      ```sql
+      ALTER TABLE main.gold.invoices ALTER COLUMN invoice_id SET NOT NULL;
+      ALTER TABLE main.gold.invoices
+        ADD CONSTRAINT positive_total CHECK (total > 0);
+      ```
+
+      Adding a constraint first checks the rows already in the table. CHECK cannot use
+      UDFs, aggregates or window functions.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `gold.invoices` has CHECK (total > 0). A job inserts 10,000 rows, one with total -3.
+        What is written?
+      hint: Constraints act on the whole write.
+      options:
+        - text: Nothing; the whole insert fails
+          correct: true
+          why: A constraint violation fails the transaction.
+        - text: 9,999 rows; the bad one is dropped
+          correct: false
+          why: Dropping single rows is what pipeline expectations do.
+        - text: All 10,000, with a warning logged
+          correct: false
+          why: Table constraints enforce; they do not just warn.
+
+  - part: learn
+    title: What to check where
+    body: |
+      Put each check where it protects the most:
+
+      - **Silver**: row-level rules about the data itself: keys not NULL, amounts
+        in range, valid dates. Drop or quarantine rows that would break joins later; warn on
+        rules you are still learning about.
+      - **Gold**: business rules: totals that match a source, no duplicate keys, and
+        rules whose failure must stop publication, with FAIL UPDATE or a table constraint.
+
+      Watch the warn counts over time. A rule that starts failing more often usually means
+      a source changed.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A new rule on silver, `country IN (...)`, may be wrong for some markets. You want to
+        learn how often it fails before acting. Which action?
+      hint: Keep the rows, count the failures.
+      options:
+        - text: 'Warn: leave out ON VIOLATION entirely'
+          correct: true
+          why: Rows are kept and the failure count shows how often it fires.
+        - text: DROP ROW, to keep silver clean for now
+          correct: false
+          why: You may drop good rows from markets the rule gets wrong.
+        - text: FAIL UPDATE, so that nothing slips by
+          correct: false
+          why: A wrong rule would stop the pipeline for good rows.
+
+  - part: see
+    title: Six rows, two bad
+    body: >-
+      Six payments flow through an expectation; two break it. Switch between warn, drop and
+      fail, and see what is written and what is counted.
+    visual: expectations-flow
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A pipeline uses FAIL UPDATE on `amount > 0`. One bad row arrives at 02:00. What does
+          the 08:00 report see in the table?
+        hint: What happens to the failed update?
+        options:
+          - text: The data as before the 02:00 update, unchanged
+            correct: true
+            why: FAIL UPDATE rolls the update back, so nothing new is written.
+          - text: Every row from the update except the bad one
+            correct: false
+            why: That is DROP ROW; FAIL UPDATE writes nothing.
+          - text: Every row from the update, the bad one flagged
+            correct: false
+            why: That is warn; FAIL UPDATE writes nothing.
+          - text: An empty table, since the update failed
+            correct: false
+            why: The rollback keeps the earlier data in place.
+      - level: 3
+        type: single
+        prompt: >-
+          A data steward asks how many rows the `has_id` expectation dropped last week, for a
+          standalone streaming table made in Databricks SQL. Where do you look?
+        hint: Standalone tables do not show these counts in the pipeline UI.
+        options:
+          - text: The pipeline event log for that table
+            correct: true
+            why: Expectation metrics are recorded in the event log.
+          - text: DESCRIBE HISTORY on the streaming table
+            correct: false
+            why: History lists commits, not expectation counts.
+          - text: The Spark UI of the last refresh
+            correct: false
+            why: The Spark UI shows tasks, not data quality metrics.
+          - text: The table's CHECK constraints list
+            correct: false
+            why: Expectations are not table constraints.
+      - level: 4
+        type: single
+        prompt: >-
+          A batch job writes gold `invoices` with INSERT, outside any pipeline. Finance needs a
+          guarantee that no invoice has a NULL id. What do you add?
+        hint: Expectations live in pipelines.
+        options:
+          - text: SET NOT NULL on the invoice_id column
+            correct: true
+            why: The table rejects any write with a NULL id.
+          - text: An expectation with DROP ROW on the job
+            correct: false
+            why: Expectations apply to pipeline datasets, not plain INSERT jobs.
+          - text: A view that filters out the NULL ids
+            correct: false
+            why: The NULL rows would still be stored in the table.
+          - text: A daily query that counts NULL ids
+            correct: false
+            why: It finds problems after the fact; it guarantees nothing.
+      - level: 5
+        type: single
+        prompt: >-
+          Silver payments must never lose rows silently, yet gold revenue must never publish
+          a negative amount. Which design fits both?
+        hint: Different layers, different actions.
+        options:
+          - text: Warn on silver; fail gold on negatives
+            correct: true
+            why: Silver keeps and counts bad rows; gold refuses to publish them.
+          - text: DROP ROW on silver, then nothing on gold
+            correct: false
+            why: Silver would lose rows silently, against the rule.
+          - text: FAIL UPDATE on silver for every rule
+            correct: false
+            why: One bad row would stop all of silver, not just gold.
+          - text: No rules; check gold by hand each week
+            correct: false
+            why: Bad numbers could be published for a week.
+
+  - part: recap
+    cards:
+      - title: Expectations
+        items:
+          - CONSTRAINT name EXPECT (condition) on pipeline datasets
+          - 'No clause: warn (keep and count). DROP ROW: drop and count. FAIL UPDATE: stop and roll back'
+          - 'Python: @dp.expect, expect_or_drop, expect_or_fail, expect_all...'
+          - Counts in the pipeline UI and the event log
+      - title: Table constraints
+        items:
+          - NOT NULL and CHECK on Delta tables
+          - A violating write fails as a whole
+      - title: Where
+        items:
+          - 'Silver: row rules; warn while learning, drop what breaks joins'
+          - 'Gold: business rules; fail before publishing'

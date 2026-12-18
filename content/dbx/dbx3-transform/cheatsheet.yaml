@@ -1,0 +1,39 @@
+cards:
+  - title: Bronze to silver
+    items:
+      - Bronze stays raw; write cleaned data to a new silver table
+      - '`try_cast(x AS DECIMAL(12,2))` returns NULL; CAST fails with ANSI on (serverless, DBR 17+)'
+      - '`fillna` / `coalesce` for defaults; `dropna(subset=...)` / `IS NOT NULL` to drop'
+      - '`count(*)` counts rows; `count(col)`, `sum`, `avg` skip NULLs'
+  - title: Joins and unions
+    items:
+      - 'inner: matches only. left: every left row. crossJoin: every pair'
+      - 'Several keys: `on=["a", "b"]`'
+      - '`F.broadcast(small)` or threshold (10 MB default); same rows, no big shuffle'
+      - 'SQL UNION dedupes, UNION ALL keeps; PySpark `union` keeps, by position'
+      - '`unionByName(other, allowMissingColumns=True)`'
+  - title: Reshaping
+    items:
+      - '`withColumn`, `drop`, `withColumnsRenamed({...})`: new DataFrame each time'
+      - '`F.split(col, regex)`: escape `.` and `|`; `getItem(i)`'
+      - '`explode` drops empty arrays; `explode_outer` keeps them'
+      - Comparisons with NULL are not true in filters
+  - title: Deduplicate and aggregate
+    items:
+      - '`distinct()`: equal in every column. `dropDuplicates([k])`: any one row per key'
+      - 'Latest per key: `row_number()` over a window, keep 1; SQL `QUALIFY`'
+      - '`approx_count_distinct` (rsd 0.05) vs exact `countDistinct`'
+      - '`describe`: count, mean, stddev, min, max. `summary` adds 25/50/75%'
+  - title: Tuning
+    items:
+      - Measure, change one setting, measure again
+      - '`spark.sql.shuffle.partitions` 200 (serverless auto); AQE merges small partitions'
+      - '`spark.default.parallelism`: RDD operations'
+      - '`spark.executor/driver.memory`: fixed at start; choose the instance type'
+      - '`spark.sql.autoBroadcastJoinThreshold` 10 MB, -1 off'
+  - title: Gold and quality
+    items:
+      - 'View: query only. MV: stored results, refreshed. Streaming table: new rows only'
+      - '`REFRESH STREAMING TABLE t FULL` reprocesses everything'
+      - 'Expectations: warn (default), `DROP ROW`, `FAIL UPDATE`; `@dp.expect*` in Python'
+      - 'Table constraints: NOT NULL, CHECK; a violating write fails whole'

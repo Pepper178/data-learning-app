@@ -1,0 +1,299 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      Which layer of the medallion architecture keeps data exactly as it arrived?
+    hint: The raw layer comes first.
+    options:
+      - text: Bronze, the raw layer
+        correct: true
+        why: Bronze keeps the raw record so later layers can be rebuilt.
+      - text: Silver, the cleaned layer
+        correct: false
+        why: Silver holds cleaned, typed data built from bronze.
+      - text: Gold, the business layer
+        correct: false
+        why: Gold holds aggregates and objects for consumers.
+      - text: Platinum, the archive
+        correct: false
+        why: The medallion layers are bronze, silver and gold.
+
+  - level: 1
+    type: single
+    prompt: >-
+      In PySpark, which call keeps every row of `orders` and adds matching customer columns
+      where they exist?
+    hint: No order may be lost.
+    options:
+      - text: 'orders.join(customers, "customer_id", "left")'
+        correct: true
+        why: A left join keeps all left rows and fills NULLs where nothing matches.
+      - text: 'orders.join(customers, "customer_id", "inner")'
+        correct: false
+        why: An inner join drops orders without a matching customer.
+      - text: 'orders.crossJoin(customers).distinct()'
+        correct: false
+        why: A cross join pairs every order with every customer.
+      - text: 'orders.unionByName(customers, True).distinct()'
+        correct: false
+        why: A union stacks rows; it does not add columns.
+
+  - level: 1
+    type: single
+    prompt: >-
+      What does a view in Unity Catalog store?
+    hint: Views do not hold rows.
+    options:
+      - text: Only its query, run on each read
+        correct: true
+        why: A view stores the query text; reads run it on current data.
+      - text: The results of its last refresh
+        correct: false
+        why: That describes a materialized view.
+      - text: A copy of its source table's files
+        correct: false
+        why: A view copies no data at all.
+      - text: Only the rows added since last read
+        correct: false
+        why: That is closer to a streaming table.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A string column `amount` has values like '12.30' and 'missing'. On serverless, which
+      expression turns it into a DECIMAL without failing the query?
+    hint: ANSI mode is on.
+    options:
+      - text: try_cast(amount AS DECIMAL(10,2))
+        correct: true
+        why: try_cast returns NULL for values it cannot convert.
+      - text: CAST(amount AS DECIMAL(10,2))
+        correct: false
+        why: With ANSI mode on, CAST raises an error on 'missing'.
+      - text: to_number(amount) AS DECIMAL
+        correct: false
+        why: to_date parses dates, not numbers.
+      - text: coalesce(amount, 0) AS DECIMAL
+        correct: false
+        why: coalesce replaces NULLs; 'missing' is not NULL.
+
+  - level: 2
+    type: single
+    prompt: >-
+      `df.summary()` and `df.describe()` both run on `amount`. Which statistic does only
+      summary return?
+    hint: One profile has percentiles.
+    options:
+      - text: The 50% percentile (median)
+        correct: true
+        why: summary adds approximate 25%, 50% and 75% percentiles.
+      - text: The standard deviation
+        correct: false
+        why: Both return stddev.
+      - text: The count of non-NULLs
+        correct: false
+        why: Both return count.
+      - text: The minimum and maximum
+        correct: false
+        why: Both return min and max.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A pipeline expectation reads `CONSTRAINT valid_qty EXPECT (qty > 0) ON VIOLATION DROP
+      ROW`. A row has qty 0. What happens?
+    hint: Read the clause.
+    options:
+      - text: The row is dropped and the drop is counted
+        correct: true
+        why: DROP ROW removes failing rows before writing and records them.
+      - text: The row is written and flagged in a column
+        correct: false
+        why: Warn mode writes rows; DROP ROW does not.
+      - text: The whole update fails and rolls back
+        correct: false
+        why: That needs ON VIOLATION FAIL UPDATE.
+      - text: The row is moved to a quarantine table
+        correct: false
+        why: Expectations do not move rows anywhere by themselves.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Customer updates arrive several times a day. Silver must keep each customer's latest
+      row. `dropDuplicates(["customer_id"])` sometimes keeps an old row. What do you use?
+    hint: Order the rows per key.
+    options:
+      - text: A window by customer_id, newest first, keep 1
+        correct: true
+        why: Keeping row 1 per customer keeps the newest row every time.
+      - text: distinct() on the whole DataFrame of updates
+        correct: false
+        why: Updates differ, so every version stays.
+      - text: dropDuplicates on customer_id and updated_at
+        correct: false
+        why: Every version has its own updated_at, so all stay.
+      - text: groupBy customer_id with first() per column
+        correct: false
+        why: first() follows no order, so the latest is not promised.
+
+  - level: 3
+    type: single
+    prompt: >-
+      In SQL you stack January and February orders. Some orders were exported in both
+      months. Each order must appear once. Which operator?
+    hint: Overlap creates duplicates.
+    options:
+      - text: UNION, which removes duplicates
+        correct: true
+        why: UNION removes rows that appear in both inputs.
+      - text: UNION ALL, which keeps every row
+        correct: false
+        why: UNION ALL keeps the duplicated orders.
+      - text: CROSS JOIN of the two monthly tables
+        correct: false
+        why: A cross join pairs every row with every row.
+      - text: LEFT JOIN of the months on order id
+        correct: false
+        why: A join adds columns; it does not stack months.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A 15 MB `regions` table joins a 3 TB `events` table, and both sides are shuffled.
+      Which change lets Spark broadcast regions on its own?
+    hint: The default threshold is 10 MB.
+    options:
+      - text: Raise the broadcast threshold above 15 MB
+        correct: true
+        why: Tables under the threshold are broadcast automatically.
+      - text: Set the broadcast threshold to -1 now
+        correct: false
+        why: -1 turns automatic broadcasting off.
+      - text: Raise shuffle partitions up to 5000
+        correct: false
+        why: That changes shuffle task counts, not the join strategy.
+      - text: Raise default parallelism up to 5000
+        correct: false
+        why: That setting is for RDD operations.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A group by shuffles 1.5 TB with spark.sql.shuffle.partitions = 200. Tasks spill heavily
+      to disk. What do you change and how do you confirm it?
+    hint: About 7.5 GB per task now.
+    options:
+      - text: Raise shuffle partitions, then compare spill in the Spark UI
+        correct: true
+        why: Smaller tasks fit in memory; the UI shows whether spill fell.
+      - text: Lower shuffle partitions to 50, then check run time
+        correct: false
+        why: Each task would get bigger and spill more.
+      - text: Set executor memory from the notebook, then rerun
+        correct: false
+        why: Executor memory is fixed when the compute starts.
+      - text: Change partitions, memory and threshold together
+        correct: false
+        why: You could not tell which change helped.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A busy BI dashboard reads a gold view that joins and aggregates 4 billion rows. Each
+      load takes 40 seconds. Data may be an hour old. What do you change?
+    hint: Do the heavy work once per hour.
+    options:
+      - text: Make it an hourly materialized view
+        correct: true
+        why: Stored results make each dashboard read fast.
+      - text: Replace the view with a temporary view
+        correct: false
+        why: A temporary view still runs the query and is not shared.
+      - text: Replace the view with a streaming table
+        correct: false
+        why: Aggregates over all rows change; a streaming table only appends.
+      - text: Add a broadcast hint inside the view
+        correct: false
+        why: It may speed one join, but every read still recomputes.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A batch job INSERTs into gold `payouts` outside any pipeline. A payout must never be
+      negative, and a bad batch must not be written at all. What do you add?
+    hint: Expectations need a pipeline.
+    options:
+      - text: A CHECK constraint (amount >= 0) on payouts
+        correct: true
+        why: A violating insert fails as a whole, so nothing is written.
+      - text: An expectation with ON VIOLATION FAIL UPDATE
+        correct: false
+        why: Expectations apply to pipeline datasets, not this INSERT.
+      - text: A view over payouts that hides negative rows
+        correct: false
+        why: The bad rows would still be stored and paid.
+      - text: A weekly query listing negative payouts
+        correct: false
+        why: It finds the problem after it has happened.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Silver orders keep `items` as an array. Gold needs units per SKU, and the finance team
+      needs the count of orders with no items. One job must produce both. What do you do?
+    hint: No order may vanish in the reshape.
+    options:
+      - text: explode_outer, group by SKU; NULL = empty
+        correct: true
+        why: explode_outer keeps empty orders as a NULL row for counting.
+      - text: explode items, then group by SKU for both
+        correct: false
+        why: Orders with no items disappear, so their count is lost.
+      - text: Cross join orders with the SKU list
+        correct: false
+        why: That invents rows and is costly at scale.
+      - text: Group by the items array, then count rows
+        correct: false
+        why: That groups whole baskets, not SKUs.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A silver pipeline gets a new rule `currency IN ('EUR','USD','VND')`. Some markets may
+      use other codes. Gold revenue must never publish unknown currencies. What do you set?
+    hint: Learn on silver; block on gold.
+    options:
+      - text: Warn on silver; FAIL UPDATE on gold
+        correct: true
+        why: Silver keeps rows and counts failures; gold stops bad publishes.
+      - text: DROP ROW on silver; nothing on gold
+        correct: false
+        why: Silver would drop real orders from markets the rule misses.
+      - text: FAIL UPDATE on silver; nothing on gold
+        correct: false
+        why: One unexpected code would stop all of silver.
+      - text: Warn on both silver and on gold
+        correct: false
+        why: Gold would publish unknown currencies with only a count.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A nightly job slowed from 25 to 80 minutes. The Spark UI shows a 12 MB dimension joined
+      by sort-merge, and a later group by spilling 300 GB with 200 partitions. What is your
+      plan?
+    hint: Two causes, fixed and measured one at a time.
+    options:
+      - text: Broadcast; measure; raise partitions; measure
+        correct: true
+        why: Each change targets one cause and is checked on its own.
+      - text: Raise the threshold to 4 GB and memory together
+        correct: false
+        why: Two changes at once, and huge broadcasts risk running out of memory.
+      - text: Lower shuffle partitions to 20 for fewer tasks
+        correct: false
+        why: Fewer partitions make the spilling tasks bigger.
+      - text: Rerun on a SQL warehouse, which needs no tuning
+        correct: false
+        why: A SQL warehouse does not run this PySpark job.

@@ -1,0 +1,247 @@
+id: dbx3-transform/06-gold-objects
+title: 'Gold objects: tables, views, materialized views, streaming tables'
+minutes: 17
+source:
+  id: databricks-docs
+  sections:
+    - What is a view?
+    - Use standalone materialized views
+    - Use standalone streaming tables
+steps:
+  - part: learn
+    title: Views store a query
+    body: |
+      A **view** stores only its query. Each read runs the query on the current data, so a
+      view is always up to date and takes no storage, but a heavy view is heavy on every
+      read.
+
+      ```sql
+      CREATE OR REPLACE VIEW main.gold.orders_eu AS
+      SELECT order_id, amount AS amount_eur, order_day
+      FROM main.silver.orders WHERE region = 'EU';
+      ```
+
+      A **temporary view** is not stored in Unity Catalog: in a notebook or job it lasts
+      for that notebook or script, so other users cannot see it.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Analysts need a renamed, filtered slice of `silver.orders` that always shows the
+        latest data, with no extra storage. What do you create?
+      hint: Store the query, not the rows.
+      options:
+        - text: A view in Unity Catalog on silver
+          correct: true
+          why: A view runs its query on each read, so it is always current.
+        - text: A temporary view in your notebook
+          correct: false
+          why: Other users cannot see a temporary view.
+        - text: A copy of the table, refreshed daily
+          correct: false
+          why: A copy takes storage and is stale between refreshes.
+
+  - part: learn
+    title: Materialized views store results
+    body: |
+      A **materialized view** (MV) stores the results of its query in Unity Catalog and
+      **refreshes** them: on a schedule, when its sources change, or on demand. Databricks
+      refreshes **incrementally** when it can and fully when it must, on serverless
+      compute. Reads are fast because the work is done at refresh time.
+
+      ```sql
+      CREATE OR REPLACE MATERIALIZED VIEW main.gold.daily_sales
+        SCHEDULE CRON '0 0 * * * ?' AS
+      SELECT order_day, region, sum(amount) AS sales
+      FROM main.silver.orders GROUP BY order_day, region;
+
+      REFRESH MATERIALIZED VIEW main.gold.daily_sales;
+      ```
+
+      Readers see the data as of the last refresh. MVs can be created from a SQL warehouse
+      or a serverless notebook, and they do not support time travel.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A dashboard runs the same aggregate over 2 billion rows 500 times a day. Hourly
+        freshness is fine. What gold object fits?
+      hint: Do the work once, read it many times.
+      options:
+        - text: A materialized view, refreshed hourly
+          correct: true
+          why: Results are stored, so 500 reads do not recompute the aggregate.
+        - text: A view with the aggregate query
+          correct: false
+          why: Each of the 500 reads would run the heavy aggregate again.
+        - text: A temporary view in the dashboard
+          correct: false
+          why: Temporary views are not shared and still recompute.
+
+  - part: learn
+    title: Streaming tables append new data
+    body: |
+      A **streaming table** processes only **new** rows on each refresh and appends them.
+      It suits sources that grow by appending: files landing in a folder, a Kafka topic,
+      another append-only table. Its query reads a source with the `STREAM` keyword:
+
+      ```sql
+      CREATE OR REFRESH STREAMING TABLE main.gold.partner_events
+        SCHEDULE EVERY 1 HOUR AS
+      SELECT * FROM STREAM read_files(
+        '/Volumes/main/raw/partner/', format => 'json');
+      ```
+
+      `REFRESH STREAMING TABLE ... FULL` reprocesses all the source data, for example after
+      a logic fix.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Click events land as files all day. Gold must append them hourly without rereading
+        old files. What do you create?
+      hint: Only new rows each time.
+      options:
+        - text: A streaming table reading STREAM read_files
+          correct: true
+          why: Each refresh processes only files it has not seen.
+        - text: A view over read_files on the folder
+          correct: false
+          why: Every query would read every file again.
+        - text: A materialized view with a full refresh
+          correct: false
+          why: A full refresh recomputes everything each hour.
+
+  - part: learn
+    title: Plain tables, and choosing
+    body: |
+      A **table** holds whatever a job writes into it, with `INSERT`, `MERGE` or
+      `CREATE OR REPLACE TABLE ... AS`. You own the schedule and the logic, which gives full
+      control at the cost of code to maintain.
+
+      A simple guide for gold:
+
+      - always current, light query → **view**;
+      - heavy query read often, some delay is fine → **materialized view**;
+      - append-only source, process only new data → **streaming table**;
+      - custom write logic such as complex MERGE rules → **table** written by a job.
+
+      All of them live in Unity Catalog, so the same grants decide who can read them.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A gold `customers` table needs custom MERGE rules that keep a manual override column
+        untouched. Which object do you use?
+      hint: Custom write logic.
+      options:
+        - text: A table written by a job with MERGE
+          correct: true
+          why: A job's MERGE gives full control over which columns change.
+        - text: A view over the silver customers table
+          correct: false
+          why: A view cannot keep values that are not in its source.
+        - text: A streaming table over silver customers
+          correct: false
+          why: A streaming table appends; it does not apply custom MERGE rules.
+
+  - part: see
+    title: Match a gold object to a need
+    body: >-
+      Pick a need and a gold object, read the verdict and the reason, and see the SQL that
+      creates the object.
+    visual: gold-object-chooser
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A materialized view feeds a dashboard. Users report numbers that lag silver by up to
+          an hour. Silver is right. What explains it?
+        hint: When does an MV change?
+        options:
+          - text: The MV shows data as of its last hourly refresh
+            correct: true
+            why: Readers see the last refresh; a schedule sets the delay.
+          - text: Materialized views cache only the first hour of data
+            correct: false
+            why: An MV holds the whole result, as of its last refresh.
+          - text: The dashboard reads silver through a temporary view
+            correct: false
+            why: The lag comes from the MV's refresh schedule.
+          - text: Silver writes are delayed by the MV's lock
+            correct: false
+            why: Silver is right; the MV has not refreshed yet.
+      - level: 3
+        type: single
+        prompt: >-
+          After a fix to the parsing logic of a streaming table, old rows still show the bad
+          parse. New rows are right. What do you run?
+        hint: Normal refreshes only process new data.
+        options:
+          - text: REFRESH STREAMING TABLE ... FULL
+            correct: true
+            why: A full refresh reprocesses all source data with the new logic.
+          - text: A normal REFRESH STREAMING TABLE
+            correct: false
+            why: It processes only new data, so old rows stay as they are.
+          - text: RESTORE the table to its first version
+            correct: false
+            why: That brings back old results, made with the old logic.
+          - text: VACUUM the table to drop old files
+            correct: false
+            why: VACUUM removes unreferenced files, not bad rows.
+      - level: 4
+        type: single
+        prompt: >-
+          A team built gold as views stacked five deep over silver. Dashboards now time out.
+          What do you change?
+        hint: Every read runs all five queries.
+        options:
+          - text: Make the heavy top views materialized views
+            correct: true
+            why: Stored results remove the deep recompute from each read.
+          - text: Turn every view into a temporary view
+            correct: false
+            why: Temporary views still run their queries, and are not shared.
+          - text: Add more views on top to split the work
+            correct: false
+            why: More layers add more work to each read.
+          - text: Ask users to refresh the dashboard less often
+            correct: false
+            why: Each refresh still runs the deep query and times out.
+      - level: 5
+        type: single
+        prompt: >-
+          Gold needs: a live list of open tickets, hourly revenue by region for a busy
+          dashboard, and an append-only feed of device events from files. Which set fits?
+        hint: One object per need.
+        options:
+          - text: View; materialized view; streaming table
+            correct: true
+            why: Each object matches its need for freshness and cost.
+          - text: Materialized views for all three needs
+            correct: false
+            why: The ticket list would lag, and the feed would recompute.
+          - text: Streaming tables for all three needs
+            correct: false
+            why: Tickets and revenue change, not just append.
+          - text: Three tables, each with its own job
+            correct: false
+            why: It works but means three custom jobs to maintain.
+
+  - part: recap
+    cards:
+      - title: Views
+        items:
+          - 'View: stores the query; current on each read; no storage'
+          - 'Temporary view: not in Unity Catalog; scoped to the notebook or script'
+      - title: Stored and refreshed
+        items:
+          - 'Materialized view: stores results; refresh on schedule or trigger, incremental when possible'
+          - 'Streaming table: only new rows each refresh; STREAM source; REFRESH ... FULL to redo'
+      - title: Tables
+        items:
+          - Written by your job with INSERT, MERGE or CREATE OR REPLACE
+          - Full control of logic and schedule, more code to keep
