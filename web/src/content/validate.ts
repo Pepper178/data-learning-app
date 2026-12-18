@@ -23,6 +23,7 @@ import {
   type Lesson,
   type Question,
 } from './schema.ts'
+import { COMPONENT_PREFIXES, PREFIX_ALT, SYLLABUS_ALT, type SyllabusId } from './syllabus-ids.ts'
 
 /** The part of a lesson id after `<componentId>/`: `<nn>-<slug>`. */
 const LESSON_SLUG = /^\d{2}-[a-z0-9]+(-[a-z0-9]+)*$/
@@ -36,7 +37,7 @@ export interface ContentError {
 }
 
 export interface ComponentContent {
-  syllabus: 'de' | 'ops'
+  syllabus: SyllabusId
   component: Component
   /** Lessons that have a file, in the order component.yaml lists them. */
   lessons: Lesson[]
@@ -49,7 +50,7 @@ export interface ComponentContent {
 
 /** A syllabus's final test: the blueprint (once it is live) and cross-topic bank. */
 export interface FinalContent {
-  syllabus: 'de' | 'ops'
+  syllabus: SyllabusId
   blueprint?: FinalBlueprint
   cross?: Bank
 }
@@ -129,15 +130,16 @@ export function unrenderedMarkdown(value: string, inline: boolean): string[] {
     )
   return out
 }
-const PATH_RE =
-  /^(de|ops)\/([a-z0-9-]+)\/(component|exam|lab|cheatsheet|bank|lessons\/(\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*))\.yaml$/
-const SYLLABUS_PATH_RE = /^(de|ops)\/(final|bank-cross)\.yaml$/
-const COMPONENT_ID_RE = /^(de|op)\d+-[a-z0-9]+(?:-[a-z0-9]+)*$/
+const PATH_RE = new RegExp(
+  `^(${SYLLABUS_ALT})/([a-z0-9-]+)/(component|exam|lab|cheatsheet|bank|lessons/(\\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*))\\.yaml$`,
+)
+const SYLLABUS_PATH_RE = new RegExp(`^(${SYLLABUS_ALT})/(final|bank-cross)\\.yaml$`)
+const COMPONENT_ID_RE = new RegExp(`^(${PREFIX_ALT})\\d+-[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
 type Kind = 'component' | 'exam' | 'lab' | 'cheatsheet' | 'bank' | 'lesson' | 'final' | 'cross'
 
 interface ParsedPath {
-  syllabus: 'de' | 'ops'
+  syllabus: SyllabusId
   componentId: string
   kind: Kind
   lessonSlug?: string
@@ -148,7 +150,7 @@ function parsePath(rel: string): ParsedPath | undefined {
   if (top) {
     const [, syllabus, what] = top
     return {
-      syllabus: syllabus as 'de' | 'ops',
+      syllabus: syllabus as SyllabusId,
       componentId: '',
       kind: what === 'final' ? 'final' : 'cross',
     }
@@ -157,7 +159,7 @@ function parsePath(rel: string): ParsedPath | undefined {
   if (!m) return undefined
   const [, syllabus, componentId, what, lessonSlug] = m
   const kind: Kind = lessonSlug ? 'lesson' : (what as Kind)
-  return { syllabus: syllabus as 'de' | 'ops', componentId: componentId ?? '', kind, lessonSlug }
+  return { syllabus: syllabus as SyllabusId, componentId: componentId ?? '', kind, lessonSlug }
 }
 
 export function formatField(path: readonly PropertyKey[]): string {
@@ -493,8 +495,7 @@ export function validateContent({
       errors.push({
         file,
         field: '',
-        message:
-          'unexpected file; expected <de|ops>/{final,bank-cross}.yaml, <de|ops>/<componentId>/{component,exam,lab,cheatsheet,bank}.yaml or lessons/<nn>-<slug>.yaml',
+        message: `unexpected file; expected <${SYLLABUS_ALT}>/{final,bank-cross}.yaml, <${SYLLABUS_ALT}>/<componentId>/{component,exam,lab,cheatsheet,bank}.yaml or lessons/<nn>-<slug>.yaml`,
       })
       continue
     }
@@ -542,8 +543,8 @@ export function validateContent({
     return e
   }
 
-  const finalsBySyllabus = new Map<'de' | 'ops', FinalContent & { file?: string }>()
-  const finalEntry = (syllabus: 'de' | 'ops') => {
+  const finalsBySyllabus = new Map<SyllabusId, FinalContent & { file?: string }>()
+  const finalEntry = (syllabus: SyllabusId) => {
     let f = finalsBySyllabus.get(syllabus)
     if (!f) {
       f = { syllabus }
@@ -571,7 +572,7 @@ export function validateContent({
         }
         if (
           !COMPONENT_ID_RE.test(c.id) ||
-          !c.id.startsWith(where.syllabus === 'de' ? 'de' : 'op')
+          !new RegExp(`^${COMPONENT_PREFIXES[where.syllabus]}\\d`).test(c.id)
         ) {
           errors.push({
             file,
@@ -581,6 +582,7 @@ export function validateContent({
         }
         claim(c.id, file, 'id')
         const listed = new Set<string>()
+        const shared = new Set((c.shared ?? []).map((x) => x.lesson))
         c.lessons.forEach((id, i) => {
           if (listed.has(id)) {
             errors.push({
@@ -590,22 +592,38 @@ export function validateContent({
             })
           }
           listed.add(id)
+          if (shared.has(id)) return
           if (!id.startsWith(`${c.id}/`) || !LESSON_SLUG.test(id.slice(c.id.length + 1))) {
             errors.push({
               file,
               field: `lessons[${i}]`,
-              message: `lesson id "${id}" must look like ${c.id}/<nn>-<slug>`,
+              message: `lesson id "${id}" must look like ${c.id}/<nn>-<slug>, or be listed in shared`,
             })
           }
         })
+        ;(c.shared ?? []).forEach((x, i) => {
+          if (x.lesson.startsWith(`${c.id}/`))
+            errors.push({
+              file,
+              field: `shared[${i}].lesson`,
+              message: `"${x.lesson}" is this component's own lesson; shared lessons come from other components`,
+            })
+          if (!listed.has(x.lesson))
+            errors.push({
+              file,
+              field: `shared[${i}].lesson`,
+              message: `"${x.lesson}" is shared but not listed in lessons`,
+            })
+        })
         if (c.outline) {
-          // The outline describes exactly the lessons listed, in the same order.
+          // The outline describes exactly the component's own lessons, in the same order.
           const outlined = c.outline.map((o) => o.id)
-          if (outlined.join('\n') !== c.lessons.join('\n')) {
+          const own = c.lessons.filter((id) => !shared.has(id))
+          if (outlined.join('\n') !== own.join('\n')) {
             errors.push({
               file,
               field: 'outline',
-              message: `outline ids (${outlined.join(', ')}) must match lessons, in the same order`,
+              message: `outline ids (${outlined.join(', ')}) must match the component's own lessons, in the same order`,
             })
           }
         }
@@ -695,6 +713,15 @@ export function validateContent({
             field: 'levels',
             message: `levels add up to ${sum}, not the ${f.questions} questions per attempt`,
           })
+        if (f.quotas) {
+          const quotaSum = Object.values(f.quotas).reduce((a, b) => a + b, 0)
+          if (quotaSum + f.cross !== f.questions)
+            errors.push({
+              file,
+              field: 'quotas',
+              message: `quotas add up to ${quotaSum}; with ${f.cross} cross-topic questions they must make ${f.questions}`,
+            })
+        }
         if (f.cross > f.questions)
           errors.push({
             file,
@@ -728,6 +755,20 @@ export function validateContent({
         message: `lesson "${lesson.id}" is not listed in component.yaml lessons`,
       })
     }
+  }
+
+  // A shared lesson must exist as a lesson file of its own component.
+  const lessonIds = new Set(lessonFiles.map((l) => l.lesson.id))
+  for (const e of byComponent.values()) {
+    if (!e.component || !e.file) continue
+    ;(e.component.shared ?? []).forEach((x, i) => {
+      if (!lessonIds.has(x.lesson))
+        errors.push({
+          file: e.file as string,
+          field: `shared[${i}].lesson`,
+          message: `shared lesson "${x.lesson}" does not exist`,
+        })
+    })
   }
 
   const components: ComponentContent[] = []
@@ -770,6 +811,21 @@ export function validateContent({
   // can fill (fitBlueprint), and one attempt of that size must be drawable.
   const finals: FinalContent[] = []
   for (const f of finalsBySyllabus.values()) {
+    if (f.blueprint?.quotas && f.file) {
+      const ids = new Set(
+        components.filter((c) => c.syllabus === f.syllabus).map((c) => c.component.id),
+      )
+      for (const id of Object.keys(f.blueprint.quotas))
+        if (!ids.has(id))
+          errors.push({
+            file: f.file,
+            field: `quotas.${id}`,
+            message: `"${id}" is not a component of ${f.syllabus}`,
+          })
+      for (const id of ids)
+        if (!(id in f.blueprint.quotas))
+          errors.push({ file: f.file, field: 'quotas', message: `no quota for "${id}"` })
+    }
     if (f.blueprint && f.file) {
       const items = bankItems(f.syllabus, components, f.cross)
       const fitted = fitBlueprint(f.blueprint, items)
@@ -789,7 +845,7 @@ export function validateContent({
 
 /** A syllabus's bank as the draw sees it: ids, groups, levels and cases. */
 export function bankItems(
-  syllabus: 'de' | 'ops',
+  syllabus: SyllabusId,
   components: readonly ComponentContent[],
   cross: Bank | undefined,
 ): BankItem[] {

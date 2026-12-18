@@ -4,6 +4,7 @@ import { optionOrder } from '../player/shuffle'
 import type { FinalAttempt, FinalScore, NewFinal } from '../progress/state'
 import { CROSS, drawFinal, fitBlueprint, seededRandom, seenFrom, type BankItem } from './draw'
 import type { FinalBundle, FinalQuestion } from './types'
+import type { SyllabusId } from '../content/syllabus-ids'
 
 /** The bank as the draw sees it. */
 export function bankItems(bundle: FinalBundle): BankItem[] {
@@ -118,7 +119,7 @@ export function attemptQuestions(
 /** Open (not submitted) attempt of a syllabus, newest first. */
 export function openAttempt(
   finals: Readonly<Record<string, FinalAttempt>> | undefined,
-  syllabus: 'de' | 'ops',
+  syllabus: SyllabusId,
 ): [string, FinalAttempt] | undefined {
   return Object.entries(finals ?? {})
     .filter(([, a]) => a.syllabus === syllabus && !a.submittedAt)

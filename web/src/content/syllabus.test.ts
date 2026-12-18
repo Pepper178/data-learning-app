@@ -21,12 +21,20 @@ const EXPECTED_IDS = [
   'op6-observability',
   'op7-security',
   'op8-dataops',
+  'dbx1-platform',
+  'dbx2-ingestion',
+  'dbx3-transform',
+  'dbx4-jobs',
+  'dbx5-cicd',
+  'dbx6-troubleshoot',
+  'dbx7-governance',
 ]
 
-test('has exactly the 19 component ids, in syllabus order', () => {
+test('has exactly the 26 component ids, in syllabus order', () => {
   expect(components.map((c) => c.id)).toEqual(EXPECTED_IDS)
   expect(componentsOf('de')).toHaveLength(11)
   expect(componentsOf('ops')).toHaveLength(8)
+  expect(componentsOf('dbx')).toHaveLength(7)
 })
 
 test('component codes match their ids', () => {
@@ -39,7 +47,11 @@ test('lesson ids follow <componentId>/<nn>-<slug>', () => {
   for (const c of components) {
     const lessons = lessonsOf(c)
     expect(lessons).toHaveLength(c.lessonCount)
-    for (const l of lessons) expect(l.id).toMatch(new RegExp(`^${c.id}/\\d{2}-[a-z0-9-]+$`))
+    for (const l of lessons) {
+      // A shared lesson keeps its own component's id (e.g. de6-spark/04-joins in dbx3).
+      const owner = l.shared?.home ?? c.id
+      expect(l.id).toMatch(new RegExp(`^${owner}/\\d{2}-[a-z0-9-]+$`))
+    }
   }
 })
 

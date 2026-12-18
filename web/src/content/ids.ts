@@ -1,5 +1,6 @@
 // Stable ids for questions, derived from where they sit in the content.
 // Reordering steps or questions changes these ids (and orphans saved answers).
+import { PREFIX_ALT, SYLLABUS_ALT, type SyllabusId } from './syllabus-ids.ts'
 
 /** Quick check of a Learn step. */
 export function quickCheckId(lessonId: string, stepIndex: number): string {
@@ -21,7 +22,7 @@ export function bankQuestionId(componentId: string, key: string): string {
 }
 
 /** Final-test question of a syllabus's bank-cross.yaml. */
-export function crossQuestionId(syllabus: 'de' | 'ops', key: string): string {
+export function crossQuestionId(syllabus: SyllabusId, key: string): string {
   return `${syllabus}/cross#${key}`
 }
 
@@ -43,19 +44,19 @@ export type ParsedQuestionId =
   | { kind: 'check'; componentId: string; lessonId: string; step: number; index: number }
   | { kind: 'exam'; componentId: string; index: number }
   | { kind: 'bank'; componentId: string; key: string }
-  | { kind: 'cross'; syllabus: 'de' | 'ops'; key: string }
+  | { kind: 'cross'; syllabus: SyllabusId; key: string }
 
 const LESSON_Q = /^(([a-z0-9-]+)\/\d{2}-[a-z0-9-]+)#s(\d+)(?:q(\d+))?$/
 const EXAM_Q = /^([a-z0-9-]+)\/exam#q(\d+)$/
-const BANK_Q = /^((?:de|op)\d+-[a-z0-9-]+)\/bank#([a-z0-9-]+)$/
-const CROSS_Q = /^(de|ops)\/cross#([a-z0-9-]+)$/
+const BANK_Q = new RegExp(`^((?:${PREFIX_ALT})\\d+-[a-z0-9-]+)/bank#([a-z0-9-]+)$`)
+const CROSS_Q = new RegExp(`^(${SYLLABUS_ALT})/cross#([a-z0-9-]+)$`)
 
 /** The inverse of the id builders above; undefined for anything else. */
 export function parseQuestionId(id: string): ParsedQuestionId | undefined {
   const bank = BANK_Q.exec(id)
   if (bank) return { kind: 'bank', componentId: bank[1] ?? '', key: bank[2] ?? '' }
   const cross = CROSS_Q.exec(id)
-  if (cross) return { kind: 'cross', syllabus: cross[1] as 'de' | 'ops', key: cross[2] ?? '' }
+  if (cross) return { kind: 'cross', syllabus: cross[1] as SyllabusId, key: cross[2] ?? '' }
   const exam = EXAM_Q.exec(id)
   if (exam) return { kind: 'exam', componentId: exam[1] ?? '', index: Number(exam[2]) }
   const m = LESSON_Q.exec(id)

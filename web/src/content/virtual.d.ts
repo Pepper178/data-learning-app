@@ -18,11 +18,16 @@ declare module 'virtual:content' {
     summary: string
     /** All lesson ids in the outline, including planned ones without a file yet. */
     lessonIds: string[]
+    /** Lessons of other components shown in this one: lesson id → note for this context. */
+    shared: Record<string, string>
+    /** Titles from the outline, for lessons that are planned but not written yet. */
+    planned: Record<string, string>
     /** Lessons that exist, in outline order. */
     lessons: ContentLessonSummary[]
     examQuestionIds: string[]
     hasExam: boolean
     hasLab: boolean
+    hasPractice: boolean
     hasCheatsheet: boolean
   }
 

@@ -79,13 +79,41 @@ export const outlineLessonSchema = z.strictObject({
   visuals: z.array(visualId).min(1).max(3),
 })
 
+const httpsUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .regex(/^https:\/\/[^\s]+$/, 'must be an https:// URL')
+
+/**
+ * A lesson of another component shown inside this one (same file, id and progress), with a
+ * note on what differs in this component's context, e.g. "On Databricks: ...".
+ */
+export const sharedLessonSchema = z.strictObject({
+  lesson: text(120),
+  note: text(600),
+})
+
+/** Instead of a self-lab: where to practise for real, e.g. a free workspace and a course. */
+export const practiceSchema = z.strictObject({
+  body: text(1000),
+  links: z
+    .array(z.strictObject({ title: text(120), url: httpsUrl }))
+    .min(1)
+    .max(6),
+})
+
 export const componentSchema = z.strictObject({
   id: text(60),
   title: text(120),
   order: z.number().int().min(1).max(99),
   source: text(60),
   summary: text(600),
+  /** Lesson ids in order: this component's own lessons, plus any listed in `shared`. */
   lessons: z.array(text(120)).max(20),
+  shared: z.array(sharedLessonSchema).max(20).optional(),
+  practice: practiceSchema.optional(),
+  /** Outline of this component's own lessons (shared lessons are not outlined). */
   outline: z.array(outlineLessonSchema).max(20).optional(),
 })
 
@@ -155,6 +183,10 @@ export const finalSchema = z.strictObject({
   /** Cross-topic questions per attempt. */
   cross: z.number().int().min(0).max(50),
   passPercent: z.number().int().min(1).max(100),
+  /** Fixed questions per component id (a weighted mock exam); they add up to questions - cross. */
+  quotas: z.record(z.string().max(60), z.number().int().min(0).max(100)).optional(),
+  /** Optional timer the learner can turn on, in minutes. */
+  timeLimitMinutes: z.number().int().min(5).max(300).optional(),
 })
 
 export type Option = z.infer<typeof optionSchema>
@@ -167,6 +199,8 @@ export type Step = z.infer<typeof stepSchema>
 export type Card = z.infer<typeof cardSchema>
 export type Lesson = z.infer<typeof lessonSchema>
 export type Component = z.infer<typeof componentSchema>
+export type SharedLesson = z.infer<typeof sharedLessonSchema>
+export type Practice = z.infer<typeof practiceSchema>
 export type OutlineLesson = z.infer<typeof outlineLessonSchema>
 export type Exam = z.infer<typeof examSchema>
 export type Lab = z.infer<typeof labSchema>

@@ -12,6 +12,7 @@ import { PrivacyPage } from './pages/PrivacyPage'
 import { SourcesPage } from './pages/SourcesPage'
 import { TermsPage } from './pages/TermsPage'
 import { SyllabusPage } from './pages/SyllabusPage'
+import { SYLLABUS_IDS } from './content/syllabus-ids'
 
 // A gallery of every visual and of all written content, for development only. The DEV constant is false in a
 // production build, so the page and its chunk are left out of dist/.
@@ -35,10 +36,12 @@ export const routes: RouteObject[] = [
     errorElement: <NotFoundPage />,
     children: [
       { path: '/', element: <HomePage /> },
-      { path: '/de', element: <SyllabusPage syllabus="de" /> },
-      { path: '/ops', element: <SyllabusPage syllabus="ops" /> },
+      ...SYLLABUS_IDS.map((syllabus) => ({
+        path: `/${syllabus}`,
+        element: <SyllabusPage syllabus={syllabus} />,
+      })),
       // Final tests load in their own chunk, with the draw and the results page.
-      ...(['de', 'ops'] as const).flatMap((syllabus): RouteObject[] => [
+      ...SYLLABUS_IDS.flatMap((syllabus): RouteObject[] => [
         {
           path: `/${syllabus}/final`,
           lazy: async () => {

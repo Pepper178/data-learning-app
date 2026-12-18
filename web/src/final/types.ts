@@ -1,6 +1,7 @@
 // What `virtual:final/<syllabus>` exports: everything a final test needs, in one chunk
 // that loads only on the final-test pages and when reviewing a final-test question.
 import type { Case, FinalBlueprint, Question } from '../content/schema.ts'
+import type { SyllabusId } from '../content/syllabus-ids.ts'
 
 export interface FinalQuestion {
   /** Full id: <componentId>/bank#<key> or <syllabus>/cross#<key>. */
@@ -14,7 +15,7 @@ export interface FinalQuestion {
 }
 
 export interface FinalBundle {
-  syllabus: 'de' | 'ops'
+  syllabus: SyllabusId
   /** Absent until the syllabus's final.yaml exists: the test is "coming soon". */
   blueprint?: FinalBlueprint
   questions: FinalQuestion[]
@@ -23,7 +24,7 @@ export interface FinalBundle {
 
 /** Small summary in virtual:content, for links and the "coming soon" state. */
 export interface FinalSummary {
-  syllabus: 'de' | 'ops'
+  syllabus: SyllabusId
   live: boolean
   bankSize: number
 }
