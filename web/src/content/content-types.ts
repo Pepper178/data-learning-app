@@ -1,4 +1,4 @@
-import type { Cheatsheet, Exam, Lab, Lesson } from './schema'
+import type { Cheatsheet, Exam, Lab, Lesson, Practice } from './schema'
 
 /** What `virtual:content/<componentId>` exports. */
 export interface ComponentBundle {
@@ -6,4 +6,6 @@ export interface ComponentBundle {
   exam?: Exam
   lab?: Lab
   cheatsheet?: Cheatsheet
+  /** Where to practise instead of a self-lab (dbx components). */
+  practice?: Practice
 }

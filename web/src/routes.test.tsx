@@ -95,10 +95,10 @@ test('sources are grouped by syllabus', async () => {
   expect(tables[1]).not.toHaveTextContent('Spark')
 })
 
-test('sources list all 19 components, each linking to an https page, and no private reference', async () => {
+test('sources list all 26 components, each linking to an https page, and no private reference', async () => {
   await renderAt('/sources')
   const rows = screen.getAllByRole('row').filter((r) => r.querySelector('td'))
-  expect(rows).toHaveLength(19)
+  expect(rows).toHaveLength(26)
   for (const row of rows) {
     expect(row.querySelector('a')?.getAttribute('href')).toMatch(/^https:\/\//)
   }

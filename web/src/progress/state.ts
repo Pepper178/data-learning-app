@@ -8,6 +8,7 @@ import type { Catalog } from './catalog'
 import type { AnswerEvent, ExamAttempt } from './progress'
 import { dueAt, reviewed, wrongAnswer } from './review'
 import { DAY_MS, localDay } from './time'
+import { SYLLABUS_IDS, type SyllabusId } from '../content/syllabus-ids'
 
 export const STATE_VERSION = 1
 
@@ -70,7 +71,7 @@ const finalQuestion = z.strictObject({ id, order: optionIndexes })
 const finalAnswer = z.strictObject({ answer: optionIndexes, at: iso })
 
 const finalAttempt = z.strictObject({
-  syllabus: z.enum(['de', 'ops']),
+  syllabus: z.enum(SYLLABUS_IDS),
   startedAt: iso,
   /** Last change to answers or flags; the later copy's flags win when merging. */
   updatedAt: iso,
@@ -389,7 +390,7 @@ function trimFinals(finals: Record<string, FinalAttempt>): Record<string, FinalA
 
 export interface NewFinal {
   id: string
-  syllabus: 'de' | 'ops'
+  syllabus: SyllabusId
   questions: FinalAttemptQuestion[]
 }
 

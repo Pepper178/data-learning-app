@@ -16,13 +16,14 @@ import { formatError, type ValidationResult } from '../src/content/validate.ts'
 import { CROSS } from '../src/final/draw.ts'
 import type { FinalBundle, FinalQuestion, FinalSummary } from '../src/final/types.ts'
 import { CONTENT_DIR, loadContent, VISUALS_DIR } from './content-fs.ts'
+import { isSyllabusId, SYLLABUS_IDS, type SyllabusId } from '../src/content/syllabus-ids.ts'
 
 const INDEX_ID = 'virtual:content'
 const COMPONENT_PREFIX = 'virtual:content/'
 const RESOLVED = '\0virtual:content'
 const FINAL_PREFIX = 'virtual:final/'
 const RESOLVED_FINAL = '\0virtual:final/'
-const SYLLABI = ['de', 'ops'] as const
+const SYLLABI = SYLLABUS_IDS
 
 /**
  * A value as a JavaScript literal for generated module code. JSON.stringify alone leaves
@@ -37,7 +38,7 @@ export function jsLiteral(value: unknown): string {
 }
 
 /** One syllabus's final test as the app needs it. */
-export function finalBundle(result: ValidationResult, syllabus: 'de' | 'ops'): FinalBundle {
+export function finalBundle(result: ValidationResult, syllabus: SyllabusId): FinalBundle {
   const questions: FinalQuestion[] = []
   const cases: FinalBundle['cases'] = {}
   const add = (bank: Bank, group: string, idOf: (key: string) => string, componentId?: string) => {
@@ -86,7 +87,7 @@ export function contentPlugin(): Plugin {
     load(id) {
       if (id.startsWith(RESOLVED_FINAL)) {
         const syllabus = id.slice(RESOLVED_FINAL.length)
-        if (syllabus !== 'de' && syllabus !== 'ops') this.error(`Unknown syllabus "${syllabus}"`)
+        if (!isSyllabusId(syllabus)) this.error(`Unknown syllabus "${syllabus}"`)
         return `export default ${jsLiteral(finalBundle(load(), syllabus))};\n`
       }
       if (!id.startsWith(RESOLVED)) return undefined
@@ -102,6 +103,8 @@ export function contentPlugin(): Plugin {
           source: c.component.source,
           summary: c.component.summary,
           lessonIds: c.component.lessons,
+          shared: Object.fromEntries((c.component.shared ?? []).map((x) => [x.lesson, x.note])),
+          planned: Object.fromEntries((c.component.outline ?? []).map((o) => [o.id, o.title])),
           lessons: c.lessons.map((l) => ({
             id: l.id,
             title: l.title,
@@ -113,6 +116,7 @@ export function contentPlugin(): Plugin {
           ),
           hasExam: !!c.exam,
           hasLab: !!c.lab,
+          hasPractice: !!c.component.practice,
           hasCheatsheet: !!c.cheatsheet,
         }))
         const loaders = components
@@ -140,7 +144,8 @@ export function contentPlugin(): Plugin {
       const found = components.find((c) => c.component.id === componentId)
       if (!found) this.error(`Unknown content component "${componentId}"`)
       const { lessons, exam, lab, cheatsheet } = found
-      return `export default ${jsLiteral({ lessons, exam, lab, cheatsheet })};\n`
+      const { practice } = found.component
+      return `export default ${jsLiteral({ lessons, exam, lab, cheatsheet, practice })};\n`
     },
     configureServer(s) {
       server = s

@@ -244,3 +244,59 @@ describe('fitBlueprint (a bank that is still growing)', () => {
     expect(checkBank(fitted, bank, 1).ok).toBe(true)
   })
 })
+
+describe('weighted quotas (a mock exam weighted like the real one)', () => {
+  const QUOTAS = { c1: 3, c2: 9, c3: 10, c4: 7, c5: 5, c6: 4, c7: 7 }
+  const WEIGHTED: Blueprint = { questions: 45, levels: [5, 9, 14, 11, 6], cross: 0, quotas: QUOTAS }
+
+  /** `times` × each quota per component, with levels dealt so every level has `times` × its share. */
+  const weightedBank = (times: number): BankItem[] => {
+    const random = seededRandom('weighted')
+    const deck = shuffled(
+      WEIGHTED.levels.flatMap((n, l) => Array.from({ length: n * times }, () => l + 1)),
+      random,
+    )
+    return Object.entries(QUOTAS).flatMap(([group, quota]) =>
+      deck
+        .splice(0, quota * times)
+        .map((level, k) => ({ id: `${group}/bank#q${k}`, group, level })),
+    )
+  }
+
+  test('quotas use the fixed numbers, not an even spread', () => {
+    const q = quotas(WEIGHTED, Object.keys(QUOTAS), seededRandom('q'))
+    expect(Object.fromEntries(q)).toEqual(QUOTAS)
+  })
+
+  test('each attempt takes exactly each quota and the level mix', () => {
+    const bank = weightedBank(3)
+    const group = new Map(bank.map((i) => [i.id, i]))
+    const seen = new Map<string, string>()
+    for (let a = 0; a < 3; a++) {
+      const ids = drawFinal(WEIGHTED, bank, seen, seededRandom(`w${a}`))
+      const per: Record<string, number> = {}
+      for (const id of ids) {
+        const g = group.get(id)?.group ?? ''
+        per[g] = (per[g] ?? 0) + 1
+      }
+      expect(per).toEqual(QUOTAS)
+      expect(ids.some((id) => seen.has(id))).toBe(false)
+      for (const id of ids) seen.set(id, `2026-01-0${a + 1}T00:00:00Z`)
+    }
+  })
+
+  test('checkBank measures each component against its own quota', () => {
+    expect(checkBank(WEIGHTED, weightedBank(3)).ok).toBe(true)
+    const short = weightedBank(3).filter((i) => i.id !== 'c3/bank#q0')
+    expect(checkBank(WEIGHTED, short).problems).toContain(
+      'c3: 29 bank questions; 3 attempts need about 30',
+    )
+  })
+
+  test('a smaller test while the bank grows drops the fixed quotas', () => {
+    const fitted = fitBlueprint(WEIGHTED, weightedBank(3).slice(0, 30))
+    expect(fitted.questions).toBe(30)
+    expect(fitted.quotas).toBeUndefined()
+    expect(fitBlueprint(WEIGHTED, weightedBank(3))).toBe(WEIGHTED)
+  })
+})

@@ -24,6 +24,11 @@ export interface Blueprint {
   levels: readonly number[]
   /** Cross-topic questions per attempt (10). */
   cross: number
+  /**
+   * Fixed questions per component, e.g. weighted like a real exam's sections. Without it
+   * the non-cross questions are spread evenly. With it, they add up to questions - cross.
+   */
+  quotas?: Readonly<Record<string, number>>
 }
 
 export const CROSS = 'cross'
@@ -91,6 +96,8 @@ export function quotas(
   const rest = blueprint.questions - cross
   if (components.length === 0) {
     if (rest > 0) throw new DrawError('the bank has no component questions')
+  } else if (blueprint.quotas) {
+    for (const c of components) out.set(c, blueprint.quotas[c] ?? 0)
   } else {
     const base = Math.floor(rest / components.length)
     const extra = rest % components.length
@@ -199,6 +206,7 @@ export function fitBlueprint(blueprint: Blueprint, bank: readonly BankItem[]): B
   )
   const fits = LEVELS.every((l) => (blueprint.levels[l - 1] ?? 0) <= (have[l - 1] ?? 0))
   if (questions === blueprint.questions && cross === blueprint.cross && fits) return blueprint
+  // A smaller test (the bank is still growing) cannot keep fixed quotas: spread evenly.
 
   // Largest remainder over the blueprint's mix, then capped at what each level has; any
   // shortfall goes to the levels with questions to spare, nearest to the mix first.
@@ -231,6 +239,12 @@ export function fitBlueprint(blueprint: Blueprint, bank: readonly BankItem[]): B
     left--
   }
   return { questions: questions - left, levels, cross }
+}
+
+/** Questions one attempt takes from a component: its quota, or an even share. */
+export function quotaOf(blueprint: Blueprint, group: string, componentCount: number): number {
+  if (blueprint.quotas) return blueprint.quotas[group] ?? 0
+  return componentCount ? Math.ceil((blueprint.questions - blueprint.cross) / componentCount) : 0
 }
 
 /**
@@ -431,10 +445,8 @@ export function checkBank(
   // Plain counts first: they explain most failures.
   const groups = groupsOf(bank)
   const components = groups.filter((g) => g !== CROSS)
-  const per = components.length
-    ? Math.ceil((blueprint.questions - blueprint.cross) / components.length)
-    : 0
   for (const g of components) {
+    const per = quotaOf(blueprint, g, components.length)
     const n = bank.filter((i) => i.group === g).length
     if (n < per * attempts)
       problems.push(`${g}: ${n} bank questions; ${attempts} attempts need about ${per * attempts}`)

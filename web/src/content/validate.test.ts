@@ -318,7 +318,7 @@ describe('content guide § 8 failure rules', () => {
     c.outline = [{ id: 'de6-spark/06-other', ...entry }]
     expectError(run({ [COMPONENT]: c, [LESSON]: lessonYaml }), {
       field: 'outline',
-      message: expect.stringContaining('must match lessons'),
+      message: expect.stringContaining("must match the component's own lessons"),
     })
     c.outline = [{ id: 'de6-spark/05-data-skew', ...entry }]
     expect(run({ [COMPONENT]: c, [LESSON]: lessonYaml }).errors).toEqual([])
@@ -609,7 +609,7 @@ describe('files and components', () => {
     const result = run({ [COMPONENT]: c, [LESSON]: lessonYaml })
     expectError(result, {
       field: 'lessons[1]',
-      message: 'lesson id "spark/5" must look like de6-spark/<nn>-<slug>',
+      message: 'lesson id "spark/5" must look like de6-spark/<nn>-<slug>, or be listed in shared',
     })
   })
 })
@@ -689,5 +689,117 @@ describe('question design rules (content guide § 3)', () => {
         message: expect.stringMatching(/easy to challenging/),
       },
     )
+  })
+})
+
+describe('shared lessons, practice and weighted finals (dbx)', () => {
+  const DBX = 'dbx/dbx6-troubleshoot/component.yaml'
+  const dbxComponent = (overrides: Record<string, unknown> = {}) => ({
+    id: 'dbx6-troubleshoot',
+    title: 'Troubleshooting',
+    order: 6,
+    source: 'databricks-docs',
+    summary: 'Spark UI, job runs and fixes.',
+    lessons: ['de6-spark/05-data-skew'],
+    shared: [
+      {
+        lesson: 'de6-spark/05-data-skew',
+        note: 'On Databricks the same stage metrics are in the Spark UI.',
+      },
+    ],
+    practice: {
+      body: 'Try it in a free workspace.',
+      links: [
+        { title: 'Databricks Free Edition', url: 'https://www.databricks.com/learn/free-edition' },
+      ],
+    },
+    ...overrides,
+  })
+
+  test('a component can show another component’s lesson, with its note', () => {
+    const result = run({ [COMPONENT]: componentYaml, [LESSON]: lessonYaml, [DBX]: dbxComponent() })
+    expect(result.errors).toEqual([])
+    const dbx = result.components.find((c) => c.component.id === 'dbx6-troubleshoot')
+    expect(dbx?.lessons.map((l) => l.id)).toEqual(['de6-spark/05-data-skew'])
+    expect(dbx?.syllabus).toBe('dbx')
+  })
+
+  test('a lesson of another component must be listed in shared', () => {
+    const result = run({
+      [COMPONENT]: componentYaml,
+      [LESSON]: lessonYaml,
+      [DBX]: dbxComponent({ shared: [] }),
+    })
+    expectError(result, {
+      field: 'lessons[0]',
+      message: expect.stringContaining('or be listed in shared'),
+    })
+  })
+
+  test('a shared lesson must exist and be listed', () => {
+    const result = run({
+      [COMPONENT]: componentYaml,
+      [LESSON]: lessonYaml,
+      [DBX]: dbxComponent({
+        lessons: ['de6-spark/05-data-skew', 'de6-spark/99-missing'],
+        shared: [
+          { lesson: 'de6-spark/05-data-skew', note: 'A note.' },
+          { lesson: 'de6-spark/99-missing', note: 'A note.' },
+          { lesson: 'de6-spark/04-joins', note: 'A note.' },
+        ],
+      }),
+    })
+    expectError(result, {
+      field: 'shared[1].lesson',
+      message: 'shared lesson "de6-spark/99-missing" does not exist',
+    })
+    expectError(result, {
+      field: 'shared[2].lesson',
+      message: '"de6-spark/04-joins" is shared but not listed in lessons',
+    })
+  })
+
+  test('practice links must be https', () => {
+    const result = run({
+      [DBX]: dbxComponent({
+        lessons: [],
+        shared: [],
+        practice: { body: 'Try it.', links: [{ title: 'Bad', url: 'javascript:alert(1)' }] },
+      }),
+    })
+    expectError(result, { field: 'practice.links[0].url', message: 'must be an https:// URL' })
+  })
+
+  test('a dbx component id must start with dbx', () => {
+    const result = run({
+      'dbx/de6-spark/component.yaml': {
+        ...dbxComponent(),
+        id: 'de6-spark',
+        lessons: [],
+        shared: [],
+      },
+    })
+    expectError(result, { field: 'id', message: 'id "de6-spark" is not a dbx component id' })
+  })
+
+  test('quotas must add up and name the syllabus’s components', () => {
+    const result = run({
+      [DBX]: dbxComponent({ lessons: [], shared: [] }),
+      'dbx/final.yaml': {
+        questions: 45,
+        levels: [5, 9, 14, 11, 6],
+        cross: 0,
+        passPercent: 70,
+        quotas: { 'dbx6-troubleshoot': 40, 'dbx9-nothing': 4 },
+      },
+    })
+    expectError(result, {
+      field: 'quotas',
+      message: expect.stringContaining('quotas add up to 44'),
+    })
+    expectError(result, {
+      field: 'quotas.dbx9-nothing',
+      message: '"dbx9-nothing" is not a component of dbx',
+    })
   })
 })
