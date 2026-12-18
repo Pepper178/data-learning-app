@@ -1,0 +1,252 @@
+id: dbx1-platform/01-control-and-compute-planes
+title: Control plane, compute plane and where data lives
+minutes: 14
+source:
+  id: databricks-docs
+  sections:
+    - High-level architecture
+    - Serverless compute
+    - What is Unity Catalog?
+steps:
+  - part: learn
+    title: Two planes, two jobs
+    body: |
+      A Databricks workspace is split in two:
+
+      - the **control plane**: the backend services Databricks runs for you in its own account,
+        such as the web application you work in;
+      - the **compute plane**: the machines that actually run your notebooks, jobs and
+        queries and process the data.
+
+      When you press **Run** on a cell, the control plane receives the command and hands it
+      to compute. The heavy work, reading and processing the data, happens in the compute
+      plane, never in the web application.
+
+      ```python
+      # Runs in the compute plane, not in your browser
+      orders = spark.table("main.sales.orders")
+      orders.groupBy("country").count().show()
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A teammate thinks the Databricks web page itself scans the 2 TB `orders` table when they
+        press Run. Where does the scan actually run?
+      hint: Which part of the platform owns the machines?
+      options:
+        - text: On the machines of the compute plane, in the cloud
+          correct: true
+          why: The compute plane runs notebooks, jobs and queries and reads the data.
+        - text: In the web application of the control plane
+          correct: false
+          why: The web application takes the command; it does not process the data.
+        - text: In the browser tab that shows the notebook
+          correct: false
+          why: The browser only shows the results that come back from compute.
+
+  - part: learn
+    title: Classic or serverless compute plane
+    body: |
+      There are two kinds of compute plane:
+
+      - **classic**: the compute machines run in **your own cloud account**. You see the
+        virtual machines there, and your network rules apply to them.
+      - **serverless**: the machines run in a compute plane in the **Databricks account**, in
+        the same region as your workspace. Databricks starts, sizes and stops them.
+
+      The code you write is the same; what changes is who owns and runs the machines. Serverless
+      starts in seconds and needs no cluster settings; classic gives you control over machine
+      types, Spark settings and the network.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Your cloud team lists every virtual machine in the company account. After the team moves
+        the nightly `orders` job to serverless, its machines disappear from that list. Why?
+      hint: Whose account do serverless machines live in?
+      options:
+        - text: Serverless machines run in the Databricks account
+          correct: true
+          why: The serverless compute plane runs in the Databricks account, same region.
+        - text: Serverless jobs run inside the control plane
+          correct: false
+          why: The control plane runs services; jobs still run in a compute plane.
+        - text: The job now runs on the analysts' laptops
+          correct: false
+          why: Nothing runs locally; serverless compute is still in the cloud region.
+
+  - part: learn
+    title: Data stays in cloud object storage
+    body: |
+      Table data is stored as files in **cloud object storage** (S3, ADLS or GCS), in a
+      location your Unity Catalog setup points to. Compute reads the files it needs, processes
+      them and sends back only the result. The files do not move into Databricks' web
+      application, and they do not move when you switch compute.
+
+      Each workspace also has **workspace storage** for its own system data. It is separate
+      from your data objects such as Unity Catalog tables and volumes.
+
+      ```sql
+      -- 2 TB stays in storage; about 40 rows come back
+      SELECT country, count(*) AS orders
+      FROM main.sales.orders
+      GROUP BY country;
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You switch a notebook from classic compute to serverless. What happens to the files of
+        the `orders` table?
+      hint: Compute reads data; does it own it?
+      options:
+        - text: They stay where they are in cloud storage
+          correct: true
+          why: Compute reads the files in place; switching compute does not move them.
+        - text: They are copied into the Databricks account
+          correct: false
+          why: Serverless reads the same files; it does not copy the table.
+        - text: They are rewritten in a serverless format
+          correct: false
+          why: The table format does not depend on the compute type.
+
+  - part: learn
+    title: Unity Catalog sits between compute and data
+    body: |
+      Compute does not find files by path on its own. It asks **Unity Catalog** for the table:
+      Unity Catalog checks that you have the right privilege on the table, and only then can the
+      compute read the table's files.
+
+      Tables are named with three levels, `catalog.schema.table`:
+
+      ```sql
+      SELECT * FROM main.sales.orders LIMIT 10;
+      --            ^catalog ^schema ^table
+      ```
+
+      This is why the same grants apply whether a query runs on classic compute, serverless
+      compute or a SQL warehouse: every one of them goes through Unity Catalog.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An analyst without access to `main.sales.payments` switches from a SQL warehouse to a
+        notebook on serverless compute. Can they now read the table?
+      hint: What does every compute type ask before reading a table?
+      options:
+        - text: No, every compute asks Unity Catalog first
+          correct: true
+          why: Unity Catalog checks the grant for any compute, so the read is refused.
+        - text: Yes, notebooks skip the warehouse permissions
+          correct: false
+          why: Permissions belong to Unity Catalog, not to the SQL warehouse.
+        - text: Yes, serverless compute reads any table it likes
+          correct: false
+          why: Serverless still needs the grant from Unity Catalog.
+
+  - part: see
+    title: Follow one query
+    body: >-
+      Run one query on the orders table on classic compute, then on serverless. Watch where each
+      step happens, which account the machines are in, and where the data stays.
+    visual: dbx-platform-planes
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Security asks you to keep all compute machines for the `payments` pipeline inside the
+          company's own cloud network, where their firewall rules apply. Which compute do you
+          choose?
+        hint: Which compute plane lives in your own cloud account?
+        options:
+          - text: Classic compute in the company's cloud account
+            correct: true
+            why: Classic compute machines run in your account, under your network rules.
+          - text: Serverless compute in the same cloud region
+            correct: false
+            why: Serverless machines run in the Databricks account, not in yours.
+          - text: A notebook run from the control plane directly
+            correct: false
+            why: The control plane does not run your code; a compute plane always does.
+          - text: Any compute, since the data never leaves storage
+            correct: false
+            why: The request is about where the machines run, not where the files stay.
+      - level: 4
+        type: single
+        prompt: >-
+          A query on `main.sales.orders` fails with `PERMISSION_DENIED` on a SQL warehouse. A
+          colleague suggests running it in a notebook on all-purpose compute instead. What will
+          happen?
+        hint: Where is the permission decided?
+        options:
+          - text: It fails the same way, since Unity Catalog decides
+            correct: true
+            why: Every compute type asks Unity Catalog, so the missing grant still blocks it.
+          - text: It works, since notebooks use the workspace login
+            correct: false
+            why: The same user identity goes to Unity Catalog from a notebook too.
+          - text: It works, since all-purpose compute reads paths
+            correct: false
+            why: Governed tables are read through Unity Catalog, not by raw path.
+          - text: It fails, since notebooks cannot read tables
+            correct: false
+            why: Notebooks read tables all the time; the grant is what is missing.
+      - level: 4
+        type: single
+        prompt: >-
+          After moving the `clickstream` job to serverless, the cloud bill for virtual machines
+          in your account drops, but the job's output tables are still in your storage bucket.
+          What explains both?
+        hint: Separate where machines run from where files live.
+        options:
+          - text: Machines moved to the Databricks account; files did not
+            correct: true
+            why: Serverless runs compute elsewhere while the data stays in your storage.
+          - text: The job now runs in the control plane's web app
+            correct: false
+            why: The control plane does not run jobs; a serverless compute plane does.
+          - text: Serverless caches the tables and skips the VMs
+            correct: false
+            why: Serverless still runs machines, only in the Databricks account.
+          - text: The tables were copied, and the old ones remain
+            correct: false
+            why: Tables are not copied when compute changes; the files stay in place.
+      - level: 5
+        type: single
+        prompt: >-
+          You must cut start-up waits for a morning report and you have no rule about where
+          machines run. Another team needs custom Spark settings and its own network rules. How
+          do you split the work?
+        hint: Weigh start time against control over the machines.
+        options:
+          - text: Serverless for the report, classic for the other team
+            correct: true
+            why: Serverless starts in seconds; classic gives settings and network control.
+          - text: Classic for both, so every job uses one setup
+            correct: false
+            why: Classic compute takes minutes to start, so the report keeps waiting.
+          - text: Serverless for both, since it supports every setting
+            correct: false
+            why: Serverless supports few Spark settings and runs outside your network.
+          - text: Classic for the report, serverless for the other team
+            correct: false
+            why: That swaps them, so each team gets the trade-off it does not want.
+
+  - part: recap
+    cards:
+      - title: Two planes
+        items:
+          - 'Control plane: backend services Databricks runs, such as the web app'
+          - 'Compute plane: machines that run code and process data'
+      - title: Classic or serverless
+        items:
+          - 'Classic: machines in your cloud account, your network rules, full settings'
+          - 'Serverless: machines in the Databricks account, same region, start in seconds'
+      - title: Data and access
+        items:
+          - Table files stay in cloud object storage whatever compute you use
+          - Unity Catalog checks grants before any compute reads a table
+          - 'Names have three levels: catalog.schema.table'

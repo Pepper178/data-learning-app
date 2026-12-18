@@ -1,0 +1,293 @@
+id: dbx1-platform/02-delta-and-unity-catalog
+title: Delta Lake and Unity Catalog at the core
+minutes: 17
+source:
+  id: databricks-docs
+  sections:
+    - Work with table history
+    - VACUUM
+    - What is Unity Catalog?
+    - Unity Catalog managed tables
+steps:
+  - part: learn
+    title: A Delta table is files plus a log
+    body: |
+      A **Delta table** is a folder of Parquet data files plus a transaction log in the
+      `_delta_log` folder. Every write is one **commit**: a JSON file that lists the data files
+      it adds and the ones it removes. Now and then the log also gets a Parquet **checkpoint**
+      that sums up the state so far; Databricks picks how often.
+
+      ```text
+      orders/
+        _delta_log/00000000000000000000.json  -- version 0
+        _delta_log/00000000000000000001.json  -- version 1
+        part-0001.snappy.parquet
+        part-0002.snappy.parquet
+      ```
+
+      A reader takes the latest commit and reads only the files that are live in it, so a
+      half-finished write is never seen: the commit either exists or it does not.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A job writing to `orders` dies halfway, after writing 30 new Parquet files but before
+        its commit. What do readers of `orders` see?
+      hint: What tells a reader which files belong to the table?
+      options:
+        - text: The table as it was before the failed job
+          correct: true
+          why: Without a commit in the log, the new files are not part of the table.
+        - text: The old rows plus the 30 new, unfinished files
+          correct: false
+          why: Readers only read files listed by a commit; these files have none.
+        - text: An error until someone deletes the 30 files
+          correct: false
+          why: Uncommitted files are ignored; reads keep working.
+
+  - part: learn
+    title: Versions and DESCRIBE HISTORY
+    body: |
+      Each commit makes a new **version** of the table, numbered from 0. `DESCRIBE HISTORY`
+      lists them with the operation, the user and the time:
+
+      ```sql
+      DESCRIBE HISTORY main.sales.orders;
+      -- version | operation    | userName
+      -- 3       | DELETE       | ana@...
+      -- 2       | UPDATE       | job-orders
+      -- 1       | WRITE        | job-orders
+      ```
+
+      An UPDATE or DELETE never edits a Parquet file in place. Without **deletion vectors**,
+      it writes new files with the changed rows and removes the old files from the table. With
+      deletion vectors, which a workspace setting turns on by default for new tables in many
+      workspaces, it marks the changed rows as deleted in a small side file, and `OPTIMIZE` or
+      `REORG TABLE ... APPLY (PURGE)` rewrites the files later. Either way, data that older
+      versions need stays on storage, which is what makes them readable.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Someone ran a DELETE on `orders` an hour ago. Which statement shows who did it and as
+        which version?
+      hint: The log keeps one entry per commit.
+      options:
+        - text: DESCRIBE HISTORY main.sales.orders
+          correct: true
+          why: History lists every version with its operation, user and time.
+        - text: DESCRIBE TABLE main.sales.orders
+          correct: false
+          why: DESCRIBE TABLE shows the columns, not the commits.
+        - text: SHOW TBLPROPERTIES main.sales.orders
+          correct: false
+          why: Table properties hold settings such as retention, not the commits.
+
+  - part: learn
+    title: Time travel and RESTORE
+    body: |
+      You can read an older version without changing the table, or roll the table back:
+
+      ```sql
+      SELECT count(*) FROM main.sales.orders VERSION AS OF 1;
+      SELECT count(*) FROM main.sales.orders
+        TIMESTAMP AS OF '2026-12-17 09:00';
+      RESTORE TABLE main.sales.orders TO VERSION AS OF 1;
+      ```
+
+      **RESTORE** does not delete the later versions. It makes a new commit whose files are
+      those of the version you name, so the history still shows the mistake and the fix.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `orders` is at version 3 after a bad DELETE. You run `RESTORE TABLE orders TO VERSION AS
+        OF 2`. What does `DESCRIBE HISTORY` show next?
+      hint: RESTORE is itself a write.
+      options:
+        - text: A new version 4 with the files of version 2
+          correct: true
+          why: RESTORE commits a new version; versions 0 to 3 stay in history.
+        - text: Version 2 as the latest, with version 3 erased
+          correct: false
+          why: History is never rewritten; RESTORE adds a commit instead.
+        - text: No change, since RESTORE only reads old data
+          correct: false
+          why: Reading old data is time travel; RESTORE changes the table.
+
+  - part: learn
+    title: VACUUM ends time travel
+    body: |
+      Removed files pile up, so **VACUUM** deletes data files that the table no longer
+      references and that are older than the retention threshold. That threshold is the table
+      property `delta.deletedFileRetentionDuration`, **7 days** by default. The log itself is
+      kept for `delta.logRetentionDuration`, 30 days by default.
+
+      ```sql
+      VACUUM main.sales.orders;   -- uses the table's retention
+      ```
+
+      Once VACUUM has deleted a version's files, you cannot time travel or RESTORE to that
+      version any more. Recent Databricks runtimes also block time travel to
+      versions beyond the retention threshold even before VACUUM runs. Predictive
+      optimization can run VACUUM for you.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A bad UPDATE hit `orders` 10 days ago and VACUUM runs nightly with default settings.
+        Why does `VERSION AS OF` the day before fail?
+      hint: Compare the age of the files with the default retention.
+      options:
+        - text: VACUUM deleted that version's files after 7 days
+          correct: true
+          why: Files removed more than 7 days ago are gone, so the version cannot be read.
+        - text: The log keeps only the last 10 versions by default
+          correct: false
+          why: Log retention is by time (30 days by default), not by version count.
+        - text: Time travel works only on the current day's data
+          correct: false
+          why: Time travel reaches back as far as the retained files allow.
+
+  - part: learn
+    title: Unity Catalog organises and owns
+    body: |
+      **Unity Catalog** is the governance layer for every table, view, volume, function and
+      model. Objects live in a hierarchy: a **metastore** holds **catalogs**, a catalog holds
+      **schemas**, and a schema holds the objects, named `catalog.schema.object`.
+
+      ```sql
+      CREATE CATALOG IF NOT EXISTS main;
+      CREATE SCHEMA IF NOT EXISTS main.sales;
+      CREATE TABLE main.sales.orders (
+        order_id BIGINT, country STRING, amount DECIMAL(12,2));
+      ```
+
+      A table created like this is **managed**: Unity Catalog decides where its files go and
+      deletes them after a `DROP TABLE` once the recovery period ends, 7 days by default
+      (`UNDROP TABLE` brings it back within that time). An **external** table points at a
+      path you manage; dropping it removes only the metadata, and the files stay.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A teammate drops the managed table `main.sales.returns` by mistake. It is 2 days later.
+        What can you do?
+      hint: Managed tables have a recovery period.
+      options:
+        - text: Run UNDROP TABLE, since it is within 7 days
+          correct: true
+          why: Managed table files are kept for the recovery period, 7 days by default.
+        - text: Nothing, since DROP deletes managed files at once
+          correct: false
+          why: The files are deleted only after the recovery period ends.
+        - text: RESTORE the table to its version before the drop
+          correct: false
+          why: RESTORE works on an existing table; a dropped one needs UNDROP.
+
+  - part: see
+    title: Four commits, then a read
+    body: >-
+      Step through four commits to orders, then choose to read the latest version, read version
+      1, or restore version 1, with or without a VACUUM eight days later.
+    visual: delta-log-versions
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          At 09:10 a job overwrote `daily_sales` with empty data. It is 11:00, and three more
+          commits have happened since. The business wants the 09:00 data back as the live
+          table. What do you run?
+        hint: You need the table itself changed, not just a read.
+        options:
+          - text: "RESTORE TABLE daily_sales TO TIMESTAMP AS OF '...09:00'"
+            correct: true
+            why: RESTORE makes the 09:00 state the newest version of the live table.
+          - text: "SELECT * FROM daily_sales TIMESTAMP AS OF '...09:00'"
+            correct: false
+            why: Time travel only reads the old data; the live table stays empty.
+          - text: VACUUM daily_sales to remove the empty files first
+            correct: false
+            why: VACUUM deletes old files and can make the 09:00 data unreadable.
+          - text: DROP TABLE daily_sales and UNDROP it at once
+            correct: false
+            why: UNDROP brings back the dropped table as it was, which is empty.
+      - level: 4
+        type: single
+        prompt: >-
+          Storage for `clickstream` grew 3× in a month though the row count is flat. `DESCRIBE
+          HISTORY` shows an hourly MERGE that rewrites many files. What is the most likely
+          cause?
+        hint: What happens to the files a MERGE replaces?
+        options:
+          - text: Replaced files stay on storage until VACUUM removes them
+            correct: true
+            why: Each MERGE removes files from the table but not from storage.
+          - text: Each MERGE copies the whole table to a new folder
+            correct: false
+            why: A MERGE rewrites only the files with changed rows.
+          - text: The transaction log stores every row it changes
+            correct: false
+            why: The log lists files; the rows live in the Parquet files.
+          - text: Checkpoints duplicate the data files each hour
+            correct: false
+            why: Checkpoints summarise the log; they do not copy data files.
+      - level: 4
+        type: single
+        prompt: >-
+          An auditor asks to see `payments` as it was 20 days ago. The table has default
+          retention and VACUUM runs nightly. Time travel to that date fails. What do you tell
+          them?
+        hint: Compare 20 days with the file retention.
+        options:
+          - text: Files older than 7 days were vacuumed; keep snapshots
+            correct: true
+            why: Default retention is 7 days, so 20-day-old files are gone.
+          - text: Time travel needs the table's owner to run it
+            correct: false
+            why: The failure is missing files, not a missing privilege.
+          - text: The log was cut to 7 days, so ask the cloud team
+            correct: false
+            why: The log is kept 30 days by default; the data files are what is gone.
+          - text: Retry with VERSION AS OF instead of the timestamp
+            correct: false
+            why: Both forms need the same files, which VACUUM deleted.
+      - level: 5
+        type: single
+        prompt: >-
+          The finance team needs 60 days of time travel on `payments` for audits; storage cost
+          is a concern for the other 200 tables. What do you do?
+        hint: Retention is a property of each table.
+        options:
+          - text: Raise the retention properties on payments only
+            correct: true
+            why: Longer retention on one table keeps its files without growing the rest.
+          - text: Stop VACUUM on every table in the metastore
+            correct: false
+            why: All 200 tables would keep every removed file and grow without end.
+          - text: Copy payments to a new table every day instead
+            correct: false
+            why: Daily full copies cost far more storage than kept file versions.
+          - text: Rely on RESTORE, which works beyond the retention
+            correct: false
+            why: RESTORE needs the old files too, so it stops at the same limit.
+
+  - part: recap
+    cards:
+      - title: Delta table
+        items:
+          - Parquet data files plus a JSON commit log in _delta_log
+          - Each commit is a version; uncommitted files are not part of the table
+          - DESCRIBE HISTORY shows version, operation, user and time
+      - title: Going back
+        items:
+          - 'VERSION AS OF n or TIMESTAMP AS OF: read an old version'
+          - 'RESTORE TABLE ... TO VERSION AS OF n: new commit with the old files'
+          - VACUUM deletes unreferenced files older than 7 days (default)
+      - title: Unity Catalog
+        items:
+          - metastore → catalog → schema → table, view, volume, function, model
+          - 'Managed: Unity Catalog owns the files; DROP deletes them after 7 days'
+          - 'External: your path; DROP removes only the metadata'

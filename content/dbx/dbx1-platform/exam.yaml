@@ -1,0 +1,301 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      A new analyst asks where `main.sales.customers` lives. In that name, what are `main` and
+      `sales`?
+    hint: Unity Catalog names have three levels.
+    options:
+      - text: main is the catalog and sales is the schema
+        correct: true
+        why: Names read catalog.schema.table, so customers is the table.
+      - text: main is the workspace and sales is the cluster
+        correct: false
+        why: Workspaces and clusters are not part of a table's name.
+      - text: main is the schema and sales is the catalog
+        correct: false
+        why: The catalog comes first, then the schema, then the table.
+      - text: main is the metastore and sales is a folder
+        correct: false
+        why: The metastore is not named in a table's three-level name.
+
+  - level: 1
+    type: single
+    prompt: >-
+      You open `_delta_log` for the `products` table and see `00000000000000000007.json`.
+      What does that file record?
+    hint: One file per commit.
+    options:
+      - text: The data files added and removed by version 7
+        correct: true
+        why: Each JSON commit lists the files that version adds and removes.
+      - text: The rows that were inserted in version 7
+        correct: false
+        why: Rows live in Parquet data files; the log lists files.
+      - text: The seventh copy of the whole products table
+        correct: false
+        why: A commit is a small change record, not a table copy.
+      - text: The settings of the cluster that wrote version 7
+        correct: false
+        why: Cluster settings are not stored in the table's log.
+
+  - level: 1
+    type: single
+    prompt: >-
+      A team wants a notebook to be ready in seconds without picking machine types or
+      runtimes. Their code is DataFrames and SQL. What do you suggest?
+    hint: Which compute needs no configuration?
+    options:
+      - text: Serverless compute for the notebook
+        correct: true
+        why: Serverless is ready in seconds and needs no cluster settings.
+      - text: A new classic all-purpose cluster
+        correct: false
+        why: Classic compute needs settings and takes minutes to start.
+      - text: A classic pro SQL warehouse instead
+        correct: false
+        why: A warehouse runs SQL only and also takes minutes to start.
+      - text: Jobs compute attached to the notebook
+        correct: false
+        why: Jobs compute belongs to a job run, not to interactive notebooks.
+
+  - level: 2
+    type: single
+    prompt: >-
+      `products` has deletion vectors off. A colleague runs `UPDATE products SET price = price *
+      1.1`. Storage grows though the row count stays the same. Why?
+    hint: How does Delta change rows?
+    options:
+      - text: New files hold the changed rows; old ones stay on storage
+        correct: true
+        why: Updates write new files and remove the old ones from the table only.
+      - text: The log copies every updated row into a JSON file
+        correct: false
+        why: The log lists files; it does not hold the rows themselves.
+      - text: Delta keeps both prices in each row from now on
+        correct: false
+        why: Each row has one price; old values live in old files.
+      - text: Parquet files grow when a column is multiplied
+        correct: false
+        why: The update writes new files; it does not grow files in place.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A finance user's queries on `payments` are denied on a SQL warehouse and also in a
+      serverless notebook. Where is that decision made?
+    hint: What does every compute type consult?
+    options:
+      - text: In Unity Catalog, which every compute asks first
+        correct: true
+        why: Grants live in Unity Catalog, so all compute types get the same answer.
+      - text: In each warehouse's own list of allowed users
+        correct: false
+        why: The notebook is also denied, so it is not a warehouse setting.
+      - text: In the cloud storage bucket's access logs
+        correct: false
+        why: Logs record access; Unity Catalog grants decide it.
+      - text: In the serverless compute plane's firewall
+        correct: false
+        why: The SQL warehouse denies it too, so it is not a network rule.
+
+  - level: 2
+    type: single
+    prompt: >-
+      Your company's cloud VM inventory shows machines named after the `orders` job, but not
+      those of the `clickstream` job. Both run nightly. What most likely differs?
+    hint: Where do classic and serverless machines run?
+    options:
+      - text: orders uses classic compute, clickstream serverless
+        correct: true
+        why: Classic machines are in your account; serverless ones are not.
+      - text: clickstream reads no data, so it needs no machines
+        correct: false
+        why: Every job that reads data runs on some compute.
+      - text: orders runs in the control plane, clickstream not
+        correct: false
+        why: Jobs never run in the control plane.
+      - text: clickstream runs on the analysts' SQL warehouse
+        correct: false
+        why: A nightly PySpark job cannot run on a SQL warehouse.
+
+  - level: 3
+    type: single
+    prompt: >-
+      An engineer deleted all 2026 rows from `shipments` by mistake 3 hours ago; two good
+      loads were committed since. You must bring back the deleted rows and keep the two loads.
+      What is the cleanest approach?
+    hint: Read the old version, then write only what is missing.
+    options:
+      - text: Insert rows from VERSION AS OF the pre-delete version
+        correct: true
+        why: Reading the old version and inserting the missing rows keeps the new loads.
+      - text: RESTORE the table to the version before the delete
+        correct: false
+        why: RESTORE would also undo the two good loads made since.
+      - text: UNDROP TABLE shipments to recover the deleted rows
+        correct: false
+        why: UNDROP recovers dropped tables, not rows deleted from a live one.
+      - text: VACUUM the table so the old files come back
+        correct: false
+        why: VACUUM deletes old files; it never brings them back.
+
+  - level: 3
+    type: single
+    prompt: >-
+      The `merchants` team works in notebooks all day and needs custom Spark settings. Several
+      engineers should share one cluster with their work kept apart. Which compute and mode?
+    hint: Interactive, shared, with Spark settings.
+    options:
+      - text: All-purpose compute in Standard access mode
+        correct: true
+        why: It is interactive, takes Spark settings and isolates shared users.
+      - text: All-purpose compute in Dedicated access mode
+        correct: false
+        why: Dedicated is for one user or group, not several engineers.
+      - text: Serverless notebooks with their own Spark settings
+        correct: false
+        why: Serverless supports very few Spark settings.
+      - text: Jobs compute that each engineer attaches to
+        correct: false
+        why: Jobs compute serves one job run; nobody attaches to it.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A 15-minute nightly job runs on an all-purpose cluster with `"autotermination_minutes":
+      60`. Nothing else uses the cluster at night. What change removes the idle cost?
+    hint: Which compute ends with the run?
+    options:
+      - text: Run the job on jobs compute or serverless jobs
+        correct: true
+        why: Both end with the run, so the 60 idle minutes disappear.
+      - text: Set autotermination_minutes to 0 on the cluster
+        correct: false
+        why: 0 turns auto termination off, so it would run all night.
+      - text: Add workers so the job ends in 5 minutes
+        correct: false
+        why: The cluster still idles for an hour after the job.
+      - text: Move the job onto a classic SQL warehouse
+        correct: false
+        why: A SQL warehouse cannot run the job's PySpark code.
+
+  - level: 4
+    type: single
+    prompt: >-
+      `SELECT * FROM inventory VERSION AS OF 40` fails, though `DESCRIBE HISTORY` still lists
+      version 40, from 12 days ago. VACUUM runs weekly with defaults. Why?
+    hint: The log and the data files are kept for different times.
+    options:
+      - text: The log keeps version 40, but its files were vacuumed
+        correct: true
+        why: The log lasts 30 days; data files go after 7, so the version is unreadable.
+      - text: VERSION AS OF accepts only the last 10 versions
+        correct: false
+        why: Time travel is limited by retained files, not a version count.
+      - text: DESCRIBE HISTORY shows versions that never existed
+        correct: false
+        why: History lists real commits; their files are what is missing.
+      - text: The table must be restored before reading version 40
+        correct: false
+        why: RESTORE needs the same missing files, so it fails too.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A job moved to serverless fails at `sc.parallelize(rows)`. The engineer adds
+      `spark.conf.set("spark.rdd.compress", "true")` and it still fails. What is wrong?
+    hint: Is the problem a setting or an API?
+    options:
+      - text: Serverless has no RDD API, whatever the settings
+        correct: true
+        why: Only Spark Connect APIs work; use DataFrames or classic compute.
+      - text: The setting needs a cluster restart to apply
+        correct: false
+        why: There is no cluster to restart; the API itself is missing.
+      - text: The rows are too large for the serverless driver
+        correct: false
+        why: The call fails because RDDs are unsupported, not because of size.
+      - text: The notebook must switch to Scala for RDD calls
+        correct: false
+        why: Scala notebooks are not supported on serverless either.
+
+  - level: 4
+    type: single
+    prompt: >-
+      Billing shows the `analytics-dev` all-purpose cluster used DBUs every hour last weekend,
+      though nobody worked. Its idle timeout is 30 minutes. What is the most likely cause?
+    hint: Idle means no commands at all.
+    options:
+      - text: Something kept sending it work, such as a scheduled job
+        correct: true
+        why: Any command resets the idle timer, so a scheduled job keeps it up.
+      - text: Idle timeouts work only on weekdays by default
+        correct: false
+        why: The timeout does not depend on the day.
+      - text: All-purpose clusters ignore autotermination at night
+        correct: false
+        why: The setting applies at all hours.
+      - text: Standard access mode disables the idle timeout
+        correct: false
+        why: Access mode does not change when the cluster stops.
+
+  - level: 5
+    type: single
+    prompt: >-
+      The `returns` table must stay readable for 90 days of audits; it is also dropped and
+      recreated by a monthly job. What design do you propose?
+    hint: Time travel and DROP behave differently.
+    options:
+      - text: Replace the drop with CREATE OR REPLACE and raise retention
+        correct: true
+        why: The table keeps its history, and longer retention keeps old versions readable.
+      - text: Keep the monthly drop and rely on UNDROP for audits
+        correct: false
+        why: UNDROP covers 7 days by default, far short of 90 days.
+      - text: Keep the drop and run VACUUM after each recreate
+        correct: false
+        why: VACUUM removes old files, which works against the audit.
+      - text: Make it external so the drop leaves the files behind
+        correct: false
+        why: Old files on storage are not a readable history of the table.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A bank's rules say no customer data may be processed on machines outside its cloud
+      account. Analysts still want fast dashboards. What do you recommend?
+    hint: Classic options run in your account; weigh their start time.
+    options:
+      - text: A pro SQL warehouse, accepting a slower start
+        correct: true
+        why: Pro runs in your account; the price is a start of several minutes.
+      - text: A serverless SQL warehouse for fast starts
+        correct: false
+        why: Serverless runs in the Databricks account, which the rule forbids.
+      - text: Serverless notebooks that analysts share
+        correct: false
+        why: Also serverless, so outside the bank's account.
+      - text: A jobs cluster that dashboards connect to
+        correct: false
+        why: Dashboards cannot connect to a job's cluster.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A startup with no network rules runs SQL dashboards, a nightly DataFrame job and one
+      legacy job using RDDs. They want the least to manage. What split fits best?
+    hint: Use serverless wherever its limits allow.
+    options:
+      - text: Serverless warehouse, serverless jobs, classic for RDDs
+        correct: true
+        why: Serverless covers SQL and DataFrames; only the RDD job needs classic.
+      - text: One all-purpose cluster for all three workloads
+        correct: false
+        why: It mixes workloads, idles between them and must be managed.
+      - text: Serverless jobs for all three, dashboards included
+        correct: false
+        why: RDD code fails on serverless and dashboards need a warehouse.
+      - text: Classic jobs compute for all, to keep one setup
+        correct: false
+        why: Classic needs more setup, and dashboards still need a warehouse.

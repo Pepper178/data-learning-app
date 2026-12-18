@@ -1,0 +1,305 @@
+id: dbx1-platform/03-compute-types
+title: Compute types and what each costs
+minutes: 18
+source:
+  id: databricks-docs
+  sections:
+    - Compute
+    - Serverless compute limitations
+    - SQL warehouse types
+    - Configure compute for jobs
+    - Photon
+steps:
+  - part: learn
+    title: Serverless notebooks, jobs and pipelines
+    body: |
+      **Serverless compute** runs notebooks, jobs and pipelines without a cluster to configure.
+      It is ready in seconds and Databricks sizes it for you. The trade-off is a narrower API:
+
+      - only **Spark Connect** APIs: DataFrames and SQL work, the **RDD API does not**;
+      - most Spark configuration properties cannot be set;
+      - no compute-scoped init scripts;
+      - Scala and R are not supported in notebooks (JAR tasks in jobs are);
+      - no Spark UI: you read the **query profile** instead.
+
+      ```python
+      orders = spark.table("main.sales.orders")
+      orders.groupBy("country").count()   # works
+      orders.rdd.map(lambda r: r.amount)  # fails
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        An old notebook calls `orders.rdd.map(...)`. It worked on a classic cluster and fails
+        after you switch it to serverless. Why?
+      hint: Which Spark APIs does serverless support?
+      options:
+        - text: Serverless supports Spark Connect, not the RDD API
+          correct: true
+          why: DataFrame and SQL code works on serverless; RDD calls fail.
+        - text: Serverless needs the notebook rewritten in Scala
+          correct: false
+          why: Scala is not supported in serverless notebooks at all.
+        - text: Serverless cannot read tables from Unity Catalog
+          correct: false
+          why: Serverless reads Unity Catalog tables; the RDD call is the problem.
+
+  - part: learn
+    title: Classic all-purpose compute
+    body: |
+      **All-purpose compute** is a classic cluster you create for interactive work in
+      notebooks. You pick the runtime, the machine types, the number of workers and Spark
+      settings. Two access modes matter:
+
+      - **Standard**: several users share it, with their work isolated from each other;
+      - **Dedicated**: assigned to one user or group.
+
+      It keeps running between commands and stops after an **idle timeout** you set:
+
+      ```json
+      {
+        "cluster_name": "analytics-dev",
+        "spark_version": "15.4.x-scala2.12",
+        "node_type_id": "i3.xlarge",
+        "num_workers": 2,
+        "autotermination_minutes": 30
+      }
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Your team's all-purpose cluster keeps running all weekend after Friday's last notebook
+        command. Which setting do you check first?
+      hint: When does an all-purpose cluster stop on its own?
+      options:
+        - text: The idle timeout, autotermination_minutes
+          correct: true
+          why: The cluster stops after this many idle minutes; 0 or a huge value keeps it up.
+        - text: The access mode, Standard or Dedicated
+          correct: false
+          why: Access mode decides who can use it, not when it stops.
+        - text: The number of workers, num_workers
+          correct: false
+          why: Worker count sets the size, not how long it runs.
+
+  - part: learn
+    title: Classic jobs compute
+    body: |
+      **Jobs compute** is created for a job run and ends with it: a cluster for one task
+      starts when the task starts and stops after it; a cluster shared by several tasks starts
+      with the first and stops after the last. Nobody else can attach to it.
+
+      You declare it with the job, for example in a bundle:
+
+      ```yaml
+      resources:
+        jobs:
+          orders_nightly:
+            job_clusters:
+              - job_cluster_key: etl
+                new_cluster:
+                  spark_version: 15.4.x-scala2.12
+                  node_type_id: i3.xlarge
+                  num_workers: 4
+            tasks:
+              - task_key: daily_sales
+                job_cluster_key: etl
+                notebook_task:
+                  notebook_path: ./daily_sales.py
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job has three tasks that share one job cluster. When does that cluster stop?
+      hint: A shared job cluster serves one run of the job.
+      options:
+        - text: After the last of the three tasks finishes
+          correct: true
+          why: A shared job cluster starts with the first task and stops after the last.
+        - text: After the idle timeout set on the cluster
+          correct: false
+          why: Idle timeouts belong to all-purpose compute; jobs compute ends with the run.
+        - text: When the next scheduled run of the job starts
+          correct: false
+          why: Each run gets its own job cluster; it does not wait for the next run.
+
+  - part: learn
+    title: SQL warehouses
+    body: |
+      A **SQL warehouse** runs SQL only: queries from the SQL editor, dashboards and BI tools
+      over JDBC or ODBC. There are three main types:
+
+      - **serverless**: starts in about 2 to 6 seconds and scales for many users;
+      - **pro** and **classic**: run in your cloud account and take several minutes to start,
+        typically about 4.
+
+      Photon, the vectorized query engine, is on for SQL warehouses and serverless compute, and
+      on by default for classic compute.
+
+      ```sql
+      -- From a BI tool, on a serverless warehouse
+      SELECT merchant_id, sum(amount) AS sales
+      FROM main.sales.orders
+      GROUP BY merchant_id;
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Analysts complain that the first dashboard of the morning waits about four minutes. The
+        dashboard uses a classic SQL warehouse. What explains the wait?
+      hint: Compare start times of warehouse types.
+      options:
+        - text: Classic warehouses take minutes to start
+          correct: true
+          why: Pro and classic warehouses typically need about 4 minutes; serverless seconds.
+        - text: Dashboards always rebuild every table at 9:00
+          correct: false
+          why: Dashboards run their queries; they do not rebuild tables.
+        - text: Photon is off on classic SQL warehouses
+          correct: false
+          why: Photon is on for SQL warehouses; start-up is the delay here.
+
+  - part: learn
+    title: How compute is billed
+    body: |
+      Compute is billed in **DBUs** (Databricks Units) for the time it runs, at a rate that
+      depends on the compute type and plan; the rates are on the Databricks pricing page.
+      Classic compute also runs virtual machines in **your** cloud account, which your cloud
+      provider bills separately.
+
+      Two habits keep cost honest: stop what is idle (idle timeouts, jobs compute, serverless),
+      and look at what you used. Billable usage is in a system table:
+
+      ```sql
+      SELECT sku_name, sum(usage_quantity) AS dbus
+      FROM system.billing.usage
+      WHERE usage_date >= current_date() - 7
+      GROUP BY sku_name
+      ORDER BY dbus DESC;
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Your manager asks which compute types used the most DBUs last week. Where do you look
+        without leaving Databricks?
+      hint: Databricks records usage as data you can query.
+      options:
+        - text: The system.billing.usage system table
+          correct: true
+          why: It holds billable usage, which you can group by SKU and date.
+        - text: The Spark UI of each cluster that ran
+          correct: false
+          why: The Spark UI shows stages and tasks, not billing.
+        - text: DESCRIBE HISTORY on the busiest tables
+          correct: false
+          why: Table history lists commits, not compute usage.
+
+  - part: see
+    title: Match compute to work
+    body: >-
+      Pick a workload and a compute type, then step through four checks: does it run the code,
+      start fast enough, serve the users and stop when not needed.
+    visual: dbx-compute-chooser
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A notebook on serverless sets `spark.conf.set("spark.executor.memory", "16g")` and
+          fails. The job needs that tuning to finish. What do you do?
+        hint: Where can you control executor settings?
+        options:
+          - text: Run it on classic compute where you set Spark config
+            correct: true
+            why: Classic compute takes Spark settings; serverless supports very few.
+          - text: Run the same setting again with a different value
+            correct: false
+            why: Serverless does not support this property, whatever the value.
+          - text: Rewrite the notebook in Scala to unlock the setting
+            correct: false
+            why: Scala is not supported in serverless notebooks either.
+          - text: Move the code to a SQL warehouse, which allows it
+            correct: false
+            why: A SQL warehouse runs SQL only and has no executor settings.
+      - level: 3
+        type: single
+        prompt: >-
+          A nightly job runs on the team's all-purpose cluster with a 120-minute idle timeout.
+          The job takes 20 minutes. How do you stop paying for the idle time after it?
+        hint: Which compute ends with the run?
+        options:
+          - text: Run the job on jobs compute or serverless jobs
+            correct: true
+            why: Both stop when the run ends, so there is no idle tail.
+          - text: Give the all-purpose cluster more workers
+            correct: false
+            why: More workers make it bigger; it still idles for 120 minutes.
+          - text: Switch the cluster's access mode to Dedicated
+            correct: false
+            why: Access mode controls who uses it, not when it stops.
+          - text: Schedule the job on a classic SQL warehouse
+            correct: false
+            why: A SQL warehouse cannot run the job's PySpark notebook.
+      - level: 4
+        type: single
+        prompt: >-
+          A job on serverless is slow and an engineer asks for the Spark UI to look at stage
+          skew. They cannot find it. Where should they look?
+        hint: Serverless replaces the Spark UI with another view.
+        options:
+          - text: The query profile of the slow query
+            correct: true
+            why: Serverless has no Spark UI; the query profile shows operators and time.
+          - text: The cluster's driver logs on the VM
+            correct: false
+            why: Serverless machines are not in your account to open.
+          - text: The system.billing.usage table for that run
+            correct: false
+            why: Billing shows usage, not the operators that were slow.
+          - text: DESCRIBE HISTORY on the job's output table
+            correct: false
+            why: History lists commits, not where the query spent its time.
+      - level: 5
+        type: single
+        prompt: >-
+          A team runs ad hoc SQL for 40 analysts on a shared all-purpose cluster. Mornings start
+          slowly and Python jobs from engineers compete with the queries. What do you propose?
+        hint: Separate the SQL users from the engineering work.
+        options:
+          - text: A serverless SQL warehouse plus jobs compute for jobs
+            correct: true
+            why: Analysts get fast-starting shared SQL; jobs stop competing with them.
+          - text: A bigger all-purpose cluster with a longer idle timeout
+            correct: false
+            why: It still starts in minutes and still mixes the two workloads.
+          - text: One shared job cluster that all 40 analysts attach to
+            correct: false
+            why: Job clusters belong to one run; analysts cannot attach.
+          - text: Serverless notebooks for analysts and their BI tools
+            correct: false
+            why: BI tools connect to SQL warehouses, not to serverless notebooks.
+
+  - part: recap
+    cards:
+      - title: Serverless
+        items:
+          - Notebooks, jobs and pipelines; ready in seconds; no cluster settings
+          - Spark Connect only (no RDD), few Spark configs, query profile instead of Spark UI
+      - title: Classic
+        items:
+          - 'All-purpose: interactive, Standard or Dedicated, stops after an idle timeout'
+          - 'Jobs compute: created for a run, ends with it, nobody else attaches'
+      - title: SQL warehouses
+        items:
+          - SQL only, for the editor, dashboards and BI tools
+          - 'Serverless: about 2 to 6 s to start; pro and classic: about 4 minutes'
+      - title: Cost
+        items:
+          - Billed in DBUs; classic also bills VMs in your cloud account
+          - Query system.billing.usage to see what was used
