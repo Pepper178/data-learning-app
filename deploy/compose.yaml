@@ -264,7 +264,7 @@ services:
     networks: [monitoring, internal, edge]
 
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     profiles: [monitoring]
     restart: unless-stopped
     depends_on:
