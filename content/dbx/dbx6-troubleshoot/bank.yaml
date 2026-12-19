@@ -1,0 +1,254 @@
+questions:
+  - id: dbx6-matrix-colours
+    level: 1
+    type: single
+    prompt: >-
+      In a job's matrix view, what does a yellow task cell mean?
+    hint: Not done yet, trying again.
+    options:
+      - text: Waiting for a retry
+        correct: true
+        why: Yellow marks a task waiting to retry.
+      - text: Succeeded at once
+        correct: false
+        why: Success is green.
+      - text: Skipped by limits
+        correct: false
+        why: Skipped is pink.
+
+  - id: dbx6-ui-retention
+    level: 1
+    type: single
+    prompt: >-
+      How long does the Jobs UI keep run history?
+    hint: About two months.
+    options:
+      - text: 60 days
+        correct: true
+        why: Older runs are in the system tables.
+      - text: 7 days
+        correct: false
+        why: It keeps 60 days.
+      - text: Forever
+        correct: false
+        why: It keeps 60 days.
+
+  - id: dbx6-baseline-median
+    level: 2
+    type: single
+    prompt: >-
+      Why use the median of recent runs, not the average, as a baseline?
+    hint: One slow run.
+    options:
+      - text: One very slow run barely moves the median
+        correct: true
+        why: The median ignores a few extreme values.
+      - text: The median is always lower than the average
+        correct: false
+        why: Not always; it is robust, not lower.
+      - text: Databricks shows only the median duration
+        correct: false
+        why: The choice is about robustness.
+
+  - id: dbx6-ondemand-po-level
+    level: 2
+    type: single
+    prompt: >-
+      A scratch table should not be maintained by predictive optimization, though its
+      schema has it on. What do you run?
+    hint: Set it on the table.
+    options:
+      - text: ALTER TABLE ... DISABLE PREDICTIVE OPTIMIZATION
+        correct: true
+        why: A table setting overrides what it inherits.
+      - text: ALTER SCHEMA ... DISABLE PREDICTIVE OPTIMIZATION
+        correct: false
+        why: That turns it off for every table in the schema.
+      - text: VACUUM the table with a retention of zero
+        correct: false
+        why: That deletes history; it does not change the setting.
+
+  - id: dbx6-cluster-none
+    level: 2
+    type: single
+    prompt: >-
+      How do you remove liquid clustering keys from a table?
+    hint: A keyword for no keys.
+    options:
+      - text: ALTER TABLE t CLUSTER BY NONE
+        correct: true
+        why: NONE removes the clustering keys.
+      - text: ALTER TABLE t DROP CLUSTER
+        correct: false
+        why: That is not the syntax.
+      - text: OPTIMIZE t FULL WITHOUT KEYS
+        correct: false
+        why: That is not the syntax.
+
+  - id: dbx6-po-history
+    level: 3
+    type: single
+    prompt: >-
+      A team wants to know when predictive optimization last ran VACUUM on `orders`. Where
+      do they look?
+    hint: A system table.
+    options:
+      - text: The predictive optimization history system table
+        correct: true
+        why: It records what ran, on which table, and when.
+      - text: The job run history of the nightly maintenance job
+        correct: false
+        why: Predictive optimization is not a job you run.
+      - text: The compute event log of the SQL warehouse used
+        correct: false
+        why: The event log covers compute, not maintenance.
+      - text: The notebook revision history of the data team
+        correct: false
+        why: Revisions track code, not maintenance.
+
+  - id: dbx6-skipped-overlap
+    level: 3
+    type: single
+    prompt: >-
+      An hourly job now shows every other run as Skipped. Its runs used to take 40 minutes
+      and now take 70. What is happening?
+    hint: Longer than the interval.
+    options:
+      - text: Runs overlap the next trigger and are skipped
+        correct: true
+        why: At max concurrent runs, the next run is skipped.
+      - text: The schedule was paused every second hour
+        correct: false
+        why: A paused trigger starts nothing at all.
+      - text: Every second run fails before it begins
+        correct: false
+        why: A failure shows as Failed.
+      - text: The job's timeout skips every other run
+        correct: false
+        why: A timeout shows as Timed out.
+
+  - id: dbx6-init-script
+    level: 3
+    type: single
+    prompt: >-
+      After adding an init script, clusters fail to start. The event log shows the init
+      script step failing. What does Databricks also recommend about init scripts?
+    hint: Not for libraries.
+    options:
+      - text: Avoid installing libraries with init scripts
+        correct: true
+        why: Use compute or notebook libraries instead.
+      - text: Run every init script twice to be sure
+        correct: false
+        why: A failing script fails each time.
+      - text: Put all libraries in one big init script
+        correct: false
+        why: That is the pattern Databricks advises against.
+      - text: Use init scripts only on serverless compute
+        correct: false
+        why: Serverless does not run your init scripts.
+
+  - id: dbx6-aqe-join-types
+    level: 4
+    type: single
+    prompt: >-
+      A broadcast join has one very slow task on a skewed key. AQE skew handling is on. Why
+      is the skew not split?
+    hint: Which joins does AQE split?
+    options:
+      - text: AQE never splits skew in broadcast joins
+        correct: true
+        why: It handles sort-merge and shuffle hash joins only.
+      - text: AQE splits skew only when the cluster is large
+        correct: false
+        why: Cluster size is not the condition.
+      - text: AQE skew handling needs clustering on the key
+        correct: false
+        why: Table layout is not the condition.
+      - text: AQE only splits skew in groupBy stages
+        correct: false
+        why: It is the other way round, joins only.
+
+  - id: dbx6-library-precedence
+    level: 4
+    type: single
+    prompt: >-
+      A cluster library installs `requests` 2.31. A notebook runs `%pip install
+      requests==2.32.3`. Which version does that notebook import after a restart of Python?
+    hint: Notebook-scoped wins.
+    options:
+      - text: 2.32.3, from the notebook-scoped install
+        correct: true
+        why: Notebook-scoped libraries take precedence.
+      - text: 2.31, from the compute-scoped library
+        correct: false
+        why: Cluster libraries rank below notebook-scoped.
+      - text: The older version built into the runtime
+        correct: false
+        why: Built-ins rank lowest.
+      - text: An import error, as the versions conflict
+        correct: false
+        why: Precedence decides; there is no error.
+
+  - id: dbx6-long-run-rows
+    level: 4
+    type: single
+    prompt: >-
+      A query on job_run_timeline counts some 3-hour runs three times. Why?
+    hint: How long runs are stored.
+    options:
+      - text: Long runs have one row per hour slice
+        correct: true
+        why: Group by run_id to get one row per run.
+      - text: The system table keeps duplicate rows
+        correct: false
+        why: The rows are hourly slices, not duplicates.
+      - text: Each retry adds a run with a new run_id
+        correct: false
+        why: These are slices of the same run_id.
+      - text: The table is clustered by run_id
+        correct: false
+        why: Layout does not change row counts.
+
+  - id: dbx6-diagnose-mix
+    level: 5
+    type: single
+    prompt: >-
+      Three incidents: (1) a cluster terminates while starting; (2) a notebook's driver
+      restarts during toPandas(); (3) one task of a join is 30 times slower. Where do you
+      look for each?
+    hint: One place per symptom.
+    options:
+      - text: Event log; the driver code path; the stage task metrics
+        correct: true
+        why: Each symptom has its own evidence.
+      - text: Spark UI for all three, since all are Spark problems
+        correct: false
+        why: (1) has no Spark yet, and (2) is in your code.
+      - text: Run history for all three, then rerun the jobs
+        correct: false
+        why: Run history shows outcomes, not causes.
+      - text: The table history; the event log; the run history
+        correct: false
+        why: None of these match the symptoms.
+
+  - id: dbx6-partition-to-cluster
+    level: 5
+    type: single
+    prompt: >-
+      A table is PARTITIONED BY `event_date` with tiny files, and queries filter on
+      `device_id` and `event_date`. You move to liquid clustering. Which plan is right?
+    hint: No partitions, both keys.
+    options:
+      - text: New table CLUSTER BY (event_date, device_id)
+        correct: true
+        why: Clustering replaces partitions and covers both filters.
+      - text: Keep the partitions and add CLUSTER BY (device_id)
+        correct: false
+        why: Clustering cannot be combined with partitions.
+      - text: ZORDER BY device_id within each date partition
+        correct: false
+        why: Keeps the tiny-file partitions and the manual work.
+      - text: Partition by device_id instead of event_date
+        correct: false
+        why: Even more partitions and smaller files.

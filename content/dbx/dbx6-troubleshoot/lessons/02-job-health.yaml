@@ -1,0 +1,206 @@
+id: dbx6-troubleshoot/02-job-health
+title: Statuses, the task graph and upstream blockers
+minutes: 13
+source:
+  id: databricks-docs
+  sections:
+    - Monitoring and observability for Lakeflow Jobs
+    - Configure task dependencies (Run if)
+steps:
+  - part: learn
+    title: What a run's status tells you
+    body: |
+      A job run moves through **Queued** or **Pending**, then **Running**, and ends in one
+      result:
+
+      - **Succeeded**, or **Succeeded with failures** when the run succeeded although some
+        tasks in it failed;
+      - **Failed**: a task failed;
+      - **Timed out**: the run hit its timeout;
+      - **Canceled**: someone or something stopped it;
+      - **Skipped**: the run never started because the job was already at its **max
+        concurrent runs**.
+
+      A skipped run is not a failure of the code. It says runs overlap: the previous run is
+      still going when the next trigger fires.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A scheduled job shows several runs as Skipped. Max concurrent runs is 1. What does
+        Skipped mean here?
+      hint: Nothing ran.
+      options:
+        - text: A run was still active when the next one was due
+          correct: true
+          why: Over the concurrency limit, the new run is skipped.
+        - text: The tasks failed so fast they were not logged
+          correct: false
+          why: A failure is shown as Failed, not Skipped.
+        - text: A person canceled each of those runs by hand
+          correct: false
+          why: That shows as Canceled.
+
+  - part: learn
+    title: Task statuses point at the blocker
+    body: |
+      Inside a run, each task has its own status. When a task fails, its downstream tasks
+      show **Upstream failed**: they did not fail, they never started. The task to fix is the
+      **first red one** on the path, not the many tasks after it.
+
+      Open the run's **graph view** and follow the dependency arrows back from the tasks that
+      did not run. Tasks marked **Excluded** were on a branch not taken or had a Run if
+      condition that was not met; they are not a problem.
+
+      A task that waits a long time before running often waits for compute to start or for a
+      retry. That shows as time in the matrix but no work in the task's own logs.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        In a run, eight tasks show Upstream failed and one task, `extract`, shows Failed.
+        Where do you start?
+      hint: Follow the arrows back.
+      options:
+        - text: The extract task, its error and logs
+          correct: true
+          why: The others never started because extract failed.
+        - text: The eight tasks marked Upstream failed
+          correct: false
+          why: They did not run; they have nothing to fix.
+        - text: The last task of the job in the graph
+          correct: false
+          why: It is a victim of extract, not the cause.
+
+  - part: learn
+    title: Health over time
+    body: |
+      One red run tells little. **Health** is a pattern over many runs:
+
+      - **failure rate**: how many runs fail, and which task fails most often;
+      - **retries**: runs that succeed only after retries hide a flaky task;
+      - **duration** against its baseline (previous lesson);
+      - **skipped** runs, which mean the job runs longer than its trigger interval.
+
+      The matrix view shows these at a glance: a column of red cells in one row marks a task
+      that fails again and again. The system table `job_task_run_timeline` gives the same
+      per task for counting.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job succeeds every day, but the matrix shows `call_api` waiting for a retry in most
+        runs. Is the job healthy?
+      hint: Success after retries.
+      options:
+        - text: No; a flaky task is hidden by its retries
+          correct: true
+          why: Repeated retries cost time and will fail one day.
+        - text: Yes; every run ends with a success
+          correct: false
+          why: The retries show a recurring problem.
+        - text: Yes; retries are how jobs should work
+          correct: false
+          why: Retries are a safety net, not a normal path.
+
+  - part: see
+    title: Find the blocker in a run
+    body: >-
+      Pick what happens and read each task's status. Find the task that caused the others
+      not to run, and see what a repair would re-run.
+    visual: lakeflow-job-dag
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A job that runs every 15 minutes shows every second run as Skipped since Monday.
+          Nothing failed. What happened?
+        hint: Runs overlap.
+        options:
+          - text: Runs now take over 15 minutes, so they overlap
+            correct: true
+            why: A run still going makes the next one skip.
+          - text: The schedule was paused every second run
+            correct: false
+            why: A paused trigger starts no runs at all.
+          - text: Each second run failed before it could start
+            correct: false
+            why: That would show as Failed.
+          - text: Skipped runs are normal for any schedule
+            correct: false
+            why: They mean the job is over its concurrency limit.
+      - level: 3
+        type: single
+        prompt: >-
+          A run ended Timed out. The `transform` task ran for exactly 2 hours, the job's
+          timeout. What do you check?
+        hint: Why did it take that long?
+        options:
+          - text: Why transform ran slow against its usual time
+            correct: true
+            why: The timeout only stopped it; slowness is the cause.
+          - text: Whether the timeout was set by mistake
+            correct: false
+            why: The timeout did its job; the task was too slow.
+          - text: Whether the job was canceled by a person
+            correct: false
+            why: A cancel shows as Canceled, not Timed out.
+          - text: Whether an upstream task was skipped
+            correct: false
+            why: transform ran; it was stopped by the timeout.
+      - level: 4
+        type: single
+        prompt: >-
+          The matrix view shows `load_partner` red in 9 of the last 30 runs; the job retries
+          it and passes. On-call wants fewer pages. What fixes the cause?
+        hint: Fix the flaky task, not the alarm.
+        options:
+          - text: Find why load_partner fails and fix that
+            correct: true
+            why: A recurring failure needs a root cause fix.
+          - text: Raise its retries from 2 to 10 attempts
+            correct: false
+            why: More retries hide the problem and add time.
+          - text: Turn off failure notifications on the job
+            correct: false
+            why: That hides the problem from on-call.
+          - text: Move load_partner to the end of the job
+            correct: false
+            why: Its position does not stop it failing.
+      - level: 5
+        type: single
+        prompt: >-
+          A run shows: `ingest` Succeeded, `validate` Failed, `publish` Upstream failed,
+          `notify_fail` Succeeded (Run if At least one failed). The run is red. What happened,
+          and what re-runs least?
+        hint: One real failure.
+        options:
+          - text: validate failed; fix it, then repair the run
+            correct: true
+            why: Repair reruns validate and publish only.
+          - text: publish failed; rerun publish on its own now
+            correct: false
+            why: publish never ran; validate is the cause.
+          - text: notify_fail broke the run; remove that task
+            correct: false
+            why: It ran because validate failed, as designed.
+          - text: ingest is suspect; Run now from the start
+            correct: false
+            why: ingest succeeded; Run now repeats it for nothing.
+
+  - part: recap
+    cards:
+      - title: Run statuses
+        items:
+          - Succeeded, Succeeded with failures, Failed, Timed out, Canceled
+          - Skipped means the job was at its max concurrent runs
+      - title: Find the blocker
+        items:
+          - The first failed task on the path is the cause
+          - Upstream failed tasks never started; Excluded is not a problem
+      - title: Health over time
+        items:
+          - Failure rate, retries, duration against baseline, skipped runs
+          - A red row in the matrix marks a task that keeps failing
