@@ -47,7 +47,7 @@ outline:
     title: 'Git folders: branches, commits and pull requests'
     goals:
       - Create and switch branches in a Git folder
-      - Commit, push and open a pull request from the workspace
+      - Commit and push from the workspace, then open the pull request in the Git provider
     visuals:
       - git-folder-flow
   - id: dbx5-cicd/02-bundles

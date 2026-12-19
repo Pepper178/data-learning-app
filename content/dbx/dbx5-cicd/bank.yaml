@@ -1,0 +1,274 @@
+questions:
+  - id: dbx5-git-folder-name
+    level: 1
+    type: single
+    prompt: >-
+      What were Databricks Git folders called before?
+    hint: An older product name.
+    options:
+      - text: Databricks Repos
+        correct: true
+        why: Repos are now called Git folders.
+      - text: Databricks Bundles
+        correct: false
+        why: Bundles deploy resources; they are a separate tool.
+      - text: Databricks Volumes
+        correct: false
+        why: Volumes hold files in Unity Catalog.
+
+  - id: dbx5-bundle-former-name
+    level: 1
+    type: single
+    prompt: >-
+      What were Declarative Automation Bundles formerly called?
+    hint: Three words, then Bundles.
+    options:
+      - text: Databricks Asset Bundles
+        correct: true
+        why: The bundles were renamed; the idea is the same.
+      - text: Databricks Git Bundles
+        correct: false
+        why: That was never their name.
+      - text: Lakeflow Job Bundles
+        correct: false
+        why: That was never their name.
+
+  - id: dbx5-commit-message
+    level: 2
+    type: single
+    prompt: >-
+      In a Git folder's dialog, Commit & Push is greyed out though files changed. What is
+      most likely missing?
+    hint: Every commit needs one.
+    options:
+      - text: A commit message
+        correct: true
+        why: The dialog requires a message before committing.
+      - text: A pull request
+        correct: false
+        why: Pull requests come after the push.
+      - text: A bundle target
+        correct: false
+        why: Git folders do not need bundles.
+
+  - id: dbx5-destroy
+    level: 2
+    type: single
+    prompt: >-
+      A finished experiment was deployed with a bundle to dev. Which command removes all of
+      its jobs and files from dev?
+    hint: The opposite of deploy.
+    options:
+      - text: databricks bundle destroy -t dev
+        correct: true
+        why: destroy deletes what the bundle deployed to that target.
+      - text: databricks bundle validate -t dev
+        correct: false
+        why: validate only checks configuration.
+      - text: databricks bundle run -t dev --stop
+        correct: false
+        why: run starts jobs; it does not delete them.
+
+  - id: dbx5-default-target
+    level: 2
+    type: single
+    prompt: >-
+      `databricks bundle deploy` is run with no `-t`. Which target is used?
+    hint: One target can be marked.
+    options:
+      - text: The one with default true
+        correct: true
+        why: The default target is used when none is given.
+      - text: The first target in the file
+        correct: false
+        why: Order does not decide; default does.
+      - text: Always the one named prod
+        correct: false
+        why: Names do not decide; default does.
+
+  - id: dbx5-outputs-not-committed
+    level: 2
+    type: single
+    prompt: >-
+      A reviewer worries that a `.py` notebook in a Git folder will push customer data shown
+      in its cell outputs to GitHub. What do you tell them?
+    hint: What gets committed for source notebooks.
+    options:
+      - text: Outputs of source-format notebooks are not committed
+        correct: true
+        why: Only the source is committed for .py, .sql, .scala and .r.
+      - text: Outputs are committed but encrypted by Databricks
+        correct: false
+        why: They are not committed at all.
+      - text: Outputs are committed only on the main branch
+        correct: false
+        why: Branches do not change what is committed.
+
+  - id: dbx5-include
+    level: 3
+    type: single
+    prompt: >-
+      Jobs live in `resources/*.yml`, but deploy creates none of them. `databricks.yml` has
+      bundle, targets and variables. What is missing?
+    hint: Pull the other files in.
+    options:
+      - text: An include entry for resources/*.yml
+        correct: true
+        why: include adds those files to the configuration.
+      - text: A run_as entry for each of the jobs
+        correct: false
+        why: run_as sets identity, not which files load.
+      - text: A permissions block on the bundle
+        correct: false
+        why: Permissions do not load files.
+      - text: A lookup variable naming each file
+        correct: false
+        why: lookup finds object IDs, not files.
+
+  - id: dbx5-dev-prefix-collision
+    level: 3
+    type: single
+    prompt: >-
+      Ana and Ben both deploy the same bundle with `-t dev` to one workspace. What keeps
+      their jobs apart?
+    hint: Look at names and folders.
+    options:
+      - text: The [dev name] prefix and per-user paths
+        correct: true
+        why: Each deployer gets their own copy and folder.
+      - text: Nothing; the second deploy simply wins
+        correct: false
+        why: Copies are tracked per deployer.
+      - text: A lock that blocks the second one
+        correct: false
+        why: Development mode turns the lock off.
+      - text: Separate bundle names they choose
+        correct: false
+        why: The same bundle name is fine.
+
+  - id: dbx5-env-var-precedence
+    level: 3
+    type: single
+    prompt: >-
+      A target sets `catalog: test`. CI sets `BUNDLE_VAR_catalog=test_ci` and runs deploy
+      with no `--var`. Which value is used?
+    hint: Environment beats target.
+    options:
+      - text: test_ci, from the environment
+        correct: true
+        why: BUNDLE_VAR_ ranks above target values.
+      - text: test, from the target mapping
+        correct: false
+        why: The target ranks below BUNDLE_VAR_.
+      - text: The top-level default value
+        correct: false
+        why: The default is the last resort.
+      - text: An error, as both are set
+        correct: false
+        why: Precedence decides; there is no error.
+
+  - id: dbx5-bind-existing
+    level: 4
+    type: single
+    prompt: >-
+      A hand-made job has two years of run history. The team wants it in their bundle
+      without losing that history. What do they do?
+    hint: Generate, then link.
+    options:
+      - text: bundle generate job, then deployment bind
+        correct: true
+        why: The bundle then manages the existing job.
+      - text: Delete it, then deploy it from the bundle
+        correct: false
+        why: A new job starts with no history.
+      - text: Rename it to match the bundle's job key
+        correct: false
+        why: Names do not link a job to a bundle.
+      - text: Destroy the bundle, then deploy again
+        correct: false
+        why: Destroy deletes resources; it adopts nothing.
+
+  - id: dbx5-remove-resource
+    level: 4
+    type: single
+    prompt: >-
+      Someone deleted `cleanup_job` from the bundle YAML by mistake and CI deployed prod.
+      The job is gone from prod. Why?
+    hint: Deploy matches the workspace to the YAML.
+    options:
+      - text: Deploy removes resources no longer in the YAML
+        correct: true
+        why: The bundle tracks what it deployed and removes what was dropped.
+      - text: Production mode deletes jobs with no schedule
+        correct: false
+        why: There is no such rule.
+      - text: The job failed and Databricks removed it
+        correct: false
+        why: Failed jobs are not removed.
+      - text: CI ran bundle destroy after the deploy step
+        correct: false
+        why: Only that one job vanished; deploy removed it.
+
+  - id: dbx5-per-run-value
+    level: 4
+    type: single
+    prompt: >-
+      A backfill needs a different `run_date` on each run of the same deployed job. Where
+      should `run_date` live?
+    hint: Deploy time versus run time.
+    options:
+      - text: A job parameter with a default
+        correct: true
+        why: Parameters can change per run without a redeploy.
+      - text: A bundle variable set with --var
+        correct: false
+        why: Variables are fixed at deploy time.
+      - text: A complex variable of all dates
+        correct: false
+        why: Still a deploy-time value.
+      - text: A separate target for each date
+        correct: false
+        why: Targets are environments, not runs.
+
+  - id: dbx5-full-flow
+    level: 5
+    type: single
+    prompt: >-
+      A team moves from hand-built jobs to bundles. They want PR checks in dev, prod from
+      main only, no personal tokens, and secrets out of Git. Which set of changes fits?
+    hint: Four needs, four settings.
+    options:
+      - text: CI per event, prod git.branch main, OIDC SP, Databricks secrets
+        correct: true
+        why: Each need is met by one setting.
+      - text: CI per event, prod in development mode, a PAT, secrets in YAML
+        correct: false
+        why: Wrong mode, a personal token, and secrets in Git.
+      - text: Deploy from laptops, prod git.branch main, OIDC SP, secrets in Git
+        correct: false
+        why: No PR checks, and secrets in Git.
+      - text: CI on main only, no branch check, a shared admin token, secrets
+        correct: false
+        why: No PR checks, and a shared admin token.
+
+  - id: dbx5-lookup-across-workspaces
+    level: 5
+    type: single
+    prompt: >-
+      dev and prod are separate workspaces. A job needs the cluster policy `etl-small`,
+      which has a different ID in each. Builds broke after someone pasted the dev ID.
+      What is the robust fix?
+    hint: Let deploy find the ID.
+    options:
+      - text: A lookup variable for the cluster policy by name
+        correct: true
+        why: lookup resolves the right ID in each workspace at deploy.
+      - text: A prod target value with the prod ID pasted in
+        correct: false
+        why: Works until the policy is recreated, then breaks.
+      - text: A job parameter where users type the policy ID
+        correct: false
+        why: Policies are set at deploy, not per run.
+      - text: The same policy ID forced into both workspaces
+        correct: false
+        why: IDs are assigned by each workspace; they cannot be set.

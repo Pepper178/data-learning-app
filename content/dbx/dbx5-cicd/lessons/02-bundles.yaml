@@ -1,0 +1,236 @@
+id: dbx5-cicd/02-bundles
+title: Declarative Automation Bundles and databricks.yml
+minutes: 16
+source:
+  id: databricks-docs
+  sections:
+    - What are Declarative Automation Bundles?
+    - Bundle configuration
+    - Deployment modes
+steps:
+  - part: learn
+    title: A bundle is code plus its configuration
+    body: |
+      A **Declarative Automation Bundle** (formerly Databricks Asset Bundles) keeps the code
+      of a project and the **definitions of its workspace resources** in one Git repository:
+      jobs, Lakeflow pipelines, dashboards, schemas, volumes and more. The Databricks CLI
+      deploys it to a workspace, so the same jobs and pipelines appear in dev, test and prod
+      from the same files.
+
+      The heart of a bundle is `databricks.yml` at the repo root:
+
+      ```yaml
+      bundle:
+        name: orders
+
+      include:
+        - resources/*.yml
+
+      resources:
+        jobs:
+          orders_daily:
+            name: orders_daily
+            tasks:
+              - task_key: clean
+                notebook_task:
+                  notebook_path: ./src/clean_orders.py
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        What does a bundle add over a Git folder alone?
+      hint: Not just the notebooks.
+      options:
+        - text: Job and pipeline definitions deployed with the code
+          correct: true
+          why: Resources are declared in YAML and deployed with the code.
+        - text: A faster cluster for the notebooks in the repo
+          correct: false
+          why: Bundles describe resources; they do not change compute speed.
+        - text: A way to keep notebook outputs inside Git
+          correct: false
+          why: Bundles do not store outputs; they deploy code and resources.
+
+  - part: learn
+    title: Top-level mappings
+    body: |
+      The mappings you meet most in `databricks.yml`:
+
+      - `bundle`: the `name` (required), plus optional `git` and settings;
+      - `include`: more YAML files, often one per job under `resources/`;
+      - `variables`: values that change per environment (next lesson);
+      - `resources`: `jobs`, `pipelines`, `dashboards`, `schemas`, `volumes` and others,
+        each under a **key** such as `orders_daily`;
+      - `workspace`: the `host` and paths such as `root_path`;
+      - `permissions` and `run_as`: who may manage the resources, and who jobs run as;
+      - `targets`: dev, test, prod and so on.
+
+      By default a deploy puts the bundle's files under
+      `~/.bundle/${bundle.name}/${bundle.target}` in the home folder of whoever deploys.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A bundle's jobs live in `resources/jobs/*.yml`, but `databricks.yml` never mentions
+        those files. The deploy creates no jobs. What is missing?
+      hint: The main file must pull them in.
+      options:
+        - text: An include entry for resources/jobs/*.yml
+          correct: true
+          why: include adds other YAML files to the bundle configuration.
+        - text: A targets entry for every job in the folder
+          correct: false
+          why: Targets describe environments, not which files to read.
+        - text: A variables entry naming each of the jobs
+          correct: false
+          why: Variables hold values; they do not load files.
+
+  - part: learn
+    title: Targets and deployment modes
+    body: |
+      Each **target** is an environment. Exactly one can be the `default`. A target inherits
+      everything it does not set from the top level.
+
+      ```yaml
+      targets:
+        dev:
+          mode: development
+          default: true
+          workspace:
+            host: https://dev.cloud.databricks.com
+        prod:
+          mode: production
+          workspace:
+            host: https://prod.cloud.databricks.com
+          run_as:
+            service_principal_name: 1a2b3c4d-0000-4000-8000-0123456789ab
+      ```
+
+      **mode: development** suits personal testing. It prefixes names with
+      `[dev <your short name>]`, **pauses schedules and triggers**, marks pipelines as
+      development pipelines and allows concurrent runs.
+
+      **mode: production** adds checks: pipelines must not be development pipelines, the Git
+      branch must match `git.branch` if set, and without a service principal in `run_as`
+      the paths and permissions must not be tied to one user.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After `databricks bundle deploy -t dev`, the job shows as `[dev ana] orders_daily`
+        and its schedule is paused. Is that a bug?
+      hint: What development mode does.
+      options:
+        - text: No; development mode prefixes names and pauses schedules
+          correct: true
+          why: That keeps personal copies apart and stops them running alone.
+        - text: Yes; the schedule YAML was not read by the CLI
+          correct: false
+          why: It was read; development mode pauses it on purpose.
+        - text: Yes; dev targets must never contain schedules
+          correct: false
+          why: Schedules are allowed; development mode pauses them.
+
+  - part: see
+    title: One bundle, three targets
+    body: >-
+      Deploy the same `databricks.yml` to dev, test and prod. Watch the job name, the
+      schedule, the catalog variable and who the job runs as.
+    visual: bundle-targets
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A job was removed from a bundle's YAML and the bundle redeployed to dev. What
+          happens to the job in the dev workspace?
+        hint: The bundle owns what it deployed.
+        options:
+          - text: The deploy removes it from the workspace
+            correct: true
+            why: Deploy keeps the workspace in step with the configuration.
+          - text: It stays, as deploy only adds resources
+            correct: false
+            why: Removing a resource from the bundle removes it on deploy.
+          - text: It is paused until someone deletes it
+            correct: false
+            why: It is removed, not paused.
+          - text: It is moved into a trash folder for 30 days
+            correct: false
+            why: Deploy removes it; there is no such folder.
+      - level: 3
+        type: single
+        prompt: >-
+          Two engineers deploy the same bundle with `-t dev` to one workspace. Do they
+          overwrite each other's jobs?
+        hint: Where and under what names does dev deploy?
+        options:
+          - text: No; each gets their own prefixed copy and folder
+            correct: true
+            why: The dev prefix and the home-folder root_path keep them apart.
+          - text: Yes; the second deploy replaces the first one
+            correct: false
+            why: Each deployer's copy is tracked separately.
+          - text: Yes, unless they pick different bundle names
+            correct: false
+            why: The same name is fine; the deployer differs.
+          - text: No; only one person may deploy a bundle at all
+            correct: false
+            why: Many people can deploy the same bundle.
+      - level: 4
+        type: single
+        prompt: >-
+          `databricks bundle deploy -t prod` fails: production mode says the current Git
+          branch does not match. The prod target sets `git.branch: main`. You are on a
+          feature branch. What is the right move?
+        hint: The check is doing its job.
+        options:
+          - text: Merge to main and deploy prod from main
+            correct: true
+            why: Prod should be deployed from the branch it names.
+          - text: Rerun the deploy with --force from the branch
+            correct: false
+            why: It overrides a check that is there to protect prod.
+          - text: Change the prod target to mode development
+            correct: false
+            why: That removes prod's checks and pauses its schedules.
+          - text: Delete git.branch from the prod target
+            correct: false
+            why: It removes the guard instead of following it.
+      - level: 5
+        type: single
+        prompt: >-
+          A team keeps notebooks in Git but builds jobs by hand in each workspace. Prod jobs
+          run as a person who has left. Which change fixes both problems?
+        hint: Configuration in Git, and a non-human identity.
+        options:
+          - text: Bundle with a prod target that sets run_as to a service principal
+            correct: true
+            why: Jobs are deployed from Git and run as an identity that stays.
+          - text: Bundle with every target in mode development for safety
+            correct: false
+            why: Development mode pauses schedules and is meant for testing.
+          - text: Rebuild the jobs by hand and set the owner to a team lead
+            correct: false
+            why: Still manual, and a person can leave again.
+          - text: Keep the jobs, but share the person's token with the team
+            correct: false
+            why: Sharing a personal token is a security risk.
+
+  - part: recap
+    cards:
+      - title: What a bundle is
+        items:
+          - Code plus resource definitions (jobs, pipelines, dashboards...) in Git
+          - Deployed by the Databricks CLI; formerly Databricks Asset Bundles
+      - title: databricks.yml
+        items:
+          - bundle.name, include, variables, resources, workspace, permissions, run_as, targets
+          - Files go to ~/.bundle/<name>/<target> of the deployer by default
+      - title: Targets and modes
+        items:
+          - 'development: [dev name] prefix, paused schedules, dev pipelines'
+          - 'production: branch, pipeline and identity checks; run_as a service principal'
+          - Targets inherit what they do not set; one target is the default

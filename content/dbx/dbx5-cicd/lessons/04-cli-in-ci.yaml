@@ -1,0 +1,219 @@
+id: dbx5-cicd/04-cli-in-ci
+title: The Databricks CLI in a CI pipeline
+minutes: 16
+source:
+  id: databricks-docs
+  sections:
+    - Bundle commands (Databricks CLI)
+    - CI/CD on Databricks
+    - GitHub Actions
+    - Authenticate with an identity provider token
+steps:
+  - part: learn
+    title: The bundle commands
+    body: |
+      The Databricks CLI drives a bundle through its life:
+
+      - `databricks bundle init`: start from a template such as `default-python`;
+      - `databricks bundle validate`: check the configuration before anything changes;
+      - `databricks bundle deploy -t <target>`: upload files and create, update or remove
+        resources to match the YAML;
+      - `databricks bundle run -t <target> <key>`: start a job or pipeline by its key;
+      - `databricks bundle destroy -t <target>`: delete what the bundle deployed.
+
+      **Deploy does not run anything.** A deployed job waits for its trigger, or for
+      `bundle run`. To bring an existing job under a bundle, `databricks bundle generate job`
+      writes its YAML, and `databricks bundle deployment bind` links the bundle key to it.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A CI step ran `databricks bundle deploy -t dev`. The new job exists but has not run.
+        Why?
+      hint: Deploy and run are separate.
+      options:
+        - text: Deploy creates resources; run starts them
+          correct: true
+          why: Use bundle run, or the job's own trigger, to start it.
+        - text: Deploy runs jobs only in the prod target
+          correct: false
+          why: Deploy never runs jobs, in any target.
+        - text: The job failed silently during the deploy
+          correct: false
+          why: Nothing ran, so nothing could fail.
+
+  - part: learn
+    title: The order in a pipeline
+    body: |
+      A CI pipeline runs the commands in a fixed order, and stops at the first failure:
+
+      1. **validate**: a bad key or missing variable stops here, before any change;
+      2. **deploy** to the target for this event;
+      3. **run** a job as a test, usually only for dev or test targets.
+
+      A common GitHub flow: a **pull request** deploys and runs the `dev` target; a **merge
+      to main** deploys `prod`, and prod jobs then run on their own schedules. The target can
+      come from `-t` or the `DATABRICKS_BUNDLE_TARGET` environment variable.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Which order should a CI job use for a pull request?
+      hint: Check before you change anything.
+      options:
+        - text: validate, deploy -t dev, run -t dev
+          correct: true
+          why: Validation first, then deploy, then a test run.
+        - text: deploy -t dev, validate, run -t dev
+          correct: false
+          why: Validating after deploy lets a bad config reach the workspace.
+        - text: run -t dev, deploy -t dev, validate
+          correct: false
+          why: Running before deploy tests the old version.
+
+  - part: learn
+    title: Sign in without a personal token
+    body: |
+      CI should not log in as a person. Databricks recommends a **service principal** and,
+      where the CI system supports it, **workload identity federation**: the CI system
+      proves who it is with a short-lived OIDC token, so **no Databricks secret** is stored
+      in CI at all.
+
+      ```yaml
+      # GitHub Actions job
+      permissions:
+        id-token: write
+      env:
+        DATABRICKS_AUTH_TYPE: github-oidc
+        DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+        DATABRICKS_CLIENT_ID: ${{ vars.SP_CLIENT_ID }}
+      steps:
+        - uses: actions/checkout@v4
+        - uses: databricks/setup-cli@main
+        - run: databricks bundle validate -t prod
+        - run: databricks bundle deploy -t prod
+      ```
+
+      The service principal gets a **federation policy** that trusts only this repository
+      and environment. A personal access token works, but it is a long-lived secret with one
+      person's access, and it stops working when that person leaves.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A deploy workflow stores an engineer's personal access token as a CI secret. What is
+        the recommended replacement?
+      hint: No person, no stored secret.
+      options:
+        - text: A service principal with workload identity federation
+          correct: true
+          why: No personal access, and no long-lived Databricks secret in CI.
+        - text: The same token, rotated by the engineer every year
+          correct: false
+          why: It is still one person's long-lived access.
+        - text: An admin's token, so that deploys never fail
+          correct: false
+          why: More access makes a leak worse.
+
+  - part: see
+    title: A pull request and a merge through CI
+    body: >-
+      Switch between a pull request and a merge to main, break the config, and compare OIDC
+      federation with a personal token.
+    visual: bundle-ci-pipeline
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A pull request's CI job fails at `databricks bundle validate` with an unknown
+          variable. What changed in the dev workspace?
+        hint: Validate comes first.
+        options:
+          - text: Nothing; deploy never started
+            correct: true
+            why: A failed validate stops the pipeline before any change.
+          - text: Half the resources were deployed
+            correct: false
+            why: Deploy did not start, so nothing was deployed.
+          - text: The old jobs were destroyed first
+            correct: false
+            why: Nothing runs destroy in this pipeline.
+          - text: The job ran with an empty variable
+            correct: false
+            why: Neither deploy nor run started.
+      - level: 3
+        type: single
+        prompt: >-
+          A team wants an existing hand-made job managed by their bundle, keeping its run
+          history. What do they do?
+        hint: Write its YAML, then link it.
+        options:
+          - text: bundle generate job, then deployment bind
+            correct: true
+            why: Generate writes the YAML; bind links the key to the job.
+          - text: Delete the job, then deploy the bundle
+            correct: false
+            why: That loses the job and its history.
+          - text: Copy the job's JSON into the variables
+            correct: false
+            why: Variables hold values, not resources.
+          - text: bundle destroy, then deploy it again
+            correct: false
+            why: Destroy deletes; it does not adopt the job.
+      - level: 4
+        type: single
+        prompt: >-
+          A GitHub workflow uses `DATABRICKS_AUTH_TYPE: github-oidc` but fails to get a token.
+          The service principal and federation policy look right. What is the likely miss?
+        hint: GitHub must be allowed to mint the token.
+        options:
+          - text: The job lacks permissions id-token write
+            correct: true
+            why: Without it, GitHub does not issue an OIDC token to the job.
+          - text: The workflow has no personal token set
+            correct: false
+            why: Federation is meant to work without one.
+          - text: The bundle lacks a variables mapping
+            correct: false
+            why: Variables do not affect sign-in.
+          - text: The setup-cli step runs before checkout
+            correct: false
+            why: Order of those steps does not block the token.
+      - level: 5
+        type: single
+        prompt: >-
+          Design CI for a bundle: pull requests must be tested in dev, merges must reach
+          prod, prod must not run as a person, and CI must hold no Databricks secret. Which
+          plan fits?
+        hint: Events, targets, identity.
+        options:
+          - text: 'PR: validate, deploy and run dev. Main: deploy prod. OIDC SP'
+            correct: true
+            why: Each event has its target, and no secret or person is involved.
+          - text: 'PR: deploy prod. Main: run dev. Auth with a PAT secret'
+            correct: false
+            why: Untested code reaches prod, and a person's token is stored.
+          - text: 'PR and main both deploy dev. A person deploys prod by hand'
+            correct: false
+            why: Prod depends on one person and skips CI.
+          - text: 'Main: deploy prod with --force. OIDC SP, no PR checks'
+            correct: false
+            why: Nothing is tested, and --force skips prod's checks.
+
+  - part: recap
+    cards:
+      - title: Commands
+        items:
+          - init, validate, deploy -t, run -t key, destroy -t
+          - Deploy does not run; generate + deployment bind adopt existing jobs
+      - title: Pipeline order
+        items:
+          - validate, then deploy, then run (dev or test)
+          - 'PR: deploy and run dev. Merge to main: deploy prod'
+      - title: Authentication
+        items:
+          - Service principal, not a person
+          - Workload identity federation (OIDC) stores no Databricks secret
+          - 'GitHub: id-token write, DATABRICKS_AUTH_TYPE github-oidc'

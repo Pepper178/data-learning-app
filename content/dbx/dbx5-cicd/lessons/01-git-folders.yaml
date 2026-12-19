@@ -1,0 +1,212 @@
+id: dbx5-cicd/01-git-folders
+title: 'Git folders: branches, commits and pull requests'
+minutes: 14
+source:
+  id: databricks-docs
+  sections:
+    - Databricks Git folders
+    - Run Git operations on Git folders
+    - Git folder limits
+steps:
+  - part: learn
+    title: A Git folder is a clone in the workspace
+    body: |
+      A **Git folder** (once called a Repo) links a workspace folder to a remote Git
+      repository over HTTPS: GitHub, GitLab, Azure DevOps, Bitbucket and others. Notebooks
+      and files in it are ordinary files in the repo, so they can be reviewed, versioned and
+      deployed like any other code.
+
+      Each person works in **their own** Git folder, on their own branch. Only one person
+      should run Git operations in a given folder.
+
+      Notebook **outputs** are not committed for source-format notebooks (`.py`, `.sql`,
+      `.scala`, `.r`), so results and data shown in cells do not end up in Git.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Three engineers share one Git folder and switch branches in it all day. Changes keep
+        vanishing. What does Databricks recommend?
+      hint: One folder per person.
+      options:
+        - text: A separate Git folder for each engineer
+          correct: true
+          why: Each person then switches branches without moving the others.
+        - text: One shared folder, locked by turns
+          correct: false
+          why: Turns still mean one person's switch changes the others' files.
+        - text: Commit straight to main from one folder
+          correct: false
+          why: Skipping branches loses review, and the folder is still shared.
+
+  - part: learn
+    title: Branch, commit and push in the Git dialog
+    body: |
+      The **Git dialog** of a Git folder does the daily work:
+
+      1. **Create Branch**: give a name and the base branch, such as `main`. The folder
+         switches to it.
+      2. Edit notebooks and files. The dialog lists what changed.
+      3. Write a **commit message** (required) and press **Commit & Push**.
+
+      The branch dropdown switches branches. Switching changes the files in the folder:
+      notebooks that do not exist on the new branch are removed from the workspace, so commit
+      first.
+
+      ```bash
+      # the same flow with plain git
+      git switch -c feature/clean-dates
+      git commit -am "Parse order dates"
+      git push -u origin HEAD
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        In a Git folder you edited two notebooks on `feature/dates`. You want them on the
+        remote. What do you do in the Git dialog?
+      hint: Two Git steps in one button.
+      options:
+        - text: Write a message and press Commit & Push
+          correct: true
+          why: The dialog commits the changes and pushes the branch.
+        - text: Press Pull to send changes to the remote
+          correct: false
+          why: Pull brings remote changes in; it does not send yours.
+        - text: Switch to main so the files are uploaded
+          correct: false
+          why: Switching does not push, and may remove the edited files.
+
+  - part: learn
+    title: Pull requests live in the Git provider
+    body: |
+      When the branch is pushed, you open the **pull request in the Git provider** (GitHub,
+      GitLab, Azure DevOps, ...), where review and CI checks run. If you cannot commit to the
+      default branch, this is the only way in.
+
+      After the merge, switch the Git folder back to `main` and **Pull**. Pull, **Merge**,
+      **Rebase** and **Reset** are all in the Git dialog; conflicts are resolved in the UI
+      with Keep all current changes, Take all incoming changes, or by editing.
+
+      A pull that changes a notebook clears that notebook's state: outputs, comments and
+      widgets.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Your branch is pushed from a Git folder. Where do teammates review the change and see
+        CI results before it reaches main?
+      hint: Where the repository is hosted.
+      options:
+        - text: In a pull request in the Git provider
+          correct: true
+          why: Review and CI checks run on the provider's pull request.
+        - text: In the notebook's comments in the workspace
+          correct: false
+          why: Comments are not a review gate, and a pull clears them.
+        - text: In the job run history of the workspace
+          correct: false
+          why: Run history shows job runs, not code review.
+
+  - part: see
+    title: One change from branch to merge
+    body: >-
+      Step through a change: branch, edit, commit and push in the Git folder, then the pull
+      request and merge in the provider, then pull. The git commands show the same steps.
+    visual: git-folder-flow
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A teammate switched their Git folder from `feature/a` to `main` before committing.
+          Their new notebook is gone from the folder. What happened?
+        hint: Switching changes the files.
+        options:
+          - text: The switch removed files main does not have
+            correct: true
+            why: Assets missing from the new branch are removed from the folder.
+          - text: Git folders delete notebooks older than a day
+            correct: false
+            why: There is no such age rule.
+          - text: main was protected, so the file was rejected
+            correct: false
+            why: Nothing was pushed; the switch changed the files.
+          - text: The notebook was too large for a Git folder
+            correct: false
+            why: A size limit would block a commit, not remove a file.
+      - level: 3
+        type: single
+        prompt: >-
+          After a pull in a Git folder, a notebook lost its cell outputs and widget values.
+          Is something broken?
+        hint: What a pull does to a changed notebook.
+        options:
+          - text: No; a pull that changes a notebook clears its state
+            correct: true
+            why: Outputs, comments and widgets are cleared when the notebook changes.
+          - text: Yes; outputs are kept in Git and failed to load
+            correct: false
+            why: Outputs of source-format notebooks are not in Git at all.
+          - text: Yes; the Git folder lost its remote connection
+            correct: false
+            why: The pull worked; clearing state is expected.
+          - text: No; the outputs move to the job run history
+            correct: false
+            why: Outputs are not moved anywhere; they are cleared.
+      - level: 4
+        type: single
+        prompt: >-
+          You merge `main` into your branch in a Git folder and it stops on a conflict in
+          `transform.py`. You want your branch's version of every conflicted line. What do
+          you choose?
+        hint: In a merge, current is the branch you are on.
+        options:
+          - text: Keep all current changes, then Continue
+            correct: true
+            why: That keeps your branch's lines and lets the merge go on.
+          - text: Take all incoming changes, then Continue
+            correct: false
+            why: That takes the other side's lines.
+          - text: Abort, then Commit & Push the branch
+            correct: false
+            why: Abort cancels the merge; nothing is resolved.
+          - text: Reset the branch, then Pull from main
+            correct: false
+            why: Reset throws your work away.
+      - level: 5
+        type: single
+        prompt: >-
+          A team edits notebooks in Git folders, but jobs, schedules and clusters are still
+          set up by hand in each workspace and differ between dev and prod. What closes the
+          gap?
+        hint: Put the job configuration in Git too.
+        options:
+          - text: A bundle holding the job configuration with code
+            correct: true
+            why: Bundles version and deploy jobs and pipelines with the code.
+          - text: A second Git folder that holds the prod notebooks
+            correct: false
+            why: It copies code, but jobs stay configured by hand.
+          - text: Export each job as JSON to a shared folder
+            correct: false
+            why: Exports are not deployed, so the two drift again.
+          - text: Ask reviewers to compare the two workspaces
+            correct: false
+            why: Manual checks do not stop the drift.
+
+  - part: recap
+    cards:
+      - title: Git folders
+        items:
+          - A workspace folder linked to a remote repo over HTTPS (once called Repos)
+          - One Git folder per person; outputs of source notebooks are not committed
+      - title: Daily flow
+        items:
+          - Create Branch, edit, Commit & Push with a message
+          - Switching branches changes the folder's files; commit first
+      - title: Review and sync
+        items:
+          - Open and merge the pull request in the Git provider
+          - Pull, Merge, Rebase, Reset and conflict resolution in the Git dialog
