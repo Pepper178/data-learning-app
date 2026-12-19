@@ -364,6 +364,21 @@ export const registry = {
     description:
       'A daily batch lands at 05:20 UTC, or 07:40 when late, either as files in a volume or as a commit to a table. A daily 06:00 schedule runs once: on time it processes the batch 40 minutes after arrival; when late it runs on missing data and the batch waits 22 h 20 min for tomorrow. An hourly schedule runs 24 times, 23 of them finding nothing, and the batch waits under an hour. File arrival and table update start one run minutes after the data lands, but only when they watch the right kind of source; otherwise the job never runs. A continuous job keeps one run active all day and pays while idle. The trigger setting is shown as YAML.',
   },
+  'git-folder-flow': {
+    title: 'A change through a Git folder',
+    description:
+      'Seven steps of one change. The Git folder starts on main, in step with the remote. You create feature/clean-dates from main in the Git dialog, edit clean_orders.py so it shows as changed, then Commit & Push with a message, which puts the branch on the remote. The pull request is opened in the Git provider, where CI and review run, and a reviewer merges it there. Back in the Git folder you switch to main and Pull. The same steps are shown as git commands.',
+  },
+  'bundle-targets': {
+    title: 'One bundle, three targets',
+    description:
+      'A databricks.yml with a catalog variable (default dev), one scheduled job and targets dev, test and prod. Deploying to dev (mode development) names the job [dev ana] orders_daily and pauses its schedule; catalog stays dev; it runs as ana. Deploying to test keeps the name and active schedule and sets catalog to test. Deploying to prod (mode production) sets catalog to prod and runs the job as the service principal sp1. Adding --var catalog=sandbox makes catalog sandbox in every target, because the command line wins.',
+  },
+  'bundle-ci-pipeline': {
+    title: 'A bundle through GitHub Actions',
+    description:
+      "A workflow runs checkout, setup-cli, bundle validate and bundle deploy, plus bundle run orders_daily for pull requests. A pull request targets dev and runs the job as a test; a merge to main targets prod and deploys only. If databricks.yml has an error, validate fails and deploy and run are skipped, so nothing changes. With OIDC federation the workflow needs id-token write and stores no Databricks secret; with a personal token it stores one person's long-lived token. The workflow YAML is shown.",
+  },
   'cicd-pipeline-gates': {
     title: 'A change through CI gates to production',
     description:

@@ -79,6 +79,12 @@ import LakeflowJobDag from './lakeflow-job-dag'
 import JobTriggerTimeline from './job-trigger-timeline'
 import { code as jobDagCode } from './models/lakeflow-job-dag'
 import { code as triggerCode } from './models/job-trigger-timeline'
+import GitFolderFlow from './git-folder-flow'
+import BundleTargets from './bundle-targets'
+import BundleCiPipeline from './bundle-ci-pipeline'
+import { CODE as gitFlowCode } from './models/git-folder-flow'
+import { CODE as bundleCode } from './models/bundle-targets'
+import { code as ciCode } from './models/bundle-ci-pipeline'
 import DbxPlatformPlanes from './dbx-platform-planes'
 import DeltaLogVersions from './delta-log-versions'
 import GitopsReconcileLoop from './gitops-reconcile-loop'
@@ -160,6 +166,9 @@ const real = [
   ['expectations-flow', ExpectationsFlow],
   ['lakeflow-job-dag', LakeflowJobDag],
   ['job-trigger-timeline', JobTriggerTimeline],
+  ['git-folder-flow', GitFolderFlow],
+  ['bundle-targets', BundleTargets],
+  ['bundle-ci-pipeline', BundleCiPipeline],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -1135,6 +1144,72 @@ test('DBX4 code samples fit a 360 px code panel (34 columns)', () => {
     jobDagCode(true),
     jobDagCode(false),
     ...(['daily', 'hourly', 'file', 'table', 'continuous'] as const).map((t) => triggerCode(t)),
+  ]
+  expect(samples.flat().filter((line) => line.length > 34)).toEqual([])
+})
+
+test('git-folder-flow: branch, push, merge in the provider, pull', async () => {
+  const user = userEvent.setup()
+  render(<GitFolderFlow />)
+  const value = (label: string) =>
+    screen.getByText(label, { selector: '.readout__label' }).previousElementSibling?.textContent
+  const fwd = () => user.click(screen.getByRole('button', { name: 'Forward' }))
+  expect(value('branch in the Git folder')).toBe('main')
+  await fwd()
+  await fwd()
+  expect(value('uncommitted changes')).toBe('1 file')
+  await fwd()
+  expect(value('uncommitted changes')).toBe('none')
+  await fwd()
+  expect(value('pull request')).toBe('open')
+  await fwd()
+  await fwd()
+  expect(value('pull request')).toBe('merged')
+  expect(value('branch in the Git folder')).toBe('main')
+})
+
+test('bundle-targets: modes, target variables and --var precedence', async () => {
+  const user = userEvent.setup()
+  render(<BundleTargets />)
+  const value = (label: string) =>
+    screen.getByText(label, { selector: '.readout__label' }).previousElementSibling?.textContent
+  expect(value('job name')).toBe('[dev ana] orders_daily')
+  expect(value('schedule')).toBe('paused')
+  expect(value('catalog variable')).toBe('dev')
+  await user.click(screen.getByRole('radio', { name: 'prod' }))
+  expect(value('job name')).toBe('orders_daily')
+  expect(value('catalog variable')).toBe('prod')
+  expect(value('job runs as')).toBe('sp1')
+  await user.click(screen.getByRole('button', { name: 'Add --var catalog=sandbox' }))
+  expect(value('catalog variable')).toBe('sandbox')
+})
+
+test('bundle-ci-pipeline: validate gates deploy; OIDC stores no secret', async () => {
+  const user = userEvent.setup()
+  render(<BundleCiPipeline />)
+  const value = (label: string) =>
+    screen.getByText(label, { selector: '.readout__label' }).previousElementSibling?.textContent
+  expect(value('bundle target')).toBe('dev')
+  expect(value('result')).toBe('deployed and tested')
+  expect(value('Databricks secret in CI')).toBe('none')
+  await user.click(screen.getByRole('button', { name: 'databricks.yml has an error' }))
+  expect(value('result')).toBe('stopped at validate')
+  expect(screen.getByText('bundle deploy → skipped')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'databricks.yml has an error' }))
+  await user.click(screen.getByRole('radio', { name: 'Merge to main' }))
+  expect(value('bundle target')).toBe('prod')
+  expect(value('result')).toBe('deployed')
+  await user.click(screen.getByRole('radio', { name: 'Personal token' }))
+  expect(value('Databricks secret in CI')).toBe("a person's token")
+})
+
+test('DBX5 code samples fit a 360 px code panel (34 columns)', () => {
+  const samples: string[][] = [
+    gitFlowCode,
+    bundleCode,
+    ciCode('pr', 'oidc'),
+    ciCode('main', 'oidc'),
+    ciCode('pr', 'pat'),
   ]
   expect(samples.flat().filter((line) => line.length > 34)).toEqual([])
 })
