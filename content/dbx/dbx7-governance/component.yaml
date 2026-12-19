@@ -4,8 +4,8 @@ order: 7
 source: databricks-docs
 summary:
   'Who can see what in Unity Catalog: the object hierarchy and principals, managed and external
-  tables and converting between them, GRANT, REVOKE and DENY at the right level, row filters and column
-  masks by group, and ABAC policies. Exam section 7, 15% of the questions.'
+  tables and converting between them, GRANT and REVOKE at the right level (there is no DENY on data),
+  row filters and column masks by group, and ABAC policies. Exam section 7, 15% of the questions.'
 lessons:
   - de11-distributed/07-identity-and-access
   - dbx7-governance/01-hierarchy-and-principals
@@ -59,10 +59,11 @@ outline:
     visuals:
       - managed-vs-external
   - id: dbx7-governance/03-grants
-    title: GRANT, REVOKE and DENY at the right level
+    title: GRANT and REVOKE at the right level
     goals:
       - Grant the privileges a reader needs at each level
       - Predict what a user can do after a grant at a parent level
+      - Remove access without DENY, which Unity Catalog does not have for data
     visuals:
       - uc-grant-inheritance
   - id: dbx7-governance/04-row-filters-and-masks

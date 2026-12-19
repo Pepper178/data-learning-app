@@ -1,0 +1,211 @@
+id: dbx7-governance/05-abac
+title: ABAC policies for central filtering and masking
+minutes: 13
+source:
+  id: databricks-docs
+  sections:
+    - Attribute-based access control (ABAC)
+    - Governed tags
+    - CREATE POLICY
+steps:
+  - part: learn
+    title: Tags, then policies
+    body: |
+      **Attribute-based access control (ABAC)** applies filters and masks by **tags**
+      instead of table by table.
+
+      1. Tag columns with **governed tags**, for example `pii` on every email column, or
+         `region` on every region column. Governed tags are defined at account level, and a
+         tag policy controls who may assign them.
+      2. Write a **policy** on a catalog, schema or table. It names a filter or mask
+         function, who it applies to (`TO`, `EXCEPT`), and which columns it matches.
+
+      ```sql
+      CREATE POLICY mask_pii
+      ON SCHEMA main.crm
+      COLUMN MASK email_m
+      TO `account users`
+      EXCEPT `admins`
+      FOR TABLES
+      MATCH COLUMNS has_tag('pii')
+        AS c ON COLUMN c;
+      ```
+
+      Every table in `main.crm` with a `pii` column is masked, **including tables created
+      later**, as soon as the column is tagged.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        How does an ABAC policy find the columns to mask?
+      hint: Attributes.
+      options:
+        - text: By the tags on the columns
+          correct: true
+          why: MATCH COLUMNS checks column tags.
+        - text: By the names of the columns
+          correct: false
+          why: Matching uses tags, not names.
+        - text: By the type of the columns
+          correct: false
+          why: Matching uses tags, not data types.
+
+  - part: learn
+    title: Who can do what
+    body: |
+      - Creating a policy needs **MANAGE** on (or ownership of) the object it sits on, and
+        **EXECUTE** on the function it uses.
+      - Tagging needs permission to assign that governed tag, plus APPLY TAG on the object.
+      - Policies run on serverless compute or Databricks Runtime 16.4 and later.
+
+      Tables inherit governed tags from their catalog and schema; **columns do not**, so
+      each sensitive column must be tagged itself.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A policy masks columns tagged `pii` in a schema. A new table arrives with an untagged
+        email column. Is it masked?
+      hint: The policy matches tags.
+      options:
+        - text: No, not until the column is tagged pii
+          correct: true
+          why: Columns do not inherit tags; tag it and it is masked.
+        - text: Yes, every new table in the schema is masked
+          correct: false
+          why: Only matching tagged columns are masked.
+        - text: Yes, columns named email are masked by default
+          correct: false
+          why: Names are not matched; tags are.
+
+  - part: learn
+    title: Policy or per-table rule
+    body: |
+      Both apply the same kind of filter and mask functions. The difference is scope:
+
+      - an **ABAC policy** covers every matching column under a catalog, schema or table,
+        including tables created later, and keeps the rules in one place for audit;
+      - a **per-table** filter or mask covers one table and must be repeated on each new
+        one.
+
+      Databricks recommends ABAC when the same rule covers many tables. A per-table rule
+      still suits a single table with its own logic.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The same email mask must cover sixty tables, and more arrive every month. Which
+        mechanism fits?
+      hint: Many tables, one rule.
+      options:
+        - text: An ABAC policy matching a pii tag
+          correct: true
+          why: One policy covers current and future tagged columns.
+        - text: A per-table mask on each new table
+          correct: false
+          why: Sixty and more places to keep in step.
+        - text: A row filter on each of the tables
+          correct: false
+          why: A filter hides rows, not email values.
+
+  - part: see
+    title: Per table or by policy
+    body: >-
+      Switch the mechanism to **ABAC** and compare the code. Readers see the same rows and
+      values, but now a new tagged table is protected at once.
+    visual: row-filter-mask
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A data steward wants every column tagged `pii` in catalog `main` masked for all
+          but the privacy team. Where does the policy go?
+        hint: The widest object that matches.
+        options:
+          - text: On catalog main, EXCEPT the privacy group
+            correct: true
+            why: It covers every matching table in the catalog.
+          - text: On each table that has a pii column today
+            correct: false
+            why: Misses tables added later.
+          - text: On the privacy group as a group property
+            correct: false
+            why: Policies sit on catalogs, schemas or tables.
+          - text: In each notebook that reads those tables
+            correct: false
+            why: Notebook code is not governance.
+      - level: 3
+        type: single
+        prompt: >-
+          An engineer tries CREATE POLICY on schema `main.crm` and is refused. They own the
+          mask function. What do they most likely lack?
+        hint: Two privileges.
+        options:
+          - text: MANAGE on the schema, or its ownership
+            correct: true
+            why: Creating a policy needs MANAGE or ownership there.
+          - text: SELECT on every table in the schema
+            correct: false
+            why: Reading is not what creating a policy needs.
+          - text: BROWSE on the catalog of the schema
+            correct: false
+            why: BROWSE shows metadata; it cannot create policies.
+          - text: MODIFY on the mask function they own
+            correct: false
+            why: Functions need EXECUTE, which the owner has.
+      - level: 4
+        type: single
+        prompt: >-
+          One table has a unique rule: only its project team sees rows of their own project.
+          No other table works like it. Which mechanism fits?
+        hint: One table, own rule.
+        options:
+          - text: A per-table row filter on that table
+            correct: true
+            why: A one-off rule is simplest on its own table.
+          - text: A catalog-wide ABAC policy with a new tag
+            correct: false
+            why: Works, but adds a tag and policy for one table.
+          - text: A mask on every column of the table
+            correct: false
+            why: Masks hide values, not rows.
+          - text: A separate schema per project team
+            correct: false
+            why: Splits one table into many copies.
+      - level: 5
+        type: single
+        prompt: >-
+          Two hundred tables across many schemas hold tagged pii columns. New tables arrive
+          weekly. Audit asks for one place that shows who sees raw pii. What design fits?
+        hint: Central, tag-driven.
+        options:
+          - text: One ABAC mask policy on the catalog, matching pii
+            correct: true
+            why: One policy covers all tagged columns, now and later.
+          - text: A per-table mask set on each of the 200 tables
+            correct: false
+            why: 200 places to check, and new tables are missed.
+          - text: A dynamic view over each table with a CASE on email
+            correct: false
+            why: 200 views, and readers may still reach the tables.
+          - text: A nightly job that rewrites pii columns as hashes
+            correct: false
+            why: Destroys the real values for everyone, admins too.
+
+  - part: recap
+    cards:
+      - title: ABAC
+        items:
+          - Governed tags on columns + policies on catalog, schema or table
+          - 'CREATE POLICY ... COLUMN MASK fn TO ... EXCEPT ... MATCH COLUMNS has_tag()'
+          - Covers matching tables created later
+      - title: Permissions
+        items:
+          - Create a policy with MANAGE (or ownership) + EXECUTE on the function
+          - Columns do not inherit tags; tag each one
+      - title: Choose
+        items:
+          - Same rule on many tables → ABAC policy
+          - One table with its own rule → per-table filter or mask

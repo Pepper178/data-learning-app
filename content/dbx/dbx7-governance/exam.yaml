@@ -1,0 +1,293 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      What is the order of the Unity Catalog hierarchy, from the top?
+    hint: Three-part names.
+    options:
+      - text: Metastore, catalog, schema, table
+        correct: true
+        why: Tables are named catalog.schema.table.
+      - text: Catalog, metastore, schema, table
+        correct: false
+        why: The metastore holds catalogs.
+      - text: Metastore, schema, catalog, table
+        correct: false
+        why: Catalogs hold schemas.
+      - text: Schema, catalog, metastore, table
+        correct: false
+        why: The metastore is the top.
+
+  - level: 1
+    type: single
+    prompt: >-
+      What happens to the files when you drop an external table?
+    hint: Your storage.
+    options:
+      - text: They stay at the table's location
+        correct: true
+        why: Only the metadata is removed.
+      - text: They are deleted at once by DROP
+        correct: false
+        why: External files are not deleted.
+      - text: They are deleted after seven days
+        correct: false
+        why: That applies to managed tables.
+      - text: They move into managed storage
+        correct: false
+        why: DROP does not move files.
+
+  - level: 1
+    type: single
+    prompt: >-
+      Which identity should a production job run as?
+    hint: Not a person.
+    options:
+      - text: A service principal
+        correct: true
+        why: It does not depend on one employee.
+      - text: The author's own user
+        correct: false
+        why: It breaks when the author leaves.
+      - text: A workspace admin user
+        correct: false
+        why: A person, and far too much access.
+      - text: The account users group
+        correct: false
+        why: Jobs cannot run as a group.
+
+  - level: 2
+    type: single
+    prompt: >-
+      Which privileges let a group read `main.sales.orders`?
+    hint: One per level.
+    options:
+      - text: USE CATALOG, USE SCHEMA and SELECT
+        correct: true
+        why: Each level on the path is needed.
+      - text: SELECT on the table and nothing else
+        correct: false
+        why: SELECT alone is not enough.
+      - text: BROWSE on the catalog and the schema
+        correct: false
+        why: BROWSE shows metadata, not data.
+      - text: MODIFY on the table and USE SCHEMA
+        correct: false
+        why: MODIFY is for writes; USE CATALOG is missing.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A managed table was dropped yesterday. What restores it?
+    hint: Within the recovery period.
+    options:
+      - text: UNDROP TABLE
+        correct: true
+        why: It restores dropped tables within 7 days.
+      - text: RESTORE TABLE
+        correct: false
+        why: RESTORE needs an existing table.
+      - text: CREATE TABLE
+        correct: false
+        why: That makes a new, empty table.
+      - text: REFRESH TABLE
+        correct: false
+        why: That refreshes cached metadata.
+
+  - level: 2
+    type: single
+    prompt: >-
+      What does a column mask function return?
+    hint: Rows stay.
+    options:
+      - text: The value the reader may see
+        correct: true
+        why: The real value, a partial one or a placeholder.
+      - text: True or false to keep the row
+        correct: false
+        why: That is a row filter.
+      - text: The group allowed to read it
+        correct: false
+        why: It returns a value of the column's type.
+      - text: The tag on the masked column
+        correct: false
+        why: Tags are used by ABAC, not returned.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A group has SELECT on schema `main.sales`. A new table is created there. Can the group
+      read it (with the USE privileges in place)?
+    hint: Now and later.
+    options:
+      - text: Yes, schema grants cover future tables
+        correct: true
+        why: Grants on a schema apply to new objects too.
+      - text: No, each new table needs its own grant
+        correct: false
+        why: True only for table-level grants.
+      - text: Only after the table's owner approves
+        correct: false
+        why: No approval step exists.
+      - text: Only if the table is a managed table
+        correct: false
+        why: Table type does not change inheritance.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Partners' systems write files that Databricks must also query in place. Which table
+      type fits?
+    hint: Another system writes.
+    options:
+      - text: An external table on their location
+        correct: true
+        why: Other tools need the files at a known path.
+      - text: A managed table with a nightly copy
+        correct: false
+        why: Adds delay and a second pipeline.
+      - text: A managed table they write into
+        correct: false
+        why: Outside tools should not write managed storage.
+      - text: A temporary view over the files
+        correct: false
+        why: A temp view is not a governed table.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Everyone may read `customers`, but only admins may see `phone`. What do you add?
+    hint: Values, not rows.
+    options:
+      - text: A column mask on phone for non-admins
+        correct: true
+        why: The mask hides the value; rows remain.
+      - text: A row filter on phone for non-admins
+        correct: false
+        why: A filter hides whole rows.
+      - text: A REVOKE of SELECT on the phone column
+        correct: false
+        why: UC grants are not per column.
+      - text: A DENY SELECT on phone for non-admins
+        correct: false
+        why: Unity Catalog has no DENY on data.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A group has SELECT on schema `main.hr`. You run REVOKE SELECT ON TABLE
+      main.hr.salaries FROM the group. Can it still read salaries?
+    hint: Where was it granted?
+    options:
+      - text: Yes, the schema grant still allows it
+        correct: true
+        why: REVOKE must match the level of the grant.
+      - text: No, the table REVOKE overrides the schema
+        correct: false
+        why: There was no table grant to remove.
+      - text: No, REVOKE also removes USE SCHEMA
+        correct: false
+        why: REVOKE SELECT removes only SELECT.
+      - text: Only through a view on the salaries table
+        correct: false
+        why: The schema grant allows direct reads.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A policy masks columns tagged `pii` across a schema. A new table arrives with an
+      untagged email column. What happens?
+    hint: Columns do not inherit tags.
+    options:
+      - text: It is not masked until the column is tagged
+        correct: true
+        why: Policies match column tags.
+      - text: It is masked, as all schema tables are
+        correct: false
+        why: Only tagged columns match.
+      - text: It is masked, as email names are matched
+        correct: false
+        why: Matching is by tag, not by name.
+      - text: The table is blocked until it is tagged
+        correct: false
+        why: Nothing blocks the table.
+
+  - level: 4
+    type: single
+    prompt: >-
+      An external Delta table needs predictive optimization, and no other system uses its
+      files. What do you do?
+    hint: Same name, managed.
+    options:
+      - text: Convert it with ALTER TABLE ... SET MANAGED
+        correct: true
+        why: Managed tables get predictive optimization.
+      - text: Enable predictive optimization on the location
+        correct: false
+        why: It does not run on external tables.
+      - text: Run UNDROP TABLE ... AS MANAGED on the table
+        correct: false
+        why: That is not a real command.
+      - text: Add CLUSTER BY AUTO to the external table
+        correct: false
+        why: AUTO needs predictive optimization first.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A contractor in group `analysts` (SELECT on schema `main.sales`) must not read
+      `main.sales.margins`. Everyone else in analysts must. What works?
+    hint: Grants only add.
+    options:
+      - text: Move the contractor to a group with table-level grants
+        correct: true
+        why: Access ends when no grant allows the read.
+      - text: DENY SELECT on margins to the contractor's user
+        correct: false
+        why: Unity Catalog has no DENY on data.
+      - text: REVOKE SELECT on margins from the analysts group
+        correct: false
+        why: The schema grant still allows the read.
+      - text: An ABAC deny policy on margins for the contractor
+        correct: false
+        why: Deny policies cover MANAGE ACCESS CONTROL only.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Two hundred tables hold tagged pii columns, new ones arrive weekly, and audit wants one
+      place that shows who sees raw pii. Which design fits?
+    hint: Central and tag-driven.
+    options:
+      - text: One ABAC mask policy on the catalog matching pii
+        correct: true
+        why: One policy covers all tagged columns, now and later.
+      - text: A per-table mask on each of the two hundred tables
+        correct: false
+        why: Many places to check; new tables are missed.
+      - text: A dynamic view over each table, with a CASE on pii
+        correct: false
+        why: Many views, and readers may reach the tables.
+      - text: A nightly job that hashes every pii column in place
+        correct: false
+        why: Destroys real values for everyone.
+
+  - level: 5
+    type: single
+    prompt: >-
+      EU analysts may see only EU rows of `customers`; nobody but admins may see emails. The
+      rule is for this one table only. What do you build?
+    hint: Rows and values, one table.
+    options:
+      - text: A row filter by region group and a mask on email
+        correct: true
+        why: Filter limits rows; mask hides values; one table.
+      - text: A mask on region and a row filter on the email
+        correct: false
+        why: That hides the wrong things.
+      - text: Separate EU and US tables with email dropped
+        correct: false
+        why: Copies drift, and admins lose emails.
+      - text: SELECT granted to EU analysts with a WHERE
+        correct: false
+        why: A grant cannot carry a WHERE clause.

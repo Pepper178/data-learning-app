@@ -1,0 +1,232 @@
+id: dbx7-governance/01-hierarchy-and-principals
+title: The Unity Catalog hierarchy and principals
+minutes: 12
+source:
+  id: databricks-docs
+  sections:
+    - Unity Catalog object model
+    - Manage users, service principals and groups
+steps:
+  - part: learn
+    title: Three levels and a name
+    body: |
+      Unity Catalog governs data in every workspace attached to it. Objects sit in a
+      hierarchy:
+
+      - a **metastore**, the top container, usually one per cloud region;
+      - **catalogs**, often one per team, domain or environment (`dev`, `prod`);
+      - **schemas** (also called databases) inside a catalog;
+      - **objects** inside a schema: tables, views, **volumes** (for files), functions and
+        models.
+
+      A table has a three-part name, `catalog.schema.table`, for example
+      `main.sales.orders`. A file in a volume has a path like
+      `/Volumes/main/sales/landing/a.csv`.
+
+      ```sql
+      CREATE CATALOG main;
+      CREATE SCHEMA main.sales;
+      SELECT * FROM main.sales.orders;
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A query reads `prod.finance.invoices`. What is `finance`?
+      hint: The middle part.
+      options:
+        - text: The schema that holds the table
+          correct: true
+          why: The name reads catalog, schema, table.
+        - text: The catalog that holds the table
+          correct: false
+          why: The catalog is the first part, prod.
+        - text: The volume that holds the files
+          correct: false
+          why: A volume is its own object, not part of a table name.
+
+  - part: learn
+    title: Who gets access
+    body: |
+      A **principal** is anyone you can grant a privilege to:
+
+      - a **user**, a person who signs in, named by email;
+      - a **group**, a set of users and service principals; grant once and every member
+        gets it;
+      - a **service principal**, an identity for automation such as jobs and CI pipelines,
+        named by an application ID, not tied to a person.
+
+      Grant to **groups**, not to single users: when someone joins or leaves, you change
+      the group membership and no grants. Run production jobs as a **service principal**,
+      so they keep working when the person who built them leaves.
+
+      Account-level groups (synced from your identity provider) are the ones Unity Catalog
+      uses in grants.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A nightly production job runs as its author. The author leaves the company and the
+        job fails. What should it have run as?
+      hint: Not a person.
+      options:
+        - text: A service principal for the job
+          correct: true
+          why: Its access does not depend on one employee.
+        - text: The workspace admin's own user
+          correct: false
+          why: Still a person, and far too much access.
+        - text: A group that the author was in
+          correct: false
+          why: Jobs run as a user or service principal, not a group.
+
+  - part: learn
+    title: One metastore, many workspaces
+    body: |
+      Workspaces in the same region attach to the same metastore. The data and grants live
+      in Unity Catalog, not in a workspace: a table created in one workspace can be read from
+      another attached workspace, by anyone granted access.
+
+      An admin can **bind** a catalog to chosen workspaces, so for example `prod` is only
+      reachable from the production workspace.
+
+      Unity Catalog also records **lineage** (which tables and columns feed which) and
+      **audit logs** of who accessed what, because every read goes through it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Two workspaces in one region attach to the same metastore. A table is created in
+        workspace A. Can a user in workspace B read it?
+      hint: Where do grants live?
+      options:
+        - text: Yes, as long as they hold the grants to read it
+          correct: true
+          why: Data and grants live in the shared metastore.
+        - text: No, a table belongs to the workspace that made it
+          correct: false
+          why: Tables belong to the metastore's catalogs.
+        - text: Only after the table is copied into workspace B
+          correct: false
+          why: No copy is needed.
+
+  - part: see
+    title: Walk the hierarchy
+    body: >-
+      Pick a level to see its full name, what it holds and the SQL that creates it. Then
+      pick a principal type to see who it stands for.
+    visual: uc-hierarchy
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Raw CSV files land every hour and must be governed by Unity Catalog before they
+          are loaded into tables. Where do they go?
+        hint: An object for files.
+        options:
+          - text: A volume in the schema
+            correct: true
+            why: Volumes govern files with the same grants as tables.
+          - text: A view over the schema
+            correct: false
+            why: A view is a saved query, not a place for files.
+          - text: A new metastore for them
+            correct: false
+            why: One metastore per region; files go in volumes.
+          - text: A function in the schema
+            correct: false
+            why: Functions hold code, not files.
+      - level: 3
+        type: single
+        prompt: >-
+          Twenty analysts need to read a schema, and people join or leave every month. How do
+          you grant access?
+        hint: Change membership, not grants.
+        options:
+          - text: Grant to an analysts group and manage its members
+            correct: true
+            why: One grant; joiners and leavers change only the group.
+          - text: Grant to each analyst's user, one at a time
+            correct: false
+            why: Every change needs new grants and is easy to miss.
+          - text: Grant to one service principal they all share
+            correct: false
+            why: People should not share a machine identity.
+          - text: Grant to all account users in the metastore
+            correct: false
+            why: Far wider than the twenty people who need it.
+      - level: 3
+        type: single
+        prompt: >-
+          A team wants separate dev and prod data, with the same schema and table names in
+          each. Which layout fits Unity Catalog?
+        hint: The top part of the name.
+        options:
+          - text: One catalog per environment, e.g. dev and prod
+            correct: true
+            why: dev.sales.orders and prod.sales.orders stay apart.
+          - text: One metastore per environment in one region
+            correct: false
+            why: A region usually has one metastore; use catalogs.
+          - text: Table name suffixes such as orders_dev
+            correct: false
+            why: Works, but mixes environments in one schema.
+          - text: One volume per environment in each schema
+            correct: false
+            why: Volumes hold files, not separate tables.
+      - level: 4
+        type: single
+        prompt: >-
+          A CI pipeline deploys a bundle to prod at night. Which identity should it use, and
+          why?
+        hint: Automation identity.
+        options:
+          - text: A service principal, so no personal token is needed
+            correct: true
+            why: Machine identities suit CI and survive staff changes.
+          - text: The release manager's user, as they own the release
+            correct: false
+            why: A personal identity breaks when the person leaves.
+          - text: The admins group, as it already has every grant
+            correct: false
+            why: A group is not a login, and admin is far too broad.
+          - text: Any developer's token, stored in the pipeline
+            correct: false
+            why: Personal tokens in CI are a security risk.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Production data must be reachable only from the production workspace, while dev
+          workspaces share the same metastore. What do you set up?
+        hint: Catalogs per environment, then limit where they are reachable.
+        options:
+          - text: A prod catalog bound to the production workspace
+            correct: true
+            why: Binding limits which workspaces reach the catalog.
+          - text: A second metastore in the same region for prod
+            correct: false
+            why: A region usually has one metastore; bind catalogs.
+          - text: Prod tables made external in a private bucket
+            correct: false
+            why: Table type does not limit workspace access.
+          - text: A grant to dev users with DENY on prod tables
+            correct: false
+            why: There is no DENY on data in Unity Catalog.
+
+  - part: recap
+    cards:
+      - title: Hierarchy
+        items:
+          - Metastore > catalog > schema > table, view, volume, function, model
+          - 'Names: catalog.schema.table; files: /Volumes/catalog/schema/volume/...'
+      - title: Principals
+        items:
+          - Users (people), groups (sets), service principals (automation)
+          - Grant to groups; run jobs and CI as service principals
+      - title: Layout
+        items:
+          - Use catalogs to split environments or domains
+          - One metastore per region, shared by its workspaces

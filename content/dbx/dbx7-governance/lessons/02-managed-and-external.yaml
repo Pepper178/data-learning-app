@@ -1,0 +1,211 @@
+id: dbx7-governance/02-managed-and-external
+title: Managed and external tables
+minutes: 13
+source:
+  id: databricks-docs
+  sections:
+    - Unity Catalog managed tables
+    - External tables
+    - DROP TABLE and UNDROP TABLE
+    - Convert an external table to managed
+steps:
+  - part: learn
+    title: Who owns the files
+    body: |
+      A **managed table** stores its data in managed storage that Unity Catalog chooses for
+      the catalog or schema. Unity Catalog controls the files: it can optimize them, and
+      predictive optimization maintains them.
+
+      An **external table** points at files in your own cloud location, set with
+      `LOCATION`. Unity Catalog governs access, but other tools may also read or write those
+      files.
+
+      ```sql
+      -- managed
+      CREATE TABLE main.sales.orders (id BIGINT);
+      -- external
+      CREATE TABLE main.sales.raw_orders (id BIGINT)
+        LOCATION 's3://acme-raw/orders';
+      ```
+
+      Databricks recommends managed tables by default; use external tables when other
+      systems must reach the files directly. Creating one needs CREATE EXTERNAL TABLE on
+      the external location.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A CREATE TABLE statement has a LOCATION clause pointing at your bucket. What kind of
+        table is it?
+      hint: Your location.
+      options:
+        - text: An external table
+          correct: true
+          why: LOCATION puts the files in your own storage.
+        - text: A managed table
+          correct: false
+          why: A managed table has no LOCATION of its own.
+        - text: A materialized view
+          correct: false
+          why: That is a different object, made with a query.
+
+  - part: learn
+    title: What DROP removes
+    body: |
+      - **DROP** a managed table: the table leaves the catalog, and its data files are
+        deleted after the recovery period (7 days by default).
+      - **DROP** an external table: only the metadata goes. The files stay in your bucket
+        until you delete them.
+      - **UNDROP TABLE** brings back a dropped managed or external table within the
+        recovery period. `SHOW TABLES DROPPED IN main.sales` lists what can come back.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An engineer dropped a managed table by mistake an hour ago. What brings it back?
+      hint: Within the recovery period.
+      options:
+        - text: UNDROP TABLE on its name
+          correct: true
+          why: It restores the table inside the recovery period.
+        - text: RESTORE TABLE to version 0
+          correct: false
+          why: RESTORE needs the table to exist; it is dropped.
+        - text: Copy the files from the bucket
+          correct: false
+          why: Managed files are not in your bucket to copy.
+
+  - part: learn
+    title: Convert external to managed
+    body: |
+      To move an external Delta table into managed storage, keep its name and run:
+
+      ```sql
+      ALTER TABLE main.sales.raw_orders
+        SET MANAGED;
+      ```
+
+      The data is copied to managed storage, and readers keep using the same name. It needs
+      ownership or MANAGE on the table, and a recent runtime (17.3 LTS or serverless).
+
+      The old files stay in the external location for 14 days. Within that time,
+      `ALTER TABLE ... UNSET MANAGED` rolls the table back to external. After the switch,
+      tools that read the old path directly no longer see new writes, so move them to the
+      table name first.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Why convert with SET MANAGED instead of creating a new managed copy?
+      hint: Readers and history.
+      options:
+        - text: The name stays, so readers need no change
+          correct: true
+          why: Queries and grants keep working on the same name.
+        - text: It is the only way to read Delta files
+          correct: false
+          why: External Delta tables are readable too.
+        - text: It deletes the old files on the same day
+          correct: false
+          why: Old files are kept 14 days for rollback.
+
+  - part: see
+    title: Drop, undrop, convert
+    body: >-
+      Pick a table type and an action. See what happens to the metadata and to the files.
+    visual: managed-vs-external
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          An external table is dropped. A week later someone asks where the data went. What
+          is true?
+        hint: Who owns the files?
+        options:
+          - text: The files are still at the table's location
+            correct: true
+            why: DROP on an external table removes only metadata.
+          - text: The files were deleted at once by the DROP
+            correct: false
+            why: Unity Catalog does not delete external files.
+          - text: The files were moved to managed storage
+            correct: false
+            why: DROP does not move files anywhere.
+          - text: The files were deleted after seven days
+            correct: false
+            why: That is what happens to managed tables.
+      - level: 3
+        type: single
+        prompt: >-
+          A Spark job outside Databricks writes Parquet files that Databricks must also
+          query. Which table type fits?
+        hint: Another system writes the files.
+        options:
+          - text: External, at the location the other job writes
+            correct: true
+            why: The other system needs the files at a known path.
+          - text: Managed, so Unity Catalog owns the files
+            correct: false
+            why: Outside tools should not write to managed storage.
+          - text: Managed, with the files copied in each night
+            correct: false
+            why: A nightly copy adds delay and a second pipeline.
+          - text: A temporary view over the files each session
+            correct: false
+            why: A temp view is not a governed table.
+      - level: 4
+        type: single
+        prompt: >-
+          A team converts an external Delta table with SET MANAGED. Two days later they find
+          a problem and want to go back. What do they know?
+        hint: The old files.
+        options:
+          - text: The old files are kept 14 days, so they can roll back
+            correct: true
+            why: Databricks keeps the external data for a rollback.
+          - text: The old files were deleted, so no rollback exists
+            correct: false
+            why: They are kept for 14 days.
+          - text: UNDROP TABLE turns the table back into external
+            correct: false
+            why: UNDROP restores dropped tables; this was converted.
+          - text: RESTORE TABLE to the version before conversion
+            correct: false
+            why: Conversion is undone with UNSET MANAGED, not RESTORE.
+      - level: 5
+        type: single
+        prompt: >-
+          A team wants predictive optimization on a busy table that is external today. No
+          other system reads its files. What is the best move?
+        hint: Predictive optimization needs one table type.
+        options:
+          - text: Convert it to managed with ALTER TABLE ... SET MANAGED
+            correct: true
+            why: Managed tables get predictive optimization, same name.
+          - text: Turn predictive optimization on for its external location
+            correct: false
+            why: It does not run on external tables.
+          - text: DROP it and run CREATE TABLE AS SELECT into a new name
+            correct: false
+            why: Works, but renames it and breaks readers.
+          - text: Keep it external and schedule OPTIMIZE and VACUUM jobs
+            correct: false
+            why: Possible, but manual work the conversion removes.
+
+  - part: recap
+    cards:
+      - title: Managed
+        items:
+          - Files in Unity Catalog managed storage; recommended by default
+          - DROP deletes the data after the recovery period (7 days)
+          - Gets predictive optimization
+      - title: External
+        items:
+          - Files at your LOCATION; other tools can use them
+          - DROP removes metadata only; files stay
+      - title: Recover and convert
+        items:
+          - UNDROP TABLE within the recovery period; SHOW TABLES DROPPED
+          - SET MANAGED moves the data; old files kept 14 days for rollback
