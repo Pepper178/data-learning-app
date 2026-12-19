@@ -1,0 +1,413 @@
+questions:
+  - id: volume-to-bronze
+    level: 2
+    type: single
+    prompt: >-
+      CSV files land hourly in a Unity Catalog volume and must load into a bronze table,
+      each file once. What do you use?
+    hint: Incremental file loading.
+    options:
+      - text: Auto Loader reading the volume path
+        correct: true
+        why: It tracks which files it loaded and picks up new ones.
+      - text: A full spark.read of the folder each hour
+        correct: false
+        why: Reloads every file each time and duplicates rows.
+      - text: A COPY of the volume into managed storage
+        correct: false
+        why: Copying files does not load them into a table.
+
+  - id: secret-in-job
+    level: 2
+    type: single
+    prompt: >-
+      A job's notebook reads an API key that is pasted into its code, which is in a Git
+      folder. What do you change?
+    hint: Code goes to Git.
+    options:
+      - text: Store the key in a secret scope; read it with dbutils
+        correct: true
+        why: The key leaves the code and Git history.
+      - text: Move the key to a job parameter in the bundle file
+        correct: false
+        why: The bundle file is in Git too.
+      - text: Keep the key but make the Git repository private
+        correct: false
+        why: Anyone with repo access still sees the key.
+
+  - id: prod-runs-as
+    level: 3
+    type: single
+    prompt: >-
+      A bundle deploys a job to prod. The job writes to `prod.sales.orders`. Which setup
+      fits governance best?
+    hint: Identity and grants.
+    options:
+      - text: The job runs as a service principal with MODIFY there
+        correct: true
+        why: A machine identity with only the grants it needs.
+      - text: The job runs as its author, who has ALL PRIVILEGES
+        correct: false
+        why: Breaks when they leave and grants too much.
+      - text: The job runs as an admin so permissions never fail
+        correct: false
+        why: Far more access than one write needs.
+      - text: The job runs as the analysts group that reads it
+        correct: false
+        why: Jobs run as a user or service principal.
+
+  - id: medallion-pipeline
+    level: 3
+    type: single
+    prompt: >-
+      A team builds bronze, silver and gold tables with quality rules between them, and
+      wants dependencies handled for them. What do they use?
+    hint: Declarative pipelines.
+    options:
+      - text: Lakeflow Declarative Pipelines with expectations
+        correct: true
+        why: The pipeline orders the tables and checks the data.
+      - text: Three notebooks run one after another by hand
+        correct: false
+        why: No dependency handling or quality rules.
+      - text: One notebook with all steps and no quality rules
+        correct: false
+        why: Misses the quality rules and the dependency graph.
+      - text: A SQL warehouse with three scheduled queries
+        correct: false
+        why: Scheduled queries do not manage dependencies.
+
+  - id: slow-after-merge
+    level: 3
+    type: single
+    prompt: >-
+      A daily MERGE into `silver.orders` got slower as the table grew. Queries filter by
+      `order_id`. What helps first?
+    hint: Data layout.
+    options:
+      - text: Liquid clustering on order_id, then OPTIMIZE
+        correct: true
+        why: MERGE and filters read fewer files.
+      - text: Partitioning the table by order_id instead
+        correct: false
+        why: Far too many partitions with tiny files.
+      - text: A larger driver for the job's compute
+        correct: false
+        why: The work is reading files, not the driver.
+      - text: A retry policy of five on the MERGE task
+        correct: false
+        why: Retries do not make it faster.
+
+  - id: job-fails-permission
+    level: 3
+    type: single
+    prompt: >-
+      A new job fails at once with "PERMISSION_DENIED: User does not have USE SCHEMA on
+      main.raw". Which fix is right?
+    hint: Read the message.
+    options:
+      - text: Grant USE SCHEMA on main.raw to the run-as identity
+        correct: true
+        why: The error names the missing privilege.
+      - text: Give the job a larger cluster and retry it
+        correct: false
+        why: Compute size does not grant access.
+      - text: Restart Python in the notebook and rerun it
+        correct: false
+        why: A restart does not change grants.
+      - text: Run REFRESH TABLE on each table in main.raw
+        correct: false
+        why: Refreshing metadata does not grant access.
+
+  - id: dev-prod-targets
+    level: 3
+    type: single
+    prompt: >-
+      The same pipeline must write to `dev` in development and `prod` in production. How do
+      you avoid two copies of the code?
+    hint: Bundles.
+    options:
+      - text: A bundle variable for the catalog, set per target
+        correct: true
+        why: One code base; each target sets its catalog.
+      - text: Two notebooks, one per catalog, kept in step
+        correct: false
+        why: Two copies drift apart.
+      - text: A Git branch per catalog that is never merged
+        correct: false
+        why: Branches drift; targets are the bundle way.
+      - text: Hard-code prod and rename tables when testing
+        correct: false
+        why: Tests then risk writing to production.
+
+  - id: streaming-cost
+    level: 3
+    type: single
+    prompt: >-
+      A stream reads new files all day, but the business needs the data once a day. What
+      cuts cost without losing data?
+    hint: Process what is new, then stop.
+    options:
+      - text: A daily job with trigger availableNow
+        correct: true
+        why: It processes all new data, then stops.
+      - text: A continuous stream with a longer interval
+        correct: false
+        why: Compute still runs all day.
+      - text: A daily full reload of every source file
+        correct: false
+        why: Reprocesses everything each day.
+      - text: A stream that skips files older than a day
+        correct: false
+        why: Risks missing late files.
+
+  - id: gold-for-bi
+    level: 3
+    type: single
+    prompt: >-
+      Analysts query a gold table from a BI tool all day. Which compute serves them best?
+    hint: SQL, many users.
+    options:
+      - text: A serverless SQL warehouse, shared
+        correct: true
+        why: Built for many BI queries; starts fast, scales.
+      - text: An all-purpose cluster per user
+        correct: false
+        why: Costly and slow to start for BI use.
+      - text: A job cluster started per query
+        correct: false
+        why: Job clusters start per run, far too slow.
+      - text: Each analyst's personal cluster
+        correct: false
+        why: Not shared, not meant for BI loads.
+
+  - id: skew-after-ingest
+    level: 4
+    type: single
+    prompt: >-
+      After a new source joined ingestion, a daily join job takes 3 hours instead of 30
+      minutes. One task per stage is far slower than the rest. What is most likely?
+    hint: Look at the new data.
+    options:
+      - text: The new source made one join key very common
+        correct: true
+        why: A hot key puts most rows in one task.
+      - text: The new source needs a newer Spark version
+        correct: false
+        why: Versions do not create one slow task.
+      - text: The job lost its permission on the new table
+        correct: false
+        why: A permission error fails the job; it does not slow it.
+      - text: The job cluster is now too small overall
+        correct: false
+        why: That slows all tasks, not one.
+
+  - id: drop-cascade
+    level: 4
+    type: single
+    prompt: >-
+      A cleanup job ran DROP TABLE on a managed silver table two days ago. Gold jobs now
+      fail. What restores service fastest?
+    hint: The recovery period.
+    options:
+      - text: UNDROP TABLE, then rerun the failed gold tasks
+        correct: true
+        why: Within 7 days the table comes back as it was.
+      - text: Rebuild silver from bronze with a full refresh
+        correct: false
+        why: Works, but slower than UNDROP.
+      - text: RESTORE TABLE silver to the version before
+        correct: false
+        why: RESTORE needs the table to exist.
+      - text: Copy silver's files back from cloud storage
+        correct: false
+        why: Managed files are not yours to copy.
+
+  - id: repair-after-fix
+    level: 4
+    type: single
+    prompt: >-
+      A ten-task job failed at task 7 because of a bug. You fixed the bug in the Git folder.
+      What reruns the least?
+    hint: Lakeflow Jobs can rerun part of a run.
+    options:
+      - text: Repair the run, rerunning the failed and later tasks
+        correct: true
+        why: Repair skips tasks that already succeeded.
+      - text: Start a new run of all ten tasks from the start
+        correct: false
+        why: Repeats six tasks that already succeeded.
+      - text: Run task 7's notebook by hand, then the others
+        correct: false
+        why: Outside the job; no run history.
+      - text: Raise retries to 3 and wait for the next run
+        correct: false
+        why: Waits a day and retries do not fix bugs.
+
+  - id: pii-in-silver
+    level: 4
+    type: single
+    prompt: >-
+      Silver tables in several schemas hold customer emails, and new tables arrive monthly.
+      Only the support group may see emails. What is the governance design?
+    hint: Tags and one policy.
+    options:
+      - text: Tag email columns pii; one ABAC mask on the catalog
+        correct: true
+        why: Covers every tagged column, current and future.
+      - text: A per-table mask set on every current silver table
+        correct: false
+        why: New tables are missed until someone adds a mask.
+      - text: Drop emails from silver and keep them in bronze
+        correct: false
+        why: Support then has no governed place to see them.
+      - text: Revoke SELECT on the email columns for everyone
+        correct: false
+        why: Unity Catalog grants are not per column.
+
+  - id: ci-deploy-check
+    level: 4
+    type: single
+    prompt: >-
+      A pull request changes a bundle. The CI pipeline must catch a broken config before
+      merge, without deploying. What step does it run?
+    hint: Before deploy.
+    options:
+      - text: databricks bundle validate on the target
+        correct: true
+        why: It checks the bundle config without deploying.
+      - text: databricks bundle deploy to production
+        correct: false
+        why: Deploys untested changes before review.
+      - text: databricks bundle destroy on dev first
+        correct: false
+        why: Removes resources; it checks nothing.
+      - text: databricks bundle run on the prod job
+        correct: false
+        why: Runs prod before the change is merged.
+
+  - id: autoloader-schema
+    level: 4
+    type: single
+    prompt: >-
+      A source adds a column to its JSON files. The Auto Loader stream stops with an error
+      that names the new column. What is the expected next step?
+    hint: Default schema evolution.
+    options:
+      - text: Restart the stream; the new column is added
+        correct: true
+        why: By default Auto Loader stops, records it, then adds it.
+      - text: Delete the checkpoint and reload every file
+        correct: false
+        why: Reprocesses all data; not needed.
+      - text: Drop the bronze table and create it again
+        correct: false
+        why: Loses data; the restart is enough.
+      - text: Turn off schema inference for the stream
+        correct: false
+        why: Hides the column instead of adding it.
+
+  - id: dashboard-stale
+    level: 5
+    type: single
+    prompt: >-
+      A gold dashboard shows far fewer orders than expected. The job ran green, but the
+      pipeline's expectations dropped 40% of the rows into silver. What do you do?
+    hint: Green is not always good.
+    options:
+      - text: Check the expectation metrics and the bad rows
+        correct: true
+        why: The rows were dropped; find why they failed checks.
+      - text: Nothing, since the job's run reported success
+        correct: false
+        why: Green runs can still drop data.
+      - text: Raise the job's retries so every task passes
+        correct: false
+        why: Retries do not fix bad input data.
+      - text: Turn off the expectations so all rows load
+        correct: false
+        why: Loads bad data into gold.
+
+  - id: cost-and-speed
+    level: 5
+    type: single
+    prompt: >-
+      A nightly job runs on an all-purpose cluster that stays up all day, and its tables are
+      external with many small files. What two changes help cost and speed most?
+    hint: Compute and layout.
+    options:
+      - text: Job or serverless compute, and managed clustered tables
+        correct: true
+        why: Pay per run, and fewer, better-laid-out files.
+      - text: A bigger all-purpose cluster, and more partitions
+        correct: false
+        why: Costs more and makes even smaller files.
+      - text: Two all-purpose clusters, and a daily VACUUM only
+        correct: false
+        why: More cost; VACUUM does not compact files.
+      - text: Keep the cluster, and convert tables to views
+        correct: false
+        why: Views do not fix files or compute cost.
+
+  - id: audit-who-read
+    level: 5
+    type: single
+    prompt: >-
+      Security asks who read the salaries table last month and which gold tables are built
+      from it. Where do the answers come from?
+    hint: Unity Catalog records both.
+    options:
+      - text: Unity Catalog audit logs and lineage
+        correct: true
+        why: Audit logs record access; lineage shows what feeds what.
+      - text: The table's DESCRIBE HISTORY output
+        correct: false
+        why: History shows writes, not reads or children.
+      - text: The job run history of each gold job
+        correct: false
+        why: Runs show outcomes, not who read data.
+      - text: The SHOW GRANTS output on the table
+        correct: false
+        why: Grants show who may read, not who did.
+
+  - id: new-team-onboard
+    level: 5
+    type: single
+    prompt: >-
+      A new marketing team needs to read every gold table in `main.gold`, current and
+      future, but never raw emails. Their members change often. What setup is complete?
+    hint: Group, grant level, masking.
+    options:
+      - text: A group with schema SELECT, and emails masked by policy
+        correct: true
+        why: Covers future tables, membership, and pii.
+      - text: User grants on each table, and emails left as is
+        correct: false
+        why: Misses future tables and exposes emails.
+      - text: Catalog-wide SELECT to the group, with no masking
+        correct: false
+        why: Too broad, and emails are exposed.
+      - text: A copy of gold without emails for marketing only
+        correct: false
+        why: Copies drift and double the pipelines.
+
+  - id: flaky-after-library
+    level: 5
+    type: single
+    prompt: >-
+      Since a teammate added a compute library, a job fails with an AttributeError in a
+      function that used to work. Notebooks that pin the old version with %pip still work.
+    hint: Which version wins where.
+    options:
+      - text: The new library conflicts; pin compatible versions
+        correct: true
+        why: Notebook-scoped pins win; the job got the new one.
+      - text: The driver is out of memory; use a bigger driver
+        correct: false
+        why: Out of memory is not an AttributeError.
+      - text: Unity Catalog revoked EXECUTE on the function
+        correct: false
+        why: That gives a permission error.
+      - text: The table was dropped; run UNDROP TABLE on it
+        correct: false
+        why: A dropped table gives a not-found error.

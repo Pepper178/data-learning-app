@@ -1,0 +1,13 @@
+questions: 45
+levels: [5, 9, 14, 11, 6]
+cross: 5
+passPercent: 70
+timeLimitMinutes: 90
+quotas:
+  dbx1-platform: 3
+  dbx2-ingestion: 8
+  dbx3-transform: 9
+  dbx4-jobs: 6
+  dbx5-cicd: 4
+  dbx6-troubleshoot: 4
+  dbx7-governance: 6
