@@ -379,6 +379,41 @@ export const registry = {
     description:
       "A workflow runs checkout, setup-cli, bundle validate and bundle deploy, plus bundle run orders_daily for pull requests. A pull request targets dev and runs the job as a test; a merge to main targets prod and deploys only. If databricks.yml has an error, validate fails and deploy and run are skipped, so nothing changes. With OIDC federation the workflow needs id-token write and stores no Databricks secret; with a personal token it stores one person's long-lived token. The workflow YAML is shown.",
   },
+  'job-run-history': {
+    title: "Reading a job's run history",
+    description:
+      'Bars show the last 12 run times of one job, oldest first, with SQL that reads them from system.lakeflow.job_run_timeline. One slow run: eleven runs near 20 minutes, then 47, a one-off outlier to open and inspect. Slowly slower: runs climb from 18 to 35 minutes, a steady trend that points at data growth. A sudden jump: runs near 20 minutes jump to 34 at run 7 and stay, a step change that points at a deploy or new source. Each shows the baseline (median of runs 1 to 11), the latest run and the change in percent.',
+  },
+  'liquid-clustering': {
+    title: 'How table layout changes what a query reads',
+    description:
+      'An orders table of 16 files (illustrative). With no layout, both a date filter and a customer filter read all 16. Partitioned by date: a date filter reads 2, a customer filter reads 16, and changing the key rewrites the table. Clustered by customer: a customer filter reads 1, a date filter 16. Clustered by both keys: either filter reads 4, and ALTER TABLE ... CLUSTER BY changes the keys later without rewriting data. The CREATE TABLE for each layout is shown.',
+  },
+  'dbx-failure-triage': {
+    title: 'Where to look for common failures',
+    description:
+      'Five symptoms, each with where to look, the likely cause, a first fix and code. Cluster never starts: compute event log; network, quota or an init script; read the termination reason. ImportError after %pip: notebook output; a version conflict; pin a compatible version and restart Python. Driver restarts: driver logs; collect() of a big result; keep the data distributed. One task out of memory: Spark UI stage page; one huge partition from a hot key; salt the key and aggregate in two steps. Large disk spill: Spark UI stage page; partitions too big; set shuffle partitions to auto.',
+  },
+  'uc-hierarchy': {
+    title: 'The Unity Catalog hierarchy and principals',
+    description:
+      'Pick an object to see its path from the metastore, full name, what it holds and the SQL that creates it: the metastore (one per region) holds catalogs; catalog main holds schemas; schema main.sales holds tables, views and volumes; table main.sales.orders holds rows; volume main.sales.landing holds files under /Volumes/main/sales/landing. Pick a principal: a user is a person who signs in, a group grants once to many people, a service principal is an identity for jobs and CI.',
+  },
+  'managed-vs-external': {
+    title: 'Managed and external tables: drop, undrop, convert',
+    description:
+      'Pick a table type and an action. DROP on a managed table removes it from Unity Catalog and deletes its files after 7 days; on an external table it removes the entry and keeps the files in your bucket. UNDROP within 7 days restores either kind. SET MANAGED turns an external table into a managed one with the same name, moving the data and keeping the old files 14 days for rollback; on a managed table it does nothing. The SQL is shown.',
+  },
+  'uc-grant-inheritance': {
+    title: 'Where a grant applies',
+    description:
+      'The group analysts and the table main.sales.orders. SELECT on the table only: no access, as USE CATALOG and USE SCHEMA are missing. USE privileges plus SELECT on the table: orders can be read, a table created later cannot. USE plus SELECT on the schema: both can be read. All on the catalog: both, and everything else in main. Turning on REVOKE removes the SELECT at the level it was granted, so neither can be read. The GRANT or REVOKE SQL is shown.',
+  },
+  'row-filter-mask': {
+    title: 'Row filters and column masks, per table or by ABAC',
+    description:
+      'A customers table with six rows, three EU and three US, each with an email. An EU analyst sees the three EU rows with emails masked as ***; a US analyst sees the three US rows, masked; an admin sees all six with real emails. Set up per table, the filter and mask are bound with ALTER TABLE, and a new tagged table is not protected. Set up with ABAC policies on the schema that match tagged columns, the same results apply and a new tagged table is protected at once. The SQL for each is shown.',
+  },
   'cicd-pipeline-gates': {
     title: 'A change through CI gates to production',
     description:
