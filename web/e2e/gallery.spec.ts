@@ -350,6 +350,64 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByRole('radio', { name: 'Merge to main', exact: true })).toBeChecked()
     await expect(figure.locator('.readout__value', { hasText: 'prod' })).toBeVisible()
   },
+  'job-run-history': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'One slow run', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Slowly slower', exact: true })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: 'steady trend' })).toBeVisible()
+  },
+  'liquid-clustering': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'No layout', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect(
+      figure.getByRole('radio', { name: 'Clustered by customer', exact: true }),
+    ).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: '1 of 16' })).toBeVisible()
+  },
+  'dbx-failure-triage': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Cluster never starts', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(
+      figure.getByRole('radio', { name: 'ImportError after %pip', exact: true }),
+    ).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: 'version conflict' })).toBeVisible()
+  },
+  'uc-hierarchy': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Table', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Volume', exact: true })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: 'main.sales.landing' })).toBeVisible()
+  },
+  'managed-vs-external': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Managed', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'External', exact: true })).toBeChecked()
+    await expect(
+      figure.locator('.readout__value', { hasText: 'kept in your bucket' }),
+    ).toBeVisible()
+  },
+  'uc-grant-inheritance': async (page, figure) => {
+    await focusByTab(
+      page,
+      figure.getByRole('radio', { name: 'SELECT on the table only', exact: true }),
+    )
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect(
+      figure.getByRole('radio', { name: 'USE + SELECT on the schema', exact: true }),
+    ).toBeChecked()
+    await focusByTab(page, figure.getByRole('button', { name: 'Then REVOKE that SELECT' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: 'can read' })).toHaveCount(0)
+  },
+  'row-filter-mask': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'EU analyst', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Admin', exact: true })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: '6 of 6' })).toBeVisible()
+  },
 }
 
 const ids = Object.keys(flows)

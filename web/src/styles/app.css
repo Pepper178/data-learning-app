@@ -950,6 +950,11 @@ button {
   margin-bottom: 12px;
 }
 
+/* A second group of controls further down a visual, set apart from the readouts above. */
+.readouts + .controls {
+  margin-top: 20px;
+}
+
 .ctl {
   display: grid;
   grid-template-columns: 1fr auto;

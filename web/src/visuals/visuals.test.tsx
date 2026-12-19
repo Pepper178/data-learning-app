@@ -85,6 +85,20 @@ import BundleCiPipeline from './bundle-ci-pipeline'
 import { CODE as gitFlowCode } from './models/git-folder-flow'
 import { CODE as bundleCode } from './models/bundle-targets'
 import { code as ciCode } from './models/bundle-ci-pipeline'
+import JobRunHistory from './job-run-history'
+import LiquidClustering from './liquid-clustering'
+import DbxFailureTriage from './dbx-failure-triage'
+import UcHierarchy from './uc-hierarchy'
+import ManagedVsExternal from './managed-vs-external'
+import UcGrantInheritance from './uc-grant-inheritance'
+import RowFilterMask from './row-filter-mask'
+import { CODE as runHistoryCode } from './models/job-run-history'
+import { code as clusterCode } from './models/liquid-clustering'
+import { TRIAGE } from './models/dbx-failure-triage'
+import { LEVELS as UC_LEVELS } from './models/uc-hierarchy'
+import { outcome as tableOutcome } from './models/managed-vs-external'
+import { access as grantAccess } from './models/uc-grant-inheritance'
+import { code as policyCode } from './models/row-filter-mask'
 import DbxPlatformPlanes from './dbx-platform-planes'
 import DeltaLogVersions from './delta-log-versions'
 import GitopsReconcileLoop from './gitops-reconcile-loop'
@@ -169,6 +183,13 @@ const real = [
   ['git-folder-flow', GitFolderFlow],
   ['bundle-targets', BundleTargets],
   ['bundle-ci-pipeline', BundleCiPipeline],
+  ['job-run-history', JobRunHistory],
+  ['liquid-clustering', LiquidClustering],
+  ['dbx-failure-triage', DbxFailureTriage],
+  ['uc-hierarchy', UcHierarchy],
+  ['managed-vs-external', ManagedVsExternal],
+  ['uc-grant-inheritance', UcGrantInheritance],
+  ['row-filter-mask', RowFilterMask],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -1210,6 +1231,113 @@ test('DBX5 code samples fit a 360 px code panel (34 columns)', () => {
     ciCode('pr', 'oidc'),
     ciCode('main', 'oidc'),
     ciCode('pr', 'pat'),
+  ]
+  expect(samples.flat().filter((line) => line.length > 34)).toEqual([])
+})
+
+const readoutOf = (label: string) =>
+  screen.getByText(label, { selector: '.readout__label' }).previousElementSibling?.textContent
+
+test('job-run-history: baseline is the median; outlier, trend and step', async () => {
+  const user = userEvent.setup()
+  render(<JobRunHistory />)
+  expect(readoutOf('baseline: median of runs 1–11')).toBe('20 min')
+  expect(readoutOf('latest run')).toBe('47 min')
+  expect(readoutOf('against the baseline')).toBe('+135%')
+  expect(readoutOf('pattern')).toBe('one-off outlier')
+  await user.click(screen.getByRole('radio', { name: 'A sudden jump' }))
+  expect(readoutOf('baseline: median of runs 1–11')).toBe('21 min')
+  expect(readoutOf('pattern')).toBe('step change')
+})
+
+test('liquid-clustering: files read follow the layout and the filter', async () => {
+  const user = userEvent.setup()
+  render(<LiquidClustering />)
+  expect(readoutOf('files read')).toBe('16 of 16')
+  await user.click(screen.getByRole('radio', { name: 'Clustered by customer' }))
+  expect(readoutOf('files read')).toBe('1 of 16')
+  await user.click(screen.getByRole('radio', { name: 'Partitioned by date' }))
+  expect(readoutOf('files read')).toBe('16 of 16')
+  expect(readoutOf('to change the key later')).toBe('rewrite the table')
+  await user.click(screen.getByRole('radio', { name: 'Clustered by both' }))
+  expect(readoutOf('files read')).toBe('4 of 16')
+  expect(readoutOf('to change the key later')).toBe('ALTER, no rewrite')
+})
+
+test('dbx-failure-triage: each symptom points somewhere else', async () => {
+  const user = userEvent.setup()
+  render(<DbxFailureTriage />)
+  expect(readoutOf('look in')).toBe('compute event log')
+  await user.click(screen.getByRole('radio', { name: 'One task OOM' }))
+  expect(readoutOf('look in')).toBe('Spark UI stage page')
+  expect(readoutOf('first fix')).toBe('spread the hot key')
+  await user.click(screen.getByRole('radio', { name: 'Driver restarts' }))
+  expect(readoutOf('likely cause')).toBe('collect() of a big result')
+})
+
+test('uc-hierarchy: full names and principals', async () => {
+  const user = userEvent.setup()
+  render(<UcHierarchy />)
+  expect(readoutOf('full name')).toBe('main.sales.orders')
+  await user.click(screen.getByRole('radio', { name: 'Volume' }))
+  expect(readoutOf('full name')).toBe('main.sales.landing')
+  expect(readoutOf('holds')).toBe('files')
+  await user.click(screen.getByRole('radio', { name: 'Service principal' }))
+  expect(readoutOf('use it for')).toBe('jobs and CI, not a person')
+})
+
+test('managed-vs-external: DROP deletes managed files, keeps external ones', async () => {
+  const user = userEvent.setup()
+  render(<ManagedVsExternal />)
+  expect(readoutOf('data files')).toBe('deleted after 7 days')
+  await user.click(screen.getByRole('radio', { name: 'External' }))
+  expect(readoutOf('data files')).toBe('kept in your bucket')
+  await user.click(screen.getByRole('radio', { name: 'SET MANAGED' }))
+  expect(readoutOf('table in Unity Catalog')).toBe('now managed')
+  expect(readoutOf('data files')).toBe('moved to managed storage')
+})
+
+test('uc-grant-inheritance: USE privileges, inheritance and REVOKE', async () => {
+  const user = userEvent.setup()
+  render(<UcGrantInheritance />)
+  expect(readoutOf('orders')).toBe('no access')
+  await user.click(screen.getByRole('radio', { name: 'USE + SELECT on the table' }))
+  expect(readoutOf('orders')).toBe('can read')
+  expect(readoutOf('a table created later')).toBe('no access')
+  await user.click(screen.getByRole('radio', { name: 'USE + SELECT on the schema' }))
+  expect(readoutOf('a table created later')).toBe('can read')
+  await user.click(screen.getByRole('button', { name: 'Then REVOKE that SELECT' }))
+  expect(readoutOf('orders')).toBe('no access')
+  expect(screen.getByText('ON SCHEMA main.sales', { exact: false })).toBeInTheDocument()
+})
+
+test('row-filter-mask: rows by group, masked emails, ABAC covers new tables', async () => {
+  const user = userEvent.setup()
+  render(<RowFilterMask />)
+  expect(readoutOf('rows returned')).toBe('3 of 6')
+  expect(readoutOf('email column')).toBe('masked')
+  expect(readoutOf('a new tagged table')).toBe('not protected')
+  await user.click(screen.getByRole('radio', { name: 'Admin' }))
+  expect(readoutOf('rows returned')).toBe('6 of 6')
+  expect(readoutOf('email column')).toBe('shown')
+  await user.click(screen.getByRole('radio', { name: 'ABAC policies' }))
+  expect(readoutOf('a new tagged table')).toBe('protected')
+})
+
+test('DBX6 and DBX7 code samples fit a 360 px code panel (34 columns)', () => {
+  const layouts = ['none', 'partition', 'cluster1', 'cluster2'] as const
+  const grants = ['select', 'table', 'schema', 'catalog'] as const
+  const samples: string[][] = [
+    runHistoryCode,
+    ...layouts.map((l) => clusterCode(l)),
+    ...Object.values(TRIAGE).map((t) => t.code),
+    ...Object.values(UC_LEVELS).map((l) => l.sql),
+    ...(['managed', 'external'] as const).flatMap((k) =>
+      (['drop', 'undrop', 'convert'] as const).map((a) => tableOutcome(k, a).code),
+    ),
+    ...grants.flatMap((g) => [grantAccess(g, false).code, grantAccess(g, true).code]),
+    policyCode('table'),
+    policyCode('abac'),
   ]
   expect(samples.flat().filter((line) => line.length > 34)).toEqual([])
 })
