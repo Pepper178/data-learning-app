@@ -1,0 +1,392 @@
+questions:
+  - id: dbx7-volume-path
+    level: 1
+    type: single
+    prompt: >-
+      Which path reads a file from volume `raw` in schema `main.sales`?
+    hint: Starts with /Volumes.
+    options:
+      - text: /Volumes/main/sales/raw/a.csv
+        correct: true
+        why: Volume paths follow catalog, schema, volume.
+      - text: /main/sales/Volumes/raw/a.csv
+        correct: false
+        why: The path starts with /Volumes.
+      - text: /Volumes/raw/sales/main/a.csv
+        correct: false
+        why: The order is catalog, schema, volume.
+
+  - id: dbx7-group-grants
+    level: 1
+    type: single
+    prompt: >-
+      Why grant privileges to groups rather than to single users?
+    hint: People come and go.
+    options:
+      - text: Joiners and leavers change only membership
+        correct: true
+        why: The grants stay the same.
+      - text: Users cannot receive grants in Unity Catalog
+        correct: false
+        why: They can; groups are just easier to manage.
+      - text: Group grants make queries run much faster
+        correct: false
+        why: Grants do not affect speed.
+
+  - id: dbx7-browse
+    level: 1
+    type: single
+    prompt: >-
+      What does the BROWSE privilege allow?
+    hint: Discovery.
+    options:
+      - text: Seeing an object's metadata, not its data
+        correct: true
+        why: It helps people find data to request.
+      - text: Reading every row of tables in the catalog
+        correct: false
+        why: Reading needs SELECT.
+      - text: Changing grants on objects in the catalog
+        correct: false
+        why: That needs MANAGE or ownership.
+
+  - id: dbx7-managed-default
+    level: 2
+    type: single
+    prompt: >-
+      Which table type does Databricks recommend by default?
+    hint: Unity Catalog owns the files.
+    options:
+      - text: Managed tables
+        correct: true
+        why: They get automatic maintenance and full governance.
+      - text: External tables
+        correct: false
+        why: Use them when other tools need the files.
+      - text: Temporary views
+        correct: false
+        why: A temp view is not a stored table.
+
+  - id: dbx7-write-privs
+    level: 2
+    type: single
+    prompt: >-
+      A service principal must insert rows into `main.sales.orders`. Which privileges does
+      it need?
+    hint: Write privilege plus the path.
+    options:
+      - text: USE CATALOG, USE SCHEMA and MODIFY
+        correct: true
+        why: MODIFY allows writes; the USE privileges open the path.
+      - text: USE CATALOG, USE SCHEMA and SELECT
+        correct: false
+        why: SELECT only allows reads.
+      - text: CREATE TABLE on the schema only
+        correct: false
+        why: The table exists; it needs MODIFY.
+
+  - id: dbx7-show-dropped
+    level: 2
+    type: single
+    prompt: >-
+      How do you list tables in `main.sales` that were dropped and can still be restored?
+    hint: SHOW with a keyword.
+    options:
+      - text: SHOW TABLES DROPPED IN main.sales
+        correct: true
+        why: It lists dropped tables still in the recovery period.
+      - text: DESCRIBE HISTORY main.sales
+        correct: false
+        why: History is per table, not a dropped list.
+      - text: SHOW GRANTS ON SCHEMA main.sales
+        correct: false
+        why: That lists privileges.
+
+  - id: dbx7-current-user
+    level: 2
+    type: single
+    prompt: >-
+      A row filter must show each salesperson only their own rows, stored by email in
+      `owner`. Which function does it use?
+    hint: Who is running the query?
+    options:
+      - text: owner = current_user() alone
+        correct: true
+        why: current_user() returns the reader's email.
+      - text: a group membership check on owner
+        correct: false
+        why: That checks a group, not the reader's email.
+      - text: owner = is_member('sales_team')
+        correct: false
+        why: That does not compare the reader's email.
+
+  - id: dbx7-catalog-broad
+    level: 3
+    type: single
+    prompt: >-
+      A grant gives a group SELECT on catalog `main`. A new schema `main.hr` is created next
+      month. What is the risk?
+    hint: Now and later.
+    options:
+      - text: The group can read hr tables with USE SCHEMA there
+        correct: true
+        why: Catalog grants cover future schemas and tables.
+      - text: None, catalog grants cover only existing schemas
+        correct: false
+        why: They cover future objects too.
+      - text: None, new schemas start with all grants removed
+        correct: false
+        why: Inherited grants apply to new schemas.
+      - text: The new schema cannot be created until revoked
+        correct: false
+        why: Grants do not block creating schemas.
+
+  - id: dbx7-ownership
+    level: 3
+    type: single
+    prompt: >-
+      Who can grant SELECT on a table to another group?
+    hint: Ownership or a privilege.
+    options:
+      - text: Its owner, or a principal with MANAGE on it
+        correct: true
+        why: Owners and MANAGE holders manage its grants.
+      - text: Anyone with SELECT on the table themselves
+        correct: false
+        why: Reading does not let you grant.
+      - text: Anyone with BROWSE on the table's catalog
+        correct: false
+        why: BROWSE shows metadata only.
+      - text: Any member of the account users group
+        correct: false
+        why: Membership alone grants nothing.
+
+  - id: dbx7-mask-type
+    level: 3
+    type: single
+    prompt: >-
+      A mask on an INT `salary` column returns `'hidden'` for non-admins. What is wrong?
+    hint: Types.
+    options:
+      - text: A mask must return the column's type
+        correct: true
+        why: Return NULL or a number such as 0 instead.
+      - text: Masks cannot be used on numeric columns
+        correct: false
+        why: Masks work on any type.
+      - text: Masks must return a text placeholder
+        correct: false
+        why: Any value of the right type works.
+      - text: Masks need a row filter on the same table
+        correct: false
+        why: They are independent.
+
+  - id: dbx7-filter-grant
+    level: 3
+    type: single
+    prompt: >-
+      A table has a row filter that shows US rows to `us_analysts`. A US analyst is granted
+      ALL PRIVILEGES on the table. What do they see?
+    hint: Filters apply to readers.
+    options:
+      - text: Still only the rows the filter lets through
+        correct: true
+        why: Grants do not bypass row filters.
+      - text: Every row, since ALL PRIVILEGES bypasses filters
+        correct: false
+        why: The filter still applies.
+      - text: No rows, as ALL PRIVILEGES disables SELECT
+        correct: false
+        why: ALL PRIVILEGES includes SELECT.
+      - text: An error, as filtered tables allow only SELECT
+        correct: false
+        why: Other privileges can be granted too.
+
+  - id: dbx7-external-create
+    level: 3
+    type: single
+    prompt: >-
+      An engineer cannot create an external table at `s3://acme-raw/orders`. They have
+      USE CATALOG, USE SCHEMA and CREATE TABLE. What else is needed?
+    hint: The storage location.
+    options:
+      - text: CREATE EXTERNAL TABLE on the external location
+        correct: true
+        why: Creating a table at a path needs that grant.
+      - text: MODIFY on every table in the target schema
+        correct: false
+        why: MODIFY is for writing rows.
+      - text: SELECT on the bucket through a cloud IAM user
+        correct: false
+        why: Unity Catalog governs the location.
+      - text: Ownership of the metastore for the region
+        correct: false
+        why: Far more than needed.
+
+  - id: dbx7-tag-perms
+    level: 4
+    type: single
+    prompt: >-
+      A data steward cannot add the governed tag `pii` to a column. They own the table.
+      What do they likely lack?
+    hint: Governed tags are controlled.
+    options:
+      - text: Permission to assign that governed tag
+        correct: true
+        why: A tag policy limits who may assign it.
+      - text: SELECT on the column they want to tag
+        correct: false
+        why: Reading is not the issue.
+      - text: A row filter on the table being tagged
+        correct: false
+        why: Filters are unrelated to tagging.
+      - text: EXECUTE on the mask function used by ABAC
+        correct: false
+        why: That is needed to create the policy.
+
+  - id: dbx7-abac-new-table
+    level: 4
+    type: single
+    prompt: >-
+      A per-table mask protects `email` on `customers`. A new table `leads` with an email
+      column is created in the same schema. Is its email masked?
+    hint: Per table.
+    options:
+      - text: No, it needs its own SET MASK or an ABAC policy
+        correct: true
+        why: Per-table masks cover only their own table.
+      - text: Yes, masks apply to all columns named email
+        correct: false
+        why: Masks are bound per table and column.
+      - text: Yes, masks are inherited from the schema
+        correct: false
+        why: Per-table masks are not inherited.
+      - text: Yes, once the leads table is first queried
+        correct: false
+        why: Querying does not add a mask.
+
+  - id: dbx7-unset-managed
+    level: 4
+    type: single
+    prompt: >-
+      A table was converted with SET MANAGED three days ago, and readers outside Databricks
+      broke. How do you roll back?
+    hint: The reverse command.
+    options:
+      - text: ALTER TABLE ... UNSET MANAGED
+        correct: true
+        why: Within 14 days it returns the table to external.
+      - text: UNDROP TABLE on the table
+        correct: false
+        why: The table was not dropped.
+      - text: RESTORE TABLE to version 0
+        correct: false
+        why: RESTORE changes data, not table type.
+      - text: DROP and recreate the table
+        correct: false
+        why: Loses the name history and is risky.
+
+  - id: dbx7-dynamic-view
+    level: 4
+    type: single
+    prompt: >-
+      Readers get a dynamic view that hides emails, but they also hold SELECT on the base
+      table. What is the problem?
+    hint: Two ways in.
+    options:
+      - text: They can read raw emails from the base table
+        correct: true
+        why: A view only protects readers who lack the table.
+      - text: The view will not run while SELECT is held
+        correct: false
+        why: Both work, which is the problem.
+      - text: Dynamic views cannot hide email columns
+        correct: false
+        why: They can, with CASE and group checks.
+      - text: The view must be dropped and made managed
+        correct: false
+        why: Views are not managed or external.
+
+  - id: dbx7-abac-scope
+    level: 4
+    type: single
+    prompt: >-
+      A policy on schema `main.crm` masks pii columns. A table with pii columns is created in
+      `main.web`. Is it masked?
+    hint: Where does the policy sit?
+    options:
+      - text: No, the policy covers only main.crm tables
+        correct: true
+        why: Put it on catalog main to cover both schemas.
+      - text: Yes, policies apply to the whole metastore
+        correct: false
+        why: They apply below the object they sit on.
+      - text: Yes, as both schemas are in the same catalog
+        correct: false
+        why: A schema policy does not reach other schemas.
+      - text: Yes, once the web table is read by anyone
+        correct: false
+        why: Reading does not add a policy.
+
+  - id: dbx7-least-priv
+    level: 5
+    type: single
+    prompt: >-
+      A BI tool's service principal needs to read three tables in `main.gold` and nothing
+      else. What do you grant?
+    hint: Least privilege.
+    options:
+      - text: USE CATALOG, USE SCHEMA, and SELECT on the three tables
+        correct: true
+        why: Exactly the reads it needs, nothing more.
+      - text: USE CATALOG, USE SCHEMA and SELECT on schema main.gold
+        correct: false
+        why: Covers every current and future gold table.
+      - text: ALL PRIVILEGES on the three tables, to avoid errors
+        correct: false
+        why: Also allows writes it must not do.
+      - text: The admins group membership, so it never fails
+        correct: false
+        why: Far beyond what a BI tool needs.
+
+  - id: dbx7-filter-or-copy
+    level: 5
+    type: single
+    prompt: >-
+      Each country team must see only its country's rows of `orders`. Someone suggests one
+      table per country. What is the better design and why?
+    hint: One table, many readers.
+    options:
+      - text: One table with a row filter by country group
+        correct: true
+        why: One copy of the data; access follows group membership.
+      - text: One table per country, each granted to a team
+        correct: false
+        why: Copies multiply pipelines and drift.
+      - text: One table with a mask on the country column
+        correct: false
+        why: A mask hides values, not rows.
+      - text: One view per country with SELECT on the table
+        correct: false
+        why: SELECT on the table bypasses the views.
+
+  - id: dbx7-drop-wrong
+    level: 5
+    type: single
+    prompt: >-
+      An engineer drops `main.sales.orders` (managed) on day 1. On day 10 they need it back.
+      What do they find?
+    hint: The recovery period.
+    options:
+      - text: UNDROP fails; the data is gone after 7 days
+        correct: true
+        why: Restore from a backup or rebuild the table.
+      - text: UNDROP works, as managed data is kept 30 days
+        correct: false
+        why: The default recovery period is 7 days.
+      - text: The files are still in their own bucket path
+        correct: false
+        why: Managed files are deleted after the period.
+      - text: SET MANAGED brings it back from storage
+        correct: false
+        why: SET MANAGED converts external tables.

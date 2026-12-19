@@ -1,0 +1,212 @@
+id: dbx7-governance/04-row-filters-and-masks
+title: Row filters and column masks
+minutes: 14
+source:
+  id: databricks-docs
+  sections:
+    - Row filters and column masks
+    - is_account_group_member function
+steps:
+  - part: learn
+    title: Hide rows with a filter
+    body: |
+      A **row filter** is a SQL function that returns true or false for each row. You bind
+      it to a table; every query on that table then sees only rows where it returns true,
+      whoever runs it and whatever tool they use.
+
+      ```sql
+      CREATE FUNCTION region_f(r STRING)
+      RETURN is_account_group_member('admins')
+        OR is_account_group_member(
+             lower(r) || '_analysts');
+
+      ALTER TABLE customers
+        SET ROW FILTER region_f ON (region);
+      ```
+
+      `is_account_group_member()` checks the group of the person running the query, and
+      `current_user()` returns their email. Here admins see all rows and `eu_analysts` see
+      only rows with region `EU`. `ALTER TABLE customers DROP ROW FILTER` removes it.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        What does a row filter function return for each row?
+      hint: Keep it or not.
+      options:
+        - text: True to show the row, false to hide it
+          correct: true
+          why: Rows where it returns false are left out.
+        - text: The new value to show in that row
+          correct: false
+          why: That describes a column mask.
+        - text: The name of the group that owns it
+          correct: false
+          why: It returns a boolean, not a group.
+
+  - part: learn
+    title: Hide values with a mask
+    body: |
+      A **column mask** is a function that takes the column's value and returns what the
+      reader may see: the real value, a partial one, or a placeholder.
+
+      ```sql
+      CREATE FUNCTION email_m(e STRING)
+      RETURN CASE
+        WHEN is_account_group_member('admins')
+          THEN e
+        ELSE '***' END;
+
+      ALTER TABLE customers ALTER COLUMN
+        email SET MASK email_m;
+      ```
+
+      The mask must return the column's type. Rows stay; only the value changes.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Analysts should see every customer row, but only admins should see the phone number.
+        What do you add?
+      hint: Rows stay, one value changes.
+      options:
+        - text: A column mask on phone using group membership
+          correct: true
+          why: A mask changes the value; every row is still shown.
+        - text: A row filter on phone using group membership
+          correct: false
+          why: A filter hides whole rows, not a value.
+        - text: A REVOKE of SELECT on phone from analysts
+          correct: false
+          why: Unity Catalog grants are on tables, not columns.
+
+  - part: learn
+    title: Per table, and the older way
+    body: |
+      Filters and masks are bound **per table**. Each new table needs its own
+      `ALTER TABLE`, even when the rule is the same. A table holds at most one row filter,
+      and one mask per column.
+
+      An older way is a **dynamic view**: a view with the same functions in its `WHERE` or
+      `CASE`, granting readers the view and not the base table. It protects only readers
+      who cannot reach the table itself.
+
+      For one rule on many tables, the next lesson's **ABAC policies** do the same work
+      centrally.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Readers get a dynamic view that hides emails. Which grant must they not have?
+      hint: Two ways in.
+      options:
+        - text: SELECT on the base table
+          correct: true
+          why: With it they read raw emails, skipping the view.
+        - text: SELECT on the view itself
+          correct: false
+          why: They need it to use the view.
+        - text: USE SCHEMA on the schema
+          correct: false
+          why: Needed to reach the view at all.
+
+  - part: see
+    title: One table, three readers
+    body: >-
+      Pick a reader and see which rows and values they get. Keep the mechanism on **per
+      table** for now; the next lesson switches to ABAC.
+    visual: row-filter-mask
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A row filter uses `current_user() = owner_email`. A manager says they must see all
+          their team's rows too. What is the cleanest change?
+        hint: Groups, not one email.
+        options:
+          - text: Add an OR that passes members of the managers group
+            correct: true
+            why: Managers pass the filter; others still see their own.
+          - text: Give the manager a copy of the table with no filter
+            correct: false
+            why: A copy drifts and escapes governance.
+          - text: Grant the manager ALL PRIVILEGES on the table
+            correct: false
+            why: Grants do not bypass a row filter.
+          - text: Drop the filter during the manager's work hours
+            correct: false
+            why: Then everyone sees every row in that time.
+      - level: 3
+        type: single
+        prompt: >-
+          A mask on `ssn` returns `'***'` for non-admins. An analyst runs a GROUP BY on ssn.
+          What do they get?
+        hint: The mask applies before the query uses it.
+        options:
+          - text: One group, as every value they see is the same
+            correct: true
+            why: The query runs on the masked values.
+          - text: The real groups, as GROUP BY skips the mask
+            correct: false
+            why: Masks apply to every use of the column.
+          - text: An error, as masked columns cannot be grouped
+            correct: false
+            why: The query runs; it just sees masked values.
+          - text: No rows, as the mask hides those rows
+            correct: false
+            why: Masks change values; they do not drop rows.
+      - level: 4
+        type: single
+        prompt: >-
+          Fifty tables in `main.crm` hold an email column. Each must be masked for everyone
+          but admins, including tables added later. What is the drawback of per-table masks?
+        hint: Each table, one by one.
+        options:
+          - text: Every table, and every new one, needs its own SET MASK
+            correct: true
+            why: Easy to miss one; ABAC covers this centrally.
+          - text: A mask can only be used on one table in the metastore
+            correct: false
+            why: One function can mask many tables.
+          - text: Masks slow every query down by more than ten times
+            correct: false
+            why: There is no such fixed cost.
+          - text: Per-table masks do not work with SQL warehouses
+            correct: false
+            why: They apply on supported compute, warehouses included.
+      - level: 5
+        type: single
+        prompt: >-
+          EU analysts may read only EU rows of `customers`, and nobody but admins may see
+          emails. Which design is right?
+        hint: Rows and values.
+        options:
+          - text: A row filter by region group and a mask on email
+            correct: true
+            why: The filter limits rows; the mask hides the values.
+          - text: A mask on region and a row filter on email
+            correct: false
+            why: That hides the wrong things.
+          - text: Two tables, one per region, with email dropped
+            correct: false
+            why: Copies drift, and admins lose the email.
+          - text: SELECT on customers to EU analysts, with a WHERE
+            correct: false
+            why: A grant cannot carry a WHERE clause.
+
+  - part: recap
+    cards:
+      - title: Row filter
+        items:
+          - Function returns a boolean per row; SET ROW FILTER fn ON (col)
+          - is_account_group_member() and current_user() decide who sees what
+      - title: Column mask
+        items:
+          - Function returns the value to show; ALTER COLUMN c SET MASK fn
+          - Rows stay; queries see masked values
+      - title: Scope
+        items:
+          - Per table; every new table needs its own ALTER TABLE
+          - Dynamic views are the older way to do the same

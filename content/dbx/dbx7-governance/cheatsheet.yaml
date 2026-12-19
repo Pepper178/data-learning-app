@@ -1,0 +1,26 @@
+cards:
+  - title: Hierarchy
+    items:
+      - Metastore > catalog > schema > table, view, volume, function, model
+      - 'Three-part names: catalog.schema.table; files in /Volumes/c/s/v/'
+      - 'Principals: users, groups, service principals; grant to groups'
+  - title: Managed and external
+    items:
+      - 'Managed: UC storage; DROP deletes data after 7 days; predictive optimization'
+      - 'External: LOCATION in your storage; DROP removes metadata only'
+      - UNDROP TABLE within the recovery period; SET MANAGED keeps old files 14 days
+  - title: Privileges
+    items:
+      - 'Read: USE CATALOG + USE SCHEMA + SELECT. Write: the two USE + MODIFY'
+      - Catalog and schema grants cover current and future objects
+      - REVOKE at the level it was granted; no DENY on data
+  - title: Filters and masks
+    items:
+      - '`ALTER TABLE t SET ROW FILTER fn ON (col)`; the function returns a boolean'
+      - '`ALTER TABLE t ALTER COLUMN c SET MASK fn`; the function returns the value'
+      - '`is_account_group_member()` and `current_user()` decide per reader'
+  - title: ABAC
+    items:
+      - Governed tags on columns + CREATE POLICY on a catalog, schema or table
+      - Policies cover matching tables created later; columns do not inherit tags
+      - Needs MANAGE (or ownership) + EXECUTE on the function

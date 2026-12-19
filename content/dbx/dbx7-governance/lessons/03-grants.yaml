@@ -1,0 +1,218 @@
+id: dbx7-governance/03-grants
+title: GRANT and REVOKE at the right level
+minutes: 14
+source:
+  id: databricks-docs
+  sections:
+    - Unity Catalog privileges and securable objects
+    - Manage privileges in Unity Catalog
+    - ABAC deny policies
+steps:
+  - part: learn
+    title: What a reader needs
+    body: |
+      To read a table, a principal needs three privileges, one per level:
+
+      - **USE CATALOG** on its catalog,
+      - **USE SCHEMA** on its schema,
+      - **SELECT** on the table (or on a parent).
+
+      SELECT alone is not enough: without the two USE privileges the table cannot be
+      reached. Writing needs **MODIFY** plus the same two USE privileges.
+
+      ```sql
+      GRANT USE CATALOG ON CATALOG main
+        TO analysts;
+      GRANT USE SCHEMA ON SCHEMA main.sales
+        TO analysts;
+      GRANT SELECT ON TABLE main.sales.orders
+        TO analysts;
+      SHOW GRANTS ON TABLE main.sales.orders;
+      ```
+
+      **BROWSE** lets people see an object's metadata (for discovery) without reading data.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A group has SELECT on `main.sales.orders` and nothing else. Can it read the table?
+      hint: Three levels.
+      options:
+        - text: No, it also needs USE CATALOG and USE SCHEMA
+          correct: true
+          why: Each level on the path must be opened.
+        - text: Yes, SELECT on a table is all a reader needs
+          correct: false
+          why: SELECT alone is not sufficient in Unity Catalog.
+        - text: Only if the table is an external table
+          correct: false
+          why: The rule is the same for both table types.
+
+  - part: learn
+    title: Grants flow down
+    body: |
+      A grant on a **catalog** or **schema** applies to every object inside it, **now and
+      later**. `GRANT SELECT ON SCHEMA main.sales TO analysts` lets the group read every
+      table in `sales`, including tables created next month.
+
+      Pick the narrowest level that matches the need: a schema grant for a team's own data,
+      a table grant for one shared table, a catalog grant only when a group really needs all
+      of it.
+
+      **REVOKE** removes a grant at the level where it was given. Revoking SELECT on one
+      table does nothing if the group still has SELECT on the schema.
+
+      **Ownership** does not flow down. The owner of an object (or a holder of **MANAGE**)
+      can grant on it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A group has SELECT on schema `main.sales`. An engineer creates a new table there.
+        Can the group read it?
+      hint: Now and later.
+      options:
+        - text: Yes, schema grants cover future tables
+          correct: true
+          why: The schema grant applies to new objects too.
+        - text: No, each new table needs its own grant
+          correct: false
+          why: Only true if the grant was on single tables.
+        - text: Only after the owner runs REFRESH GRANTS
+          correct: false
+          why: No refresh is needed, and no such command exists.
+
+  - part: learn
+    title: There is no DENY on data
+    body: |
+      Unity Catalog grants are additive. There is **no `DENY SELECT`**: a principal can read
+      if any grant they hold, directly or through a group, allows it. To stop someone
+      reading, remove the grant that allows it, or narrow it (for example move them out of
+      the group, or grant on tables instead of the schema).
+
+      To hide **some rows or columns** from people who may read the table, use row filters
+      and column masks (next lessons).
+
+      ABAC **deny policies** exist (in Beta), but they deny only the right to manage access
+      control (MANAGE ACCESS CONTROL), never reading data.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A contractor is in `analysts`, which has SELECT on `main.sales`. They must not read
+        `main.sales.salaries`. What works?
+      hint: Grants only add.
+      options:
+        - text: Remove them from analysts and grant what they need
+          correct: true
+          why: Without DENY, access ends when no grant allows it.
+        - text: DENY SELECT on main.sales.salaries to the contractor
+          correct: false
+          why: Unity Catalog has no DENY for SELECT.
+        - text: REVOKE SELECT on the salaries table from analysts
+          correct: false
+          why: The schema grant still allows the read.
+
+  - part: see
+    title: Where to grant
+    body: >-
+      Pick where SELECT is granted. See whether the group reads `orders` and a table created
+      later. Then revoke it and watch where the REVOKE must happen.
+    visual: uc-grant-inheritance
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Analysts need to read every current and future table in `main.sales`, and nothing
+          else in `main`. Which grants fit?
+        hint: The narrowest level that covers it.
+        options:
+          - text: USE CATALOG on main; USE SCHEMA and SELECT on sales
+            correct: true
+            why: The schema grant covers sales tables, now and later.
+          - text: USE CATALOG, USE SCHEMA and SELECT on catalog main
+            correct: false
+            why: That opens every schema in main.
+          - text: SELECT on each sales table, repeated for new ones
+            correct: false
+            why: Misses future tables and lacks the USE privileges.
+          - text: ALL PRIVILEGES on schema main.sales to analysts
+            correct: false
+            why: Far more than reading; they could also write.
+      - level: 3
+        type: single
+        prompt: >-
+          A job writes to `main.sales.orders` and fails with a permission error. Its service
+          principal has USE CATALOG, USE SCHEMA and SELECT. What is missing?
+        hint: Writing.
+        options:
+          - text: MODIFY on the table or its schema
+            correct: true
+            why: MODIFY allows inserts, updates and deletes.
+          - text: BROWSE on the table or its schema
+            correct: false
+            why: BROWSE shows metadata; it does not allow writes.
+          - text: CREATE TABLE on the table's schema
+            correct: false
+            why: The table exists; writing to it needs MODIFY.
+          - text: USE CATALOG again, on the metastore
+            correct: false
+            why: It already has the catalog privilege it needs.
+      - level: 4
+        type: single
+        prompt: >-
+          A group was granted SELECT on schema `main.sales`. You run REVOKE SELECT ON TABLE
+          main.sales.orders FROM the group. What can it read now?
+        hint: Where was it granted?
+        options:
+          - text: All of sales, orders too; revoke on the schema
+            correct: true
+            why: REVOKE must match the level of the grant.
+          - text: Every sales table except orders, as was intended
+            correct: false
+            why: There was no table grant to remove.
+          - text: Nothing in sales; the REVOKE ends the schema grant
+            correct: false
+            why: A table REVOKE does not touch a schema grant.
+          - text: Nothing at all, as REVOKE removes the USE privileges
+            correct: false
+            why: REVOKE SELECT removes only SELECT, and only there.
+      - level: 5
+        type: single
+        prompt: >-
+          A team asks for one rule: managers read all of `main.hr.staff`, everyone else in hr
+          reads it without the salary column. What is the right design?
+        hint: Not DENY.
+        options:
+          - text: Grant SELECT to hr, and mask salary for non-managers
+            correct: true
+            why: The grant allows reading; the mask hides one column.
+          - text: Grant SELECT to hr, then DENY SELECT on salary to staff
+            correct: false
+            why: Unity Catalog has no column DENY.
+          - text: Two copies of the table, one without the salary column
+            correct: false
+            why: Works, but two tables drift and double the pipeline.
+          - text: Grant SELECT only to managers, nothing to other staff
+            correct: false
+            why: Other hr staff then cannot read the table at all.
+
+  - part: recap
+    cards:
+      - title: Reading and writing
+        items:
+          - 'Read: USE CATALOG + USE SCHEMA + SELECT'
+          - 'Write: USE CATALOG + USE SCHEMA + MODIFY'
+          - BROWSE shows metadata without data
+      - title: Inheritance
+        items:
+          - Catalog and schema grants cover current and future objects
+          - REVOKE where it was granted; ownership does not inherit
+          - Grant to groups at the narrowest level that fits
+      - title: No DENY on data
+        items:
+          - Grants add up; remove the grant that allows access
+          - Rows and columns are hidden with filters and masks
+          - ABAC deny policies (Beta) deny only MANAGE ACCESS CONTROL
