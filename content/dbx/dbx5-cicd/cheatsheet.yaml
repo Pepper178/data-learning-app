@@ -1,0 +1,29 @@
+cards:
+  - title: Git folders
+    items:
+      - Workspace folder linked to a remote repo over HTTPS (once called Repos)
+      - One Git folder per person; Create Branch, edit, Commit & Push with a message
+      - Switching branches changes files; a pull that changes a notebook clears its outputs
+      - Pull requests are opened, reviewed and merged in the Git provider
+  - title: Bundles
+    items:
+      - Declarative Automation Bundles (formerly Databricks Asset Bundles)
+      - '`databricks.yml`: bundle.name, include, variables, resources, workspace, run_as, targets'
+      - Deploy creates, updates and removes resources to match the YAML
+      - 'Default files path: `~/.bundle/<name>/<target>` of the deployer'
+  - title: Targets and modes
+    items:
+      - 'Targets inherit what they do not set; one `default: true`'
+      - '`mode: development`: `[dev name]` prefix, paused schedules, dev pipelines'
+      - '`mode: production`: branch and pipeline checks; `run_as` a service principal'
+  - title: Variables
+    items:
+      - '`${var.name}`; built-ins like `${bundle.target}`, `${resources.jobs.<key>.id}`'
+      - 'Precedence: `--var`, `BUNDLE_VAR_name`, variable-overrides.json, target, default'
+      - '`lookup` resolves a name to an ID; `type: complex` holds a mapping'
+      - Deploy-time values; per-run values use job parameters; secrets stay in a secret store
+  - title: CLI in CI
+    items:
+      - '`bundle validate` → `deploy -t` → `run -t <key>`; deploy never runs jobs'
+      - '`bundle generate job` + `deployment bind` adopt an existing job'
+      - 'Auth: service principal with OIDC federation; GitHub needs `id-token: write`'

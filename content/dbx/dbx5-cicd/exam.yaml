@@ -1,0 +1,295 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      Where do you open a pull request for a branch pushed from a Databricks Git folder?
+    hint: Where the repository lives.
+    options:
+      - text: In a pull request in the Git provider
+        correct: true
+        why: The provider hosts pull requests, review and checks.
+      - text: In the job settings of the workspace
+        correct: false
+        why: Jobs do not hold code review.
+      - text: In the notebook's revision history
+        correct: false
+        why: Revision history is not a pull request.
+      - text: In the Catalog Explorer of the workspace
+        correct: false
+        why: Catalog Explorer shows data objects, not code.
+
+  - level: 1
+    type: single
+    prompt: >-
+      Which file at the root of a repository defines a Declarative Automation Bundle?
+    hint: One YAML file.
+    options:
+      - text: databricks.yml
+        correct: true
+        why: databricks.yml holds the bundle's top-level configuration.
+      - text: bundles.json
+        correct: false
+        why: Bundles are configured in databricks.yml.
+      - text: pipeline.yml
+        correct: false
+        why: There is no such required file.
+      - text: workspace.cfg
+        correct: false
+        why: Bundles are configured in databricks.yml.
+
+  - level: 1
+    type: single
+    prompt: >-
+      Which command checks a bundle's configuration without changing the workspace?
+    hint: Check first.
+    options:
+      - text: databricks bundle validate
+        correct: true
+        why: validate checks the configuration only.
+      - text: databricks bundle deploy
+        correct: false
+        why: deploy changes the workspace.
+      - text: databricks bundle run
+        correct: false
+        why: run starts a job or pipeline.
+      - text: databricks bundle init
+        correct: false
+        why: init creates a new bundle from a template.
+
+  - level: 2
+    type: single
+    prompt: >-
+      You edited notebooks in a Git folder on `feature/x`. Which action sends them to the
+      remote repository?
+    hint: One button, two Git steps.
+    options:
+      - text: Commit & Push with a message
+        correct: true
+        why: It commits and pushes the branch.
+      - text: Pull from the remote branch
+        correct: false
+        why: Pull brings changes in.
+      - text: Switch to the main branch
+        correct: false
+        why: Switching does not push anything.
+      - text: Reset the branch to remote
+        correct: false
+        why: Reset discards local changes.
+
+  - level: 2
+    type: single
+    prompt: >-
+      What does `mode: development` do to a job's schedule when the bundle is deployed?
+    hint: Personal copies should not run alone.
+    options:
+      - text: It pauses the schedule
+        correct: true
+        why: Development mode pauses schedules and triggers.
+      - text: It deletes the schedule
+        correct: false
+        why: The schedule stays, paused.
+      - text: It runs it every hour
+        correct: false
+        why: Development mode does not change the timing.
+      - text: It keeps it unchanged
+        correct: false
+        why: Development mode pauses it.
+
+  - level: 2
+    type: single
+    prompt: >-
+      How does a resource in a bundle refer to the variable `warehouse_id`?
+    hint: The var prefix.
+    options:
+      - text: '${var.warehouse_id}'
+        correct: true
+        why: Bundle variables use ${var.name}.
+      - text: '{{var.warehouse_id}}'
+        correct: false
+        why: Double braces are job dynamic value references.
+      - text: '${env.warehouse_id}'
+        correct: false
+        why: There is no env prefix; bundle variables use var.
+      - text: '@var.warehouse_id'
+        correct: false
+        why: There is no such syntax in bundles.
+
+  - level: 3
+    type: single
+    prompt: >-
+      The prod target sets `catalog: prod`, and CI deploys with `--var="catalog=prod_v2"`.
+      Which catalog does the deploy use?
+    hint: The command line wins.
+    options:
+      - text: prod_v2, from --var
+        correct: true
+        why: --var has the highest precedence.
+      - text: prod, from the target
+        correct: false
+        why: The target value ranks below --var.
+      - text: The top-level default
+        correct: false
+        why: The default is the last resort.
+      - text: None; values conflict
+        correct: false
+        why: Precedence decides; there is no conflict error.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A Git folder user switched branches before committing, and a new notebook disappeared
+      from the folder. What explains it?
+    hint: Switching changes the files.
+    options:
+      - text: The new branch does not have that notebook
+        correct: true
+        why: Switching removes assets missing from the target branch.
+      - text: Git folders keep notebooks for a single day
+        correct: false
+        why: There is no such rule.
+      - text: The notebook was too large for Git to keep
+        correct: false
+        why: Size limits block commits; they do not remove files.
+      - text: A pull request removed it from the folder
+        correct: false
+        why: No pull happened; the switch did it.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A CI job ran `databricks bundle deploy -t test`. The new job exists but never ran.
+      What is missing?
+    hint: Deploy does not run.
+    options:
+      - text: databricks bundle run -t test with the job key
+        correct: true
+        why: run starts the job; deploy only creates it.
+      - text: A second deploy with the --force flag set
+        correct: false
+        why: Deploy never runs jobs, forced or not.
+      - text: databricks bundle validate after the deploy
+        correct: false
+        why: validate checks configuration; it runs nothing.
+      - text: Set mode production on the test target
+        correct: false
+        why: Modes do not make deploy run jobs.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A partner API key is a default value of a bundle variable in `databricks.yml`. What
+      is the right fix?
+    hint: Not in Git.
+    options:
+      - text: Move it to a Databricks secret; the bundle names the scope
+        correct: true
+        why: Git then holds only the name of the secret.
+      - text: Move it to the prod target's variables in the same file
+        correct: false
+        why: It is still committed to Git.
+      - text: Encode it in base64 before it is committed to Git
+        correct: false
+        why: Encoding is not protection.
+      - text: Keep it, as the repository is private to the team
+        correct: false
+        why: Private repos leak too, and many people can read them.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A production deploy fails because the current branch does not match the prod target's
+      `git.branch: main`. You are on a feature branch. What should you do?
+    hint: The check protects prod.
+    options:
+      - text: Merge to main, then deploy prod from main
+        correct: true
+        why: Prod is deployed from the branch it names.
+      - text: Redeploy with --force from the feature branch
+        correct: false
+        why: That bypasses a guard meant for prod.
+      - text: Set the prod target to mode development
+        correct: false
+        why: That removes checks and pauses prod schedules.
+      - text: Remove git.branch from the prod target
+        correct: false
+        why: It deletes the guard instead of following it.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A GitHub workflow with `DATABRICKS_AUTH_TYPE: github-oidc` fails to get a token. The
+      service principal and its federation policy are correct. What is likely missing?
+    hint: GitHub must issue the token.
+    options:
+      - text: permissions with id-token write
+        correct: true
+        why: Without it GitHub does not mint an OIDC token.
+      - text: A personal access token secret
+        correct: false
+        why: Federation works without one.
+      - text: A default target in the bundle
+        correct: false
+        why: Targets do not affect sign-in.
+      - text: A variables block in the YAML
+        correct: false
+        why: Variables do not affect sign-in.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Prod jobs run as an engineer who is leaving, and they were set up by hand. Which
+      change fixes both the identity and the drift between environments?
+    hint: Config in Git, a non-human identity.
+    options:
+      - text: Bundle the jobs; prod target with run_as a service principal
+        correct: true
+        why: Jobs come from Git and run as an identity that stays.
+      - text: Rebuild the jobs by hand and make a manager the owner
+        correct: false
+        why: Still manual, and still a person.
+      - text: Bundle the jobs; keep every target in development mode
+        correct: false
+        why: Development mode pauses prod schedules.
+      - text: Share the engineer's token with the rest of the team
+        correct: false
+        why: Sharing a personal token is a security risk.
+
+  - level: 5
+    type: single
+    prompt: >-
+      One job must run in dev, test and prod. Each environment writes to its own catalog,
+      and only prod emails on-call on failure. Which bundle layout is best?
+    hint: One definition, small differences.
+    options:
+      - text: One job, catalog variable per target, prod adds the alert
+        correct: true
+        why: Shared definition, with only the differences in targets.
+      - text: Three copies of the job, one written in each target block
+        correct: false
+        why: Copies drift; overrides keep one definition.
+      - text: Three bundles, each kept in a separate repository
+        correct: false
+        why: The same code would live in three places.
+      - text: One job, with the catalog typed in by hand on every run
+        correct: false
+        why: Hand-typed values invite mistakes in prod.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Engineers deploy to prod from their laptops with `databricks bundle deploy -t prod`.
+      Last week two deploys from different branches overwrote each other. What fixes it?
+    hint: One path to prod.
+    options:
+      - text: Deploy prod only from CI on merge to main, as a service principal
+        correct: true
+        why: One branch, one identity and one pipeline deploy prod.
+      - text: Ask engineers to message the team before each prod deploy
+        correct: false
+        why: A habit is not a control; it will be skipped.
+      - text: Give every engineer a separate prod target in the bundle
+        correct: false
+        why: Several prods is the problem, not the fix.
+      - text: Run every prod deploy with --force to skip the branch check
+        correct: false
+        why: It removes the one check that would have helped.

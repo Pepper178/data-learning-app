@@ -1,0 +1,237 @@
+id: dbx5-cicd/03-variables-and-overrides
+title: Variables and overrides for dev, test and prod
+minutes: 15
+source:
+  id: databricks-docs
+  sections:
+    - Substitutions and variables in bundles
+    - Bundle configuration (targets)
+steps:
+  - part: learn
+    title: Declare once, use everywhere
+    body: |
+      A **variable** holds a value that changes between environments, such as a catalog
+      name or a warehouse. Declare it, then use it as `${var.<name>}`:
+
+      ```yaml
+      variables:
+        catalog:
+          description: Catalog the job writes to
+          default: dev
+
+      resources:
+        jobs:
+          orders_daily:
+            name: orders_daily
+            parameters:
+              - name: catalog
+                default: ${var.catalog}
+      ```
+
+      Built-in **substitutions** need no declaring: `${bundle.target}`,
+      `${workspace.current_user.userName}`, `${resources.jobs.orders_daily.id}` and more.
+
+      Variables are filled in at **deploy** time. A value that changes on each run belongs in
+      a **job parameter** instead.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        How does a job definition in a bundle refer to the variable `catalog`?
+      hint: The var prefix.
+      options:
+        - text: '${var.catalog}'
+          correct: true
+          why: Bundle variables are referenced with the var prefix.
+        - text: '{{var.catalog}}'
+          correct: false
+          why: Double braces are job dynamic value references, not bundle variables.
+        - text: '${env.catalog}'
+          correct: false
+          why: There is no env prefix; bundle variables use var.
+
+  - part: learn
+    title: Override per target
+    body: |
+      A target can set its own variable values and change any resource field. Anything it
+      does not set comes from the top level.
+
+      ```yaml
+      targets:
+        test:
+          variables:
+            catalog: test
+        prod:
+          mode: production
+          variables:
+            catalog: prod
+          resources:
+            jobs:
+              orders_daily:
+                email_notifications:
+                  on_failure: [data-oncall@example.com]
+      ```
+
+      Here every target runs the same job, test and prod write to their own catalog, and
+      only prod alerts on-call when the job fails.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A bundle sets `catalog` default `dev`. The `test` target sets nothing for it. Which
+        catalog does a test deploy use?
+      hint: Targets inherit what they do not set.
+      options:
+        - text: dev, from the default
+          correct: true
+          why: With no target value, the default is used.
+        - text: test, from the target name
+          correct: false
+          why: Variables do not take the target's name automatically.
+        - text: None; the deploy fails
+          correct: false
+          why: A default exists, so the deploy has a value.
+
+  - part: learn
+    title: Which value wins, and keeping secrets out
+    body: |
+      A variable can be set in several places. The first match in this list wins:
+
+      1. `--var="catalog=sandbox"` on the command line;
+      2. an environment variable `BUNDLE_VAR_catalog`;
+      3. `.databricks/bundle/<target>/variable-overrides.json`;
+      4. the target's `variables` mapping;
+      5. the `default`.
+
+      A value that is secret, or that only CI knows, should never sit in `databricks.yml`.
+      Set it from the CI job's secret store as `BUNDLE_VAR_<name>`, or better, keep
+      credentials in Databricks secrets and pass only the secret scope and key names.
+
+      Two special forms: `type: complex` holds a whole mapping (for example a cluster
+      spec), and `lookup` turns a name into an ID at deploy time:
+
+      ```yaml
+      variables:
+        warehouse_id:
+          lookup:
+            warehouse: Shared SQL
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The prod target sets `catalog: prod`. CI runs `databricks bundle deploy -t prod`
+        with `BUNDLE_VAR_catalog=prod_eu` set. Which value is used?
+      hint: Environment beats the target mapping.
+      options:
+        - text: prod_eu, from BUNDLE_VAR_catalog
+          correct: true
+          why: Environment variables beat target values and defaults.
+        - text: prod, from the target mapping
+          correct: false
+          why: The target value ranks below BUNDLE_VAR_.
+        - text: The default declared at the top
+          correct: false
+          why: The default is the last resort.
+
+  - part: see
+    title: Watch values change per target
+    body: >-
+      Switch targets and turn on `--var`. The catalog follows the target until the command
+      line overrides it.
+    visual: bundle-targets
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A bundle needs the ID of the SQL warehouse called `Shared SQL`. The ID differs
+          in each workspace. What fits best?
+        hint: Resolve the name at deploy time.
+        options:
+          - text: A lookup variable that finds the warehouse by name
+            correct: true
+            why: lookup resolves the name to that workspace's ID.
+          - text: Hard-code the dev warehouse ID in the YAML file
+            correct: false
+            why: The ID is wrong in every other workspace.
+          - text: A job parameter that users type in on each run
+            correct: false
+            why: It is a deploy-time value, not a per-run choice.
+          - text: A complex variable that lists all the warehouses
+            correct: false
+            why: Complex variables hold maps; they do not look up IDs.
+      - level: 3
+        type: single
+        prompt: >-
+          A job must process a different date on each run. An engineer made `run_date` a
+          bundle variable. Why is that the wrong tool?
+        hint: When are bundle variables filled in?
+        options:
+          - text: Variables are set at deploy time, not per run
+            correct: true
+            why: A per-run value belongs in a job parameter.
+          - text: Bundle variables cannot hold any date values
+            correct: false
+            why: They hold strings; the issue is when they are set.
+          - text: Variables only work inside pipeline resources
+            correct: false
+            why: Variables work in any resource.
+          - text: Variables are visible only to the bundle owner
+            correct: false
+            why: Visibility is not the problem; timing is.
+      - level: 4
+        type: single
+        prompt: >-
+          A teammate put the prod API key for a partner feed in `databricks.yml` as a
+          variable default. What should replace it?
+        hint: Never in Git.
+        options:
+          - text: A Databricks secret; the bundle names only its scope
+            correct: true
+            why: The key stays in a secret store; Git holds only its name.
+          - text: The same key moved to the prod target's variables
+            correct: false
+            why: It would still be committed to Git.
+          - text: The key base64-encoded in the variable default
+            correct: false
+            why: Encoding is not encryption; it is still in Git.
+          - text: A comment asking people not to copy the key
+            correct: false
+            why: The key is still in Git for anyone to read.
+      - level: 5
+        type: single
+        prompt: >-
+          dev, test and prod must run the same job. Only prod alerts on-call and writes to
+          `prod`; each target writes to its own catalog. Which layout is cleanest?
+        hint: One definition, small per-target changes.
+        options:
+          - text: One job, a catalog variable per target, alerts set in prod
+            correct: true
+            why: Shared definition, with only the differences in each target.
+          - text: Three copies of the job, one inside each target block
+            correct: false
+            why: Copies drift apart; overrides keep one definition.
+          - text: One job reading the catalog from a job parameter typed by hand
+            correct: false
+            why: A typed value per run invites mistakes in prod.
+          - text: Three bundles in three repos, one for each environment
+            correct: false
+            why: The same code would be kept in three places.
+
+  - part: recap
+    cards:
+      - title: Variables
+        items:
+          - Declare under variables, use ${var.name}; deploy-time values
+          - Per-run values belong in job parameters
+          - 'type: complex for mappings; lookup turns a name into an ID'
+      - title: Overrides
+        items:
+          - Targets inherit everything they do not set
+          - Target variables and resource fields change only that environment
+      - title: Precedence and secrets
+        items:
+          - '--var, then BUNDLE_VAR_name, then variable-overrides.json, then target, then default'
+          - Secrets stay in a secret store; the bundle names the scope and key
