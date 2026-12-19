@@ -232,7 +232,7 @@ services:
     networks: [internal, egress]
 
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     profiles: [monitoring]
     restart: unless-stopped
     entrypoint: [/bin/sh, -c]
