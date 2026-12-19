@@ -1,0 +1,210 @@
+id: dbx6-troubleshoot/01-run-history
+title: 'Run history: trends against a baseline'
+minutes: 13
+source:
+  id: databricks-docs
+  sections:
+    - Monitoring and observability for Lakeflow Jobs
+    - Jobs system table reference
+steps:
+  - part: learn
+    title: Where run times live
+    body: |
+      A job's **Runs** tab lists past runs with their start time, duration and status. The
+      **matrix view** shows a column per run and a row per task, coloured by result: green
+      for success, red for failure, pink for skipped, yellow while waiting for a retry, grey
+      for pending, canceled or timed out. Run history in the UI is kept for **60 days**.
+
+      For longer periods and for comparing many jobs, query the **system tables**
+      `system.lakeflow.job_run_timeline` and `system.lakeflow.job_task_run_timeline`. They
+      keep a year of history and usually have new runs within an hour.
+
+      ```sql
+      SELECT run_id,
+        timestampdiff(MINUTE, min(period_start_time), max(period_end_time)) AS mins
+      FROM system.lakeflow.job_run_timeline
+      WHERE job_id = '123'
+      GROUP BY run_id
+      ORDER BY min(period_start_time);
+      ```
+
+      A run longer than an hour has several rows, one per hour slice, so take the first
+      start and last end of each run.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You need run durations of a job for the last six months. The Runs tab shows only
+        about two. Where do you look?
+      hint: The UI keeps 60 days.
+      options:
+        - text: The system.lakeflow.job_run_timeline table
+          correct: true
+          why: The system table keeps a year of run history.
+        - text: The cluster event log of the last run
+          correct: false
+          why: The event log covers compute events, not job run history.
+        - text: The notebook revision history of the job
+          correct: false
+          why: Revisions track code changes, not run times.
+
+  - part: learn
+    title: Compare with a baseline, not a guess
+    body: |
+      "It feels slow" is not a diagnosis. Take a **baseline**: the median duration of
+      recent normal runs. The median ignores the odd slow run that would pull an average up.
+      Then compare the latest run with it and look at the **shape** of the history:
+
+      - **one outlier**: one run is far above the baseline and the next is normal again.
+        Inspect that run: a slow task, a retry, bigger input that day.
+      - **a trend**: each run is a little slower than the last. Usually data growth. Plan
+        tuning or more compute before it misses a deadline.
+      - **a step change**: runs jump and stay high from one day on. Look at what changed that
+        day: a deploy, a new source, a new cluster setting.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Runs took 20 minutes for weeks. Since last Tuesday every run takes 34. What do you
+        check first?
+      hint: A jump that stays.
+      options:
+        - text: What changed last Tuesday, such as a deploy
+          correct: true
+          why: A step change points to a change on that day.
+        - text: Whether the data grows a little every day
+          correct: false
+          why: Slow growth gives a trend, not a sudden step.
+        - text: Only the single slowest run since Tuesday
+          correct: false
+          why: All runs since then are slow; one run is not the story.
+
+  - part: learn
+    title: From the job to the task
+    body: |
+      Once a run is slow, find **which task** made it slow. Open the run, compare each
+      task's duration with the same task in a normal run, and open the slow task's Spark UI
+      or query profile. A task waiting for a **retry** or for compute to start adds time
+      without doing work, and shows in yellow or grey in the matrix.
+
+      Failure rate is the other half of health: a job that succeeds only after retries is
+      already in trouble. Watch both duration and how often tasks retry or fail.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A run took 50 minutes instead of 20. Its tasks look normal except `load`, which shows
+        two attempts. What explains most of the extra time?
+      hint: Count the attempts.
+      options:
+        - text: load failed once and ran again
+          correct: true
+          why: A retry repeats the work and waits before it starts.
+        - text: The other tasks all got slower
+          correct: false
+          why: They look normal; only load stands out.
+        - text: The job ran on a schedule
+          correct: false
+          why: How a run starts does not add 30 minutes.
+
+  - part: see
+    title: Three shapes of run history
+    body: >-
+      Pick a history and compare the latest run with the median of the eleven before it. The
+      SQL reads the same numbers from the system table.
+    visual: job-run-history
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A job's average run time jumped from 20 to 27 minutes this month, but the median
+          is still 20. What does that suggest?
+        hint: Average versus median.
+        options:
+          - text: A few very slow runs, while most runs are normal
+            correct: true
+            why: Outliers pull the average up but not the median.
+          - text: Every run got about 35% slower this month
+            correct: false
+            why: Then the median would have moved too.
+          - text: The job has no history before this month
+            correct: false
+            why: There is a baseline of 20 minutes to compare with.
+          - text: The median is broken by the failed runs
+            correct: false
+            why: The median is robust to a few extreme values.
+      - level: 3
+        type: single
+        prompt: >-
+          A daily job's duration grows by about a minute every week. Nothing was deployed.
+          What is the likely cause?
+        hint: Slow and steady.
+        options:
+          - text: The input data grows over time
+            correct: true
+            why: A steady trend usually follows data growth.
+          - text: A deploy changed the job logic
+            correct: false
+            why: Nothing was deployed, and a deploy gives a step.
+          - text: One task failed and was retried
+            correct: false
+            why: A retry makes one slow run, not a trend.
+          - text: The schedule time zone is wrong
+            correct: false
+            why: The time zone changes when it runs, not how long.
+      - level: 4
+        type: single
+        prompt: >-
+          A team wants a weekly report of every job whose latest run was 50% slower than its
+          30-day median, across 200 jobs. What do you build?
+        hint: Many jobs, long history, a query.
+        options:
+          - text: A query over system.lakeflow.job_run_timeline
+            correct: true
+            why: The system table holds history for every job to compare.
+          - text: A person who opens each job's Runs tab weekly
+            correct: false
+            why: 200 jobs by hand is slow and error-prone.
+          - text: A duration warning of 30 days on every job
+            correct: false
+            why: A warning fires per run; it does not compare history.
+          - text: Retries on every task of the 200 jobs
+            correct: false
+            why: Retries do not measure or report anything.
+      - level: 5
+        type: single
+        prompt: >-
+          Run history shows a step from 20 to 34 minutes on 3 March. The matrix view shows
+          that only the `join_orders` task got slower. A deploy on 3 March changed a filter
+          in another task. What do you check next?
+        hint: The slow task, on that day.
+        options:
+          - text: Its input and plan, before and after 3 March
+            correct: true
+            why: The slow task tells you where; compare its input and plan.
+          - text: Roll back the deploy without looking further
+            correct: false
+            why: The deploy touched another task; it may not be the cause.
+          - text: Add retries to join_orders to absorb the delay
+            correct: false
+            why: Retries add time; they do not remove it.
+          - text: The schedule of the job on 3 March alone
+            correct: false
+            why: The schedule does not make one task slower.
+
+  - part: recap
+    cards:
+      - title: Where to look
+        items:
+          - Runs tab and matrix view; UI history kept 60 days
+          - system.lakeflow.job_run_timeline and job_task_run_timeline for long history
+      - title: Baseline and shape
+        items:
+          - Compare with the median of normal runs, not a feeling
+          - 'Outlier: inspect that run. Trend: data growth. Step: what changed that day'
+      - title: Down to the task
+        items:
+          - Find the slow task, then its Spark UI or query profile
+          - Watch retries and failure rate as well as duration

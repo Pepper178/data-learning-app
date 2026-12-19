@@ -1,0 +1,30 @@
+cards:
+  - title: Run history
+    items:
+      - Runs tab and matrix view (60 days); colours show success, failure, skipped, retry
+      - '`system.lakeflow.job_run_timeline` / `job_task_run_timeline` for long history'
+      - 'Baseline = median of normal runs. Outlier, trend (data growth) or step (a change)'
+  - title: Job health
+    items:
+      - 'Skipped = the job was at max concurrent runs; Timed out = hit the timeout'
+      - The first failed task is the blocker; Upstream failed tasks never ran
+      - Watch failure rate and retries, not only the last run
+  - title: Spark UI signals
+    items:
+      - 'Skew: max task time and shuffle read far above the median'
+      - 'Spill (Disk) on many tasks: partitions too big for memory'
+      - AQE splits skew in sort-merge and shuffle hash joins only
+  - title: Liquid clustering
+    items:
+      - '`CLUSTER BY (up to 4 cols)`; not with PARTITIONED BY or ZORDER'
+      - '`ALTER TABLE ... CLUSTER BY` changes keys without rewrite; OPTIMIZE applies them'
+      - '`CLUSTER BY AUTO` needs predictive optimization'
+  - title: Predictive optimization
+    items:
+      - OPTIMIZE, VACUUM, ANALYZE on UC managed tables only; on by default
+      - History in `system.storage.predictive_optimization_operations_history`
+  - title: Failures
+    items:
+      - 'Will not start: compute event log, termination reason'
+      - 'Libraries: notebook %pip > compute > runtime; `dbutils.library.restartPython()`'
+      - 'Driver OOM: collect / toPandas. Executor OOM: skew or huge partitions'

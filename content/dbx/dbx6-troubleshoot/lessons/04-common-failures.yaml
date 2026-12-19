@@ -1,0 +1,217 @@
+id: dbx6-troubleshoot/04-common-failures
+title: Start failures, library conflicts and out-of-memory errors
+minutes: 16
+source:
+  id: databricks-docs
+  sections:
+    - Manage compute (event log)
+    - Compute troubleshooting
+    - Install libraries
+    - Adaptive query execution
+steps:
+  - part: learn
+    title: A cluster that will not start
+    body: |
+      When compute never reaches Running, there are no Spark logs yet. Open the compute's
+      **Event log** tab: it lists each lifecycle event, and the JSON of a termination event
+      gives the **reason**. Common causes:
+
+      - the cloud account has no capacity or quota for that instance type;
+      - networking: the cluster cannot reach the control plane, often a firewall or route
+        (a "Node daemon ping timeout" points there);
+      - an **init script** failed, so the cluster stopped during setup;
+      - a cluster policy or permission does not allow what was asked for.
+
+      Serverless compute removes most of these, because Databricks manages the machines.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A cluster sits in Pending, then terminates. There are no Spark UI or driver logs.
+        Where do you look first?
+      hint: Lifecycle events.
+      options:
+        - text: The compute event log and its termination reason
+          correct: true
+          why: It records each start step and why the compute stopped.
+        - text: The Spark UI stages of the last job on it
+          correct: false
+          why: Spark never started, so there are no stages.
+        - text: The notebook revision history of the job
+          correct: false
+          why: Code history does not explain a start failure.
+
+  - part: learn
+    title: Library conflicts
+    body: |
+      Libraries come from several places, and the first match wins: **notebook-scoped**
+      (`%pip install`) beats **compute-scoped** libraries, which beat the versions **built
+      into the Databricks Runtime**. A notebook-scoped install changes only that notebook's
+      session and must be repeated in each new session.
+
+      ```python
+      %pip install pandas==2.2.3
+      dbutils.library.restartPython()  # reload so the new version is imported
+      ```
+
+      A conflict shows as an `ImportError`, an `AttributeError` on a function that should
+      exist, or a failed install. Common causes: a package pinned to a version that does not
+      match another package, or a library that replaces a built-in version other code
+      depends on. Pin versions that work together, and prefer compute-scoped or job
+      environment libraries over init scripts, which Databricks does not recommend for
+      installing libraries.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After `%pip install` of a new version of a library, the notebook still imports the
+        old one. What is missing?
+      hint: Python already loaded it.
+      options:
+        - text: Restart Python with dbutils.library.restartPython()
+          correct: true
+          why: The process must reload to import the new version.
+        - text: Install it again as a cluster library instead
+          correct: false
+          why: A notebook install works; Python must restart.
+        - text: Delete the old version from the runtime image
+          correct: false
+          why: You cannot and need not change the runtime image.
+
+  - part: learn
+    title: Driver or executor out of memory
+    body: |
+      Where the memory ran out tells you the cause.
+
+      **The driver** runs your notebook code and collects results. `collect()`,
+      `toPandas()` and huge broadcast tables copy data to it. Too much, and the driver runs
+      out of memory and restarts; the notebook loses its state. Fix: keep data distributed,
+      write results to a table, bring back an aggregate or a `limit()`.
+
+      **An executor** runs tasks. When one task fails with out of memory while the others
+      finish, its partition is far too big, often a **skewed key**. When tasks write **Spill
+      (Disk)** but do not fail, partitions are too big for memory and spill slows them down.
+      Fix: more, smaller partitions (`spark.sql.shuffle.partitions` set to `auto`), handle
+      the skew, or larger executors.
+
+      AQE splits skewed partitions in **joins** (sort-merge and shuffle hash), not in a
+      groupBy and never in a broadcast join.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A notebook runs `rows = df.toPandas()` on 400 million rows and the driver restarts.
+        What is the fix?
+      hint: Where did the rows go?
+      options:
+        - text: Keep the work in Spark and bring back only a summary
+          correct: true
+          why: toPandas copies all rows to the driver.
+        - text: Add more worker nodes to the cluster for the job
+          correct: false
+          why: The driver ran out, not the workers.
+        - text: Set spark.sql.shuffle.partitions to a higher value
+          correct: false
+          why: Shuffle partitions do not change what reaches the driver.
+
+  - part: see
+    title: Match the symptom to the fix
+    body: >-
+      Pick a symptom. See where to look, the likely cause, and a first fix in code.
+    visual: dbx-failure-triage
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A new cluster fails to start after an admin added an init script that installs a
+          tool from the internet. The event log shows the init script step failing. What do
+          you do?
+        hint: The script is the change.
+        options:
+          - text: Check the init script and its network
+            correct: true
+            why: The failing step is the script; it may not reach the internet.
+          - text: Raise the driver memory of the cluster
+            correct: false
+            why: Memory does not fix a script that fails at start.
+          - text: Switch the cluster to a newer runtime
+            correct: false
+            why: The script fails whatever the runtime.
+          - text: Retry the start until it succeeds once
+            correct: false
+            why: The script fails the same way each time.
+      - level: 3
+        type: single
+        prompt: >-
+          In the Spark UI, a stage's tasks have a median of 20 seconds and a max of 14
+          minutes. The max task also shows a much larger shuffle read. What is it?
+        hint: One task much bigger than the rest.
+        options:
+          - text: Data skew on the shuffle key
+            correct: true
+            why: One partition holds far more data than the others.
+          - text: A driver that ran out of memory
+            correct: false
+            why: Driver OOM restarts the driver; it is not one slow task.
+          - text: A library conflict on one worker
+            correct: false
+            why: Conflicts fail imports; they do not slow one task.
+          - text: Too few cores on every executor
+            correct: false
+            why: That slows all tasks, not one.
+      - level: 4
+        type: single
+        prompt: >-
+          A groupBy on `customer_id` has one task that runs out of memory. AQE is on with
+          default settings. Why does AQE not split the hot partition?
+        hint: Where does AQE split skew?
+        options:
+          - text: AQE splits skew in joins, not in a groupBy
+            correct: true
+            why: Salt the key or handle the hot value yourself.
+          - text: AQE splits skew only above 10 executors
+            correct: false
+            why: There is no executor count rule.
+          - text: AQE must be turned on per notebook cell
+            correct: false
+            why: AQE is on for the session by default.
+          - text: AQE works only on tables with clustering
+            correct: false
+            why: Table layout is not a condition for AQE.
+      - level: 5
+        type: single
+        prompt: >-
+          A job fails nightly with an executor out-of-memory error in a join stage. Task
+          metrics show heavy Spill (Disk) on every task, not just one. Which fix fits first?
+        hint: All tasks, not one.
+        options:
+          - text: Smaller partitions, e.g. shuffle.partitions auto
+            correct: true
+            why: Every task is too big for memory, so split the work finer.
+          - text: Salt the join key to break up one hot value
+            correct: false
+            why: Salting fixes one hot key; here every task spills.
+          - text: Collect the smaller table to the driver first
+            correct: false
+            why: That risks a driver OOM and does not shrink tasks.
+          - text: Restart Python with restartPython() first
+            correct: false
+            why: Python restarts fix library loading, not memory.
+
+  - part: recap
+    cards:
+      - title: Start failures
+        items:
+          - Compute event log; the termination event gives the reason
+          - Quota or capacity, network, init scripts, policies
+      - title: Libraries
+        items:
+          - 'Notebook %pip > compute libraries > runtime built-ins'
+          - Pin compatible versions; restartPython() after %pip
+      - title: Out of memory
+        items:
+          - 'Driver: collect(), toPandas(), big broadcasts; keep data distributed'
+          - 'Executor: one task = skew; all tasks spill = partitions too big'
+          - AQE splits skew in sort-merge and shuffle hash joins only

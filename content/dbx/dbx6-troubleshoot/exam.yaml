@@ -1,0 +1,295 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      What does a Skipped job run mean?
+    hint: It never started.
+    options:
+      - text: The job was at its max concurrent runs
+        correct: true
+        why: A new run over the limit is skipped.
+      - text: A task failed before the run started
+        correct: false
+        why: That shows as Failed.
+      - text: A person canceled it while it ran
+        correct: false
+        why: That shows as Canceled.
+      - text: The run took longer than its timeout
+        correct: false
+        why: That shows as Timed out.
+
+  - level: 1
+    type: single
+    prompt: >-
+      Which clause turns on liquid clustering for a table?
+    hint: Two words.
+    options:
+      - text: CLUSTER BY
+        correct: true
+        why: CLUSTER BY sets the clustering keys.
+      - text: PARTITIONED BY
+        correct: false
+        why: That is partitioning.
+      - text: ZORDER BY
+        correct: false
+        why: ZORDER is an older OPTIMIZE option.
+      - text: SORTED BY
+        correct: false
+        why: That is not how liquid clustering is set.
+
+  - level: 1
+    type: single
+    prompt: >-
+      Where do you look first when a classic cluster terminates while starting?
+    hint: Lifecycle events.
+    options:
+      - text: The compute event log
+        correct: true
+        why: It records start steps and the termination reason.
+      - text: The Spark UI stage page
+        correct: false
+        why: Spark never started.
+      - text: The job's run history
+        correct: false
+        why: It shows runs, not why compute failed.
+      - text: The table's history
+        correct: false
+        why: Table history tracks data changes.
+
+  - level: 2
+    type: single
+    prompt: >-
+      Which tables does predictive optimization maintain?
+    hint: Who owns the files?
+    options:
+      - text: Unity Catalog managed tables
+        correct: true
+        why: It runs only on managed tables.
+      - text: Unity Catalog external tables
+        correct: false
+        why: External tables are not covered.
+      - text: Any table in the workspace
+        correct: false
+        why: Only managed tables are covered.
+      - text: Tables with partitions only
+        correct: false
+        why: Partitioning is not the condition.
+
+  - level: 2
+    type: single
+    prompt: >-
+      In a run, `extract` failed and five later tasks show Upstream failed. Where is the
+      problem?
+    hint: The first red task.
+    options:
+      - text: In extract, the task that failed
+        correct: true
+        why: The others never started.
+      - text: In the five Upstream failed tasks
+        correct: false
+        why: They never ran.
+      - text: In the last task of the graph
+        correct: false
+        why: It is a victim, not the cause.
+      - text: In the job's schedule settings
+        correct: false
+        why: The run started; a task failed.
+
+  - level: 2
+    type: single
+    prompt: >-
+      How many liquid clustering keys can a table have?
+    hint: A small number.
+    options:
+      - text: Up to four
+        correct: true
+        why: The limit is four keys.
+      - text: Exactly one
+        correct: false
+        why: Several keys are allowed.
+      - text: Up to ten
+        correct: false
+        why: The limit is four.
+      - text: No limit
+        correct: false
+        why: The limit is four.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Runs took 20 minutes; since a deploy on Monday they take 34, every day. What pattern
+      is this, and what do you check?
+    hint: A jump that stays.
+    options:
+      - text: A step change; check what the deploy changed
+        correct: true
+        why: A lasting jump points at a change that day.
+      - text: A trend; check slow growth in the input data
+        correct: false
+        why: Growth makes a gradual climb, not a jump.
+      - text: An outlier; inspect only the slowest run
+        correct: false
+        why: Every run since Monday is slow.
+      - text: Normal noise; no need to check anything
+        correct: false
+        why: A 70% lasting jump is not noise.
+
+  - level: 3
+    type: single
+    prompt: >-
+      After `%pip install` of a newer library version, `import` still loads the old one.
+      What do you run?
+    hint: Reload Python.
+    options:
+      - text: dbutils.library.restartPython()
+        correct: true
+        why: Python must restart to import the new version.
+      - text: spark.catalog.clearCache() first
+        correct: false
+        why: That clears cached tables, not modules.
+      - text: OPTIMIZE on the notebook's table
+        correct: false
+        why: OPTIMIZE compacts tables.
+      - text: '%pip install the old version again'
+        correct: false
+        why: That brings back what you are replacing.
+
+  - level: 3
+    type: single
+    prompt: >-
+      Most tasks in a stage take 20 seconds; one takes 12 minutes and reads 15 times more
+      shuffle data. What is the bottleneck?
+    hint: One task, much more data.
+    options:
+      - text: Skew on the shuffle key
+        correct: true
+        why: One partition holds much more data.
+      - text: Not enough driver memory
+        correct: false
+        why: The driver does not run that task.
+      - text: A failed init script
+        correct: false
+        why: That stops the cluster at start.
+      - text: Too many clustering keys
+        correct: false
+        why: Clustering does not create one huge task.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A notebook runs `big_df.collect()` and the cluster's driver restarts. Workers were
+      fine. What is the fix?
+    hint: Where did the data go?
+    options:
+      - text: Write the result to a table or bring back a summary
+        correct: true
+        why: collect copies every row to the driver.
+      - text: Add more workers so the collect is spread out
+        correct: false
+        why: collect still lands on the one driver.
+      - text: Raise spark.sql.shuffle.partitions by a lot
+        correct: false
+        why: Partitions do not change what reaches the driver.
+      - text: Restart Python before running the collect
+        correct: false
+        why: The driver still receives every row.
+
+  - level: 4
+    type: single
+    prompt: >-
+      Queries now filter on `customer_id`, but the table is clustered by `order_date`. You
+      run ALTER TABLE ... CLUSTER BY (customer_id). Queries barely improve. What is next?
+    hint: ALTER does not rewrite.
+    options:
+      - text: Run OPTIMIZE so data is clustered by the new key
+        correct: true
+        why: OPTIMIZE applies the new keys to the data.
+      - text: Partition the table by customer_id as well
+        correct: false
+        why: Partitioning cannot be combined with clustering.
+      - text: Add ZORDER BY customer_id to the table too
+        correct: false
+        why: ZORDER cannot be used with liquid clustering.
+      - text: Drop and recreate the table with the new key
+        correct: false
+        why: Not needed; OPTIMIZE does it in place.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A groupBy on a skewed key keeps failing with executor out of memory. AQE is on. What
+      fixes it?
+    hint: AQE does not split this one.
+    options:
+      - text: Salt the key and aggregate in two steps
+        correct: true
+        why: Salting spreads the hot key across tasks.
+      - text: Wait for AQE to split the hot partition
+        correct: false
+        why: AQE splits skew in joins, not a groupBy.
+      - text: Turn the groupBy into a broadcast join
+        correct: false
+        why: There is no join to broadcast.
+      - text: Restart Python after each failed run
+        correct: false
+        why: Memory is the issue, not Python.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A job succeeds daily, but `call_api` needs a retry in 20 of 30 runs and the job's
+      median time grew from 12 to 19 minutes. What is the right reading?
+    hint: Success can hide a problem.
+    options:
+      - text: Retries of call_api add time and hide a flaky task
+        correct: true
+        why: Fix call_api; the retries are the extra minutes.
+      - text: The job is healthy because every run succeeds
+        correct: false
+        why: Frequent retries and longer runs say otherwise.
+      - text: The data grew, so add more compute to the job
+        correct: false
+        why: The time goes into retries of one task.
+      - text: Raise the max retries of call_api to 5 or 6
+        correct: false
+        why: More retries add time and hide the cause.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Every task in a join stage shows heavy Spill (Disk); the stage is slow but nothing
+      fails, and no task stands out. What fix comes first?
+    hint: All tasks, not one.
+    options:
+      - text: Smaller partitions, e.g. shuffle.partitions auto
+        correct: true
+        why: Each task holds too much; split the work finer.
+      - text: Salt the join key to break up one hot value
+        correct: false
+        why: No task stands out, so it is not skew.
+      - text: Collect the smaller table to the driver
+        correct: false
+        why: That risks the driver and keeps tasks big.
+      - text: Restart the whole cluster before each run
+        correct: false
+        why: A restart does not change partition size.
+
+  - level: 5
+    type: single
+    prompt: >-
+      Managed tables have many small files and query patterns change each quarter. Nobody
+      runs maintenance. What setup needs the least ongoing work?
+    hint: Let Databricks choose and maintain.
+    options:
+      - text: CLUSTER BY AUTO with predictive optimization on
+        correct: true
+        why: Keys follow queries, and upkeep runs itself.
+      - text: A nightly OPTIMIZE ZORDER job on every table
+        correct: false
+        why: Manual, and ZORDER keys need editing by hand.
+      - text: Repartition every table each quarter by hand
+        correct: false
+        why: Each change rewrites every table.
+      - text: Convert all the tables to external tables
+        correct: false
+        why: External tables lose predictive optimization.

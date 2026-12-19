@@ -1,0 +1,213 @@
+id: dbx6-troubleshoot/03-liquid-clustering
+title: Liquid clustering and predictive optimization
+minutes: 14
+source:
+  id: databricks-docs
+  sections:
+    - Use liquid clustering for tables
+    - Predictive optimization for Unity Catalog managed tables
+steps:
+  - part: learn
+    title: Why layout matters
+    body: |
+      A query that filters on a column reads less when rows with similar values sit in the
+      same files: Delta keeps min and max values per file and **skips** files that cannot
+      match. Partitioning and `ZORDER` were the old tools for this. Both have problems:
+      partitioning fixes one column forever and makes tiny files on high-cardinality
+      columns, and changing it means rewriting the table.
+
+      **Liquid clustering** replaces both:
+
+      ```sql
+      CREATE TABLE main.sales.orders (order_id BIGINT, order_date DATE, customer_id BIGINT)
+      CLUSTER BY (order_date, customer_id);
+      ```
+
+      Choose up to **four** clustering keys, usually the columns most used in filters.
+      Liquid clustering cannot be combined with `PARTITIONED BY` or `ZORDER`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Which clause enables liquid clustering on a new table?
+      hint: Two words.
+      options:
+        - text: CLUSTER BY (cols)
+          correct: true
+          why: CLUSTER BY sets the liquid clustering keys.
+        - text: PARTITIONED BY (cols)
+          correct: false
+          why: That is partitioning, which liquid clustering replaces.
+        - text: ZORDER BY (cols)
+          correct: false
+          why: ZORDER is an older OPTIMIZE option.
+
+  - part: learn
+    title: Change keys without a rewrite
+    body: |
+      Query patterns change. With liquid clustering you change the keys in place:
+
+      ```sql
+      ALTER TABLE main.sales.orders CLUSTER BY (customer_id);
+      ALTER TABLE main.sales.orders CLUSTER BY NONE;  -- turn it off
+      ```
+
+      Existing data is **not rewritten** by the `ALTER`. New clustering happens when
+      `OPTIMIZE` runs, and `OPTIMIZE` is **incremental**: it clusters what is not yet
+      clustered. `OPTIMIZE ... FULL` reclusters everything, for example after a key change.
+
+      `CLUSTER BY AUTO` lets Databricks choose and change the keys from the queries it sees.
+      It needs predictive optimization.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A 5 TB table is clustered by `order_date`, but most queries now filter on
+        `customer_id`. What do you run?
+      hint: No table rewrite needed.
+      options:
+        - text: ALTER TABLE ... CLUSTER BY (customer_id)
+          correct: true
+          why: The keys change in place; OPTIMIZE then clusters by them.
+        - text: Recreate the table PARTITIONED BY customer_id
+          correct: false
+          why: A full rewrite, and partitions on that column are tiny.
+        - text: OPTIMIZE ... ZORDER BY (customer_id) nightly
+          correct: false
+          why: ZORDER cannot be used with liquid clustering.
+
+  - part: learn
+    title: Predictive optimization does the upkeep
+    body: |
+      Tables need maintenance: `OPTIMIZE` to compact and cluster files, `VACUUM` to delete
+      files no longer referenced, `ANALYZE` to collect statistics. **Predictive
+      optimization** runs these for you on **Unity Catalog managed tables**, when Databricks
+      judges they are worth it. It does not run on external tables.
+
+      It is **enabled by default** and can be set at the account, catalog, schema or table
+      level:
+
+      ```sql
+      ALTER SCHEMA main.sales ENABLE PREDICTIVE OPTIMIZATION;
+      ALTER TABLE main.sales.scratch DISABLE PREDICTIVE OPTIMIZATION;
+      ```
+
+      What it ran, and when, is in `system.storage.predictive_optimization_operations_history`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A team runs OPTIMIZE and VACUUM by hand on an external table and asks predictive
+        optimization to take over. Will it?
+      hint: Which tables does it cover?
+      options:
+        - text: No; it runs on UC managed tables only
+          correct: true
+          why: External tables keep their manual maintenance.
+        - text: Yes, once it is enabled on that schema
+          correct: false
+          why: Enabling it does not extend it to external tables.
+        - text: Yes, but only for VACUUM, not OPTIMIZE
+          correct: false
+          why: It does not run either on external tables.
+
+  - part: see
+    title: Files read under each layout
+    body: >-
+      Pick a layout and a query filter, and count the files a query reads. Then see how each
+      layout changes its key later.
+    visual: liquid-clustering
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A table PARTITIONED BY `customer_id` has millions of tiny files and slow queries.
+          What layout do you move to?
+        hint: High cardinality and partitions do not mix.
+        options:
+          - text: Liquid clustering with CLUSTER BY (customer_id)
+            correct: true
+            why: Clustering groups rows without a folder per value.
+          - text: Partition by customer_id and order_date together
+            correct: false
+            why: Even more partitions and even smaller files.
+          - text: Keep partitions and run ZORDER on every column
+            correct: false
+            why: The tiny-file problem comes from the partitions.
+          - text: Turn off data skipping on the whole table
+            correct: false
+            why: Skipping is what makes filters fast.
+      - level: 3
+        type: single
+        prompt: >-
+          After changing clustering keys with ALTER TABLE, queries on the new key are only a
+          little faster. Nothing else ran. Why?
+        hint: ALTER does not rewrite data.
+        options:
+          - text: Old data reclusters only when OPTIMIZE runs
+            correct: true
+            why: The ALTER sets keys; OPTIMIZE applies them.
+          - text: New clustering keys take a week to activate
+            correct: false
+            why: Keys apply as soon as OPTIMIZE runs.
+          - text: Clustering only helps tables under 1 GB
+            correct: false
+            why: Clustering helps most on large tables.
+          - text: The new key must also be a partition key
+            correct: false
+            why: Clustering cannot be combined with partitions.
+      - level: 4
+        type: single
+        prompt: >-
+          A table needs clustering on five columns that analysts filter on. What do you do?
+        hint: Count the keys allowed.
+        options:
+          - text: Pick the four most-filtered columns as keys
+            correct: true
+            why: Liquid clustering allows up to four keys.
+          - text: List all five columns in CLUSTER BY
+            correct: false
+            why: More than four keys is not allowed.
+          - text: Cluster on four and partition on the fifth
+            correct: false
+            why: Clustering and partitioning cannot be combined.
+          - text: Create five copies, each clustered on one
+            correct: false
+            why: Five copies multiply storage and upkeep.
+      - level: 5
+        type: single
+        prompt: >-
+          A team's managed tables are slow and have many small files. Nobody runs OPTIMIZE.
+          Query patterns change every quarter. What setup needs the least ongoing work?
+        hint: Let Databricks choose and maintain.
+        options:
+          - text: CLUSTER BY AUTO with predictive optimization on
+            correct: true
+            why: Keys follow the queries, and upkeep runs by itself.
+          - text: A nightly job running OPTIMIZE ZORDER BY on all
+            correct: false
+            why: Manual work, and ZORDER keys need updating by hand.
+          - text: Repartition the tables every quarter by hand
+            correct: false
+            why: Each change rewrites every table.
+          - text: Convert all the tables to external tables
+            correct: false
+            why: External tables lose predictive optimization.
+
+  - part: recap
+    cards:
+      - title: Liquid clustering
+        items:
+          - CLUSTER BY (up to 4 keys); replaces partitioning and ZORDER
+          - Not combinable with PARTITIONED BY or ZORDER
+      - title: Changing keys
+        items:
+          - ALTER TABLE ... CLUSTER BY changes keys without rewriting data
+          - OPTIMIZE is incremental; OPTIMIZE FULL reclusters everything
+          - CLUSTER BY AUTO picks keys; needs predictive optimization
+      - title: Predictive optimization
+        items:
+          - Runs OPTIMIZE, VACUUM, ANALYZE on UC managed tables only
+          - On by default; set per account, catalog, schema or table
