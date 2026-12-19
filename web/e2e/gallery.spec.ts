@@ -333,6 +333,23 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('Space')
     await expect(figure.locator('.readout__value', { hasText: '20 min' })).toBeVisible()
   },
+  'git-folder-flow': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: 'open' })).toBeVisible()
+  },
+  'bundle-targets': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'dev', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'test', exact: true })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: 'test' })).toBeVisible()
+  },
+  'bundle-ci-pipeline': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Pull request', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Merge to main', exact: true })).toBeChecked()
+    await expect(figure.locator('.readout__value', { hasText: 'prod' })).toBeVisible()
+  },
 }
 
 const ids = Object.keys(flows)
