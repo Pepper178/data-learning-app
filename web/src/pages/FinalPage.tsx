@@ -85,8 +85,14 @@ function LiveFinal({ syllabus }: { syllabus: SyllabusId }) {
   return (
     <>
       <p className="page__lead">
-        {size} real-case questions drawn fresh for every attempt, from warm-up to design decisions.
-        No time limit. You see which answers were right, and why, only after you submit. Pass mark:{' '}
+        {size} real-case questions drawn fresh for every attempt, from warm-up to design decisions.{' '}
+        {blueprint.timeLimitMinutes
+          ? `An optional ${blueprint.timeLimitMinutes}-minute timer, like the real exam's; it never submits for you.`
+          : 'No time limit.'}{' '}
+        You see which answers were right, and why, only after you submit.{' '}
+        {getSyllabus(syllabus).final.name === 'Mock exam'
+          ? 'Practice pass mark, set by this app (not the exam’s):'
+          : 'Pass mark:'}{' '}
         {blueprint.passPercent}%.
       </p>
       {growing && (

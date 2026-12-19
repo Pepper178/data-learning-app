@@ -11,10 +11,16 @@ import { routes } from '../routes'
 import { seriousViolations } from '../test/axe'
 
 const live = vi.hoisted(() => ({ value: true }))
+const timeLimit = vi.hoisted(() => ({ minutes: 0 }))
 vi.mock('../final/bundle', async () => {
   const { fixtureBundle: make } = await import('../final/fixtures.test-helpers')
   return {
-    finalBundle: () => Promise.resolve(make(live.value)),
+    finalBundle: () => {
+      const b = make(live.value)
+      if (timeLimit.minutes && b.blueprint)
+        b.blueprint = { ...b.blueprint, timeLimitMinutes: timeLimit.minutes }
+      return Promise.resolve(b)
+    },
     finalSummary: (syllabus: 'de' | 'ops') => ({
       syllabus,
       live: live.value,
@@ -25,6 +31,7 @@ vi.mock('../final/bundle', async () => {
 
 afterEach(() => {
   live.value = true
+  timeLimit.minutes = 0
   vi.restoreAllMocks()
 })
 
@@ -60,6 +67,22 @@ describe('final test', () => {
     expect(screen.getByText(/Coming soon/)).toBeInTheDocument()
     expect(screen.getByText(/of 150 questions written/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Start/ })).not.toBeInTheDocument()
+  })
+
+  test('the intro says there is no time limit and gives the pass mark', async () => {
+    await renderAt('/de/final')
+    const lead = await screen.findByText(/real-case questions drawn fresh/)
+    expect(lead).toHaveTextContent('No time limit.')
+    expect(lead).toHaveTextContent('Pass mark: 60%.')
+  })
+
+  test('a mock exam names its optional timer and its practice pass mark', async () => {
+    timeLimit.minutes = 90
+    await renderAt('/dbx/final')
+    const lead = await screen.findByText(/real-case questions drawn fresh/)
+    expect(lead).toHaveTextContent('An optional 90-minute timer')
+    expect(lead).not.toHaveTextContent('No time limit')
+    expect(lead).toHaveTextContent('Practice pass mark, set by this app')
   })
 
   test('the syllabus page links to the final test', async () => {
