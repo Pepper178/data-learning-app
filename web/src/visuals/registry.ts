@@ -540,9 +540,24 @@ export const registry = {
       'An hourly extract task returns a path, a row count, a list of 300 ids or 4 million rows. A path or count is a few bytes per run; the ids a few kB; the rows about 200 MB per run and 4.8 GB a day in the metadata database, close to the size that Postgres refuses.',
   },
   'airflow-sensor-slots': {
-    title: 'Worker slots held by waiting sensors',
+    title: 'Who holds a slot while a sensor waits',
     description:
-      'Twenty sensors wait from midnight to 06:00 on workers with 24 slots. In poke mode they hold 20 slots all night. In reschedule mode they free the slot between checks every 5 minutes, holding about one slot but starting 1,440 task runs. Deferrable tasks hold no slot while the triggerer waits.',
+      'Three sensors and 12 jobs share 4 worker slots for one night, hour by hour; the files come at 02:00, 04:00 and 06:00. In poke mode the sensors sleep in three slots, so only one job runs in the first hour and the jobs end at 06:00. In reschedule mode each sensor gives its slot back after every check, and in deferrable mode the triggerer watches the waits, so four jobs run at once and end at 03:00. A table shows who held each slot in each hour. If a file never comes, its sensor waits until the timeout and fails. If the triggerer is stopped, the files arrive but the tasks stay deferred until a triggerer runs again or they time out.',
+  },
+  'airflow-poke-slot': {
+    title: 'Asleep in a worker slot',
+    description:
+      'A sensor in poke mode uses one of two worker slots. Every 60 seconds it checks for the file and then sleeps again in the same slot. When the file lands, the next check finds it, and only then is the slot free.',
+  },
+  'airflow-slot-release': {
+    title: 'Giving the slot back while waiting',
+    description:
+      'In reschedule mode the sensor leaves the worker as up_for_reschedule, the database keeps the time of the next check, and every check starts the task again. In deferrable mode the wait moves to the triggerer, the row says deferred, and the task starts again only once, after the file landed.',
+  },
+  'airflow-asset-events': {
+    title: 'Asset events start a run',
+    description:
+      'conversion_report is scheduled on clicks and refunds. Each successful producing task records an event that waits. A failed task records none. When both assets have at least one event, one run starts and uses all waiting events.',
   },
   'airflow-pool-slots': {
     title: 'Which limit holds tasks in scheduled',
