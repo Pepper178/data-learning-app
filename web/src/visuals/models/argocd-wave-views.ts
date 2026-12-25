@@ -141,10 +141,11 @@ export const HOOKS: Machine<HookState, HookEvent> = {
         state: { pre: s.pre + 1, post: s.post + 1, phases: ['ran', 'ran', 'ran'] },
         note: 'A full sync: the PreSync Job succeeds, the resources are applied and become healthy, then the PostSync Job runs. The next commit does all of this again, even if it changes one label.',
       }
+    if (type === 'heal' && s.phases[0] === 'failed') return null
     if (type === 'fail')
       return {
         state: { ...s, pre: s.pre + 1, phases: ['failed', 'not started', 'not started'] },
-        note: 'The PreSync Job fails, so the sync stops there. The Deployment is not touched, and the old version keeps serving.',
+        note: 'The PreSync Job fails, so the sync stops there. The Deployment is not touched, and the old version keeps serving. Argo CD tries this commit a few more times. Self-heal does not start after a failed sync.',
       }
     return {
       state: { ...s, phases: ['skipped', 'ran', 'skipped'] },
@@ -157,11 +158,16 @@ export const HOOKS: Machine<HookState, HookEvent> = {
 
 const RETRY = { limit: 10, duration: 30, factor: 2, max: 300 }
 
-/** Seconds after the start of the first try and of each retry; a try itself takes no time here. */
+/**
+ * Seconds after the start of the first try and of each retry; a try itself takes no time here.
+ * The wait is duration * factor^retryCount (NextRetryAt in pkg/apis/application/v1alpha1/types.go),
+ * and processRequestedAppOperation() raises retryCount before it waits, so the first wait is
+ * already duration * factor. The defaults (5 s, factor 2, 5 retries) add up to 310 s.
+ */
 export const TRIES: readonly number[] = Array.from({ length: RETRY.limit }).reduce<number[]>(
   (times, _, i) => [
     ...times,
-    (times.at(-1) ?? 0) + Math.min(RETRY.max, RETRY.duration * RETRY.factor ** i),
+    (times.at(-1) ?? 0) + Math.min(RETRY.max, RETRY.duration * RETRY.factor ** (i + 1)),
   ],
   [0],
 )

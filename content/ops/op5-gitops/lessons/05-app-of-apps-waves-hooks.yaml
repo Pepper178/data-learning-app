@@ -140,8 +140,8 @@ steps:
           argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
       ```
 
-      Hooks run on every **full** sync: for each new commit to the app, even an unrelated one,
-      and for a sync by hand. Self-heal applies only what differs and runs no hooks. A migration
+      Hooks run on every **full** sync: for each new commit that changes the app, even one label,
+      and for a sync of the whole app by hand. Self-heal applies only what differs and runs no hooks. A migration
       hook must be safe to run twice. The default delete policy is `BeforeHookCreation`.
     diagram: argocd-hook-phases
     check:
@@ -194,7 +194,7 @@ steps:
           why: Add a normal resource whose content changes with the bucket list.
         - text: PostSync hooks only run on the first sync of an Application
           correct: false
-          why: Hooks run on every sync; this app never syncs.
+          why: Hooks run on every full sync; this app never syncs.
         - text: A Job's spec is immutable, so Argo CD skips the change
           correct: false
           why: Hooks are created fresh each sync; immutability is not the issue.
@@ -220,7 +220,7 @@ steps:
         options:
           - text: As a PostSync hook in the Keycloak app, safe to run again
             correct: true
-            why: PostSync runs after the sync's resources are healthy, on every sync.
+            why: PostSync runs after the sync's resources are healthy, on every full sync.
           - text: As a PreSync hook in the Keycloak app, so it runs first
             correct: false
             why: PreSync runs before Keycloak exists, which is the failing order.
@@ -275,8 +275,8 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          A PreSync migration fails on a typo. You fix it and merge, but the sync still shows the
-          old failure for some minutes, then runs the new Job. The app has no webhook. Why the
+          A PreSync migration fails on a typo, and the retries are used up. You fix it and merge,
+          but the sync still shows the old failure for some minutes, then runs the new Job. The app has no webhook. Why the
           delay?
         hint: When does Argo CD see the fix?
         options:

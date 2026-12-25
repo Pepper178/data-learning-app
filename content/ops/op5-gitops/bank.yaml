@@ -301,13 +301,13 @@ questions:
     type: single
     prompt: >-
       A sync of `payments-api` failed at 09:10 on a validating webhook that was down. The webhook
-      came back at 09:15. At 11:00 the app is still `OutOfSync` on the same commit. No `retry`
+      came back at 09:30. At 11:00 the app is still `OutOfSync` on the same commit. No `retry`
       is set. What happened?
     hint: How long does auto-sync keep trying one commit?
     options:
       - text: Auto-sync gave up on that commit after its default retries
         correct: true
-        why: It retries for about 2.5 minutes; sync by hand, push a commit, or set retry.
+        why: It retries for about 5 minutes; sync by hand, push a commit, or set retry.
       - text: Argo CD disabled auto-sync for the app after the failure
         correct: false
         why: The policy is unchanged; a new commit would sync at once.
