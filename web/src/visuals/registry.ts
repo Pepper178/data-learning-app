@@ -325,9 +325,29 @@ export const registry = {
       'One old data file with columns 1, 2 and 3. After amount is renamed to total, reading by id still finds its value and reading by name finds nothing. After segment is dropped and added again it has id 4: by id it is null, and by name the dropped values would wrongly come back.',
   },
   'lakehouse-maintenance': {
-    title: 'A streaming table with and without maintenance',
+    title: 'Which files each maintenance job touches',
     description:
-      'A clickstream table that commits a 2 MB file every minute, run for up to 26 weeks. Without maintenance, data files and snapshots grow into the hundreds of thousands and planning slows. Daily compaction cuts the files, daily expiry caps snapshots and frees replaced files, and orphan cleanup removes leftovers of failed writes.',
+      'A streaming clickstream table day by day: its snapshots, the manifests of the current snapshot, and every data file sorted by who lists it: the current snapshot, only older snapshots, or none. Each day adds three small files, manifests and snapshots. Compaction writes one bigger file per day, so queries open fewer files, but storage grows, because older snapshots still list the small ones. Expiry frees them only once those snapshots are older than the time kept. Orphan cleanup deletes the leftover of a failed write, which expiry never sees. Rewriting manifests makes planning cheaper and touches no data file. Expiring all but the latest snapshot while a long query runs on an older one deletes its files, and the query fails.',
+  },
+  'lakehouse-layers': {
+    title: 'One query through four layers',
+    description:
+      'A query goes from the engine to the REST catalog, which names a metadata file, to the Iceberg metadata, which names 40 data files, to MinIO, which holds them. Swapping Trino for DuckDB changes only the top layer: the catalog, the metadata and the files stay where they are.',
+  },
+  'lakehouse-medallion-rebuild': {
+    title: 'Repair silver from bronze',
+    description:
+      'Bronze holds three raw events, and order 1 changed from 20 to 35. A bug in the silver job keeps the first event of each order, so gold shows a revenue of 70 instead of 85. Fixing the code changes no table. Rebuilding silver from bronze corrects the order, and rebuilding gold corrects the revenue.',
+  },
+  'lakehouse-table-health': {
+    title: 'From a number to a job',
+    description:
+      'Four checks with their SQL and example output. A tiny average file size asks for rewrite_data_files, a long list of old snapshots for expire_snapshots, thousands of tiny manifests for rewrite_manifests, and a dry run that lists unreferenced files for remove_orphan_files.',
+  },
+  'lakehouse-commit-budget': {
+    title: 'How much one commit should hold',
+    description:
+      'A shop takes 300 orders a second and a commit takes about 2 seconds. With one order per commit, 600 seconds of commit work arrive every second, which can never keep up. With one minute of orders per commit, 18,000 rows go into one commit and there are 1,440 commits a day.',
   },
   'k8s-reconcile': {
     title: 'Who notices, who writes, who acts',
