@@ -175,9 +175,9 @@ export const registry = {
       'Three DAGs each have 12 ready tasks that use the postgres_orders pool. Sliders set the pool size, max_active_tasks and parallelism. The readouts show how many tasks run, how many wait in scheduled, and which limit holds them.',
   },
   'iceberg-commit': {
-    title: 'One Iceberg commit, step by step',
+    title: 'An Iceberg commit, a race and a crash',
     description:
-      'An append to orders. The writer writes 40 data files, a manifest with their partitions and statistics, a manifest list for snapshot 4 and a new metadata file, none of them visible. Then the catalog swaps its pointer from v3 to v4.metadata.json, and readers see 2,440 files instead of 2,400, all at once.',
+      'Writers, a query, the catalog with its one pointer, and object storage with metadata.json files, manifest lists, manifests and data files. A writer writes 40 data files, a manifest, a manifest list and a new metadata.json; no query reads any of them until the catalog swaps its pointer in one atomic update. A query that is already running keeps the snapshot it started with. When two writers race, the second swap is refused because the pointer has moved: that writer keeps its data files and manifest, writes a new manifest list and metadata.json on the new version, and swaps again, so both appends are in the table. You can kill a writer at any step before its swap: queries notice nothing, and its files stay in storage as orphans.',
   },
   'iceberg-pruning': {
     title: 'How partitions and sort order skip files',

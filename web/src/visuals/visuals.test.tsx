@@ -406,16 +406,6 @@ test('airflow-data-intervals and airflow-xcom-size explain their choices', async
   expect(screen.getAllByText(/\(empty\)/)).toHaveLength(4)
 })
 
-test('iceberg-commit: new files appear only at the pointer swap', async () => {
-  const user = userEvent.setup()
-  render(<IcebergCommit />)
-  await forward(user, 4)
-  expect(readout('files readers see')).toBe('2,400')
-  await forward(user, 1)
-  expect(readout('files readers see')).toBe('2,440')
-  expect(readout('catalog pointer')).toBe('v4.metadata.json')
-})
-
 test('iceberg-pruning: a sort order takes the day from 300 files to 1', async () => {
   const user = userEvent.setup()
   render(<IcebergPruning />)

@@ -143,8 +143,9 @@ steps:
   - part: see
     title: Follow one commit through the tree
     body: >-
-      Step through an append to `orders`: new data files, a manifest, a manifest list, a new
-      metadata file, and the pointer swap that makes it all visible at once.
+      Step through an append to `orders` and watch what a running query reads when the pointer
+      moves. Then race two writers: the second swap is refused, and that writer retries on the
+      new version. Kill a writer before its swap and see what stays behind.
     visual: iceberg-commit
 
   - part: check
