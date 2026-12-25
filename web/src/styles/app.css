@@ -2913,3 +2913,8 @@ ol.box__chips {
 .viz > .viz__note + .bars {
   margin-top: var(--s3);
 }
+
+/* A chooser that follows a note inside a simulation. */
+.viz__note + .choice {
+  margin-top: var(--s3);
+}
