@@ -13,9 +13,9 @@ steps:
       A job run moves through **Queued** or **Pending**, then **Running**, and ends in one
       result:
 
-      - **Succeeded**, or **Succeeded with failures** when the run succeeded although some
-        tasks in it failed;
-      - **Failed**: a task failed;
+      - **Succeeded**, or **Succeeded with failures** when some tasks failed but
+        every **leaf task** (one with nothing after it) succeeded;
+      - **Failed**: a leaf task failed, or could not run because of a failure before it;
       - **Timed out**: the run hit its timeout;
       - **Canceled**: someone or something stopped it;
       - **Skipped**: the run never started because the job was already at its **max
@@ -28,8 +28,8 @@ steps:
       level: 1
       type: single
       prompt: >-
-        A scheduled job shows several runs as Skipped. Max concurrent runs is 1. What does
-        Skipped mean here?
+        A scheduled job shows several runs as Skipped. Max concurrent runs is 1 and
+        queueing is off. What does Skipped mean here?
       hint: Nothing ran.
       options:
         - text: A run was still active when the next one was due
@@ -137,8 +137,8 @@ steps:
       - level: 3
         type: single
         prompt: >-
-          A run ended Timed out. The `transform` task ran for exactly 2 hours, the job's
-          timeout. What do you check?
+          A run ended Timed out after 2 hours, the job's timeout. Its first task, `transform`,
+          was still running. What do you check?
         hint: Why did it take that long?
         options:
           - text: Why transform ran slow against its usual time
@@ -182,7 +182,7 @@ steps:
         options:
           - text: validate failed; fix it, then repair the run
             correct: true
-            why: Repair reruns validate and publish only.
+            why: Repair reruns validate and the tasks after it, and keeps ingest.
           - text: publish failed; rerun publish on its own now
             correct: false
             why: publish never ran; validate is the cause.
