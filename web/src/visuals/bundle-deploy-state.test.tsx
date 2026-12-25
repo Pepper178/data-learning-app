@@ -32,6 +32,19 @@ describe('bundle-deploy-state model', () => {
   })
 })
 
+describe('bundle-deploy-state: notes stay true', () => {
+  const last = (...events: BundleEvent[]) => run(MACHINE, events).at(-1)?.note ?? ''
+  test('edits before the first deploy do not speak of deployed jobs', () => {
+    expect(last({ type: 'rename' })).not.toMatch(/state only knows/)
+    expect(last({ type: 'report' }, { type: 'report' })).not.toMatch(/still in the workspace/)
+    expect(last({ type: 'deploy' }, { type: 'rename' })).toMatch(/state only knows orders_daily/)
+  })
+  test('a deploy that only deletes lists no new IDs', () => {
+    const e: BundleEvent[] = [{ type: 'report' }, { type: 'deploy' }, { type: 'report' }]
+    expect(last(...e, { type: 'deploy' })).toMatch(/The state now matches the YAML/)
+  })
+})
+
 describe('bundle-deploy-state visuals', () => {
   test('deploy, add, remove', async () => {
     const user = userEvent.setup()

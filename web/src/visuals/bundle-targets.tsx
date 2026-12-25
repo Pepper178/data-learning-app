@@ -12,6 +12,7 @@ import { VisualFrame } from './kit/VisualFrame'
 import {
   code,
   held,
+  isSet,
   MACHINE,
   merged,
   PLACES,
@@ -78,11 +79,20 @@ export default function BundleTargets() {
           </div>
           <SimActions
             sim={sim}
-            label="Set or remove"
+            label="Values"
             actions={[
-              { label: '--var', event: { type: 'set', place: 'cli' } },
-              { label: 'BUNDLE_VAR_catalog', event: { type: 'set', place: 'env' } },
-              { label: 'Overrides file', event: { type: 'set', place: 'file' } },
+              {
+                label: s.set.cli ? 'Remove --var' : 'Set --var',
+                event: { type: 'set', place: 'cli' },
+              },
+              {
+                label: s.set.env ? 'Remove BUNDLE_VAR_catalog' : 'Set BUNDLE_VAR_catalog',
+                event: { type: 'set', place: 'env' },
+              },
+              {
+                label: `${isSet(s, 'file') ? 'Remove' : 'Add'} overrides file`,
+                event: { type: 'set', place: 'file' },
+              },
             ]}
           />
           <SimColumns

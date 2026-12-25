@@ -20,7 +20,9 @@ export type Setting = 'cli' | 'env' | 'file'
 
 export interface VarState {
   target: Target
-  set: Record<Setting, boolean>
+  set: Record<'cli' | 'env', boolean>
+  /** Targets with an overrides file: its path is .databricks/bundle/<target>/. */
+  files: readonly Target[]
   /** Places looked at so far. */
   looked: number
   value: string | null
@@ -29,11 +31,14 @@ export interface VarState {
 export type VarEvent =
   { type: 'target'; target: Target } | { type: 'set'; place: Setting } | { type: 'look' }
 
+export const isSet = (s: VarState, place: Setting) =>
+  place === 'file' ? s.files.includes(s.target) : s.set[place]
+
 /** The value a place holds for this target, or null if it says nothing. */
 export function held(s: VarState, place: Place): string | null {
   if (place === 'default') return 'dev'
   if (place === 'target') return s.target === 'dev' ? null : s.target
-  return s.set[place] ? (PLACES.find((p) => p.id === place)?.value ?? null) : null
+  return isSet(s, place) ? (PLACES.find((p) => p.id === place)?.value ?? null) : null
 }
 
 export const winner = (s: VarState): Place =>
@@ -49,11 +54,13 @@ function step(s: VarState, e: VarEvent): Outcome<VarState> | null {
       ? null
       : again({ target: e.target }, `The deploy now uses -t ${e.target}.`)
   if (e.type === 'set') {
-    const on = !s.set[e.place]
+    const on = !isSet(s, e.place)
     const name = PLACES.find((p) => p.id === e.place)?.name ?? ''
     return again(
-      { set: { ...s.set, [e.place]: on } },
-      `${name}: ${on ? 'now set' : 'removed'}. The next deploy looks again from the top.`,
+      e.place === 'file'
+        ? { files: on ? [...s.files, s.target] : s.files.filter((t) => t !== s.target) }
+        : { set: { ...s.set, [e.place]: on } },
+      `${name}${e.place === 'file' ? ` for ${s.target}` : ''}: ${on ? 'now set' : 'removed'}. The next deploy looks again from the top.`,
     )
   }
   if (s.value !== null) return null
@@ -72,7 +79,8 @@ function step(s: VarState, e: VarEvent): Outcome<VarState> | null {
 const RAW: Machine<VarState, VarEvent> = {
   initial: {
     target: 'prod',
-    set: { cli: false, env: true, file: false },
+    set: { cli: false, env: true },
+    files: [],
     looked: 0,
     value: null,
   },
@@ -109,7 +117,8 @@ export function merged(s: VarState): { field: string; value: string; from: strin
 
 export function code(s: VarState): string[] {
   return [
-    `databricks bundle deploy -t ${s.target}`,
+    ...(s.set.env ? ['export BUNDLE_VAR_catalog=ci_tmp'] : []),
+    `databricks bundle deploy -t ${s.target}${s.set.cli ? ' \\' : ''}`,
     ...(s.set.cli ? ['  --var="catalog=sandbox"'] : []),
   ]
 }

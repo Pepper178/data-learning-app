@@ -1120,7 +1120,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'open' })).toBeVisible()
   },
   'bundle-targets': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('button', { name: '--var', exact: true }))
+    await focusByTab(page, figure.getByRole('button', { name: 'Set --var', exact: true }))
     await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('radio', { name: 'sandbox', exact: true }))
     await page.keyboard.press('Space')
@@ -1133,7 +1133,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     ).toContainText('wins')
   },
   'bundle-ci-pipeline': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('button', { name: 'Run from a fork' }))
+    await focusByTab(page, figure.getByRole('button', { name: 'Run in a fork' }))
     await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('button', { name: 'Skip', exact: true }))
     await page.keyboard.press('Enter')

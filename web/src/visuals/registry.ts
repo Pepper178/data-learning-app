@@ -1935,7 +1935,7 @@ export const registry = {
   'bundle-targets': {
     title: 'Which value a variable gets',
     description:
-      "A deploy searches five places for the variable catalog, from the top: --var, the environment variable BUNDLE_VAR_catalog, the overrides file, the target's variables and the default. The first place with a value wins. Choose the target and set or remove values. The deployed job shows the value, and only prod adds an email on failure to the shared definition.",
+      "A deploy searches five places for the variable catalog, from the top: --var, the environment variable BUNDLE_VAR_catalog, the overrides file of this target, the target's variables and the default. The first place with a value wins. Choose the target and set or remove values. The deployed job shows the value, and only prod adds an email on failure to the shared definition.",
   },
   'bundle-substitutions': {
     title: 'A built-in substitution',

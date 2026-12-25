@@ -98,7 +98,7 @@ export default function BundleCiPipeline() {
                       event: { type: 'permission' as const },
                     },
                     {
-                      label: s.trusted ? 'Run from a fork' : 'Run from our repo',
+                      label: s.trusted ? 'Run in a fork' : 'Run in our repo',
                       event: { type: 'fork' as const },
                     },
                   ]
@@ -230,6 +230,10 @@ export function FederationPolicy() {
               </Token>
             </Place>
           </Scene>
+          <Say>
+            The two must match exactly. Newer GitHub repositories also carry numeric IDs in this
+            text.
+          </Say>
         </>
       )}
     </VisualFrame>
