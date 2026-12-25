@@ -45,7 +45,9 @@ steps:
       - A **ReplicaSet** keeps N identical pods running.
       - A **Deployment** manages ReplicaSets, so you can roll out a new version and roll back.
 
-      You almost never create bare pods. A bare pod on a node that fails is simply gone.
+      You almost never create bare pods. When a node goes silent, Kubernetes marks it `Unknown`
+      after about 50 seconds and evicts its pods about 5 minutes later (defaults). A controller
+      then creates replacements; a bare pod is simply gone.
     check:
       level: 2
       type: single
@@ -134,9 +136,9 @@ steps:
   - part: see
     title: Watch the reconcile loop
     body: >-
-      A Deployment wants 3 replicas. Delete a pod, lose a node, or change the replica count, and
-      step through how the controller, scheduler and kubelet bring the cluster back to the
-      declared state.
+      Apply a Deployment with 3 replicas and follow each write through the API server. Then delete
+      a pod, change the replica count or lose a node, and see who notices, what gets written and
+      who acts next.
     visual: k8s-reconcile
 
   - part: check

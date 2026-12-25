@@ -205,9 +205,9 @@ export const registry = {
       'A clickstream table that commits a 2 MB file every minute, run for up to 26 weeks. Without maintenance, data files and snapshots grow into the hundreds of thousands and planning slows. Daily compaction cuts the files, daily expiry caps snapshots and frees replaced files, and orphan cleanup removes leftovers of failed writes.',
   },
   'k8s-reconcile': {
-    title: 'The reconcile loop brings pods back',
+    title: 'Who notices, who writes, who acts',
     description:
-      'A Deployment wants 3 replicas of orders-api on three nodes. After a pod is deleted, a node is lost or replicas are raised to 5, the controller creates pods to close the gap, the scheduler places them, and the kubelet starts them until running matches desired.',
+      'A simulation of the reconcile loop. A Deployment is stored in etcd through the API server; the Deployment controller writes a ReplicaSet, the ReplicaSet controller creates pod objects, the scheduler binds them to nodes, and the kubelets start containers and report back. You can change the replicas, delete a pod or cut off node-2. A deleted pod is replaced at once. A lost node is marked Unknown after about 50 seconds, and its pod is replaced only after another 5 minutes, while the old container may still run.',
   },
   'k8s-requests-limits': {
     title: 'Requests, limits and who gets killed',
