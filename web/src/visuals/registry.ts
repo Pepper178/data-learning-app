@@ -517,7 +517,7 @@ export const registry = {
   'airflow-backfill-behavior': {
     title: 'Which dates a backfill runs again',
     description:
-      'Five dates of inventory_daily: two succeeded, one failed, one has no run and one is still running. With none, only the date without a run gets one. With failed, the failed date does too. With completed, the successful dates do as well. The running one is left alone.',
+      'Five dates of inventory_daily: two succeeded, one failed, one has no run and one is still running. With none, only the date without a run gets one. With failed, the failed run is also cleared and runs again. With completed, the successful runs are too. The running one is left alone.',
   },
   'airflow-schedule-guess': {
     title: 'A clock guesses, an asset knows',
@@ -527,7 +527,7 @@ export const registry = {
   'airflow-idempotent-rerun': {
     title: 'A crash in the middle of a load, and its retry',
     description:
-      'load_payments writes 1,200 payments of one day in three batches of 400 rows, and the worker is killed after two batches. When every batch is committed on its own, 800 rows stay in the table; the retry starts from the beginning and adds all 1,200, so the day ends with 2,000 rows and the task is green. With a delete before the inserts, the retry first removes the 800 rows and the day ends right, but readers see too few rows for a while. With delete and inserts in one transaction, the crash rolls everything back, and readers see either the old day or the new one. You can kill the worker at any statement and clear the task to run it again.',
+      'load_payments writes 1,200 payments of one day in three batches of 400 rows, and the worker is killed after two batches. When every batch is committed on its own, 800 rows stay in the table; the retry starts from the beginning and adds all 1,200, so the day ends with 2,000 rows and the task is green. With a delete before the inserts, the retry first removes the 800 rows and the day ends right, but readers see too few rows for a while. With delete and inserts in one transaction, the crash rolls everything back, and readers see either the old day or the new one. You can kill the worker at any statement and clear the task to run it again; clearing keeps counting the tries and leaves the table as it is.',
   },
   'airflow-run-twice': {
     title: 'Run it, then run it again',
@@ -617,7 +617,7 @@ export const registry = {
   'airflow-pool-slots': {
     title: 'Which limit is full now',
     description:
-      'Four runs with 17 tasks compete for slots, ten minutes at a time: two runs of orders_load, one of clicks_load and one of finance_close. All but clicks_load use the pool postgres_orders. The scheduler goes through the waiting tasks by priority and starts a task only if parallelism, the pool, max_active_tasks and max_active_runs all have room. For every run you see how many tasks wait and which limits hold them, and a table shows the running tasks over time. With 3 pool slots, finance_close waits behind orders_load, although worker slots are free. A priority_weight of 10 puts it first. A task that hangs keeps its worker slot and its pool slot until its timeout ends it.',
+      'Four runs with 17 tasks compete for slots, ten minutes at a time: two runs of orders_load, one of clicks_load and one of finance_close. All but clicks_load use the pool postgres_orders. The scheduler goes through the waiting tasks by priority and starts a task only if parallelism, the pool, max_active_tasks and max_active_runs all have room. For every run you see how many tasks wait and which limits hold them, and a table shows the running tasks over time. With 3 pool slots, finance_close waits behind orders_load, although worker slots are free. A priority_weight of 10 puts it first. With max_active_runs at 1, the second run of orders_load is not created before the first one ends. A task that hangs keeps its worker slot and its pool slot until its timeout ends it.',
   },
   'airflow-executor-place': {
     title: 'Where one task runs',
