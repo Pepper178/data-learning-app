@@ -137,8 +137,8 @@ questions:
   - level: 3
     type: single
     prompt: >-
-      A Git folder user switched branches before committing, and a new notebook disappeared
-      from the folder. What explains it?
+      A Git folder user committed a new notebook on a feature branch, then switched to
+      `main`. The notebook disappeared from the folder. What explains it?
     hint: Switching changes the files.
     options:
       - text: The new branch does not have that notebook

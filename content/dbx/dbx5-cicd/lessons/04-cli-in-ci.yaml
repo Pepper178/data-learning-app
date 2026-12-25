@@ -85,6 +85,8 @@ steps:
       # GitHub Actions job
       permissions:
         id-token: write
+        contents: read
+      environment: prod
       env:
         DATABRICKS_AUTH_TYPE: github-oidc
         DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
@@ -97,7 +99,7 @@ steps:
       ```
 
       The service principal gets a **federation policy** that trusts only this repository
-      and environment. A personal access token works, but it is a long-lived secret with one
+      and environment, which GitHub writes into the token. A personal access token works, but it is a long-lived secret with one
       person's access, and it stops working when that person leaves.
     diagram: ci-federation-policy
     check:
