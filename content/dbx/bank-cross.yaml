@@ -43,7 +43,7 @@ questions:
       fits governance best?
     hint: Identity and grants.
     options:
-      - text: The job runs as a service principal with MODIFY there
+      - text: The job runs as a service principal with SELECT, MODIFY
         correct: true
         why: A machine identity with only the grants it needs.
       - text: The job runs as its author, who has ALL PRIVILEGES

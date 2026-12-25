@@ -62,7 +62,7 @@ steps:
         email SET MASK email_m;
       ```
 
-      The mask must return the column's type. Rows stay; only the value changes.
+      The mask must return the column's type, or one that can be cast to it. Rows stay; only the value changes.
     diagram: filters-card-mask
     check:
       level: 2
