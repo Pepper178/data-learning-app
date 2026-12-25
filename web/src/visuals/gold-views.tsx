@@ -69,8 +69,8 @@ export function MvRefresh() {
             sim={sim}
             label="Then"
             actions={[
-              { label: 'A sale arrives', event: { type: 'order' } },
-              { label: 'REFRESH', event: { type: 'refresh' } },
+              { label: 'A sale arrives', event: { type: 'order' } as const },
+              { label: 'REFRESH', event: { type: 'refresh' } as const },
             ]}
           />
         </>
@@ -108,9 +108,9 @@ export function StreamAppend() {
             sim={sim}
             label="Then"
             actions={[
-              { label: 'A file lands', event: { type: 'file' } },
-              { label: 'REFRESH', event: { type: 'refresh', full: false } },
-              { label: 'REFRESH FULL', event: { type: 'refresh', full: true } },
+              { label: 'A file lands', event: { type: 'file' } as const },
+              { label: 'REFRESH', event: { type: 'refresh', full: false } as const },
+              { label: 'REFRESH FULL', event: { type: 'refresh', full: true } as const },
             ]}
           />
         </>
