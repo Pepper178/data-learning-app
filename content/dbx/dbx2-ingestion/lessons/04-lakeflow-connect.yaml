@@ -24,6 +24,7 @@ steps:
       Managed connectors cover **databases** (MySQL, PostgreSQL, SQL Server, Oracle),
       **SaaS apps** (Salesforce, Workday, HubSpot, Jira and more), **file sources** such as
       SharePoint and Google Drive, and **message buses** such as Kafka.
+    diagram: connector-who-does
     check:
       level: 1
       type: single
@@ -57,6 +58,7 @@ steps:
         the pipeline applies them; data there is purged after 30 days.
 
       For SQL Server, the source must have **change tracking** or **CDC** turned on.
+    diagram: connector-cdc-path
     check:
       level: 2
       type: single
@@ -85,6 +87,7 @@ steps:
 
       Pick history tracking when someone needs past values. It costs more storage, and every
       query has to filter to the current row.
+    diagram: connector-scd-history
     check:
       level: 2
       type: single
@@ -116,6 +119,7 @@ steps:
 
       If a source supports both, Databricks recommends Lakeflow Connect when volume is high
       or latency matters. Federation fits when you want to query in place without a copy.
+    diagram: federation-pushdown
     check:
       level: 2
       type: single
