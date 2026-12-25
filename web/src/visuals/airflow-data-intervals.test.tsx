@@ -88,6 +88,12 @@ describe('model', () => {
     ])
   })
 
+  test('one run is described as one', () => {
+    const machine = scheduleMachine({ timetable: 'cron-interval', catchup: false })
+    const on = machine.step(machine.initial, { type: 'unpause' })?.state ?? machine.initial
+    expect(machine.step(on, { type: 'work' })?.note).toMatch(/^1 run succeeded\. It loaded only/)
+  })
+
   test('a clock change gives exactly one run', () => {
     const run = (n: Parameters<typeof night>[0]) => night(n, 'Europe/Paris').filter((m) => m.runs)
     expect(run('normal')).toEqual([{ utc: '00:30', paris: '02:30', runs: true }])
@@ -134,6 +140,15 @@ test('the learner predicts, pauses and repairs the gap', async () => {
   expect(screen.getByText('4 of 5 days')).toBeInTheDocument()
 })
 
+test('days before the first data interval are not counted as missing', async () => {
+  render(<AirflowDataIntervals />)
+  await userEvent.click(screen.getByRole('radio', { name: 'Data interval' }))
+  await click('catchup')
+  await click('Unpause the DAG')
+  await click('Forward')
+  expect(screen.getByText('3 of 3 days')).toBeInTheDocument()
+})
+
 describe('small views', () => {
   test('a late start sends the same query', async () => {
     const { container } = render(<AirflowRunInterval />)
@@ -141,7 +156,7 @@ describe('small views', () => {
     expect(
       within(screen.getByRole('region', { name: 'Worker' })).getByText('started 9 Jan 15:20'),
     ).toBeInTheDocument()
-    expect(screen.getByText(/2026-12-05 10:00/)).toBeInTheDocument()
+    expect(screen.getByText(/'2026-12-05 10:00:00\+00:00'/)).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 
@@ -163,7 +178,8 @@ describe('small views', () => {
     render(<AirflowBackfillBehavior />)
     expect(screen.getAllByText('gets a new run')).toHaveLength(1)
     await userEvent.click(screen.getByRole('radio', { name: 'completed' }))
-    expect(screen.getAllByText('gets a new run')).toHaveLength(4)
+    expect(screen.getAllByText('gets a new run')).toHaveLength(1)
+    expect(screen.getAllByText('is cleared, runs again')).toHaveLength(3)
   })
 
   test('cron is too early once the export is late', () => {

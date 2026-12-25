@@ -159,7 +159,9 @@ function step(
         note:
           rows === 0
             ? `${count(waiting)} succeeded and loaded nothing: no order is created at or after 02:00 and also before 02:00. No task fails, so no alert is sent.`
-            : `${count(waiting)} succeeded. Each one loaded only the orders of its own interval, ${rows} in total, no matter when it ran.`,
+            : waiting === 1
+              ? `1 run succeeded. It loaded only the ${rows} orders of its own interval, no matter when it ran.`
+              : `${count(waiting)} succeeded. Each one loaded only the orders of its own interval, ${rows} in total, no matter when it ran.`,
       }
     }
     case 'backfill': {

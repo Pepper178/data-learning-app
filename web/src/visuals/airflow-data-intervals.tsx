@@ -122,6 +122,8 @@ function Schedule({ config }: { config: ScheduleConfig }) {
   const sim = useSim(machine)
   const { s } = sim.state
   const have = loaded(s)
+  // The first run of the data-interval timetable covers 1 December, not the day before it.
+  const days = config.timetable === 'data-interval' ? s.day - 1 : s.day
   return (
     <SimColumns
       side={
@@ -141,7 +143,10 @@ function Schedule({ config }: { config: ScheduleConfig }) {
             lines={BACKFILL}
             current={sim.event?.type === 'backfill' ? [0, 1, 2, 3] : []}
           />
-          <p className="viz__note">All times are UTC. Dates and order counts are examples.</p>
+          <p className="viz__note">
+            All times are UTC. Dates and order counts are examples. A date in the command means
+            00:00, so the range ends before 4 Dec 02:00.
+          </p>
         </>
       }
     >
@@ -162,7 +167,7 @@ function Schedule({ config }: { config: ScheduleConfig }) {
         <TimelineRow
           columns={TICKS.length}
           name="Table orders_daily holds"
-          word={have.length === 0 ? 'nothing' : `${have.length} of ${s.day} days`}
+          word={have.length === 0 ? 'nothing' : `${have.length} of ${days} days`}
           spans={have.map((d) => ({ from: d, to: d + 1, state: 'active' }))}
         >
           {have.length > 0 && `${have.reduce((sum, d) => sum + (ORDERS[d] ?? 0), 0)} orders`}
@@ -353,7 +358,13 @@ export function AirflowBackfillBehavior() {
                     rev={String(again)}
                     state={again ? 'new' : run === 'failed' ? 'failed' : 'idle'}
                     word={
-                      again ? 'gets a new run' : run === 'failed' ? 'stays failed' : 'left alone'
+                      again
+                        ? run === 'no run'
+                          ? 'gets a new run'
+                          : 'is cleared, runs again'
+                        : run === 'failed'
+                          ? 'stays failed'
+                          : 'left alone'
                     }
                   >
                     {date}: {run}
