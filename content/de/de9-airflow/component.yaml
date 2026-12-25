@@ -22,7 +22,7 @@ outline:
       - Explain why top-level DAG code runs on every parse, and what that costs
       - Follow a task instance through its states from scheduled to success
       - Find where a stuck or failed task is stuck from its state
-    visuals: [airflow-task-lifecycle]
+    visuals: [airflow-components, airflow-parse-loop, airflow-task-lifecycle]
   - id: de9-airflow/02-data-intervals
     title: Schedules, data intervals and backfills
     goals:

@@ -16,6 +16,7 @@ steps:
 
       - Task = one step, written once in the DAG file.
       - Task instance = that step in one specific run.
+    diagram: airflow-dag-runs
     check:
       level: 1
       type: single
@@ -52,6 +53,7 @@ steps:
         server**, not by writing to the database directly.
       - **API server**: serves the UI, the REST API and the task execution API.
       - **Triggerer**: waits on deferred tasks (lesson 06).
+    diagram: airflow-components
     check:
       level: 2
       type: single
@@ -86,6 +88,7 @@ steps:
         disappears or keeps its old version.
 
       Do the work **inside tasks**; keep the file a cheap description.
+    diagram: airflow-parse-loop
     check:
       level: 2
       type: single
@@ -122,6 +125,7 @@ steps:
       failed and the trigger rule needs success), **deferred** (waiting in the triggerer).
 
       The state tells you where to look: *scheduled* means a limit, *queued* means the workers.
+    diagram: airflow-task-states
     check:
       level: 2
       type: single
@@ -155,6 +159,7 @@ steps:
       - Old runs and XComs pile up. Clean them up with `airflow db clean` on a schedule.
 
       Back up the database like any production database.
+    diagram: airflow-db-memory
     check:
       level: 2
       type: single
