@@ -729,6 +729,16 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'yes' })).toBeVisible()
     await expect(figure.locator('.code-panel .is-current')).toHaveCount(1)
   },
+  'docker-multistage': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    for (let i = 0; i < 7; i++) await press('Forward')
+    await press('Skip')
+    for (let i = 0; i < 2; i++) await press('Forward')
+    await expect(figure.getByText('login found').first()).toBeVisible()
+  },
   'docker-network-reach': async (page, figure) => {
     const press = async (name: string) => {
       await focusByTab(page, figure.getByRole('button', { name, exact: true }))

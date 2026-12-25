@@ -25,6 +25,7 @@ steps:
 
       uv, its cache and the source tree stay behind in the build stage. Fewer files means a
       smaller pull, fewer packages for a scanner to flag, and fewer tools for an attacker.
+    diagram: docker-stage-copy
     check:
       level: 1
       type: single
@@ -58,6 +59,7 @@ steps:
 
       Whatever the base, take its security updates: the API's runtime stage runs
       `apt-get upgrade` and removes pip, which it does not need at runtime.
+    diagram: docker-base-contents
     check:
       level: 1
       type: single
@@ -94,6 +96,7 @@ steps:
 
       A numeric UID lets Kubernetes check `runAsNonRoot: true`; with `USER api` it cannot
       prove the name is not root and refuses to start the pod.
+    diagram: docker-uid-mount
     check:
       level: 2
       type: single
@@ -132,6 +135,7 @@ steps:
 
       The cache mount keeps downloaded packages between builds on the same builder, so a
       lockfile change downloads only the new ones.
+    diagram: docker-cache-mount
     check:
       level: 2
       type: single
@@ -156,8 +160,8 @@ steps:
   - part: see
     title: What ships
     body: >-
-      Switch between one stage and a build plus runtime stage, a full or slim base, and root or
-      a non-root user. Step through to see the size, the tools left inside and the user.
+      Run a build line by line. Choose one stage or two, the base image, and how the build gets
+      its login for a private package index. Then open the finished image as a stranger would.
     visual: docker-multistage
 
   - part: check
