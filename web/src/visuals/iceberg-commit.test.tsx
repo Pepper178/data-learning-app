@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, test } from 'vitest'
 
 import { seriousViolations } from '../test/axe'
-import IcebergCommit from './iceberg-commit'
+import IcebergCommit, { FolderView, MetadataTables, PointerSwap, TreeWalk } from './iceberg-commit'
 import { run, send, stateOf, type History } from './kit/sim'
 import {
   code,
@@ -19,6 +19,7 @@ import {
   type Scenario,
   type Writer,
 } from './models/iceberg-commit'
+import { META } from './models/iceberg-views'
 
 const go = (writer: Writer): CommitEvent => ({ type: 'advance', writer })
 const kill = (writer: Writer): CommitEvent => ({ type: 'kill', writer })
@@ -192,5 +193,65 @@ describe('iceberg-commit visual', () => {
     expect(place('Data files').getByText('orphan')).toBeInTheDocument()
     expect(readout('data files a new query reads')).toBe('2,400')
     expect(readout('orphan files in storage')).toBe('40')
+  })
+})
+
+describe('small views of the Learn steps', () => {
+  test('a folder listing counts whatever the job has written so far', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<FolderView />)
+    const counted = async () => {
+      await user.click(button('Query: count rows'))
+      return place('Query').getByText(/count/).textContent.trim()
+    }
+    expect(await counted()).toBe('count(*) = 200')
+    await user.click(button('Job: delete old files'))
+    expect(await counted()).toBe('count(*) = 0')
+    await user.click(button('Job: write a new file'))
+    expect(await counted()).toBe('count(*) = 100')
+    await user.click(button('Job: write a new file'))
+    expect(await counted()).toBe('count(*) = 200')
+    expect(button('Job: write a new file')).toHaveAttribute('aria-disabled', 'true')
+    expect(await seriousViolations(container)).toEqual([])
+  })
+
+  test('the tree leads to 40 files and skips two manifests', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<TreeWalk />)
+    for (let i = 0; i < 4; i++) await user.click(button('Follow the next name'))
+    expect(place('Manifest list').getAllByText('skipped')).toHaveLength(2)
+    expect(place('Data files to open').getByText(/40 files named by a-m0.avro/)).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
+    await user.click(button('Reset'))
+    expect(place('Data files to open').getByText('not known yet')).toBeInTheDocument()
+  })
+
+  test('the swap does not touch the running query; Reset returns to just before it', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<PointerSwap />)
+    await user.click(button('Swap the pointer'))
+    expect(place('Catalog').getByText('00004-a.json')).toBeInTheDocument()
+    expect(place('Query').getByText(/snapshot 38, 2,400 files/)).toBeInTheDocument()
+    await user.click(button('Finish the query'))
+    await user.click(button('Start a query'))
+    expect(place('Query').getByText(/snapshot 71, 2,440 files/)).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
+    await user.click(button('Reset'))
+    expect(place('Catalog').getByText('00003.json')).toBeInTheDocument()
+  })
+
+  test('each metadata table shows its level, and all agree on the file count', async () => {
+    const sum = (view: { rows: readonly (readonly string[])[] }) =>
+      view.rows.reduce((n, row) => n + Number(row.at(-1)), 0)
+    expect(Object.values(META).map(sum)).toEqual([2465, 2465, 2465])
+    for (const { sql } of Object.values(META))
+      for (const line of sql) expect(line.length).toBeLessThanOrEqual(34)
+
+    const user = userEvent.setup()
+    const { container } = render(<MetadataTables />)
+    await user.click(screen.getByRole('radio', { name: 'orders.files' }))
+    expect(screen.getByRole('row', { name: '2026-12-05 40' })).toBeInTheDocument()
+    expect(screen.getByText(/Read from the 3 manifests/)).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
   })
 })

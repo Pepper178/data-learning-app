@@ -129,6 +129,33 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await press('Kill writer A')
     await expect(figure.getByRole('region', { name: 'Writer A' })).toContainText('killed')
   },
+  'iceberg-folder-listing': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Job: delete old files' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Query: count rows' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByText('count(*) = 0')).toBeVisible()
+  },
+  'iceberg-tree-walk': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Follow the next name' }))
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText('40 files named by a-m0.avro')).toBeVisible()
+  },
+  'iceberg-pointer-swap': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Swap the pointer' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Finish the query' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Start a query' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByText('snapshot 71, 2,440 files')).toBeVisible()
+  },
+  'iceberg-metadata-tables': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'orders.snapshots' }))
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('cell', { name: '2026-12-05' })).toBeVisible()
+  },
   'pg-mvcc-snapshots': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
     await page.keyboard.press('ArrowRight')

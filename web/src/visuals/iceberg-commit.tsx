@@ -4,6 +4,7 @@ import { CodePanel } from './kit/CodePanel'
 import { Choice, Readout } from './kit/controls'
 import { Inspector, type Fact } from './kit/Inspector'
 import { Predict } from './kit/Predict'
+import { MiniSim } from './kit/MiniSim'
 import { Place, Scene, Token, type PartState } from './kit/Scene'
 import { SimColumns } from './kit/SimColumns'
 import { SimActions, SimPlayer } from './kit/SimControls'
@@ -30,6 +31,17 @@ import {
   type Scenario,
   type Writer,
 } from './models/iceberg-commit'
+import {
+  FOLDER,
+  LIST,
+  MANIFESTS,
+  META,
+  ROWS_PER_FILE,
+  SWAP,
+  TABLE,
+  WALK,
+  type MetaTable,
+} from './models/iceberg-views'
 
 const SCENARIOS: readonly { value: Scenario; label: string }[] = [
   { value: 'one', label: 'One writer' },
@@ -119,6 +131,40 @@ function WriterPlace({ s, name }: { s: CommitState; name: Writer }) {
   )
 }
 
+function QueryPlace({ s }: { s: CommitState }) {
+  const { running, results } = s.query
+  return (
+    <Place
+      name="Query"
+      kind="process"
+      stack
+      empty="not started"
+      {...(running && { word: 'running' })}
+    >
+      {results.map((n, i) => (
+        <Token key={i} id={`result-${i}`} from="query">
+          finished, read {count(n)}
+        </Token>
+      ))}
+      {running && (
+        <Token id="query" rev={running} from="pointer">
+          snapshot {currentSnapshot(s, running).id}, {count(visibleFiles(s, running))}
+        </Token>
+      )}
+    </Place>
+  )
+}
+
+function CatalogPlace({ pointer }: { pointer: string }) {
+  return (
+    <Place name="Catalog" kind="store">
+      <Token id="pointer" rev={pointer} from={pointer}>
+        orders → <strong>{pointer}</strong>
+      </Token>
+    </Place>
+  )
+}
+
 /** Processes above; below them what they share: one pointer and a tree of files. */
 function CommitScene({
   s,
@@ -129,7 +175,6 @@ function CommitScene({
   before: CommitState | null
   still: boolean
 }) {
-  const { running, results } = s.query
   const isNew = (f: AnyFile) => before !== null && !before.files.some((b) => b.name === f.name)
   return (
     <Scene still={still}>
@@ -137,30 +182,9 @@ function CommitScene({
         {WRITERS.map((name) => (
           <WriterPlace key={name} s={s} name={name} />
         ))}
-        <Place
-          name="Query"
-          kind="process"
-          stack
-          empty="not started"
-          {...(running && { word: 'running' })}
-        >
-          {results.map((n, i) => (
-            <Token key={i} id={`result-${i}`} from="query">
-              finished, read {count(n)}
-            </Token>
-          ))}
-          {running && (
-            <Token id="query" rev={running} from="pointer">
-              snapshot {currentSnapshot(s, running).id}, {count(visibleFiles(s, running))}
-            </Token>
-          )}
-        </Place>
+        <QueryPlace s={s} />
       </div>
-      <Place name="Catalog" kind="store">
-        <Token id="pointer" rev={s.pointer} from={s.pointer}>
-          orders → <strong>{s.pointer}</strong>
-        </Token>
-      </Place>
+      <CatalogPlace pointer={s.pointer} />
       <p className="viz__stage">Object storage</p>
       <div className="boxes">
         {LEVELS.map(({ level, name }) => (
@@ -275,6 +299,183 @@ export default function IcebergCommit() {
         <>
           <Choice label="Scenario" options={SCENARIOS} value={scenario} onChange={setScenario} />
           <Simulation key={scenario} scenario={scenario} still={reducedMotion} />
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+/** Learn step 1: without a table format, a query trusts the folder listing. */
+export function FolderView() {
+  const sim = useSim(FOLDER)
+  const { files, done, counted } = sim.state
+  const job = done === 0 ? 'Job: delete old files' : 'Job: write a new file'
+  return (
+    <VisualFrame id="iceberg-folder-listing">
+      {({ reducedMotion }) => (
+        <>
+          <Scene still={reducedMotion}>
+            <Place name="orders/order_date=2026-12-05/" kind="store">
+              {files.map((f) => (
+                <Token key={f} id={f}>
+                  {f}, {ROWS_PER_FILE} rows
+                </Token>
+              ))}
+            </Place>
+            <Place name="Query" kind="process" empty="not run yet">
+              {counted !== null && (
+                <Token id="count" rev={sim.history.length}>
+                  count(*) = {counted}
+                </Token>
+              )}
+            </Place>
+          </Scene>
+          <MiniSim
+            sim={sim}
+            label="Run"
+            actions={[
+              { label: job, event: { type: 'job' as const } },
+              { label: 'Query: count rows', event: { type: 'query' as const } },
+            ]}
+          />
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+/** Learn step 2: from the table's name down to the data files of one day. */
+export function TreeWalk() {
+  const sim = useSim(WALK)
+  const { depth } = sim.state
+  const at = (level: number) =>
+    depth === level ? ({ state: 'active', word: 'read' } as const) : {}
+  return (
+    <VisualFrame id="iceberg-tree-walk">
+      {({ reducedMotion }) => (
+        <>
+          <Scene still={reducedMotion}>
+            <div className="boxes">
+              <Place name="Catalog" kind="store" {...at(1)}>
+                <Token id="pointer">orders → {TABLE.pointer}</Token>
+              </Place>
+              <Place name="metadata.json" kind="store" {...at(2)}>
+                <Token id="metadata">
+                  current snapshot {currentSnapshot(TABLE).id} → {LIST.name}
+                </Token>
+              </Place>
+            </div>
+            <Place name="Manifest list" kind="store" stack {...at(3)}>
+              {MANIFESTS.map((m) => (
+                <Token
+                  key={m.name}
+                  id={m.name}
+                  {...(depth >= 3 &&
+                    (m.match
+                      ? { state: 'active', word: 'may hold 12-05' }
+                      : { state: 'stale', word: 'skipped' }))}
+                >
+                  {m.name}: days {m.range}
+                </Token>
+              ))}
+            </Place>
+            <Place name="Data files to open" kind="store" empty="not known yet">
+              {depth >= 4 &&
+                MANIFESTS.filter((m) => m.match).map((m) => (
+                  <Token key={m.name} id="data" from={m.name}>
+                    {count(m.files)} named by {m.name}
+                  </Token>
+                ))}
+            </Place>
+          </Scene>
+          <MiniSim
+            sim={sim}
+            label="Query"
+            actions={[{ label: 'Follow the next name', event: { type: 'follow' as const } }]}
+          />
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+/** Learn step 3: the lesson's simulation at the moment before the swap. */
+export function PointerSwap() {
+  const sim = useSim(SWAP)
+  const s = sim.state
+  return (
+    <VisualFrame id="iceberg-pointer-swap">
+      {({ reducedMotion }) => (
+        <>
+          <Scene still={reducedMotion}>
+            <div className="boxes">
+              <CatalogPlace pointer={s.pointer} />
+              <QueryPlace s={s} />
+            </div>
+            <Place name="metadata.json files" kind="store">
+              {s.files
+                .filter((f) => f.level === 'metadata')
+                .map((f) => (
+                  <FileToken key={f.name} s={s} file={f} isNew={false} />
+                ))}
+            </Place>
+          </Scene>
+          <MiniSim
+            sim={sim}
+            label="Act"
+            actions={[
+              { label: 'Swap the pointer', event: { type: 'advance', writer: 'A' } },
+              { label: 'Finish the query', event: { type: 'finish-query' } },
+              { label: 'Start a query', event: { type: 'start-query' } },
+            ]}
+          />
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+const META_TABLES: readonly { value: MetaTable; label: string }[] = [
+  { value: 'snapshots', label: 'orders.snapshots' },
+  { value: 'manifests', label: 'orders.manifests' },
+  { value: 'files', label: 'orders.files' },
+]
+
+/** Learn step 4: each metadata table is one level of the tree, read as rows. */
+export function MetadataTables() {
+  const [table, setTable] = useState<MetaTable>('snapshots')
+  const view = META[table]
+  return (
+    <VisualFrame id="iceberg-metadata-tables">
+      {() => (
+        <>
+          <Choice label="Query" options={META_TABLES} value={table} onChange={setTable} />
+          <CodePanel label="Spark SQL" lines={view.sql} />
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  {view.columns.map((c) => (
+                    <th key={c} scope="col">
+                      {c}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {view.rows.map((row) => (
+                  <tr key={row[0]}>
+                    {row.map((cell, i) => (
+                      <td key={i}>{cell}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="viz__note" aria-live="polite">
+            Read from {view.reads}. No data file is opened. Example values.
+          </p>
         </>
       )}
     </VisualFrame>
