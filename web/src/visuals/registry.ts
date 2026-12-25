@@ -1644,6 +1644,31 @@ export const registry = {
     description:
       'A six-task job: ingest (pipeline task), count (notebook that sets task value n), has_rows (If/else n > 0), per_region (For each over eu, us, apac on the true branch), refresh_dash (dashboard task) and alert_on_fail (Run if At least one failed, after ingest and refresh_dash). When all goes well, alert_on_fail is excluded. If ingest fails with no retry, the four tasks after it are Upstream failed, alert_on_fail runs, and a repair re-runs ingest and everything after it; with one retry, ingest succeeds on the second attempt. With no new rows, has_rows is false, per_region and refresh_dash are excluded and nothing fails. If the dashboard fails, a repair re-runs only refresh_dash and alert_on_fail. The task settings are shown as YAML.',
   },
+  'job-params-timeouts': {
+    title: 'Parameters, a timeout and the on-call inbox',
+    description:
+      'One run of a job with the tasks load and report. The job parameter run_date defaults to {{job.start_time.iso_date}}, or is set with Run now. It is filled in when the run starts and pushed down to load, where it wins over a task parameter with the same name. Then time passes: a duration warning at 90 minutes sends an email and lets load go on, a timeout at 4 hours ends it as Timed Out, sends a failure email and leaves report upstream failed. With no limits, a query that hangs is still running 19 hours later and nobody was told.',
+  },
+  'params-push-down': {
+    title: 'A job parameter reaches every task',
+    description:
+      'The job parameter currency is pushed down to the tasks convert and export. Run now can set USD for one run. When export also has currency=GBP, the job parameter still wins.',
+  },
+  'dynamic-refs': {
+    title: 'References filled in for each run',
+    description:
+      'Task parameters written with dynamic value references, and the text the task receives. A new run gets a new run id and the same job id and name. A repair keeps the run id and raises the execution count.',
+  },
+  'task-values-flow': {
+    title: 'A task value from one task to the next',
+    description:
+      'The task load_files sets the task value max_id, which is kept with the job run. The later task merge_new gets it by task name and key.',
+  },
+  'timeout-or-warning': {
+    title: 'A warning notifies, a timeout stops',
+    description:
+      'A slider sets how long a task needs, with a duration warning at 20 minutes and a timeout at 30. Under 20 there is no email, between 20 and 30 one email and success, above 30 the task is Timed Out and a second email follows.',
+  },
   'job-trigger-timeline': {
     title: 'One day of runs under each trigger',
     description:

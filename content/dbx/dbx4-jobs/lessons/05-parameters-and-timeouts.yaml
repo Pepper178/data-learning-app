@@ -29,6 +29,7 @@ steps:
       run_date = dbutils.widgets.get("run_date")
       df = spark.table("main.silver.orders").where(f"order_day = '{run_date}'")
       ```
+    diagram: params-push-down
     check:
       level: 1
       type: single
@@ -59,8 +60,10 @@ steps:
       - `{{task.execution_count}}`, which counts retries and repairs.
 
       References are filled into parameters, not into notebook code: pass one as a
-      parameter, then read the widget. A reference with a typo is not an error; it is
-      passed on as the literal text, braces and all.
+      parameter, then read the widget. A misspelled reference usually raises no error: it
+      is passed on as the literal text, braces and all. For some wrong names the job
+      editor does show an error.
+    diagram: dynamic-refs
     check:
       level: 2
       type: single
@@ -96,6 +99,7 @@ steps:
       The value must be valid JSON, no larger than 48 KiB. `debugValue` is used when you
       run the notebook by hand outside a job. For big results, write a table and pass its
       name instead.
+    diagram: task-values-flow
     check:
       level: 2
       type: single
@@ -136,6 +140,7 @@ steps:
 
       Notifications can fire on **start**, **success**, **failure** and the duration
       warning, to email, Slack or webhooks, at job or task level.
+    diagram: timeout-or-warning
     check:
       level: 2
       type: single
@@ -155,11 +160,11 @@ steps:
           why: Nothing would ever stop it, and the warning is late.
 
   - part: see
-    title: Where parameters and task values flow
+    title: From run_date to a timed out task
     body: >-
-      In this job, `count` sets the task value `n` and `has_rows` reads it. Try No new rows
-      and watch the branch change; the settings show where the value is read.
-    visual: lakeflow-job-dag
+      Start a run and watch `run_date` get its value and reach the task `load`. Then let the
+      query run long, or hang, and see which setting ends it and who hears about it.
+    visual: job-params-timeouts
 
   - part: check
     questions:
@@ -249,7 +254,7 @@ steps:
       - title: References and task values
         items:
           - '{{job.run_id}}, {{job.start_time.iso_date}} (UTC), {{job.parameters.x}}'
-          - A typo in a reference passes through as literal text
+          - A misspelled reference usually passes through as literal text
           - 'taskValues.set / get: JSON up to 48 KiB, debugValue for manual runs'
       - title: Timeouts and alerts
         items:
