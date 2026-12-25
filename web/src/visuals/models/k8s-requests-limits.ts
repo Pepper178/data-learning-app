@@ -116,7 +116,9 @@ export function requested(s: State, node: NodeName): Amount {
   }
 }
 
-export const usedGib = (s: State, node: NodeName) => sum(running(s, node).map((p) => p.wants.gib))
+/** Memory a container really holds: the kernel gives it no more than its limit. */
+export const heldGib = (p: Pod) => Math.min(p.wants.gib, p.limits?.gib ?? NODE.gib)
+export const usedGib = (s: State, node: NodeName) => sum(running(s, node).map(heldGib))
 /** CPU a container really gets: never more than its limit. */
 export const cpuGiven = (p: Pod) => Math.min(p.wants.cpu, p.limits?.cpu ?? NODE.cpu)
 export const throttled = (p: Pod) => p.status === 'running' && cpuGiven(p) < p.wants.cpu

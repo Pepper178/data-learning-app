@@ -11,6 +11,7 @@ import { VisualFrame } from './kit/VisualFrame'
 
 import {
   cpuGiven,
+  heldGib,
   MACHINE,
   NODE,
   NODES,
@@ -85,7 +86,8 @@ function PodToken({ p }: { p: Pod }) {
       <br />
       {p.requests ? `requests ${p.requests.gib}Gi` : 'requests nothing'}
       {p.limits && `, limit ${p.limits.gib}Gi`}
-      {p.status === 'running' && `, uses ${p.wants.gib} GiB`}
+      {p.status === 'running' && `, uses ${heldGib(p)} GiB`}
+      {p.status === 'running' && heldGib(p) < p.wants.gib && `, asks for ${p.wants.gib}`}
       {throttled(p) && (
         <>
           <br />
