@@ -31,7 +31,7 @@ outline:
       - Check that filters and column pruning reach the Parquet scan
       - Explain why built-in functions beat Python UDFs
       - Spot what blocks pushdown, such as a cast or a UDF on the filter column
-    visuals: [spark-catalyst-pushdown]
+    visuals: [spark-row-groups, spark-pushdown-blockers, spark-catalyst-pushdown]
   - id: de6-spark/03-partitions-and-shuffle
     title: Partitions, shuffles and AQE
     goals:

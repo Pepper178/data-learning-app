@@ -250,9 +250,34 @@ export const registry = {
       'A query on the 2 TB orders table is built one line at a time: read, filter, select, groupBy. Each transformation only adds a node to the logical plan on the driver, and the executors stay idle. The show action at the last step runs the query as 2 stages cut at the shuffle: about 16,000 scan tasks, then 1 reduce task, because AQE merges the 200 configured shuffle partitions of the tiny result.',
   },
   'spark-catalyst-pushdown': {
-    title: 'Which filters reach the Parquet scan',
+    title: 'From your code to the row groups that are read',
     description:
-      'The physical plan of a filter on the 2 TB orders table, partitioned by order_date into 730 folders. A filter on order_date becomes a partition filter and reads 1 folder. A filter on country is pushed to the Parquet reader but every folder is opened. A Python UDF filter is not pushed at all and reads everything. Selecting 2 columns shrinks the read schema and the bytes read.',
+      'A filter between two selects on orders goes through Catalyst. Analysis resolves the columns, optimization moves the filter down to the table, and physical planning decides what the Parquet scan is asked for. Then the scan opens three daily files with three row groups each. A filter on the partition column opens one folder of three. A filter on country is pushed down, and skips row groups only when the file is sorted by country, 3 of 9 read; in mixed files every row group spans DE to VN and all 9 are read. upper(country) and a Python UDF push nothing useful, so all 9 are read.',
+  },
+  'spark-plan-phases': {
+    title: 'One plan, three rewrites',
+    description:
+      'The plan of a small query as a tree. Analysis replaces unknown names with real columns, optimization moves the filter below the select and removes a select, and physical planning turns the table into a Parquet file scan.',
+  },
+  'spark-read-explain': {
+    title: 'Three questions for explain()',
+    description:
+      'The text explain prints for a filtered count per country. Depending on the question it marks the scan details, the single Exchange that splits the query into two stages, or the operators with a star that are compiled together.',
+  },
+  'spark-row-groups': {
+    title: 'Min and max decide what is skipped',
+    description:
+      'Two files with the same rows, each with three row groups. In the mixed file every row group runs from DE to VN, so no country can be skipped. In the sorted file the ranges are DE to DE, JP to US and US to VN, so one or two row groups are skipped.',
+  },
+  'spark-pushdown-blockers': {
+    title: 'How you write the filter decides what is pushed',
+    description:
+      'Five ways to write a filter and the PushedFilters each leaves in the plan. Only the raw column compared with a value is pushed. A cast or a function leaves IsNotNull, a Python UDF and a filter after cache leave nothing.',
+  },
+  'spark-python-udf': {
+    title: 'Rows travel to Python and back',
+    description:
+      'An executor sends a batch of rows to a separate Python worker, waits while the function runs once per row, and gets the answers back. A built-in function would do the same without the trip.',
   },
   'spark-partition-sizing': {
     title: 'Sizing shuffle partitions',
