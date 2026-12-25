@@ -1397,7 +1397,7 @@ export const registry = {
   'ci-rebuild-digest': {
     title: 'The same commit, another image',
     description:
-      'The base image can be updated between two builds of the same commit. Each build gets its own digest, and a later one can hold another libssl version than the build that was tested.',
+      'The base image can be updated between two builds of the same commit. A build without the cache gets another digest, and a later one can hold another libssl version than the build that was tested.',
   },
   'ci-action-pin': {
     title: 'What a pin points at',

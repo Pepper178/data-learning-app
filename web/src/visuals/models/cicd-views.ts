@@ -114,7 +114,7 @@ export const digest = (n: number) =>
 export const REBUILD: Machine<BuildState, BuildEvent> = {
   initial: { base: 1, builds: [1] },
   intro:
-    'Build 1 of commit 7d02f51 was tested. Build the same commit again, before or after the base image changes.',
+    'Build 1 of commit 7d02f51 was tested. Build the same commit again without a cache, before or after the base image changes.',
   next: () => null,
   step(s, { type }) {
     if (type === 'base')
@@ -128,7 +128,7 @@ export const REBUILD: Machine<BuildState, BuildEvent> = {
       state: { ...s, builds: [...s.builds, s.base] },
       note: `Build ${n} comes from the same commit but has another digest. ${
         s.base === tested
-          ? 'The libraries are the same this time, but nothing guarantees that.'
+          ? 'The libraries are the same this time, but new file times alone change the digest.'
           : `It holds libssl 3.0.${s.base}, and the tests ran with 3.0.${tested}.`
       }`,
     }
