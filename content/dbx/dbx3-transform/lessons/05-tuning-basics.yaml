@@ -10,6 +10,7 @@ source:
 steps:
   - part: learn
     title: Measure first
+    diagram: read-the-stage
     body: |
       Tuning starts with a number. Run the job, open the **Spark UI** (or the **query
       profile** on serverless and SQL warehouses) and note the slow stage: how long it took,
@@ -39,6 +40,7 @@ steps:
 
   - part: learn
     title: Shuffle partitions and parallelism
+    diagram: task-size
     body: |
       `spark.sql.shuffle.partitions` sets how many tasks each **shuffle** of a join or
       aggregation has, **200** by default on classic compute. Data shuffled ÷ partitions is
@@ -74,6 +76,7 @@ steps:
 
   - part: learn
     title: Driver and executor memory
+    diagram: driver-pull
     body: |
       `spark.executor.memory` and `spark.driver.memory` size the JVMs. They are fixed when
       the compute **starts**: you cannot change them from a running notebook. On classic
@@ -104,6 +107,7 @@ steps:
 
   - part: learn
     title: The broadcast threshold
+    diagram: under-threshold
     body: |
       `spark.sql.autoBroadcastJoinThreshold`, **10 MB** by default, is the size under which
       Spark broadcasts a join side instead of shuffling both. `-1` turns automatic
@@ -135,10 +139,10 @@ steps:
           why: The join strategy never changes the rows returned.
 
   - part: see
-    title: Turn the knobs, read the numbers
+    title: Change one setting, then measure
     body: >-
-      A 40 GB table joins a 20 MB table, then a group by. Change the broadcast threshold,
-      the shuffle partitions and AQE, and read the join strategy and the data per task.
+      A 40 GB table joins a 60 MB table, then a group by. Run the job, change one setting,
+      run it again, and compare the shuffle and the largest task.
     visual: spark-tuning-knobs
 
   - part: check

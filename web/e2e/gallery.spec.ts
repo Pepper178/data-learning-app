@@ -1040,12 +1040,13 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'paid' })).toBeVisible()
   },
   'spark-tuning-knobs': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: '10 MB (default)', exact: true }))
-    await page.keyboard.press('ArrowRight')
-    await expect(figure.getByRole('radio', { name: '32 MB', exact: true })).toBeChecked()
-    await expect(
-      figure.locator('.readout__value', { hasText: 'broadcast hash join' }),
-    ).toBeVisible()
+    await focusByTab(page, figure.getByRole('radio', { name: '44 GB', exact: true }))
+    await page.keyboard.press('Space')
+    await focusByTab(page, figure.getByRole('button', { name: 'Lock in', exact: true }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Run the job', exact: true }))
+    await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: 'sort-merge join' })).toBeVisible()
   },
   'gold-object-chooser': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'View', exact: true }))
