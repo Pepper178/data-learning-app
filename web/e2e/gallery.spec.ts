@@ -1174,18 +1174,17 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByRole('region', { name: 'Managed storage' })).toContainText('deleted')
   },
   'uc-grant-inheritance': async (page, figure) => {
-    await focusByTab(
-      page,
-      figure.getByRole('radio', { name: 'SELECT on the table only', exact: true }),
-    )
-    await page.keyboard.press('ArrowRight')
-    await page.keyboard.press('ArrowRight')
-    await expect(
-      figure.getByRole('radio', { name: 'USE + SELECT on the schema', exact: true }),
-    ).toBeChecked()
-    await focusByTab(page, figure.getByRole('button', { name: 'Then REVOKE that SELECT' }))
+    await focusByTab(page, figure.getByRole('button', { name: 'GRANT', exact: true }))
     await page.keyboard.press('Enter')
-    await expect(figure.locator('.readout__value', { hasText: 'can read' })).toHaveCount(0)
+    await focusByTab(page, figure.getByRole('radio', { name: 'Allowed', exact: true }))
+    await page.keyboard.press('Space')
+    await focusByTab(page, figure.getByRole('button', { name: 'Lock in' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByRole('region', { name: 'table main.sales.orders' })).toContainText(
+      'SELECT ok',
+    )
   },
   'row-filter-mask': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'EU analyst', exact: true }))

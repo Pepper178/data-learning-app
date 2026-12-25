@@ -2014,9 +2014,24 @@ export const registry = {
       'Move a slider of days since the conversion. Before day 14 the old files are kept and the table can be rolled back; from day 14 the old data is deleted.',
   },
   'uc-grant-inheritance': {
-    title: 'Where a grant applies',
+    title: 'Grants and the walk down a three-part name',
     description:
-      'The group analysts and the table main.sales.orders. SELECT on the table only: no access, as USE CATALOG and USE SCHEMA are missing. USE privileges plus SELECT on the table: orders can be read, a table created later cannot. USE plus SELECT on the schema: both can be read. All on the catalog: both, and everything else in main. Turning on REVOKE removes the SELECT at the level it was granted, so neither can be read. The GRANT or REVOKE SQL is shown.',
+      "Place single grants of USE CATALOG, USE SCHEMA and SELECT on catalog main, schema main.sales or table orders for the group analysts. A query by the user Mai is checked in order: Mai's groups, USE CATALOG, USE SCHEMA, then SELECT, each found on the object or above it. The first missing one refuses the query. REVOKE removes a grant only where it was given; a new table is covered by catalog and schema grants only; a user outside the group gets nothing from it.",
+  },
+  'grants-task-needs': {
+    title: 'What each task needs',
+    description:
+      'Reading needs USE CATALOG, USE SCHEMA and SELECT; adding rows needs MODIFY instead of SELECT; finding the table in search needs only BROWSE.',
+  },
+  'grants-flow-down': {
+    title: 'A catalog grant covers later objects',
+    description:
+      'Grant SELECT on catalog main, then create a new schema with a table: it is covered. A REVOKE on one table does not change the catalog grant.',
+  },
+  'grants-two-groups': {
+    title: 'Two grants, one revoked',
+    description:
+      'A user in two groups that both hold SELECT can still read after one grant is revoked, and cannot after both are.',
   },
   'row-filter-mask': {
     title: 'Row filters and column masks, per table or by ABAC',
