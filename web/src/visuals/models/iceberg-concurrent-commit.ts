@@ -260,7 +260,13 @@ export function request(s: RaceState, writer: Writer): { lines: string[]; curren
     '"updates": [',
     '  add-snapshot,',
     '  set-snapshot-ref main ]',
-    sent === null ? '-- not sent yet' : sent.ok ? '-- 200 OK' : '-- 409 CommitFailedException',
+    w.phase === 'failed'
+      ? '-- not sent: the check failed'
+      : sent === null
+        ? '-- not sent yet'
+        : sent.ok
+          ? '-- 200 OK'
+          : '-- 409 CommitFailedException',
   ]
   return { lines, current: sent ? [3, 4, 5, 9] : [] }
 }

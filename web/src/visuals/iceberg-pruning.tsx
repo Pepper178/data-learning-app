@@ -223,12 +223,6 @@ export function HiddenFilter() {
             onChange={setHours}
             format={(h) => project(h).from}
           />
-          <p className="viz__note" aria-live="polite">
-            You filter on event_time from {from}. Iceberg derives: partition day from 2026-12-0{day}
-            .
-            {partial &&
-              ` ${day} Dec is read as a whole, and its rows before the filter are dropped afterwards.`}
-          </p>
           <Scene still={reducedMotion}>
             <Place name="Partitions by days(event_time)" kind="store">
               {DAYS.map((d) => (
@@ -247,6 +241,12 @@ export function HiddenFilter() {
               ))}
             </Place>
           </Scene>
+          <p className="viz__note" aria-live="polite">
+            You filter on event_time from {from}. Iceberg derives: partition day from 2026-12-0{day}
+            .
+            {partial &&
+              ` ${day} Dec is read as a whole, and its rows before the filter are dropped afterwards.`}
+          </p>
         </>
       )}
     </VisualFrame>

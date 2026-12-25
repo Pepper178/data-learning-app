@@ -50,7 +50,7 @@ export const TRANSFORMS: Record<TransformId, Transform> = {
     label: 'bucket(16, customer_id)',
     column: 'customer_id',
     rows: CUSTOMERS.map((c) => [String(c), String(bucket(16, c))]),
-    note: 'A hash decides the bucket, so neighbours are spread. A lookup of one customer needs one bucket; a range of customers needs them all.',
+    note: 'A hash decides the bucket, so the order of the ids is lost. A lookup of one customer needs one bucket; a range of customers needs them all.',
   },
   truncate: {
     label: 'truncate(4, zip_code)',

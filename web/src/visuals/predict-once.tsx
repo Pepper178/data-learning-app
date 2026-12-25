@@ -7,15 +7,19 @@ export function PredictOnce<S, E>({ sim }: { sim: Sim<Asked<S>, E | PredictEvent
   const { question } = sim.state
   if (!question) return null
   return (
-    <Predict
-      key={question.text}
-      question={question.text}
-      options={question.options}
-      answer={question.answer}
-      prediction={question.prediction}
-      onPredict={(value) => sim.send({ type: 'predict', value })}
-      revealed={question.revealed}
-      why={question.why}
-    />
+    <>
+      {/* The result stays on screen while the learner goes on, so it needs its question. */}
+      {question.revealed && <p className="viz__note">The question was: {question.text}</p>}
+      <Predict
+        key={question.text}
+        question={question.text}
+        options={question.options}
+        answer={question.answer}
+        prediction={question.prediction}
+        onPredict={(value) => sim.send({ type: 'predict', value })}
+        revealed={question.revealed}
+        why={question.why}
+      />
+    </>
   )
 }
