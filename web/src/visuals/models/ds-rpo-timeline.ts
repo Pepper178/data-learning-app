@@ -91,6 +91,13 @@ export function restorePoint(c: Setup, s: RecoveryState, kind: Failure, at: numb
   return hasWal(c) ? walEnd(s, kind, at) : backup.at
 }
 
+/** How far the archive reaches. After a bad migration the server still sends its last WAL. */
+export const archivedTo = (s: RecoveryState) =>
+  s.stuck ?? (s.failed?.kind === 'drop' ? s.failed.at : s.now)
+
+/** What is lost when no backup can be read: after a bad migration the other tables remain. */
+const allOf = (kind: Failure) => (kind === 'drop' ? 'table merchants' : 'everything')
+
 /** What a dead disk would cost now: the exposure an engineer should know. */
 export const exposure = (c: Setup, s: RecoveryState) => {
   const at = s.now + OPEN_SEGMENT
@@ -100,7 +107,7 @@ export const exposure = (c: Setup, s: RecoveryState) => {
 export const downtime = (s: RecoveryState) => s.work.reduce((sum, w) => sum + w.min, 0)
 export function lost(s: RecoveryState): string | null {
   if (!s.recovered || !s.failed) return null
-  return s.recovered.point === null ? 'everything' : span(s.failed.at - s.recovered.point)
+  return s.recovered.point === null ? allOf(s.failed.kind) : span(s.failed.at - s.recovered.point)
 }
 /** The dropped table's last WAL sits on the server that refuses to archive it. */
 const fixFirst = (s: RecoveryState) => s.failed?.kind === 'drop' && s.stuck !== null && !s.recovered
@@ -130,7 +137,11 @@ function recovery(c: Setup): Machine<RecoveryState, RecoveryEvent> {
         note:
           s.stuck === null
             ? `Four hours of orders later. If the disk died a few minutes from now, you would lose ${risk}.`
-            : `Four hours later the archive still refuses WAL. The files pile up in pg_wal on the server's own disk, and the possible loss has grown to ${risk}.`,
+            : `Four hours later the archive still refuses WAL. The files pile up in pg_wal on the server's own disk${
+                c.protection === 'replica'
+                  ? '. The replica still covers a dead disk, but losing the VM would now cost more.'
+                  : `, and the possible loss has grown to ${risk}.`
+              }`,
       }
     }
     // A base backup is complete only when the WAL written during it is archived.
@@ -212,7 +223,9 @@ function recovery(c: Setup): Machine<RecoveryState, RecoveryEvent> {
         note:
           left.length === 0
             ? 'Every backup was on the VM that is gone. There is nothing to restore from.'
-            : 'No older backup is left to try. The data is gone.',
+            : f.kind === 'drop'
+              ? 'No older backup is left to try. The other tables are still there, but table merchants is gone.'
+              : 'No older backup is left to try. The data is gone.',
       }
     if (!backup.ok)
       return {
@@ -312,14 +325,14 @@ function ask(c: Setup, s: RecoveryState): Ask | null {
   const f = s.failed
   if (!f || s.recovered || fixFirst(s)) return null
   const point = restorePoint(c, s, f.kind, f.at)
-  const answer = point === null ? 'everything' : span(f.at - point)
+  const answer = point === null ? allOf(f.kind) : span(f.at - point)
   const last = newest(s)
   const options = new Set([
     'nothing',
     span(OPEN_SEGMENT),
     ...(last ? [span(f.at - last.at)] : []),
     answer,
-    'everything',
+    allOf(f.kind),
   ])
   return {
     text: 'how much of the data will be lost?',
