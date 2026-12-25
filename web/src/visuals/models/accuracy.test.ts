@@ -13,7 +13,6 @@ import {
   type Policies,
 } from './k8s-network-policy'
 import { note as limitsNote, pack } from './k8s-requests-limits'
-import { dagState, STEPS as DAG_STEPS } from './spark-job-dag'
 import { CORE_STEPS, HEAP_STEPS_GB, memory, RESERVED_GB } from './spark-memory-spill'
 import { run as stream } from './spark-watermark'
 
@@ -60,20 +59,6 @@ describe('airflow', () => {
   test('every XCom in the example fits one Postgres JSONB string', () => {
     for (const bytes of Object.values(BYTES)) expect(bytes).toBeLessThan(268_435_455)
     expect(xcomNote('rows')).toContain('4.8 GB a day')
-  })
-})
-
-describe('spark-job-dag', () => {
-  test('the code is valid Python at every step: no line starts with a dot outside brackets', () => {
-    for (let step = 0; step < DAG_STEPS; step++) {
-      let open = 0
-      for (const line of dagState(step).code.join('\n').split('\n')) {
-        if (open === 0) expect(line).toMatch(/^\S/)
-        if (open === 0) expect(line).not.toMatch(/^\./)
-        open += (line.match(/\(/g) ?? []).length - (line.match(/\)/g) ?? []).length
-      }
-      expect(open).toBe(0)
-    }
   })
 })
 

@@ -445,10 +445,18 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByText('Sort Method: quicksort')).toBeVisible()
   },
   'spark-job-dag': async (page, figure) => {
-    const forward = figure.getByRole('button', { name: 'Forward' })
-    await focusByTab(page, forward)
-    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
-    await expect(figure.locator('.readout__value', { hasText: '16,001' })).toBeVisible()
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 6)
+    await press('Lose executor 2')
+    await expect(figure.getByText('process gone')).toBeVisible()
+    await press('Start a new executor')
+    await press('Forward', 5)
+    await press('Skip')
+    await press('Forward', 6)
+    await expect(figure.locator('.readout__value', { hasText: '14' })).toBeVisible()
   },
   'spark-catalyst-pushdown': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'Mixed' }))

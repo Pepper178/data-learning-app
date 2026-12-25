@@ -60,7 +60,9 @@ export function Driver({ config, state, name = 'Driver' }: PartProps & { name?: 
 }
 
 function reads(c: ClusterConfig, t: Task): string {
-  if (t.kind === 'reduce') return `${range(t.reads)}, ${formatMb(taskMb(c, t))}`
+  // Counts per key are tiny: their size says nothing.
+  if (t.kind === 'reduce')
+    return c.combine ? range(t.reads) : `${range(t.reads)}, ${formatMb(taskMb(c, t))}`
   return (c.input[t.reads[0] ?? 0] ?? []).map(keyName).join(' ')
 }
 
@@ -132,7 +134,7 @@ export function Output({ config, state }: PartProps) {
         .filter((t) => t.kind === 'reduce' && t.status === 'done')
         .map((t) => (
           <Token key={t.id} id={t.id} {...(spills(config, t) && { word: 'spilled' })}>
-            {t.id} · {formatMb(taskMb(config, t))}
+            {t.id} · {config.combine ? range(t.reads) : formatMb(taskMb(config, t))}
           </Token>
         ))}
     </Place>
