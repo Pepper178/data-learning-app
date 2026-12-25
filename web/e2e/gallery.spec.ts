@@ -338,10 +338,44 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'Index Only Scan' })).toBeVisible()
   },
   'pg-plan-estimates': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await press('Bulk fix: refund 2 million')
+    await press('Plan the query')
+    await press('Skip')
+    await press('Compare the costs')
+    await press('Execute the plan')
+    await expect(figure.locator('.stepper__caption')).toContainText('2,000,000 loops, 140 s')
+    await press('ANALYZE orders')
+    await press('Plan the query')
+    await press('Compare the costs')
+    await press('Execute the plan')
+    await expect(figure.locator('.stepper__caption')).toContainText('11 s')
+  },
+  'pg-explain-loops': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await page.keyboard.press('ArrowLeft')
+    await expect(figure.locator('.readout__value', { hasText: '22 s' })).toHaveCount(2)
+  },
+  'pg-stats-target': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
     await page.keyboard.press('ArrowRight')
-    await expect(figure.getByRole('radio', { name: 'After ANALYZE' })).toBeChecked()
-    await expect(figure.locator('.readout__value', { hasText: 'Hash Join' })).toBeVisible()
+    await expect(figure.getByRole('cell', { name: 'no' })).toHaveCount(0)
+  },
+  'pg-join-costs': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('slider'))
+    await page.keyboard.press('End')
+    await expect(figure.getByText('Cheapest: Hash Join')).toBeAttached()
+    await focusByTab(page, figure.getByRole('button', { name: 'Orders already sorted' }))
+    await page.keyboard.press('Space')
+    await expect(figure.getByText('Cheapest: Merge Join')).toBeAttached()
+  },
+  'pg-work-mem': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('slider'))
+    await page.keyboard.press('End')
+    await expect(figure.getByText('Sort Method: quicksort')).toBeVisible()
   },
   'spark-job-dag': async (page, figure) => {
     const forward = figure.getByRole('button', { name: 'Forward' })

@@ -125,9 +125,39 @@ export const registry = {
       'A lookup of one order id walks a 4-level B-tree on 200 million orders: root, two internal pages and a leaf that gives the row ctid, then one heap page, 5 pages in all. A toggle adds total to the index with INCLUDE; the visibility map then lets an index-only scan skip the heap: 4 index pages and a usually cached visibility-map page.',
   },
   'pg-plan-estimates': {
-    title: 'A wrong estimate picks the wrong join',
+    title: 'From statistics to a plan, and to the real rows',
     description:
-      'An EXPLAIN ANALYZE plan joining refunded orders to customers, after a bulk fix marked 2 million orders as refunded. With stale statistics the planner estimates 2,000 rows, picks a nested loop and runs for 140 seconds. After ANALYZE it estimates about 2 million rows, picks a hash join and runs for 11 seconds.',
+      'The planner reads how common refunded orders are from pg_stats, turns it into a row estimate, costs a nested loop and a hash join for that number, and picks the cheaper one. The executor then meets the real rows. With 2,000 refunded orders the nested loop takes 2 seconds. A bulk fix refunds 2 million orders but leaves the statistics as they were: the estimate stays at 2,000, the planner picks the nested loop again, and it runs for 140 seconds. Autovacuum does not react, because the change is just under its threshold. After ANALYZE the estimate is 1,950,000 rows, the hash join is cheaper, and it takes 11 seconds. Undoing the fix without ANALYZE breaks the plan the other way.',
+  },
+  'pg-explain-loops': {
+    title: 'Time and rows are per loop',
+    description:
+      'A plan with a nested loop over a bitmap heap scan and an index scan. For each node the view multiplies time by loops. The index scan prints 0.011 ms but ran 2 million times, so it took 22 seconds. The nested loop prints 31 seconds, which includes its children; only 3 seconds are its own.',
+  },
+  'pg-stats-target': {
+    title: 'What a larger statistics target remembers',
+    description:
+      'A choice of statistics target for merchant_id: 10, 100 or 1000. Merchants in the most common values list get their own frequency and a right estimate. All others share one average, so merchant number 300, with about 7,000 orders, is estimated at under 2,000 until the target is 1000.',
+  },
+  'pg-estimate-errors': {
+    title: 'Follow a wrong estimate down the plan',
+    description:
+      'A plan of two joins above a scan of orders, each off by a factor of 1,000. Checking one node lower at a time ends at the scan, where the wrong estimate comes from pg_stats. ANALYZE on orders corrects the scan and both joins above it.',
+  },
+  'pg-join-costs': {
+    title: 'Three joins, one input size',
+    description:
+      'A slider sets how many orders are joined to 10 million customers, and the view shows the cost of each join. With an index on customers.id the nested loop is cheapest up to about 30,000 orders, then the hash join. With orders already sorted, the merge join is cheapest at 10 million. Without the index the nested loop scans customers for every order.',
+  },
+  'pg-extended-stats': {
+    title: 'Two filters that belong together',
+    description:
+      'The planner multiplies 3 percent for city Lyon by 10 percent for country FR and estimates 30,000 rows, but 300,000 match. CREATE STATISTICS alone changes nothing. After the next ANALYZE the pair is known and the estimate is right.',
+  },
+  'pg-work-mem': {
+    title: 'One setting, two nodes that spill',
+    description:
+      'A slider sets work_mem. At 4 MB a sort writes an external merge to disk and a hash table splits into 64 batches. At 256 MB the hash table fits in one batch, and at 2 GB the sort fits as well. A readout shows what 100 connections could then use together.',
   },
   'spark-job-dag': {
     title: 'Transformations wait for an action',

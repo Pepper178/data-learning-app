@@ -28,7 +28,6 @@ import ParquetExplorer from './parquet-explorer'
 import PgBtreeLookup from './pg-btree-lookup'
 import PgMvccSnapshots from './pg-mvcc-snapshots'
 import PgPageLayout from './pg-page-layout'
-import PgPlanEstimates from './pg-plan-estimates'
 import PgWalCheckpoint from './pg-wal-checkpoint'
 import { registry } from './registry'
 import SparkShuffle from './spark-shuffle'
@@ -114,7 +113,6 @@ const real = [
   ['pg-wal-checkpoint', PgWalCheckpoint],
   ['pg-mvcc-snapshots', PgMvccSnapshots],
   ['pg-btree-lookup', PgBtreeLookup],
-  ['pg-plan-estimates', PgPlanEstimates],
   ['spark-job-dag', SparkJobDag],
   ['spark-catalyst-pushdown', SparkCatalystPushdown],
   ['spark-partition-sizing', SparkPartitionSizing],
@@ -268,15 +266,6 @@ test('pg-btree-lookup: INCLUDE turns 5 page reads into 4', async () => {
   await user.click(screen.getByRole('button', { name: 'Index includes total' }))
   expect(readout('heap pages read')).toBe('0')
   expect(readout('plan node')).toBe('Index Only Scan')
-})
-
-test('pg-plan-estimates: fresh statistics switch the nested loop to a hash join', async () => {
-  const user = userEvent.setup()
-  render(<PgPlanEstimates />)
-  expect(readout('join chosen')).toBe('Nested Loop')
-  await user.click(screen.getByRole('radio', { name: 'After ANALYZE' }))
-  expect(readout('join chosen')).toBe('Hash Join')
-  expect(readout('runtime')).toBe('11 s')
 })
 
 test('spark-job-dag: nothing runs until the action', async () => {
