@@ -950,9 +950,29 @@ export const registry = {
       'Choose a workload (a nightly PySpark job, 30 analysts running ad hoc SQL, or a nightly job that uses the RDD API) and a compute type (serverless SQL warehouse, serverless notebooks and jobs, classic all-purpose or classic jobs compute). Step through four checks: does it run the code, does it start fast enough, does it serve the users, does it stop when not needed. A SQL warehouse runs SQL only, serverless fails on the RDD API, jobs compute ends with its run, and all-purpose compute waits for its idle timeout. The verdict is good fit, works but not ideal, or does not fit.',
   },
   'dbx-ingestion-patterns': {
-    title: 'Full reload, incremental batch or stream',
+    title: 'What each load remembers between runs',
     description:
-      'Files land in a folder over three days: 3, then 2, then 1. Choose a full batch reload, an incremental batch (Auto Loader with an availableNow trigger) or a continuous stream, and step through the days. The full reload rereads every file each day, 14 reads in all; the incremental batch and the stream read each file once, 6 reads. The incremental batch shows new data once a day and uses compute only while it runs; the stream shows it within about a minute but keeps compute running all day. The PySpark for each pattern is shown.',
+      'A folder gets 3 files on day 1, 2 on day 2 and 1 on day 3. The learner chooses a full batch reload, an incremental batch or a stream, and sees the folder, what is kept between runs, and the bronze orders table. The full reload keeps nothing, so each run reads every file again and overwrites the table: 14 reads in three days. The incremental batch and the stream keep a checkpoint that lists the files they loaded, so each file is read once: 6 reads. The learner predicts how many files the third day reads. When the checkpoint is deleted, all files look new and are added to the table a second time.',
+  },
+  'ingest-work-growth': {
+    title: 'The work of one night',
+    description:
+      '40 files land each day. A slider sets the day. The full reload reads every file since day 1, so its work grows each night; the incremental load always reads the 40 new files.',
+  },
+  'ingest-two-memories': {
+    title: 'Where the record of files lives',
+    description:
+      'COPY INTO keeps its record of loaded files with the table; Auto Loader keeps a checkpoint in another folder. Both have loaded 5 files. When the tables are dropped and created again, COPY INTO loads all 5 files, but Auto Loader loads none, because its checkpoint still lists them.',
+  },
+  'ingest-trigger-cost': {
+    title: 'What a trigger costs a day',
+    description:
+      'Choose the trigger of a load whose run takes 5 minutes. Once a day uses 5 minutes of compute and a file waits up to a day; every hour uses 2 hours; a stream with a one-minute trigger runs 24 hours and a file waits about a minute.',
+  },
+  'volume-path': {
+    title: 'Read a volume path',
+    description:
+      'The path of a file in a volume, part by part: catalog, schema, volume, then folder and file. An upload needs USE CATALOG, USE SCHEMA and WRITE VOLUME, each on its own level; if one is missing, the upload is refused.',
   },
   'copy-into-ledger': {
     title: 'COPY INTO and its record of loaded files',
