@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { seriousViolations } from '../test/axe'
 import { button, place, playThrough, radio } from './dbx-test-kit'
 import { run, stateOf } from './kit/sim'
-import { CODE, evaluated, MACHINE, type FilterEvent, type Reader } from './models/row-filter-mask'
+import { code, evaluated, MACHINE, type FilterEvent, type Reader } from './models/row-filter-mask'
 import RowFilterMask, { CardMask, OwnTickets, PerTableMask } from './row-filter-mask'
 
 const all = (...first: FilterEvent[]) =>
@@ -26,8 +26,17 @@ describe('row-filter-mask model', () => {
     const open = all({ type: 'filter' }, { type: 'mask' })
     expect(open.every((r) => r.keep && r.email !== '***')).toBe(true)
     expect(stateOf(MACHINE, run(MACHINE, [{ type: 'row' }, { type: 'mask' }])).s.done).toBe(0)
-    for (const line of CODE) expect(line.length).toBeLessThanOrEqual(34)
+    for (const line of code(stateOf(MACHINE, []).s)) expect(line.length).toBeLessThanOrEqual(34)
   })
+})
+
+test('the SQL shows a dropped filter and mask', () => {
+  const { s } = stateOf(MACHINE, run(MACHINE, [{ type: 'filter' }, { type: 'mask' }]))
+  const lines = code(s)
+  expect(lines).toContain('  DROP ROW FILTER;')
+  expect(lines).toContain('  email DROP MASK;')
+  expect(lines.join()).not.toMatch(/SET (ROW|MASK)/)
+  for (const line of lines) expect(line.length).toBeLessThanOrEqual(34)
 })
 
 describe('row-filter-mask visuals', () => {

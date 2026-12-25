@@ -104,7 +104,7 @@ function step(s: NameState, e: NameEvent): Outcome<NameState> | null {
     case 'name':
       return e.name === s.name ? null : again({ name: e.name }, `The query now says ${e.name}.`)
     case 'catalog':
-      return e.catalog === s.catalog
+      return e.catalog === s.catalog && s.schema === 'default'
         ? null
         : again(
             { catalog: e.catalog, schema: 'default' },

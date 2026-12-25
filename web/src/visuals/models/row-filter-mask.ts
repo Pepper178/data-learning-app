@@ -117,13 +117,15 @@ export const MACHINE = predictOnce(RAW, {
           text: `How many of the ${ROWS.length} rows does a member of ${GROUP[s.reader]} get?`,
           options: ['0', '1', '2', '4'],
           answer: String(returned(s)),
-          why: 'The filter is asked about each row, for the person who runs the query.',
+          why: s.filter
+            ? 'The filter is asked about each row, for the person who runs the query.'
+            : 'No filter is bound, so every row stays. A mask never removes rows.',
         }
       : null,
   decides: (e, s) => e.type === 'row' && s.done === ROWS.length - 1,
 })
 
-export const CODE = [
+export const code = (s: FilterState): string[] => [
   'CREATE FUNCTION region_f(r STRING)',
   'RETURN',
   " is_account_group_member('admins')",
@@ -134,8 +136,7 @@ export const CODE = [
   " is_account_group_member('admins')",
   " THEN e ELSE '***' END;",
   'ALTER TABLE customers',
-  '  SET ROW FILTER region_f',
-  '  ON (region);',
+  ...(s.filter ? ['  SET ROW FILTER region_f', '  ON (region);'] : ['  DROP ROW FILTER;']),
   'ALTER TABLE customers ALTER COLUMN',
-  '  email SET MASK email_m;',
+  s.mask ? '  email SET MASK email_m;' : '  email DROP MASK;',
 ]

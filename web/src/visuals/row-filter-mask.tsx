@@ -11,7 +11,7 @@ import { useSim } from './kit/useSim'
 import { VisualFrame } from './kit/VisualFrame'
 
 import {
-  CODE,
+  code,
   evaluate,
   evaluated,
   GROUP,
@@ -103,7 +103,7 @@ export default function RowFilterMask() {
               onChange={(reader) => sim.send({ type: 'reader', reader })}
             />
           </div>
-          <SimColumns side={<CodePanel label="SQL" lines={CODE} />}>
+          <SimColumns side={<CodePanel label="SQL" lines={code(s)} />}>
             <FilterScene s={s} still={reducedMotion} />
             <SimPlayer sim={sim} />
             <PredictOnce sim={sim} />
