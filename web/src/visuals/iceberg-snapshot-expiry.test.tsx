@@ -59,6 +59,17 @@ describe('iceberg-snapshot-expiry model', () => {
     expect(expiring(s).map((x) => x.id)).toEqual([1, 2])
   })
 
+  test('a new snapshot never gets the id of an expired one', () => {
+    const s = after('load', 'rollback', 'crash', 'crash', 'crash', 'expire', 'load')
+    expect(s.snapshots.map((x) => x.id)).toEqual([1, 3])
+  })
+
+  // Without a PARTITION clause a static INSERT OVERWRITE, Spark's default, replaces the whole table.
+  test('the overwrite names the one partition it replaces', () => {
+    const { lines, current } = code({ type: 'load' })
+    expect(current.map((i) => lines[i]).join(' ')).toContain("PARTITION (warehouse = 'east')")
+  })
+
   test('a young orphan is left alone', () => {
     expect(() => after('crash', 'orphans')).toThrow()
     expect(orphans(after('crash', 'append', 'append', 'append', 'orphans'))).toEqual([])
@@ -143,6 +154,17 @@ describe('iceberg-snapshot-expiry visual', () => {
     expect(place('Snapshots in metadata.json').getByText('rolled back')).toBeInTheDocument()
     expect(readout('in object storage')).toBe('300 GB')
   })
+})
+
+test('a tagged snapshot is not called rolled back once its successors have expired', async () => {
+  const user = userEvent.setup()
+  render(<IcebergSnapshotExpiry />)
+  await user.click(button('Tag as month-end'))
+  for (let i = 0; i < 4; i++) await user.click(button('Overwrite east'))
+  await user.click(button('Expire snapshots'))
+  const snapshots = place('Snapshots in metadata.json')
+  expect(snapshots.queryByText('Snapshot 2, night 2')).not.toBeInTheDocument()
+  expect(snapshots.getByText('tag month-end')).toBeInTheDocument()
 })
 
 describe('small views of the Learn steps', () => {

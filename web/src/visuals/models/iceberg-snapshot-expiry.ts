@@ -27,6 +27,8 @@ export interface ExpiryState {
   snapshots: readonly Snapshot[]
   /** The current snapshot of the main branch. */
   main: number
+  /** Snapshots a rollback left behind, expired or not. */
+  rolledBack: readonly number[]
   tag: number | null
   /** What is in object storage, whether or not a snapshot names it. */
   storage: readonly DataFile[]
@@ -51,18 +53,6 @@ const LAST_NIGHT = 8
 export const snapshotOf = (s: ExpiryState, id: number): Snapshot | undefined =>
   s.snapshots.find((x) => x.id === id)
 
-/** The current snapshot and everything it was built on, newest first. */
-export function history(s: ExpiryState): number[] {
-  const ids: number[] = []
-  for (
-    let x = snapshotOf(s, s.main);
-    x;
-    x = x.parent === null ? undefined : snapshotOf(s, x.parent)
-  )
-    ids.push(x.id)
-  return ids
-}
-
 export const usedBy = (s: ExpiryState, file: string): number[] =>
   s.snapshots.filter((x) => x.files.includes(file)).map((x) => x.id)
 export const orphans = (s: ExpiryState): DataFile[] =>
@@ -77,7 +67,8 @@ const list = (names: readonly (string | number)[]) =>
 
 function commit(s: ExpiryState, change: string, added: string, replaced: (f: string) => boolean) {
   const night = s.night + 1
-  const id = Math.max(...s.snapshots.map((x) => x.id)) + 1
+  // A snapshot id is never used twice, even when its first owner has expired.
+  const id = Math.max(s.main, ...s.rolledBack) + 1
   const files = [...(snapshotOf(s, s.main)?.files ?? []).filter((f) => !replaced(f)), added]
   return {
     ...s,
@@ -123,7 +114,7 @@ function step(s: ExpiryState, event: ExpiryEvent) {
       const to = parent === null || parent === undefined ? undefined : snapshotOf(s, parent)
       if (!to) return null
       return {
-        state: { ...s, main: to.id, travel: null },
+        state: { ...s, main: to.id, rolledBack: [...s.rolledBack, s.main], travel: null },
         note: `rollback_to_snapshot makes snapshot ${to.id} current again. Only metadata changes. Snapshot ${s.main} and its files stay until it expires.`,
       }
     }
@@ -199,6 +190,7 @@ export const BASE: Machine<ExpiryState, ExpiryEvent> = {
       { id: 1, night: 1, parent: null, files: ['west-1', 'east-1'], change: 'first load' },
     ],
     main: 1,
+    rolledBack: [],
     tag: null,
     storage: [
       { name: 'west-1', night: 1 },
@@ -238,8 +230,17 @@ export const MACHINE = predictOnce(BASE, {
 
 export function code(event: { type: string } | null): { lines: string[]; current: number[] } {
   const blocks: [string, string[]][] = [
-    ['load', ['INSERT OVERWRITE inventory', "SELECT * FROM staging -- 'east'"]],
-    ['append', ['INSERT INTO inventory', "SELECT * FROM staging -- 'west'"]],
+    [
+      'load',
+      [
+        // Without PARTITION, Spark's default (static) overwrite replaces the whole table:
+        // https://iceberg.apache.org/docs/latest/spark-writes/#static-overwrite
+        'INSERT OVERWRITE inventory',
+        "PARTITION (warehouse = 'east')",
+        'SELECT item, stock FROM staging;',
+      ],
+    ],
+    ['append', ['INSERT INTO inventory', "SELECT * FROM staging; -- 'west'"]],
     ['rollback', ['CALL system.rollback_to_snapshot(', "  'sales.inventory', <parent id>);"]],
     ['tag', ['ALTER TABLE inventory', 'CREATE TAG `month-end`;']],
     [

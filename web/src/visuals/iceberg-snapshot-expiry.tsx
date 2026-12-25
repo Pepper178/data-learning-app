@@ -24,7 +24,6 @@ import {
 import {
   code,
   FILE_GB,
-  history,
   MACHINE,
   orphans,
   usedBy,
@@ -37,7 +36,7 @@ import { PredictOnce } from './predict-once'
 
 function SnapshotToken({ s, x, isNew }: { s: ExpiryState; x: Snapshot; isNew: boolean }) {
   const words = [
-    ...(x.id === s.main ? ['current'] : history(s).includes(x.id) ? [] : ['rolled back']),
+    ...(x.id === s.main ? ['current'] : s.rolledBack.includes(x.id) ? ['rolled back'] : []),
     ...(x.id === s.tag ? ['tag month-end'] : []),
   ]
   return (
