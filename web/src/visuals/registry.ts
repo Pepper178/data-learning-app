@@ -1097,7 +1097,7 @@ export const registry = {
   'docker-dns-recreate': {
     title: 'The address moves, the name stays',
     description:
-      "A worker connects to redis by name and by an address saved in its settings. After redis is recreated it has another address. Docker's DNS gives the new one, so the name still works, while nobody answers at the saved address.",
+      "A worker connects to redis by name and by an address saved in its settings. After redis is recreated it has another address, because another container took the old one. Docker's DNS gives the new one, so the name still works, while the saved address leads to the wrong container.",
   },
   'docker-ports-line': {
     title: 'What each part of a ports line opens',

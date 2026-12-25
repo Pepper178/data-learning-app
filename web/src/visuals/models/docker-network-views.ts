@@ -1,7 +1,10 @@
 // Small views for "Networks and ports". Facts: see docker-network-reach.ts and
 // https://docs.docker.com/engine/network/port-publishing/ (forms of a published port, the random
 // host port), https://docs.docker.com/reference/compose-file/services/#expose, and
-// https://redis.io/docs/latest/commands/auth/ (NOAUTH). Addresses and names are example values.
+// https://redis.io/docs/latest/commands/auth/ (NOAUTH). A bridge gives out the first free
+// address, so a recreated container often keeps its address and sometimes does not: getAddress in
+// https://github.com/moby/moby/blob/master/daemon/libnetwork/ipams/defaultipam/allocator.go
+// Addresses and names are example values.
 import type { Machine } from '../kit/sim'
 
 // ---------- 1. A name follows its container ----------
@@ -30,7 +33,7 @@ export const DNS: Machine<DnsState, DnsEvent> = {
           ? null
           : {
               state: { ip, looked: null, triedSaved: false },
-              note: `The old container and its address are gone. The new container got another free address, ${address(ip)}, and Docker's DNS has it at once.`,
+              note: `Often a new container gets the same address again. Not this time: another container has taken ${address(s.ip)} in between, so redis gets ${address(ip)}. Docker's DNS has the new address at once.`,
             }
       }
       case 'name':
@@ -48,7 +51,7 @@ export const DNS: Machine<DnsState, DnsEvent> = {
               note:
                 s.ip === SAVED_IP
                   ? 'It works, but only because redis still has the address from the day somebody wrote it down.'
-                  : `Nobody has ${address(SAVED_IP)} any more, or worse, another container has it.`,
+                  : `${address(SAVED_IP)} now belongs to another container, and that one is not redis.`,
             }
     }
   },
@@ -138,7 +141,7 @@ export const PROBES: Record<Trouble, readonly Probe[]> = {
       ...NAME,
       output: "** server can't find redis: NXDOMAIN",
       ok: false,
-      note: 'Stop here. No container called redis is on this network, so testing the port makes no sense yet. Compare the networks of both containers with docker inspect.',
+      note: 'Stop here. No running container called redis is on this network, so testing the port makes no sense yet. Compare the networks of both containers with docker inspect.',
     },
   ],
   password: [
