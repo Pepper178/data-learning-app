@@ -101,7 +101,8 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await press('COMMIT A')
     await press('UPDATE product 9')
     await press('Crash the server')
-    await focusByTab(page, figure.getByRole('radio').first())
+    // Going backwards, an unanswered radio group is entered at its last option.
+    await focusByTab(page, figure.getByRole('radio').last())
     await page.keyboard.press('Space')
     await press('Lock in')
     const forward = figure.getByRole('button', { name: 'Forward' })
