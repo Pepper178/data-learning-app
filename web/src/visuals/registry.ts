@@ -59,6 +59,31 @@ export const registry = {
     description:
       'Shared buffers and WAL buffers in memory, data files and WAL files on disk. Session A updates and commits: the page changes in memory, and COMMIT waits only for the WAL flush. Session B leaves a transaction open. A checkpoint writes the dirty pages, WAL first, and moves the redo point. You can crash the server at any moment: memory is lost, and recovery replays the WAL from the last completed checkpoint’s redo point. Flushed commits come back, the open transaction does not, and with synchronous_commit off a commit whose WAL was not flushed is lost.',
   },
+  'pg-wal-buffers': {
+    title: 'A change lives in memory first',
+    description:
+      'Page 7 of inventory in shared buffers and in its data file. An update changes only the copy in memory, which becomes dirty. A commit leaves the data file as it was. The file catches up only when the dirty pages are written out.',
+  },
+  'pg-wal-commit': {
+    title: 'What COMMIT waits for',
+    description:
+      'Each update adds a record to the WAL buffers in memory. COMMIT adds a commit record, flushes the WAL to disk and only then returns, while the data file keeps the old page. Three updates in one transaction wait for one flush; three transactions wait for three.',
+  },
+  'pg-wal-redo': {
+    title: 'A checkpoint, phase by phase',
+    description:
+      'A checkpoint marks a redo point in the WAL, writes the pages that are dirty at that moment, then writes its checkpoint record. Only then does the redo point in pg_control move and older WAL stop being needed. The next change to a page logs the full page again.',
+  },
+  'pg-wal-tuning': {
+    title: 'max_wal_size and who starts a checkpoint',
+    description:
+      'A slider sets max_wal_size under a steady example load of 40 MB of WAL per second. At 1 GB, WAL volume starts a checkpoint every 13 seconds and the log warns. At 32 GB the 5 minute timer starts them all, and a crash has more WAL to replay.',
+  },
+  'pg-wal-async': {
+    title: 'A commit that returns before the flush',
+    description:
+      'With synchronous_commit off, COMMIT returns while its record is still in the WAL buffers. A crash before the WAL writer flushes it loses a commit the client saw succeed; a crash after the flush loses nothing.',
+  },
   'pg-mvcc-snapshots': {
     title: 'Snapshots under two isolation levels',
     description:

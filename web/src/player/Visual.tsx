@@ -4,7 +4,10 @@ import { loaders } from '../visuals/loaders'
 
 // Lazy components are created once, at module load, so each visual is its own chunk.
 const visuals: Record<string, ComponentType> = Object.fromEntries(
-  Object.entries(loaders).map(([id, load]) => [id, lazy(load)]),
+  Object.entries<() => Promise<{ default: ComponentType }>>(loaders).map(([id, load]) => [
+    id,
+    lazy(load),
+  ]),
 )
 
 export function Visual({ id }: { id: string }) {

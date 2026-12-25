@@ -17,6 +17,7 @@ steps:
 
       Writing pages later is fast, but memory is lost in a crash. The write-ahead log covers
       that gap.
+    diagram: pg-wal-buffers
     check:
       level: 1
       type: single
@@ -51,6 +52,7 @@ steps:
       them. One sequential flush per commit is much cheaper than writing every changed page.
 
       The same WAL feeds streaming replicas and point-in-time recovery.
+    diagram: pg-wal-commit
     check:
       level: 2
       type: single
@@ -86,6 +88,7 @@ steps:
       With `full_page_writes` on (the default), the first change to a page after a checkpoint
       writes the whole 8 kB page to the WAL, to repair torn pages. So WAL volume jumps right
       after each checkpoint.
+    diagram: pg-wal-redo
     check:
       level: 2
       type: single
@@ -123,6 +126,7 @@ steps:
 
       *Trade-off:* rarer checkpoints mean more WAL to replay after a crash, so recovery takes
       longer, and `pg_wal` needs more disk.
+    diagram: pg-wal-tuning
     check:
       level: 2
       type: single
@@ -156,6 +160,7 @@ steps:
         insert, while payments keep the default `on`.
 
       Unlike `fsync = off`, which risks a corrupt cluster after a crash, it is safe to use.
+    diagram: pg-wal-async
     check:
       level: 2
       type: single

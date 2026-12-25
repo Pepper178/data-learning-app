@@ -13,6 +13,14 @@ export const loaders = {
   'spark-salting': () => import('./spark-salting.tsx'),
   'pg-page-layout': () => import('./pg-page-layout.tsx'),
   'pg-wal-checkpoint': () => import('./pg-wal-checkpoint.tsx'),
+  'pg-wal-buffers': () =>
+    import('./pg-wal-checkpoint.tsx').then((m) => ({ default: m.PgWalBuffers })),
+  'pg-wal-commit': () =>
+    import('./pg-wal-checkpoint.tsx').then((m) => ({ default: m.PgWalCommit })),
+  'pg-wal-redo': () => import('./pg-wal-checkpoint.tsx').then((m) => ({ default: m.PgWalRedo })),
+  'pg-wal-tuning': () =>
+    import('./pg-wal-checkpoint.tsx').then((m) => ({ default: m.PgWalTuning })),
+  'pg-wal-async': () => import('./pg-wal-checkpoint.tsx').then((m) => ({ default: m.PgWalAsync })),
   'pg-mvcc-snapshots': () => import('./pg-mvcc-snapshots.tsx'),
   'pg-vacuum-horizon': () => import('./pg-vacuum-horizon.tsx'),
   'pg-btree-lookup': () => import('./pg-btree-lookup.tsx'),
