@@ -21,6 +21,7 @@ steps:
 
       The answers point to a compute type almost by themselves. The usual mistake is the
       reverse: one familiar cluster for everything.
+    diagram: compute-narrow-down
     check:
       level: 1
       type: single
@@ -51,6 +52,7 @@ steps:
 
       Running a scheduled job on an all-purpose cluster works, but the cluster stays up until
       its idle timeout and shares its machines with whoever else is attached.
+    diagram: job-billed-time
     check:
       level: 2
       type: single
@@ -79,6 +81,7 @@ steps:
       Pick **serverless** when start-up time matters: it is ready in seconds, while pro and
       classic warehouses take minutes. A warehouse stops after it has been idle for its auto
       stop time, so it costs nothing overnight.
+    diagram: warehouse-auto-stop
     check:
       level: 1
       type: single
@@ -112,6 +115,7 @@ steps:
 
       With `autotermination_minutes` set to 0, automatic termination is off and the cluster
       runs until someone stops it.
+    diagram: access-mode-who
     check:
       level: 2
       type: single

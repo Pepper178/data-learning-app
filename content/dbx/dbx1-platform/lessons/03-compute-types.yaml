@@ -27,6 +27,7 @@ steps:
       orders.groupBy("country").count()   # works
       orders.rdd.map(lambda r: r.amount)  # fails
       ```
+    diagram: serverless-what-runs
     check:
       level: 1
       type: single
@@ -66,6 +67,7 @@ steps:
         "autotermination_minutes": 30
       }
       ```
+    diagram: compute-idle-timeout
     check:
       level: 1
       type: single
@@ -109,6 +111,7 @@ steps:
                 notebook_task:
                   notebook_path: ./daily_sales.py
       ```
+    diagram: job-cluster-shared
     check:
       level: 2
       type: single
@@ -145,6 +148,7 @@ steps:
       FROM main.sales.orders
       GROUP BY merchant_id;
       ```
+    diagram: warehouse-clusters
     check:
       level: 1
       type: single
@@ -181,6 +185,7 @@ steps:
       GROUP BY sku_name
       ORDER BY dbus DESC;
       ```
+    diagram: compute-two-bills
     check:
       level: 2
       type: single
