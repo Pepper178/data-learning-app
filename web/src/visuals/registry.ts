@@ -377,7 +377,32 @@ export const registry = {
   'spark-memory-spill': {
     title: 'Executor memory and spill',
     description:
-      'One executor heap split into 300 MB reserved, user memory, and the unified region shared by execution, cached data and free space. Sliders set the heap from 4 to 32 GB and the cores from 1 to 8. Each running task gets a share of execution memory; a sort that needs 2 GB spills the rest to disk. Caching 3 GB of customers takes part of the region, and execution can evict cached blocks only down to the protected half.',
+      'One executor heap: 300 MB reserved, user memory, and a shared region with what tasks hold, cached blocks and free space. Choices set the heap to 8 or 16 GB and the cores to 2, 4 or 8. Every task sorts 2 GB and may hold at most its share. When it needs more, it writes a sorted run to local disk, and merges all runs at the end. The learner can cache 3 GB of customers or unpersist it at any moment: the share of a task shrinks, and tasks push cached blocks to disk, but only down to the protected half. The learner predicts whether the sort fits, spills or fails.',
+  },
+  'spark-heap-parts': {
+    title: 'From the setting to the container limit',
+    description:
+      'A slider sets spark.executor.memory from 2 to 32 GB. The heap splits into 300 MB reserved, the shared region with 60% of the rest, and user memory. Memory overhead comes on top: 10%, or 40% for PySpark on Kubernetes.',
+  },
+  'spark-spill-runs': {
+    title: 'A sort that spills',
+    description:
+      'A task sorts eight rows but can hold only three. It reads rows, writes them to local disk as a sorted run, and repeats. At the end it merges two runs and the rows in memory into one sorted output.',
+  },
+  'spark-oom-kinds': {
+    title: 'Which memory was full?',
+    description:
+      'Four symptoms and the memory they point to: an error in the driver log, Java heap space in one task, a container killed over its limit, and long garbage collection. Each one shows its cause and the fix.',
+  },
+  'spark-cache-pays': {
+    title: 'When a cache pays off',
+    description:
+      'A slider sets how many actions use a result, from 1 to 5. Two bars compare the total minutes with and without a cache. With one action the cache costs 3 minutes more; from the second action on it saves time.',
+  },
+  'spark-executor-layout': {
+    title: 'One machine, three layouts',
+    description:
+      'A machine with 16 cores and 64 GB is cut into 1 executor with 16 cores, 3 with 5 cores, or 16 with 1 core. Readouts show the heap per core, the tasks lost when an executor dies, and the copies of a broadcast table.',
   },
   'spark-small-files': {
     title: 'A partitioned overwrite, file by file',

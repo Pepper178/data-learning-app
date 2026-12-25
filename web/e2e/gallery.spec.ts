@@ -496,11 +496,15 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByText(/Result: 4 rows/)).toBeVisible()
   },
   'spark-memory-spill': async (page, figure) => {
-    const toggle = figure.getByRole('button', { name: 'Cache customers' })
-    await focusByTab(page, toggle)
-    await page.keyboard.press('Enter')
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    await expect(figure.locator('.readout__value', { hasText: '0.6 GB' })).toBeVisible()
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Cache customers, 3 GB')
+    await expect(figure.locator('.readout__value', { hasText: '592 MB' })).toBeVisible()
+    await press('Skip')
+    await press('Forward', 5)
+    await expect(figure.getByText('merged').first()).toBeVisible()
   },
   'spark-small-files': async (page, figure) => {
     const press = async (name: string, times = 1) => {

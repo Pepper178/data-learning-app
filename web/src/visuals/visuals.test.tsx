@@ -220,14 +220,6 @@ function readout(label: string): string | null | undefined {
     ?.textContent
 }
 
-test('spark-memory-spill: caching takes memory from the sorts', async () => {
-  const user = userEvent.setup()
-  render(<SparkMemorySpill />)
-  expect(readout('execution memory per task')).toBe('1.2 GB')
-  await user.click(screen.getByRole('button', { name: 'Cache customers' }))
-  expect(readout('execution memory per task')).toBe('0.6 GB')
-})
-
 test('spark-watermark: a late event is dropped only with a watermark', async () => {
   const user = userEvent.setup()
   render(<SparkWatermark />)
