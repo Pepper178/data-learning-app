@@ -2299,6 +2299,11 @@ ol.box__chips {
   gap: var(--s2);
 }
 
+/* A scenario chooser above a scene. */
+.choice:has(+ .sim-columns) {
+  margin-bottom: var(--s3);
+}
+
 /* Tokens are files, pages and rows: square corners. Pills (.chip) are for attributes. */
 .token {
   padding: var(--s1) var(--s2);
