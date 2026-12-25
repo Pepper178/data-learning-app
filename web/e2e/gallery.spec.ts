@@ -446,11 +446,16 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: '16,001' })).toBeVisible()
   },
   'spark-catalyst-pushdown': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await focusByTab(page, figure.getByRole('radio', { name: 'Mixed' }))
     await page.keyboard.press('ArrowRight')
-    await page.keyboard.press('ArrowRight')
-    await expect(figure.getByRole('radio', { name: 'Python UDF' })).toBeChecked()
-    await expect(figure.locator('.readout__value', { hasText: '730 of 730' })).toBeVisible()
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 3)
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.locator('.readout__value', { hasText: '3 of 9' })).toBeVisible()
   },
   'spark-partition-sizing': async (page, figure) => {
     const press = async (name: string, times = 1) => {

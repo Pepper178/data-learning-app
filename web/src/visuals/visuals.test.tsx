@@ -239,17 +239,6 @@ test('spark-job-dag: nothing runs until the action', async () => {
   expect(readout('tasks run')).toBe('16,001')
 })
 
-test('spark-catalyst-pushdown: a Python UDF filter reads every folder', async () => {
-  const user = userEvent.setup()
-  render(<SparkCatalystPushdown />)
-  expect(readout('date folders read')).toBe('1 of 730')
-  await user.click(screen.getByRole('radio', { name: 'Python UDF' }))
-  expect(readout('date folders read')).toBe('730 of 730')
-  expect(screen.getByText(/ArrowEvalPython/)).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Select 2 columns' }))
-  expect(readout('bytes read, at most')).toBe('300 GB')
-})
-
 test('spark-memory-spill: caching takes memory from the sorts', async () => {
   const user = userEvent.setup()
   render(<SparkMemorySpill />)

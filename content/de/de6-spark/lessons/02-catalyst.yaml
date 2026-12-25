@@ -17,6 +17,7 @@ steps:
 
       Because Python and Scala DataFrames build the same plan, they run at the same speed. The
       language matters only for code Spark cannot see into, such as UDFs.
+    diagram: spark-plan-phases
     check:
       level: 1
       type: single
@@ -59,6 +60,7 @@ steps:
         are asked for.
 
       `explain()` only plans; it never runs the query.
+    diagram: spark-read-explain
     check:
       level: 2
       type: single
@@ -94,6 +96,7 @@ steps:
 
       Pushdown helps only where statistics can rule values out. If `country` values are spread
       across every row group, a pushed `country = 'VN'` still reads them all.
+    diagram: spark-row-groups
     check:
       level: 2
       type: single
@@ -129,6 +132,7 @@ steps:
         rows and no longer reach the files.
 
       Rewrite the filter on the raw column, or store a cleaned column you can filter on directly.
+    diagram: spark-pushdown-blockers
     check:
       level: 2
       type: single
@@ -166,6 +170,7 @@ steps:
       (`ArrowEvalPython` in the plan). Without PyArrow, or with
       `spark.sql.execution.pythonUDF.arrow.enabled` off, they fall back to row-by-row pickling
       (`BatchEvalPython`). Either way, check the built-in functions first.
+    diagram: spark-python-udf
     check:
       level: 2
       type: single
@@ -190,8 +195,9 @@ steps:
   - part: see
     title: Which filters reach the scan
     body: >-
-      Switch the filter on `orders` between the partition column, a data column and a Python
-      UDF, then select two columns. Watch the scan node and the bytes it reads.
+      Pick a filter on `orders`: the partition column, a data column, a function or a Python UDF.
+      Follow it through the plan, then see which row groups the scan reads in mixed and in
+      sorted files.
     visual: spark-catalyst-pushdown
 
   - part: check
