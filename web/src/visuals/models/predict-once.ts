@@ -31,6 +31,8 @@ export interface About<S, E> {
   ask: (s: S, after: (event: E) => S | null) => Ask | null
   /** True for the event whose result answers the question. */
   decides: (event: E, s: S) => boolean
+  /** Ends the note after an answer, for a scene that is not about a table. */
+  unchanged?: string
 }
 
 const isPredict = (event: object): event is PredictEvent =>
@@ -38,7 +40,7 @@ const isPredict = (event: object): event is PredictEvent =>
 
 export function predictOnce<S, E extends object>(
   machine: Machine<S, E>,
-  { ask, decides }: About<S, E>,
+  { ask, decides, unchanged = 'Nothing in the table has changed yet.' }: About<S, E>,
 ): Machine<Asked<S>, E | PredictEvent> {
   const questionFor = (s: S): Question | null => {
     const asked = ask(s, (event) => machine.step(s, event)?.state ?? null)
@@ -54,8 +56,8 @@ export function predictOnce<S, E extends object>(
           state: { s, question: { ...question, prediction: event.value } },
           note:
             event.value === null
-              ? 'Prediction skipped. Nothing in the table has changed yet.'
-              : 'Prediction locked in. Nothing in the table has changed yet.',
+              ? `Prediction skipped. ${unchanged}`
+              : `Prediction locked in. ${unchanged}`,
         }
       }
       const outcome = machine.step(s, event as E)
