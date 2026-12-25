@@ -1120,10 +1120,17 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'open' })).toBeVisible()
   },
   'bundle-targets': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: 'dev', exact: true }))
-    await page.keyboard.press('ArrowRight')
-    await expect(figure.getByRole('radio', { name: 'test', exact: true })).toBeChecked()
-    await expect(figure.locator('.readout__value', { hasText: 'test' })).toBeVisible()
+    await focusByTab(page, figure.getByRole('button', { name: '--var', exact: true }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('radio', { name: 'sandbox', exact: true }))
+    await page.keyboard.press('Space')
+    await focusByTab(page, figure.getByRole('button', { name: 'Lock in' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    await page.keyboard.press('Enter')
+    await expect(
+      figure.getByRole('region', { name: 'Places, searched from the top' }),
+    ).toContainText('wins')
   },
   'bundle-ci-pipeline': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'Pull request', exact: true }))

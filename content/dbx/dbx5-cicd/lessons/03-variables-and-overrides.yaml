@@ -33,6 +33,7 @@ steps:
 
       Variables are filled in at **deploy** time. A value that changes on each run belongs in
       a **job parameter** instead.
+    diagram: bundle-substitutions
     check:
       level: 1
       type: single
@@ -74,6 +75,7 @@ steps:
 
       Here every target runs the same job, test and prod write to their own catalog, and
       only prod alerts on-call when the job fails.
+    diagram: bundle-task-merge
     check:
       level: 2
       type: single
@@ -116,6 +118,7 @@ steps:
           lookup:
             warehouse: Shared SQL
       ```
+    diagram: bundle-lookup
     check:
       level: 2
       type: single
@@ -135,10 +138,10 @@ steps:
           why: The default is the last resort.
 
   - part: see
-    title: Watch values change per target
+    title: Search for the value
     body: >-
-      Switch targets and turn on `--var`. The catalog follows the target until the command
-      line overrides it.
+      Choose a target and set or remove values. Follow the search from the top, and see what
+      the deployed job gets.
     visual: bundle-targets
 
   - part: check

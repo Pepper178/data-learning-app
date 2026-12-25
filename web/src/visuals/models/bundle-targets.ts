@@ -1,90 +1,135 @@
-// One bundle, three targets. From the Databricks docs: mode development prefixes names with
-// "[dev <short name>]" and pauses schedules; targets inherit what they do not set and may
-// override variables; mode production with run_as runs as a service principal; --var beats
-// every other way of setting a variable.
-export type Target = 'dev' | 'test' | 'prod'
+// Where the value of a bundle variable comes from, and what a target changes in the shared
+// definition. Checked against https://docs.databricks.com/aws/en/dev-tools/bundles/variables
+// (first match wins: --var, BUNDLE_VAR_<name>, .databricks/bundle/<target>/variable-overrides.json,
+// the target's variables, the default) and .../dev-tools/bundles/settings (a target inherits what
+// it does not override). Values are examples.
+import type { Machine, Outcome } from '../kit/sim'
+import { predictOnce } from './predict-once'
 
-export interface Deployed {
-  name: string
-  schedule: 'paused' | 'active'
-  catalog: string
-  runsAs: string
-  folder: string
+export type Target = 'test' | 'prod' | 'dev'
+
+export const PLACES = [
+  { id: 'cli', name: '--var on the command', value: 'sandbox' },
+  { id: 'env', name: 'BUNDLE_VAR_catalog', value: 'ci_tmp' },
+  { id: 'file', name: 'variable-overrides.json', value: 'ana_dev' },
+  { id: 'target', name: 'target variables', value: '' },
+  { id: 'default', name: 'default', value: 'dev' },
+] as const
+export type Place = (typeof PLACES)[number]['id']
+export type Setting = 'cli' | 'env' | 'file'
+
+export interface VarState {
+  target: Target
+  set: Record<Setting, boolean>
+  /** Places looked at so far. */
+  looked: number
+  value: string | null
 }
 
-export function deployed(t: Target, cliVar: boolean): Deployed {
-  const catalog = cliVar ? 'sandbox' : t
-  if (t === 'dev')
-    return {
-      name: '[dev ana] orders_daily',
-      schedule: 'paused',
-      catalog,
-      runsAs: 'ana',
-      folder: "ana's .bundle/orders/dev",
-    }
-  if (t === 'test')
-    return {
-      name: 'orders_daily',
-      schedule: 'active',
-      catalog,
-      runsAs: 'ana',
-      folder: "ana's .bundle/orders/test",
-    }
+export type VarEvent =
+  { type: 'target'; target: Target } | { type: 'set'; place: Setting } | { type: 'look' }
+
+/** The value a place holds for this target, or null if it says nothing. */
+export function held(s: VarState, place: Place): string | null {
+  if (place === 'default') return 'dev'
+  if (place === 'target') return s.target === 'dev' ? null : s.target
+  return s.set[place] ? (PLACES.find((p) => p.id === place)?.value ?? null) : null
+}
+
+export const winner = (s: VarState): Place =>
+  PLACES.find((p) => held(s, p.id) !== null)?.id ?? 'default'
+
+function step(s: VarState, e: VarEvent): Outcome<VarState> | null {
+  const again = (more: Partial<VarState>, note: string) => ({
+    state: { ...s, ...more, looked: 0, value: null },
+    note,
+  })
+  if (e.type === 'target')
+    return e.target === s.target
+      ? null
+      : again({ target: e.target }, `The deploy now uses -t ${e.target}.`)
+  if (e.type === 'set') {
+    const on = !s.set[e.place]
+    const name = PLACES.find((p) => p.id === e.place)?.name ?? ''
+    return again(
+      { set: { ...s.set, [e.place]: on } },
+      `${name}: ${on ? 'now set' : 'removed'}. The next deploy looks again from the top.`,
+    )
+  }
+  if (s.value !== null) return null
+  const place = PLACES[s.looked]
+  if (!place) return null
+  const value = held(s, place.id)
   return {
-    name: 'orders_daily',
-    schedule: 'active',
-    catalog,
-    runsAs: 'sp1',
-    folder: "deployer's .bundle/orders/prod",
+    state: { ...s, looked: s.looked + 1, value },
+    note:
+      value === null
+        ? `${place.name}: nothing for catalog here. Look at the next place.`
+        : `${place.name}: ${value}. The search stops, and catalog is ${value} in every \${var.catalog}.`,
   }
 }
 
-export const CODE = [
-  'bundle:',
-  '  name: orders',
+const RAW: Machine<VarState, VarEvent> = {
+  initial: {
+    target: 'prod',
+    set: { cli: false, env: true, file: false },
+    looked: 0,
+    value: null,
+  },
+  intro: 'A deploy needs a value for the variable catalog. Press Forward to search for it.',
+  step,
+  next: (s) => (s.value === null ? { type: 'look' } : null),
+}
+
+export const MACHINE = predictOnce(RAW, {
+  place: 'deploy',
+  ask: (s) =>
+    s.value === null
+      ? {
+          text: `With these settings, what is catalog in ${s.target}?`,
+          options: ['sandbox', 'ci_tmp', 'ana_dev', 'test', 'prod', 'dev'],
+          answer: held(s, winner(s)) ?? 'dev',
+          why: 'The places are searched from the top, and the first one with a value wins.',
+        }
+      : null,
+  decides: (e, s) => e.type === 'look' && s.looked === PLACES.findIndex((p) => p.id === winner(s)),
+})
+
+/** The job after the target's overrides are laid over the shared definition. */
+export function merged(s: VarState): { field: string; value: string; from: string }[] {
+  const shared = 'shared'
+  return [
+    { field: 'name', value: 'orders_daily', from: shared },
+    { field: 'catalog', value: s.value ?? '${var.catalog}', from: shared },
+    ...(s.target === 'prod'
+      ? [{ field: 'on_failure', value: 'oncall@example.com', from: 'prod target' }]
+      : []),
+  ]
+}
+
+export function code(s: VarState): string[] {
+  return [
+    `databricks bundle deploy -t ${s.target}`,
+    ...(s.set.cli ? ['  --var="catalog=sandbox"'] : []),
+  ]
+}
+
+export const YAML = [
   'variables:',
   '  catalog:',
   '    default: dev',
-  'resources:',
-  '  jobs:',
-  '    orders_daily:',
-  '      name: orders_daily',
-  '      schedule:',
-  '        quartz_cron_expression:',
-  '          "0 0 5 * * ?"',
-  '        timezone_id: UTC',
   'targets:',
-  '  dev:',
-  '    mode: development',
-  '    default: true',
+  '  dev: {}',
   '  test:',
   '    variables:',
   '      catalog: test',
   '  prod:',
-  '    mode: production',
   '    variables:',
   '      catalog: prod',
-  '    run_as:',
-  '      service_principal_name: sp1',
+  '    resources:',
+  '      jobs:',
+  '        orders_daily:',
+  '          email_notifications:',
+  '            on_failure:',
+  '            - oncall@example.com',
 ]
-
-export function focusLine(t: Target): number {
-  if (t === 'dev') return 15
-  if (t === 'test') return 19
-  return 21
-}
-
-export function command(t: Target, cliVar: boolean): string {
-  return `databricks bundle deploy -t ${t}${cliVar ? ' --var="catalog=sandbox"' : ''}`
-}
-
-export function why(t: Target, cliVar: boolean): string {
-  const v = cliVar
-    ? '. --var sets catalog to sandbox, which beats the target value and the default'
-    : ''
-  if (t === 'dev')
-    return `Development mode adds the [dev ana] prefix and pauses the schedule, so a test deploy never runs on its own. catalog keeps its default, dev${v}`
-  if (t === 'test')
-    return `test sets no mode, so the name and schedule come from resources as written. Its variables block sets catalog to test${v}`
-  return `Production mode checks the setup, and run_as makes the job run as the service principal sp1, not as the person who deployed it. catalog is prod${v}`
-}
