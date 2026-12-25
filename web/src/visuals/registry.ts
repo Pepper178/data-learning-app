@@ -115,9 +115,9 @@ export const registry = {
       'Clickstream events counted per 10-minute window of event time, one micro-batch per step. Each batch runs with the watermark set at the end of the batch before: the latest event time minus 10 minutes. Events older than it are dropped, and windows that end before it are written out and removed from state; the last step is a no-data batch that closes a window. Without a watermark nothing is ever dropped or final, and state keeps every window.',
   },
   'airflow-task-lifecycle': {
-    title: 'A task instance through its states',
+    title: 'Who moves a task from none to success',
     description:
-      'One run of the nightly orders DAG with three tasks, extract, load and report, stepped through their states: none, scheduled, queued, running and success. With load set to fail, load goes to up_for_retry, retries, fails again, and report becomes upstream_failed.',
+      'One run of the nightly orders DAG on CeleryExecutor. The scheduler reads the task rows in the metadata database, sets load to scheduled and then queued, and puts a message in the executor queue. A worker takes the message, runs load and reports running and success through the API server. You can kill either process. With the scheduler dead, a running task still finishes and is marked success, but nothing new is scheduled. With the worker dead, the row keeps saying running until heartbeats have been missing for 300 seconds; then the scheduler sets it to up_for_retry, or to failed when no retry is left, and report becomes upstream_failed.',
   },
   'airflow-data-intervals': {
     title: 'Runs and their data intervals',

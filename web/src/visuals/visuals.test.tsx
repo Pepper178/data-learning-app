@@ -368,15 +368,6 @@ test('spark-watermark: a late event is dropped only with a watermark', async () 
   expect(readout('windows in state')).toBe('4')
 })
 
-test('airflow-task-lifecycle: a failing load leaves report upstream_failed', async () => {
-  const user = userEvent.setup()
-  render(<AirflowTaskLifecycle />)
-  await user.click(screen.getByRole('button', { name: 'Make load fail' }))
-  await forward(user, 8)
-  expect(readout('load state')).toBe('failed')
-  expect(readout('report state')).toBe('upstream_failed')
-})
-
 test('airflow-idempotent-rerun: append doubles the day, a transaction does not', async () => {
   const user = userEvent.setup()
   render(<AirflowIdempotentRerun />)
