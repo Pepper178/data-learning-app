@@ -850,9 +850,29 @@ export const registry = {
       'An hourly CronJob that usually takes 20 minutes has one slow run at 01:00 lasting 3 hours. With Allow the next runs overlap it; with Forbid the 02:00 and 03:00 runs are skipped; with Replace the slow run is stopped unfinished and later runs go ahead.',
   },
   'k8s-rolling-update': {
-    title: 'A rolling update, step by step',
+    title: 'A rolling update, pod by pod',
     description:
-      'Four replicas roll to a new version. Sliders set maxSurge and maxUnavailable from 0 to 2. Each step removes old pods while enough pods stay ready and adds new ones up to the surge limit. If the new version fails readiness, the rollout stalls and the old pods keep serving.',
+      'A simulation of a Deployment with 4 replicas that changes from v1 to v2. The controller adds new pods up to replicas plus maxSurge and removes old ones while replicas minus maxUnavailable stay ready. The Service lists only ready pods as endpoints, so a new pod gets traffic after its readiness probe succeeds. If v2 never becomes ready, the rollout stalls, old pods keep serving, and after 10 minutes the Deployment reports it without rolling back; kubectl rollout undo does that. With both settings at 0 the API server rejects the change.',
+  },
+  'k8s-service-address': {
+    title: 'One address in front of changing pods',
+    description:
+      'The Service dq-api keeps the address 10.96.14.20. Each call is sent on to one of the ready pods. When a pod is replaced, the new one has another IP and gets traffic only when it is ready, while the Service address stays the same.',
+  },
+  'k8s-probe-effects': {
+    title: 'What each probe changes',
+    description:
+      'While the startup probe has not succeeded, no other probe runs. When readiness fails, the pod leaves the Service endpoints and is not restarted. When liveness fails, the kubelet restarts the container and startup begins again.',
+  },
+  'k8s-surge-math': {
+    title: 'What 25 % means for your replicas',
+    description:
+      'A slider sets the number of replicas. With both settings at 25 %, maxSurge is rounded up and maxUnavailable is rounded down. With 5 replicas there are at most 7 pods and at least 4 ready. With 1 replica no pod may be missing, so the new pod must be ready first.',
+  },
+  'k8s-drain-budget': {
+    title: 'A drain asks, the budget answers',
+    description:
+      'Three kafka-connect pods on three nodes with a budget of minAvailable 2. Draining node-1 evicts one pod. Draining node-2 is refused with 429 while only two pods are available, and succeeds after the replacement is ready.',
   },
   'k8s-pod-debug': {
     title: 'Find out why the pod does not work',
