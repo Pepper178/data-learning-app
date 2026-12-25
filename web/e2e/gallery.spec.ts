@@ -432,6 +432,15 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
 
 const ids = Object.keys(flows)
 
+/** Every small Learn scene works the same way: do its first action, read what happened. */
+async function miniFlow(page: Page, figure: Locator) {
+  const caption = figure.locator('[data-mini-sim] [aria-live]')
+  const before = await caption.textContent()
+  await focusByTab(page, figure.locator('[data-mini-sim] button:enabled').first())
+  await page.keyboard.press('Enter')
+  await expect(caption).not.toHaveText(before ?? '')
+}
+
 test('the gallery lists every real visual', async ({ page }) => {
   await page.goto(GALLERY)
   for (const id of ids) await expect(page.locator(`[data-visual="${id}"]`)).toBeVisible()
@@ -455,7 +464,8 @@ for (const motion of ['no-preference', 'reduce'] as const) {
           )
           expect(transitions).toEqual([])
         }
-        const flow = flows[id]
+        const mini = (await figure.locator('[data-mini-sim]').count()) > 0
+        const flow = flows[id] ?? (mini ? miniFlow : undefined)
         if (!flow) throw new Error(`no keyboard flow for ${id}`)
         await flow(page, figure)
       })
