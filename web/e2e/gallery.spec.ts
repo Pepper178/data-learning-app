@@ -149,7 +149,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('button', { name: 'Start a query' }))
     await page.keyboard.press('Enter')
-    await expect(figure.getByText('snapshot 71, 2,440 files')).toBeVisible()
+    await expect(figure.locator('[data-token="query"]')).toContainText('snapshot 71, 2,440 files')
   },
   'iceberg-metadata-tables': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'orders.snapshots' }))
@@ -561,6 +561,11 @@ for (const motion of ['no-preference', 'reduce'] as const) {
         const mini = (await figure.locator('[data-mini-sim]').count()) > 0
         const flow = flows[id] ?? (mini ? miniFlow : undefined)
         if (!flow) throw new Error(`no keyboard flow for ${id}`)
+        // Start at this visual, so the test does not tab through all the others first.
+        await figure.evaluate((el: HTMLElement) => {
+          el.tabIndex = -1
+          el.focus()
+        })
         await flow(page, figure)
       })
     }
