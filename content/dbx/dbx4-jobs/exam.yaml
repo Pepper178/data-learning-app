@@ -219,8 +219,9 @@ questions:
   - level: 4
     type: single
     prompt: >-
-      A daily task appends a file's rows to a table and has `max_retries: 2`. After a
-      timeout during the write, the day is in the table twice. What is the root cause?
+      A daily task appends a file's rows to a table and has `max_retries: 2` with
+      `retry_on_timeout: true`. After a timeout just after the append, the day is in the
+      table twice. What is the root cause?
     hint: Retries start the task over.
     options:
       - text: The append is not safe to run twice

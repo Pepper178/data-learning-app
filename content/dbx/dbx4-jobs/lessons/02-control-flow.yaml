@@ -15,6 +15,7 @@ steps:
       In most setups a failed task is **not** retried: you add a retry policy per task.
       Serverless jobs are the exception: they optimise retries for you unless you turn that
       off. If a task has both a timeout and retries, the timeout applies to **each** attempt.
+      A timed out attempt is retried only with `retry_on_timeout: true`.
 
       ```yaml
         - task_key: ingest
@@ -221,9 +222,9 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          A daily job appends a file's rows to a table. Its task now has `max_retries: 2`.
-          After a timeout late in the write, the table has the day twice. What is the root
-          cause?
+          A daily job appends a file's rows to a table. Its task now has `max_retries: 2`
+          and `retry_on_timeout: true`. One day it timed out just after the append, and the
+          table has the day twice. What is the root cause?
         hint: Retries run the task again from the start.
         options:
           - text: The append is not safe to run twice
