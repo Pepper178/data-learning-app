@@ -826,6 +826,29 @@ async function miniFlow(page: Page, figure: Locator) {
   await expect(caption).not.toHaveText(before ?? '')
 }
 
+/** Any other visual: work its first control and see that something changed. */
+async function firstControlFlow(page: Page, figure: Locator) {
+  const checked = figure.locator('input[type="radio"]:checked').first()
+  const controls = figure.locator('input:enabled, button:enabled:not([aria-disabled="true"])')
+  if ((await controls.count()) === 0) return // a worked example with nothing to operate
+  const first = controls.first()
+  const type = await first.evaluate((el) => (el as HTMLInputElement).type)
+  const state = () =>
+    figure.evaluate((el) =>
+      [
+        el.textContent,
+        ...[...el.querySelectorAll('input')].map((i) => `${i.value} ${i.checked}`),
+        ...[...el.querySelectorAll('[aria-pressed]')].map((b) => b.getAttribute('aria-pressed')),
+      ].join('|'),
+    )
+  const before = await state()
+  await focusByTab(page, type === 'radio' ? checked : first)
+  await page.keyboard.press(
+    type === 'radio' || type === 'range' ? 'ArrowRight' : type === 'checkbox' ? 'Space' : 'Enter',
+  )
+  await expect.poll(state).not.toBe(before)
+}
+
 // The whole gallery is too big for one page load in a test: visit it in groups.
 const GROUP = 25
 const groups = Array.from({ length: Math.ceil(visualIds.length / GROUP) }, (_, i) =>
@@ -840,7 +863,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
   test.describe(`prefers-reduced-motion: ${motion}`, () => {
     test.use({ reducedMotion: motion })
 
-    for (const id of ids) {
+    for (const id of visualIds) {
       test(`${id} works by keyboard`, async ({ page }) => {
         await page.goto(`${GALLERY}?only=${id}`)
         const figure = page.locator(`[data-visual="${id}"]`)
@@ -855,8 +878,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
           expect(transitions).toEqual([])
         }
         const mini = (await figure.locator('[data-mini-sim]').count()) > 0
-        const flow = flows[id] ?? (mini ? miniFlow : undefined)
-        if (!flow) throw new Error(`no keyboard flow for ${id}`)
+        const flow = flows[id] ?? (mini ? miniFlow : firstControlFlow)
         // Start at this visual, so the test does not tab through all the others first.
         await figure.evaluate((el: HTMLElement) => {
           el.tabIndex = -1

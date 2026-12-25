@@ -1,3 +1,6 @@
+import { readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -67,15 +70,23 @@ function overflow(page: Page): Promise<string[]> {
   }, WIDTH)
 }
 
-test('every component’s content renders cleanly at 360 px in light and dark mode', async ({
-  page,
-}) => {
-  test.setTimeout(600_000)
-  await page.setViewportSize({ width: WIDTH, height: 800 })
-  const ids = await componentIds(page)
-  expect(ids.length).toBeGreaterThan(0)
-  const problems: string[] = []
-  for (const id of ids) {
+// The components on disk, so that each is its own test and they can run side by side.
+const CONTENT = fileURLToPath(new URL('../../content/', import.meta.url))
+const onDisk = readdirSync(CONTENT, { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .flatMap((d) => readdirSync(`${CONTENT}${d.name}`, { withFileTypes: true }))
+  .filter((d) => d.isDirectory())
+  .map((d) => d.name)
+
+test('the content page lists every component on disk', async ({ page }) => {
+  expect((await componentIds(page)).sort()).toEqual([...onDisk].sort())
+})
+
+for (const id of onDisk) {
+  test(`${id}: content renders cleanly at 360 px in light and dark mode`, async ({ page }) => {
+    test.setTimeout(240_000)
+    await page.setViewportSize({ width: WIDTH, height: 800 })
+    const problems: string[] = []
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme })
       await page.goto(`/dev/content?c=${id}`)
@@ -93,6 +104,6 @@ test('every component’s content renders cleanly at 360 px in light and dark mo
       for (const v of axe.violations)
         problems.push(`${id} (${scheme}): axe ${v.id}, ${v.nodes.length} node(s): ${v.help}`)
     }
-  }
-  expect(problems).toEqual([])
-})
+    expect(problems).toEqual([])
+  })
+}
