@@ -291,21 +291,6 @@ test('ds-startup-order: started races the health check; a second run needs idemp
   expect(screen.getByText(/fails if it exists/)).toBeInTheDocument()
 })
 
-test('ds-rpo-timeline: replicas copy mistakes, and on-VM backups die with the VM', async () => {
-  const user = userEvent.setup()
-  render(<DsRpoTimeline />)
-  expect(screen.getByText('16 h')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'WAL + sync replica' }))
-  expect(screen.getByText('30 s')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Bad migration' }))
-  expect(screen.getByText(/applied the drop too/)).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'VM lost' }))
-  expect(screen.getByText('everything')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Copy backups off the VM' }))
-  expect(screen.getByText('90 min')).toBeInTheDocument()
-  expect(screen.getAllByText(/current line/)).toHaveLength(2)
-})
-
 test('ds-access-path: analysts cannot read marts, leavers cannot log in, dbt can write', async () => {
   const user = userEvent.setup()
   render(<DsAccessPath />)

@@ -21,6 +21,7 @@ steps:
       conn = pymysql.connect(host="starrocks-fe", port=9030,
                              connect_timeout=10, read_timeout=600)
       ```
+    diagram: ds-timeout-unknown
     check:
       level: 1
       type: single
@@ -57,6 +58,7 @@ steps:
 
       Running it twice leaves one copy of each order. Note the gap: these are two statements,
       so a crash between them leaves the batch's rows missing until the retry.
+    diagram: ds-retry-by-key
     check:
       level: 2
       type: single
@@ -97,7 +99,9 @@ steps:
       ```
 
       RPO is up to 24 h; RTO is the time to restore the dumps. Continuous WAL archiving
-      brings RPO to minutes; a synchronous replica brings it to zero for a lost disk.
+      brings RPO to minutes, but WAL replays on a **base backup** (a copy of the data files),
+      not on a dump. A synchronous replica brings RPO to zero for a lost disk.
+    diagram: ds-rpo-rto
     check:
       level: 2
       type: single
@@ -132,6 +136,7 @@ steps:
 
       The platform's check never touches the live databases. Run it on a schedule and after
       any change to the backup job.
+    diagram: ds-dump-checks
     check:
       level: 2
       type: single
@@ -168,6 +173,7 @@ steps:
         Undoing a mistake needs a **point in time** before it, from a backup plus WAL.
 
       Keep at least one copy off the machine, and one that is not updated instantly.
+    diagram: ds-copies-survive
     check:
       level: 2
       type: single
@@ -190,10 +196,10 @@ steps:
           why: WAL replays forward from a backup; it cannot run backwards.
 
   - part: see
-    title: Lose the database at 18:00
+    title: Lose the database
     body: >-
-      Choose the protection, the failure and where backups live. Compare the data lost (RPO)
-      and the time to recover (RTO).
+      Choose the protection, let time pass, and let something fail when you like. Read the data loss
+      (RPO) and the downtime (RTO) off the timeline. Then weaken a backup or the archive and look again.
     visual: ds-rpo-timeline
 
   - part: check

@@ -338,6 +338,15 @@ export const loaders = {
   'ds-replication-lag': () => import('./ds-replication-lag.tsx'),
   'ds-startup-order': () => import('./ds-startup-order.tsx'),
   'ds-rpo-timeline': () => import('./ds-rpo-timeline.tsx'),
+  'ds-timeout-unknown': () =>
+    import('./ds-rpo-timeline.tsx').then((m) => ({ default: m.DsTimeoutUnknown })),
+  'ds-retry-by-key': () =>
+    import('./ds-rpo-timeline.tsx').then((m) => ({ default: m.DsRetryByKey })),
+  'ds-rpo-rto': () => import('./ds-rpo-timeline.tsx').then((m) => ({ default: m.DsRpoRto })),
+  'ds-dump-checks': () =>
+    import('./ds-rpo-timeline.tsx').then((m) => ({ default: m.DsDumpChecks })),
+  'ds-copies-survive': () =>
+    import('./ds-rpo-timeline.tsx').then((m) => ({ default: m.DsCopiesSurvive })),
   'ds-access-path': () => import('./ds-access-path.tsx'),
   'docker-layer-cache': () => import('./docker-layer-cache.tsx'),
   'docker-shared-layers': () =>
