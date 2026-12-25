@@ -27,6 +27,7 @@ steps:
       orders = spark.table("main.sales.orders")
       orders.groupBy("country").count().show()
       ```
+    diagram: planes-who-works
     check:
       level: 1
       type: single
@@ -58,6 +59,7 @@ steps:
       The code you write is the same; what changes is who owns and runs the machines. Serverless
       starts in seconds and needs no cluster settings; classic gives you control over machine
       types, Spark settings and the network.
+    diagram: planes-whose-machines
     check:
       level: 2
       type: single
@@ -93,6 +95,7 @@ steps:
       FROM main.sales.orders
       GROUP BY country;
       ```
+    diagram: planes-stop-compute
     check:
       level: 1
       type: single
@@ -127,6 +130,7 @@ steps:
 
       This is why the same grants apply whether a query runs on classic compute, serverless
       compute or a SQL warehouse: every one of them goes through Unity Catalog.
+    diagram: planes-three-grants
     check:
       level: 2
       type: single
@@ -149,7 +153,8 @@ steps:
     title: Follow one query
     body: >-
       Run one query on the orders table on classic compute, then on serverless. Watch where each
-      step happens, which account the machines are in, and where the data stays.
+      step happens, which account the machines are in, and where the data stays. Then break one
+      plane at a time.
     visual: dbx-platform-planes
 
   - part: check

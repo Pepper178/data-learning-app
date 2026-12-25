@@ -910,9 +910,29 @@ export const registry = {
       'An attacker has code execution in the API container. Turn on a non-root user, a read-only root file system, dropped capabilities and no-new-privileges, and choose whether the Docker socket is mounted. Step through five moves, from becoming root to taking over the host, and see which work and which setting blocks each, with that line of the compose file marked.',
   },
   'dbx-platform-planes': {
-    title: 'Where a Databricks query runs',
+    title: 'One query through the planes',
     description:
-      'Choose classic or serverless compute and follow one query on the orders table: from Run in your browser to the web app in the control plane, to the compute plane, to Unity Catalog for the grant check, to cloud storage for the December files, and back with about 40 result rows. Classic compute runs in your cloud account; serverless compute runs in the Databricks account in the same region; the table files stay in your cloud storage either way. The query line for each step is marked.',
+      'A query that counts December orders goes from the browser to the control plane and on to the compute, which is in your cloud account when it is classic and in the Databricks account when it is serverless. The compute asks Unity Catalog for the grant, reads 60 GB of a 2 TB table from cloud storage and counts; only 40 rows come back. The learner predicts what the compute does first. A lost worker loses its memory, so its files are read again. Without the control plane no new query starts, and the files are not touched. Without SELECT the query is refused on any compute before a file is read.',
+  },
+  'planes-who-works': {
+    title: 'Which plane has work',
+    description:
+      'Three actions. Editing a cell and scheduling a job are work for the control plane only. Writing the table daily_sales gives the compute plane work: it reads, adds up and writes files.',
+  },
+  'planes-whose-machines': {
+    title: 'Whose account runs the machines',
+    description:
+      'The machines of an all-purpose cluster and of a pro SQL warehouse are in your cloud account and in its list of machines. Those of a serverless SQL warehouse are in the Databricks account, next to the control plane.',
+  },
+  'planes-stop-compute': {
+    title: 'Stop the compute, keep the files',
+    description:
+      'Counts per country are in the memory of a cluster and can be written as a table. When the cluster stops, everything in memory is gone and the tables in cloud storage are still there.',
+  },
+  'planes-three-grants': {
+    title: 'One grant for each level',
+    description:
+      'Reading main.sales.orders needs USE CATALOG on main, USE SCHEMA on main.sales and SELECT on the table. The learner gives and takes each grant, and the view names the ones that are missing.',
   },
   'delta-log-versions': {
     title: 'A Delta table, version by version',
