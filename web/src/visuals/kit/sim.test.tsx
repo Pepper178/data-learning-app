@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
@@ -109,28 +109,27 @@ test('a state is said in words on places and tokens, and idle adds nothing', () 
 
 describe('sim in a visual', () => {
   test('forward stops at the prediction, then reveals; Back undoes each event', async () => {
-    const user = userEvent.setup()
     const { container } = render(<Demo />)
     expect(screen.getByText('Nothing yet.')).toBeInTheDocument()
-    await user.click(button('Forward'))
+    fireEvent.click(button('Forward'))
     expect(button('Write')).toHaveAttribute('aria-disabled', 'true')
     expect(button('Forward')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByText('(was memory)')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
 
-    await user.click(button('Lock in'))
+    fireEvent.click(button('Lock in'))
     expect(button('Lock in')).toBeInTheDocument()
-    await user.click(screen.getByRole('radio', { name: 'memory' }))
-    await user.click(button('Lock in'))
+    fireEvent.click(screen.getByRole('radio', { name: 'memory' }))
+    fireEvent.click(button('Lock in'))
     expect(screen.getByRole('status')).toHaveTextContent('Your prediction: memory.')
-    await user.click(button('Forward'))
+    fireEvent.click(button('Forward'))
     expect(screen.getByRole('status')).toHaveTextContent(
       'You said: memory. Result: disk. It was written.',
     )
-    await user.click(button('Back'))
-    await user.click(button('Back'))
+    fireEvent.click(button('Back'))
+    fireEvent.click(button('Back'))
     expect(button('Lock in')).toBeInTheDocument()
-    await user.click(button('Reset'))
+    fireEvent.click(button('Reset'))
     expect(screen.getByText('Nothing yet.')).toBeInTheDocument()
   })
 

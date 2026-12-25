@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test } from 'vitest'
 
@@ -139,19 +139,23 @@ const place = (name: string) => within(screen.getByRole('region', { name }))
 
 describe('pg-wal-checkpoint visual', () => {
   test('the guided run crashes, asks, and brings back every flushed commit', async () => {
-    const user = userEvent.setup()
     const { container } = render(<PgWalCheckpoint />)
-    await user.click(button('Forward'))
+    // Role queries over the whole scene are slow, so find the button once.
+    const forward = button('Forward')
+    const step = (times: number) => {
+      for (let i = 0; i < times; i++) fireEvent.click(forward)
+    }
+    step(1)
     expect(place('Shared buffers').getByText('dirty')).toBeInTheDocument()
     expect(place('WAL buffers').getByText(/T801 page 7: qty 9 \+ full page/)).toBeInTheDocument()
-    for (let i = 0; i < 9; i++) await user.click(button('Forward'))
+    step(9)
     expect(place('Shared buffers').getByText('nothing left')).toBeInTheDocument()
-    expect(button('Forward')).toHaveAttribute('aria-disabled', 'true')
+    expect(forward).toHaveAttribute('aria-disabled', 'true')
     expect(await seriousViolations(container)).toEqual([])
 
-    await user.click(screen.getByRole('radio', { name: 'product 7 = 8, product 9 = 20' }))
-    await user.click(button('Lock in'))
-    for (let i = 0; i < 4; i++) await user.click(button('Forward'))
+    fireEvent.click(screen.getByRole('radio', { name: 'product 7 = 8, product 9 = 20' }))
+    fireEvent.click(button('Lock in'))
+    step(4)
     expect(screen.getByRole('status')).toHaveTextContent('You predicted it.')
     expect(readout('committed changes lost')).toBe('0')
   })
