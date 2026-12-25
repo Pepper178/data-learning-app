@@ -150,9 +150,39 @@ export const registry = {
       'A slider sets how many transactions ran since a row was inserted. Up to about 2.1 billion the row counts as past and is visible. Beyond that the 32-bit comparison puts its xmin in the future and no query sees it. A frozen row stays visible at any age.',
   },
   'pg-btree-lookup': {
-    title: 'A B-tree lookup, page by page',
+    title: 'Walk a B-tree, page by page',
     description:
-      'A lookup of one order id walks a 4-level B-tree on 200 million orders: root, two internal pages and a leaf that gives the row ctid, then one heap page, 5 pages in all. A toggle adds total to the index with INCLUDE; the visibility map then lets an index-only scan skip the heap: 4 index pages and a usually cached visibility-map page.',
+      'A small B-tree on 24 orders with a root, two internal pages and six leaves, and the heap pages behind it. You choose the query, the order of the two index columns, and whether the index includes total. The planner compares page costs and picks an index scan, a bitmap heap scan or a sequential scan; you can force another one. The walk then shows each page read: root, internal page, the leaves with their matches, and one heap page per row. If the query has no condition on the first index column, the scan must start at the first leaf and read them all. With INCLUDE, an index only scan reads no heap page until an update clears the all-visible bit of a page.',
+  },
+  'pg-btree-height': {
+    title: 'How tall the tree gets',
+    description:
+      'A slider sets the number of rows from 100 to 1 billion, and the view lists the pages on each level of the index. 1 million rows need 3 levels, 30 million need 4, and 1 billion still 4. A lookup reads one page per level.',
+  },
+  'pg-scan-choice': {
+    title: 'Which scan for how many rows',
+    description:
+      'A slider sets the share of 20 million orders that match, and the view shows the cost of the three scans. A couple of rows favour the index scan, up to a few percent the bitmap heap scan, and half the table the sequential scan. When the table is stored in key order, the index scan stays cheapest for much longer. A random_page_cost of 1.1 makes both index paths cheaper.',
+  },
+  'pg-index-order': {
+    title: 'The same entries, sorted two ways',
+    description:
+      'Twelve index entries of customer and date, sorted by customer first or by date first. With the customer first, one customer’s entries sit together, but one day is spread over all leaves. With the date first it is the other way round. The view counts how many entries each query must read.',
+  },
+  'pg-index-variants': {
+    title: 'What each index stores, and what it can answer',
+    description:
+      'For a partial, an expression and a covering index the view shows the leaf entries, one query that gets the full benefit, and a similar query that does not. A partial index needs its condition repeated, an expression index needs the same expression, and a covering index needs every selected column.',
+  },
+  'pg-index-writes': {
+    title: 'Count the index entries per write',
+    description:
+      'The inventory table with two indexes. An insert writes one row version and one entry in each index. An update of qty writes no index entry, because it is a HOT update. Once qty has an index, the same update writes an entry in all three indexes.',
+  },
+  'pg-brin-gin': {
+    title: 'BRIN skips ranges, GIN looks up elements',
+    description:
+      'BRIN keeps the smallest and largest day for every 128 pages. When rows arrive in time order, a query for one day skips most ranges; in random order it reads nearly all of them. GIN keeps a list of rows for each key and value in jsonb. A query looks up its keys and values and keeps the rows that are in every list.',
   },
   'pg-plan-estimates': {
     title: 'From statistics to a plan, and to the real rows',

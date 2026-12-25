@@ -46,6 +46,17 @@ export const loaders = {
   'pg-xid-wraparound': () =>
     import('./pg-vacuum-horizon.tsx').then((m) => ({ default: m.PgXidWraparound })),
   'pg-btree-lookup': () => import('./pg-btree-lookup.tsx'),
+  'pg-btree-height': () =>
+    import('./pg-btree-lookup.tsx').then((m) => ({ default: m.PgBtreeHeight })),
+  'pg-scan-choice': () =>
+    import('./pg-btree-lookup.tsx').then((m) => ({ default: m.PgScanChoice })),
+  'pg-index-order': () =>
+    import('./pg-btree-lookup.tsx').then((m) => ({ default: m.PgIndexOrder })),
+  'pg-index-variants': () =>
+    import('./pg-btree-lookup.tsx').then((m) => ({ default: m.PgIndexVariants })),
+  'pg-index-writes': () =>
+    import('./pg-btree-lookup.tsx').then((m) => ({ default: m.PgIndexWrites })),
+  'pg-brin-gin': () => import('./pg-btree-lookup.tsx').then((m) => ({ default: m.PgBrinGin })),
   'pg-plan-estimates': () => import('./pg-plan-estimates.tsx'),
   'pg-explain-loops': () =>
     import('./pg-plan-estimates.tsx').then((m) => ({ default: m.PgExplainLoops })),

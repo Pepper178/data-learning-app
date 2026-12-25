@@ -16,6 +16,7 @@ steps:
         the leaves.
       - The upper levels are few pages and stay in shared buffers; the leaf and heap pages are
         what usually cost I/O.
+    diagram: pg-btree-height
     check:
       level: 1
       type: single
@@ -50,6 +51,7 @@ steps:
       `seq_page_cost` 1 by default. On SSDs, many teams set it near 1.1 so the planner uses
       indexes more readily. A table whose physical order matches the key (high correlation)
       makes index scans cheaper.
+    diagram: pg-scan-choice
     check:
       level: 2
       type: single
@@ -84,6 +86,7 @@ steps:
       `created_at` alone cannot jump to the matches. Since PostgreSQL 18, **skip scan** can still
       use the index then, probing each `customer_id`, but it pays off only when the leading
       column has few distinct values.
+    diagram: pg-index-order
     check:
       level: 2
       type: single
@@ -119,6 +122,7 @@ steps:
         `CREATE INDEX ON orders (customer_id) INCLUDE (total)` lets
         `SELECT total ... WHERE customer_id = 42` be an **Index Only Scan**, skipping the heap
         for pages that the visibility map marks all-visible.
+    diagram: pg-index-variants
     check:
       level: 2
       type: single
@@ -151,6 +155,7 @@ steps:
       - Build on a live table with `CREATE INDEX CONCURRENTLY`: slower, but it does not block
         writes. If it fails, it leaves an `INVALID` index to drop.
       - Unique and primary-key indexes enforce rules; keep them even with few scans.
+    diagram: pg-index-writes
     check:
       level: 2
       type: single
@@ -184,6 +189,7 @@ steps:
 
       A BRIN on a 2 TB `clickstream` table can be a few MB where a B-tree is tens of GB, but it
       only skips ranges; it cannot find one row quickly.
+    diagram: pg-brin-gin
     check:
       level: 2
       type: single
@@ -208,8 +214,8 @@ steps:
   - part: see
     title: Count the pages of one lookup
     body: >-
-      Step through a primary-key lookup on 200 million orders. Then add `total` to the index
-      with `INCLUDE` and step again.
+      Follow one query through a small index, page by page, down to the rows. Then change the
+      column order, the query or the scan, add `total` with `INCLUDE`, and count the pages again.
     visual: pg-btree-lookup
 
   - part: check

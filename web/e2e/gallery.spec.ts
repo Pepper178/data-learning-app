@@ -339,14 +339,44 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByText('at any age')).toBeVisible()
   },
   'pg-btree-lookup': async (page, figure) => {
-    const toggle = figure.getByRole('button', { name: 'Index includes total' })
-    await focusByTab(page, toggle)
-    await page.keyboard.press('Enter')
-    const forward = figure.getByRole('button', { name: 'Forward' })
-    await focusByTab(page, forward)
-    for (let i = 0; i < 5; i++) await page.keyboard.press('Enter')
-    await expect(figure.getByText(/Step 5 of 5/)).toBeVisible()
-    await expect(figure.locator('.readout__value', { hasText: 'Index Only Scan' })).toBeVisible()
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('INCLUDE (total)')
+    await press('Forward')
+    await press('Skip')
+    await press('Forward', 4)
+    await expect(figure.getByRole('status')).toContainText('Result: Index Only Scan')
+    await expect(figure.locator('.stepper__caption')).toContainText('no heap page is read')
+    await press('UPDATE the row on page 15')
+    await press('Forward', 4)
+    await expect(figure.getByRole('region', { name: 'Heap pages read' })).toContainText('page 15')
+  },
+  'pg-btree-height': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('slider'))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('81,968')).toBeVisible()
+  },
+  'pg-scan-choice': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('slider'))
+    await page.keyboard.press('End')
+    await expect(figure.getByText('Cheapest: Seq Scan')).toBeAttached()
+  },
+  'pg-index-order': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }).first())
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('reads 3 of 12 entries to find 3')).toBeVisible()
+  },
+  'pg-index-variants': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }).first())
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('an@example.com → (40,2)')).toBeVisible()
+  },
+  'pg-brin-gin': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('2 rows are left')).toBeVisible()
   },
   'pg-plan-estimates': async (page, figure) => {
     const press = async (name: string) => {
