@@ -149,7 +149,7 @@ function base(setup: Setup): Machine<AccessState, AccessEvent> {
           if (policy >= 0 || s.git) return null
           return {
             state: { ...s, git: true },
-            note: 'A pull request with the policy is reviewed and merged. Ranger gets it at the next sync.',
+            note: `A pull request with the policy is reviewed and merged. ${s.ranger ? 'Ranger already has it from the UI, and now the next sync keeps it.' : 'Ranger gets it at the next sync.'}`,
           }
         case 'sync':
           return {
@@ -229,6 +229,9 @@ export function currentLines(setup: Setup, s: AccessState): number[] {
   if (s.at === 0) return [1]
   if (s.at === 1) return LOGIN[setup.who].person ? [2, 3] : []
   if (s.status === 'denied') return [code(setup, s).length - 1]
-  const line = POLICIES[matching(setup)]?.line ?? 11
+  const own = POLICIES[matching(setup)]?.line
+  // The extra policy that allowed the request may have been deleted since.
+  if (own === undefined && !s.ranger) return []
+  const line = own ?? 11
   return [line, line + 1]
 }

@@ -204,7 +204,7 @@ steps:
           why: The attacker can use TLS too; the database rule decides.
 
   - part: see
-    title: Run a query as five people
+    title: Send a statement as four users
     body: >-
       Send a statement and predict which of the three checks stops it, if any.
       Then change the rules in LDAP, in Ranger or in Git, and send it again.
