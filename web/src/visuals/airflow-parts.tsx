@@ -1,8 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { Fragment, type CSSProperties, type ReactNode } from 'react'
 
-import type { PartState } from './kit/Scene'
+import { Token, type PartState } from './kit/Scene'
 
-// Drawings the Airflow visuals share: spans on a time axis, and slots over time.
+// Drawings the Airflow visuals share: spans on a time axis, slots over time, and a DAG.
 
 const percent = (value: number, columns: number) => `${(value / columns) * 100}%`
 
@@ -140,5 +140,75 @@ export function SlotGrid({ caption, corner, columns, rows }: SlotGridProps) {
         ))}
       </tbody>
     </table>
+  )
+}
+
+export interface GraphNode {
+  id: string
+  state?: PartState
+  word: string
+  /** A second line, such as the trigger rule. */
+  detail?: string
+}
+
+interface TaskGraphProps {
+  /** Layers from the first task to the last; a layer may have several tasks. */
+  layers: readonly (readonly GraphNode[])[]
+  /** Dependencies between neighbouring layers. */
+  edges: readonly (readonly [from: string, to: string])[]
+}
+
+/** A DAG drawn from top to bottom, with a line for every dependency. Use inside a Scene. */
+export function TaskGraph({ layers, edges }: TaskGraphProps) {
+  const middle = (layer: readonly GraphNode[], id: string) => {
+    const i = layer.findIndex((n) => n.id === id)
+    return i < 0 ? null : ((i + 0.5) / layer.length) * 100
+  }
+  return (
+    <div className="task-graph" data-place="graph">
+      {layers.map((layer, l) => {
+        const next = layers[l + 1]
+        return (
+          <Fragment key={l}>
+            <div className="task-graph__layer">
+              {layer.map((n) => (
+                <Token
+                  key={n.id}
+                  id={`task-${n.id}`}
+                  rev={n.word}
+                  {...(n.state && { state: n.state })}
+                  word={n.word}
+                >
+                  <strong>{n.id}</strong>
+                  {n.detail && (
+                    <>
+                      <br />
+                      {n.detail}
+                    </>
+                  )}
+                </Token>
+              ))}
+            </div>
+            {next && (
+              <svg
+                className="task-graph__edges"
+                viewBox="0 0 100 20"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                {edges.map(([from, to]) => {
+                  const x1 = middle(layer, from)
+                  const x2 = middle(next, to)
+                  return (
+                    x1 !== null &&
+                    x2 !== null && <line key={`${from} ${to}`} x1={x1} y1="0" x2={x2} y2="20" />
+                  )
+                })}
+              </svg>
+            )}
+          </Fragment>
+        )
+      })}
+    </div>
   )
 }

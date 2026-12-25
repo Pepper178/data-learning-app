@@ -530,9 +530,29 @@ export const registry = {
       'The payments_daily load of one day, 1,200 rows, run once and then cleared and run again, written three ways. Append ends with 2,400 rows. Delete then insert as separate statements ends right but shows an empty day during the rerun. One transaction always shows 1,200 rows.',
   },
   'airflow-trigger-rules': {
-    title: 'Trigger rules decide what runs',
+    title: 'How a failure or a skip spreads',
     description:
-      'A downstream task with two upstream tasks. Each upstream can end as success, failed or skipped, and the downstream trigger rule can be all_success, all_done, one_failed, none_failed, none_failed_min_one_success or always. The result shows whether the downstream task runs, is skipped or becomes upstream_failed.',
+      'A DAG drawn from top to bottom: extract, then load_eu and load_us, then report, then publish and cleanup. You choose how the two loads end and the trigger rule of report. With all_success, a failed load makes report upstream_failed at once, even while the other load still runs, and publish follows; cleanup uses all_done and still runs. A skipped load makes report skipped. With one_failed, report starts at the first failure. With always it does not wait at all. The state of the DAG run comes only from the last tasks, publish and cleanup, so a rule like all_done on report can hide a failed load behind a successful run.',
+  },
+  'airflow-rule-table': {
+    title: 'When is each rule decided?',
+    description:
+      'Two checks run, and a table shows for six trigger rules what the next task does now. While both run, only always starts. When one check fails, all_success, none_failed and none_failed_min_one_success give upstream_failed and one_failed starts, all at once; all_done waits for the second check.',
+  },
+  'airflow-branch-skip': {
+    title: 'A branch and its skipped tasks',
+    description:
+      'The branch task pick_format returns load_csv, load_json, both or None. The loads it does not name are skipped, and the task after a skipped load is skipped too.',
+  },
+  'airflow-mapped-tasks': {
+    title: 'One instance for every file',
+    description:
+      'load has no fixed number of instances. When list_new_files returns 3 paths, the scheduler creates load 0, 1 and 2. When load 1 fails, only that instance runs again. When the list is empty, load is skipped.',
+  },
+  'airflow-past-dependency': {
+    title: 'Late and right, or on time and wrong',
+    description:
+      'A task computes an account balance each day from the day before. 2 December fails. With depends_on_past the later days wait, and after the repair all balances are right. Without it, 3 December runs, reads an older balance and writes 150 instead of 120, and it stays wrong after 2 December is repaired.',
   },
   'airflow-xcom-size': {
     title: 'A return value travels to the next task',

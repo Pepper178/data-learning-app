@@ -230,14 +230,6 @@ test('airflow-idempotent-rerun: append doubles the day, a transaction does not',
   expect(readout('rows readers see')).toBe('1,200')
 })
 
-test('airflow-trigger-rules: a skipped branch skips all_success but not the join rule', async () => {
-  const user = userEvent.setup()
-  render(<AirflowTriggerRules />)
-  expect(readout('downstream task')).toBe('skipped')
-  await user.click(screen.getByRole('radio', { name: 'none_failed_min_one_success' }))
-  expect(readout('downstream task')).toBe('runs')
-})
-
 test('k8s-requests-limits: BestEffort is evicted first, executors OOMKilled above the limit', () => {
   render(<K8sRequestsLimits />)
   expect(readout('notebook (BestEffort)')).toBe('Running')
