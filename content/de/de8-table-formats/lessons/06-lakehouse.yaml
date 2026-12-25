@@ -15,6 +15,7 @@ steps:
       4. **Engines**: Spark and Flink to write, Trino and DuckDB to query, Airflow to orchestrate.
 
       Each layer can be replaced without moving the data.
+    diagram: lakehouse-layers
     check:
       level: 1
       type: single
@@ -49,6 +50,7 @@ steps:
 
       Each layer is rebuilt from the one below. A bug in silver is fixed by rerunning from
       bronze, not by asking the source again.
+    diagram: lakehouse-medallion-rebuild
     check:
       level: 2
       type: single
@@ -82,6 +84,7 @@ steps:
       - **Rewrite manifests**: when planning slows because of many small manifests.
 
       Monitor file counts, average file size and snapshot counts from the metadata tables.
+    diagram: lakehouse-table-health
     check:
       level: 2
       type: single
@@ -116,6 +119,7 @@ steps:
       - **Small data** that fits one machine: DuckDB on Parquet or Postgres is simpler.
 
       Each commit takes seconds and adds metadata, so thousands of tiny commits a minute hurt.
+    diagram: lakehouse-commit-budget
     check:
       level: 2
       type: single
@@ -140,8 +144,8 @@ steps:
   - part: see
     title: Skip maintenance and watch the table decay
     body: >-
-      Run a streaming `clickstream` table for weeks. Turn compaction, expiry and orphan cleanup
-      on and off, and watch file counts, storage and planning time.
+      Stream into `clickstream` for a few days and run the maintenance jobs in any order. Watch
+      which files each job touches, and when the storage really comes back.
     visual: lakehouse-maintenance
 
   - part: check

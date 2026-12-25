@@ -406,14 +406,6 @@ test('airflow-data-intervals and airflow-xcom-size explain their choices', async
   expect(screen.getAllByText(/\(empty\)/)).toHaveLength(4)
 })
 
-test('lakehouse-maintenance: compaction cuts the file count', async () => {
-  const user = userEvent.setup()
-  render(<LakehouseMaintenance />)
-  expect(readout('data files')).toBe('80,640')
-  await user.click(screen.getByRole('button', { name: 'Daily compaction' }))
-  expect(readout('data files')).toBe('336')
-})
-
 test('k8s-requests-limits: BestEffort is evicted first, executors OOMKilled above the limit', () => {
   render(<K8sRequestsLimits />)
   expect(readout('notebook (BestEffort)')).toBe('Running')

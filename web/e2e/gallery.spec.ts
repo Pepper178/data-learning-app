@@ -260,6 +260,28 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('ArrowRight')
     await expect(figure.getByText('unsupported version 3')).toBeVisible()
   },
+  'lakehouse-maintenance': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await press('Start a long query')
+    await press('Compact')
+    await press('Expire all but the latest')
+    await expect(figure.getByText('file not found')).toBeVisible()
+    await press('Stream for a day')
+    await expect(figure.getByText('d2-1, 2 MB')).toBeVisible()
+  },
+  'lakehouse-table-health': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'File size' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('expire_snapshots', { exact: true })).toBeVisible()
+  },
+  'lakehouse-commit-budget': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'One order' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('18,000')).toBeVisible()
+  },
   'pg-mvcc-snapshots': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
     await page.keyboard.press('ArrowRight')
