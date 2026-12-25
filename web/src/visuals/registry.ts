@@ -855,9 +855,29 @@ export const registry = {
       'Four replicas roll to a new version. Sliders set maxSurge and maxUnavailable from 0 to 2. Each step removes old pods while enough pods stay ready and adds new ones up to the surge limit. If the new version fails readiness, the rollout stalls and the old pods keep serving.',
   },
   'k8s-pod-debug': {
-    title: 'Debugging a pod in three commands',
+    title: 'Find out why the pod does not work',
     description:
-      'Four broken pods: Pending, ImagePullBackOff, CrashLoopBackOff, and a pod that keeps restarting. For each, the output of kubectl get pods, kubectl describe pod and kubectl logs with previous, and the cause they point to: requests too high, a missing pull secret, a wrong password, and an OOM kill with exit code 137.',
+      'A simulation of six reports from colleagues. You choose which kubectl command to run, read its shortened output, and then choose a fix. The commands show how far the pod got: created, scheduled, image pulled, app runs, ready. The causes are a missing setting that only logs with previous shows, a memory request larger than any node, a wrong image tag, a memory limit that leads to an OOM kill with exit code 137, a readiness probe on a wrong path, and a namespace quota that stops the pod from being created, which only get events shows. A wrong fix leaves the pod as it was.',
+  },
+  'k8s-command-sources': {
+    title: 'What each command reads',
+    description:
+      'The status, the last ended container and the events are stored in etcd; the log files of the ended and of the newest container are on the disk of the node. get pods reads the status, describe reads all three from etcd, and logs reads only the file of the newest container.',
+  },
+  'k8s-backoff': {
+    title: 'CrashLoopBackOff is a growing wait',
+    description:
+      'Each time the container ends, the kubelet waits longer before the next start: 10, 20, 40, 80 and 160 seconds, then never more than 300. After the container has run for 10 minutes without a problem, the wait starts at 10 seconds again.',
+  },
+  'k8s-exit-codes': {
+    title: 'Who ended the process',
+    description:
+      'Four endings and the exit code each leaves. Finished work gives 0 and an exception gives 1, both chosen by the app. The kernel kills a process over its memory limit with signal 9, which gives 137. The kubelet asks a process to stop with signal 15, which gives 143.',
+  },
+  'k8s-rbac': {
+    title: 'A role must be bound',
+    description:
+      'Service account dq-checker wants to list ConfigMaps. Without rules the API server answers no. A Role that allows get and list changes nothing until a RoleBinding gives it to the account. After that list is allowed, while delete is still forbidden.',
   },
   'k8s-network-policy': {
     title: 'Network policies, connection by connection',

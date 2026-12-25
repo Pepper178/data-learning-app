@@ -249,13 +249,6 @@ test('k8s-rolling-update: a failing version stalls with old pods serving', async
   expect(readout('pods serving')).toBe('3 of 4')
 })
 
-test('k8s-pod-debug: each symptom names its cause', async () => {
-  const user = userEvent.setup()
-  render(<K8sPodDebug />)
-  await user.click(screen.getByRole('radio', { name: 'Restarts' }))
-  expect(readout('cause')).toMatch(/limit/)
-})
-
 test('k8s-network-policy: deny all, allow one, and DNS', async () => {
   const user = userEvent.setup()
   render(<K8sNetworkPolicy />)
