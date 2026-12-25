@@ -44,6 +44,7 @@ describe('copy-into-ledger model', () => {
       const key = JSON.stringify(s)
       if (seen.has(key)) return
       seen.add(key)
+      playThrough(MACHINE, history)
       const once = after(...events, copy())
       expect(after(...events, copy(), copy()).table).toEqual(once.table)
       if (!events.some((e) => e.type === 'run' && (e.kind === 'force' || e.kind === 'files'))) {
@@ -57,6 +58,22 @@ describe('copy-into-ledger model', () => {
     }
     visit([])
     expect(seen.size).toBeGreaterThan(50)
+  })
+
+  test('the notes say what the run found', () => {
+    const note = (...events: CopyEvent[]) => run(MACHINE, events).at(-1)?.note
+    const fix: CopyEvent = { type: 'fix' }
+    expect(note(copy('force'))).not.toMatch(/again|already/)
+    expect(note(copy(), copy('force'))).toMatch(/200 rows beside/)
+    expect(note(fix, copy('files'))).not.toMatch(/although/)
+    expect(note(copy(), fix, copy('files'))).toMatch(/although/)
+    expect(note(copy(), fix, copy())).toMatch(/only its name counts/)
+    expect(note(fix, copy(), copy())).not.toMatch(/only its name counts/)
+    expect(note(fix, copy('files'), copy())).toMatch(/1 known file is skipped/)
+  })
+
+  test('the statement fills the column that the DELETE uses', () => {
+    expect(code(null, after(copy())).join(' ')).toMatch(/_metadata\.file_name\s+AS _source_file/)
   })
 
   test('Forward asks once and ends with the table repaired', () => {
@@ -97,13 +114,13 @@ describe('copy-into-ledger visual', () => {
 })
 
 describe('small views of the Learn steps', () => {
-  test('INSERT INTO doubles, COPY INTO does not', async () => {
+  test('COPY INTO loads the file of the night, INSERT INTO every file again', async () => {
     const user = userEvent.setup()
     const { container } = render(<RunTwice />)
-    await user.click(button('COPY INTO'))
-    await user.click(button('INSERT INTO ... read_files'))
-    expect(place('Loaded by COPY INTO').getByText('300 rows')).toBeInTheDocument()
-    expect(place('Loaded by INSERT INTO').getByText('600 rows')).toBeInTheDocument()
+    await user.click(button('Next night: 1 file lands, both run'))
+    expect(place('Loaded by COPY INTO').getByText('400 rows')).toBeInTheDocument()
+    expect(place('Loaded by INSERT INTO').getByText('700 rows')).toBeInTheDocument()
+    expect(screen.getByText(/loads only 4\.csv/)).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 

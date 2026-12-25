@@ -1045,9 +1045,9 @@ export const registry = {
       'A folder with a.csv and b.csv, the record of loaded file names that belongs to the table, and the payments table. A first run loads both files and records their names; a second run finds both names and loads nothing. c.csv is new and loads. When the partner uploads a corrected a.csv under the same name, the learner predicts what a normal run does: it skips the file, because only the name counts. Uploaded as a-fixed.csv it loads, but the wrong rows stay. force loads every file again and doubles the rows. The repair is to delete the rows of a.csv and load only that file with force. A run that dies before its commit loads and records nothing.',
   },
   'copy-into-run-twice': {
-    title: 'The same load, run again',
+    title: 'The same load, night after night',
     description:
-      'Two jobs have loaded the same 3 files, 300 rows. Run them again: COPY INTO has a record of the files and adds nothing, INSERT INTO has none and adds 300 rows each time.',
+      'Two jobs have loaded the same 3 files, 300 rows. Each night one more file lands and both run again. COPY INTO has a record of the files and loads only the new one: 400 rows after the second night. INSERT INTO has no record and reads every file again: 700 rows.',
   },
   'copy-into-format-options': {
     title: 'What the reader makes of a file',
