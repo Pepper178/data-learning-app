@@ -1675,9 +1675,28 @@ export const registry = {
       'Choose a need (a busy dashboard of daily totals, a live renamed slice for analysts, or an hourly feed of partner event files) and a gold object (a view, a materialized view, a streaming table, or a table a job writes). A materialized view fits the dashboard, a view fits the live slice, and a streaming table fits the feed; each other pairing works with a cost or does not fit, with the reason given. The SQL to create each object is shown.',
   },
   'expectations-flow': {
-    title: 'Expectations: warn, drop or fail',
+    title: 'One update, row by row, with expectations',
     description:
-      'Six payments flow into a silver streaming table with the expectation amount > 0; p2 is -5 and p4 is NULL, so both fail. With no ON VIOLATION clause all six are written and the failures are counted. With DROP ROW the two bad rows are removed before writing and the drop count is recorded. With FAIL UPDATE the update stops and rolls back, so nothing is written. The SQL constraint is shown.',
+      'Six payments are checked against has_id and positive_amt. A warn rule keeps the row and counts it, a drop rule removes and counts it, and a fail rule stops the update, which is rolled back so the table keeps only its old rows. A committed update adds rows to silver_payments and records the counts in the event log.',
+  },
+  'rule-per-row': {
+    title: 'A rule is tested on each row',
+    description: 'Four orders and one condition; each row holds or breaks it.',
+  },
+  'expect-all': {
+    title: 'Several rules from one dict',
+    description:
+      'expect_all_or_drop with one or two rules. Each rule has its own failure count, and a row that breaks any of them is dropped.',
+  },
+  'constraint-check': {
+    title: 'Adding a CHECK constraint',
+    description:
+      'ALTER TABLE ADD CONSTRAINT first checks the rows already in the table. One old row with total 0 makes the command fail.',
+  },
+  'warn-trend': {
+    title: 'Watching a warn count',
+    description:
+      'Failures of a warn rule per day. A few each day is steady; a jump to hundreds points at a change in the source.',
   },
   'lakeflow-job-dag': {
     title: 'A job run through its task graph',

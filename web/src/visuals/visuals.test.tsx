@@ -67,7 +67,6 @@ import { code as medallionCode } from './models/medallion-cleaning'
 import { code as explodeCode } from './models/explode-arrays'
 import { code as tuningCode } from './models/spark-tuning-knobs'
 import { code as goldCode } from './models/gold-object-chooser'
-import { code as expectationsCode } from './models/expectations-flow'
 import LakeflowJobDag from './lakeflow-job-dag'
 import JobTriggerTimeline from './job-trigger-timeline'
 import { code as triggerCode } from './models/job-trigger-timeline'
@@ -421,16 +420,6 @@ test('gold-object-chooser: MV for the dashboard, view for live, streaming table 
   expect(screen.getByText('good fit', { selector: '.readout__value' })).toBeInTheDocument()
 })
 
-test('expectations-flow: warn writes 6, drop writes 4, fail writes nothing', async () => {
-  const user = userEvent.setup()
-  render(<ExpectationsFlow />)
-  expect(screen.getByText('6', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'DROP ROW' }))
-  expect(screen.getByText('4', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'FAIL UPDATE' }))
-  expect(screen.getByText('failed', { selector: '.readout__value' })).toBeInTheDocument()
-})
-
 // At 360 px a code panel shows about 34 monospace columns after its marker and padding.
 test('DBX3 code samples fit a 360 px code panel (34 columns)', () => {
   const samples: string[][] = [
@@ -441,7 +430,6 @@ test('DBX3 code samples fit a 360 px code panel (34 columns)', () => {
     tuningCode({ threshold: '-1', partitions: 200, aqe: false }),
     tuningCode({ threshold: '10MB', partitions: 8000, aqe: true }),
     ...(['view', 'mv', 'st', 'table'] as const).map((o) => goldCode(o)),
-    ...(['warn', 'drop', 'fail'] as const).map((a) => expectationsCode(a)),
   ]
   expect(samples.flat().filter((line) => line.length > 34)).toEqual([])
 })

@@ -582,6 +582,11 @@ export const loaders = {
   'spark-tuning-knobs': () => import('./spark-tuning-knobs.tsx'),
   'gold-object-chooser': () => import('./gold-object-chooser.tsx'),
   'expectations-flow': () => import('./expectations-flow.tsx'),
+  'rule-per-row': () => import('./expectation-views.tsx').then((m) => ({ default: m.RulePerRow })),
+  'expect-all': () => import('./expectation-views.tsx').then((m) => ({ default: m.ExpectAll })),
+  'constraint-check': () =>
+    import('./expectation-views.tsx').then((m) => ({ default: m.ConstraintCheck })),
+  'warn-trend': () => import('./expectation-views.tsx').then((m) => ({ default: m.WarnTrend })),
   'lakeflow-job-dag': () => import('./lakeflow-job-dag.tsx'),
   'job-repair-run': () => import('./job-repair-run.tsx'),
   'run-result': () =>
