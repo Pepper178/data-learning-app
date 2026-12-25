@@ -1034,6 +1034,31 @@ export const registry = {
     description:
       'Choose how CMD is written, whether the app handles SIGTERM and whether tini runs as init. Step through docker stop: which process is PID 1, whether SIGTERM reaches the app, and whether it exits cleanly or is killed after the 10 second grace period, with the matching line marked in the Dockerfile, compose file or app.',
   },
+  'docker-two-views': {
+    title: 'The same question on both sides',
+    description:
+      'The host and the container answer four questions. The host sees many processes and the api as number 48211; the container sees only its own process, as number 1. They also have different host names, different files and different ports in use.',
+  },
+  'docker-entrypoint-exec': {
+    title: 'Who is PID 1 after a start script',
+    description:
+      'A start script ends by running the app. Without exec the shell stays PID 1 and the app is its child, so the shell gets SIGTERM. With exec the app replaces the shell and is PID 1 itself.',
+  },
+  'docker-grace-period': {
+    title: 'Is there enough time to finish?',
+    description:
+      'An app handles SIGTERM and needs 20 seconds to finish its open requests. A slider sets the grace period. Below 20 seconds Docker sends SIGKILL and the exit code is 137. From 20 seconds on the app exits by itself with 0.',
+  },
+  'docker-exit-decode': {
+    title: 'Read an exit code',
+    description:
+      'Four exit codes. 139 minus 128 is 11, SIGSEGV: the program touched memory that is not its own. 143 is SIGTERM. 127 and 1 are not above 128, so no signal was involved: the command was not found, or the app reported an error.',
+  },
+  'docker-restart-policy': {
+    title: 'Does it come back?',
+    description:
+      'Four restart policies and three endings: exit with 1, exit with 0, and docker stop followed by a reboot. no never starts the container again, on-failure only after an error, always in all three cases, and unless-stopped in all but the last.',
+  },
   'docker-network-reach': {
     title: 'The path of a packet to Postgres',
     description:

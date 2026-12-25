@@ -22,6 +22,7 @@ steps:
       ```
 
       The host sees the API as PID 48211; inside its PID namespace the same process is PID 1.
+    diagram: docker-two-views
     check:
       level: 1
       type: single
@@ -56,6 +57,7 @@ steps:
       On Debian-based images `/bin/sh` is dash, which does **not** pass signals on to its
       child. Use the exec form, or start the shell form with `exec` so python replaces the
       shell.
+    diagram: docker-entrypoint-exec
     check:
       level: 1
       type: single
@@ -95,6 +97,7 @@ steps:
 
       `init: true` in Compose (or `docker run --init`) makes tini PID 1. It forwards signals
       and reaps zombie processes, so a program without a handler still stops on SIGTERM.
+    diagram: docker-grace-period
     check:
       level: 2
       type: single
@@ -132,6 +135,7 @@ steps:
       $ docker inspect -f '{{.State.OOMKilled}}' api
       true
       ```
+    diagram: docker-exit-decode
     check:
       level: 2
       type: single
@@ -169,6 +173,7 @@ steps:
       ```
 
       Docker does not restart an unhealthy container on its own; a health check only marks it.
+    diagram: docker-restart-policy
     check:
       level: 2
       type: single
