@@ -1197,6 +1197,16 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
       '***',
     )
   },
+  'abac-tag-policies': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Add catalog policy' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Tag customers' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByRole('region', { name: 'main.crm' })).toContainText('***')
+    await focusByTab(page, figure.getByRole('button', { name: 'Add schema policy' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByRole('region', { name: 'main.crm' })).toContainText('query blocked')
+  },
 }
 
 const ids = Object.keys(flows)

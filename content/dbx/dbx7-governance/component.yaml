@@ -79,4 +79,4 @@ outline:
       - Explain how tags and ABAC policies apply filters and masks
       - Choose between a per-table mask and an ABAC policy
     visuals:
-      - row-filter-mask
+      - abac-tag-policies

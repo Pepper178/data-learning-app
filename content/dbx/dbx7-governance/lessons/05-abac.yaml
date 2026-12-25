@@ -33,6 +33,7 @@ steps:
 
       Every table in `main.crm` with a `pii` column is masked, **including tables created
       later**, as soon as the column is tagged.
+    diagram: abac-policy-readers
     check:
       level: 1
       type: single
@@ -60,6 +61,7 @@ steps:
 
       Tables inherit governed tags from their catalog and schema; **columns do not**, so
       each sensitive column must be tagged itself.
+    diagram: abac-policy-rights
     check:
       level: 2
       type: single
@@ -90,6 +92,7 @@ steps:
 
       Databricks recommends ABAC when the same rule covers many tables. A per-table rule
       still suits a single table with its own logic.
+    diagram: abac-hand-and-policy
     check:
       level: 2
       type: single
@@ -109,11 +112,11 @@ steps:
           why: A filter hides rows, not email values.
 
   - part: see
-    title: Per table or by policy
+    title: Tags and policies across tables
     body: >-
-      Switch the mechanism to **ABAC** and compare the code. Readers see the same rows and
-      values, but now a new tagged table is protected at once.
-    visual: row-filter-mask
+      Tag columns, put a mask policy on the catalog, then create a new table. Add a second
+      policy on the schema and see what an analyst gets.
+    visual: abac-tag-policies
 
   - part: check
     questions:
