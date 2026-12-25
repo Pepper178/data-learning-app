@@ -9,6 +9,7 @@ source:
 steps:
   - part: learn
     title: Expectations in pipelines
+    diagram: rule-per-row
     body: |
       An **expectation** is a named rule on each row of a pipeline dataset: a streaming
       table, a materialized view or a temporary view in a Lakeflow pipeline. What happens to
@@ -43,6 +44,7 @@ steps:
 
   - part: learn
     title: Expectations in Python
+    diagram: expect-all
     body: |
       In Python pipelines the same rules are decorators from `pyspark.pipelines`:
 
@@ -79,6 +81,7 @@ steps:
 
   - part: learn
     title: Table constraints
+    diagram: constraint-check
     body: |
       Outside pipelines, a Delta table can enforce **NOT NULL** and **CHECK** constraints.
       A write with a row that breaks one **fails as a whole**: nothing is written.
@@ -111,6 +114,7 @@ steps:
 
   - part: learn
     title: What to check where
+    diagram: warn-trend
     body: |
       Put each check where it protects the most:
 
@@ -143,8 +147,8 @@ steps:
   - part: see
     title: Six rows, two bad
     body: >-
-      Six payments flow through an expectation; two break it. Switch between warn, drop and
-      fail, and see what is written and what is counted.
+      Six payments flow through two expectations; two rows break one. Choose warn, drop or
+      fail for each rule, and see what is written and what is counted.
     visual: expectations-flow
 
   - part: check
