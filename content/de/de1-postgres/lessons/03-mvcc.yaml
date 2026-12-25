@@ -17,6 +17,7 @@ steps:
       writers never block readers. Two writers on the same row still wait for each other.
 
       You can see these hidden columns: `SELECT xmin, xmax, * FROM inventory WHERE id = 7`.
+    diagram: pg-row-versions
     check:
       level: 1
       type: single
@@ -48,11 +49,12 @@ steps:
       - its `xmax` is 0, aborted, or had not committed by then.
 
       Your own changes are always visible to you. A snapshot holds three things: the lowest xid
-      still running (`xmin`), the next xid to be assigned (`xmax`), and the list of xids running
-      in between.
+      still running (`xmin`), one past the highest finished xid (`xmax`), and the list of xids
+      running in between. `SELECT pg_current_snapshot()` prints them as `801:805:801,803`.
 
       `pg_stat_activity.backend_xmin` shows the oldest xid each session's snapshot still needs.
       One old snapshot forces PostgreSQL to keep every version it might see (lesson 4).
+    diagram: pg-snapshot-judge
     check:
       level: 2
       type: single
@@ -89,6 +91,7 @@ steps:
       The cost: if a Repeatable Read transaction tries to update a row that another transaction
       changed and committed after its snapshot, it fails with `could not serialize access due to
       concurrent update` (SQLSTATE `40001`).
+    diagram: pg-isolation-levels
     check:
       level: 2
       type: single
@@ -123,6 +126,7 @@ steps:
 
       At Repeatable Read and Serializable, the application must **retry the whole transaction**
       on `40001`, re-reading the data. Retrying only the failed statement is not enough.
+    diagram: pg-write-skew
     check:
       level: 2
       type: single
@@ -160,6 +164,7 @@ steps:
         the first and then applies to the new version.
       - **Lock the row:** `SELECT ... FOR UPDATE`, then update. Others wait at the `SELECT`.
       - **Repeatable Read or Serializable** with a retry on `40001`.
+    diagram: pg-lost-update
     check:
       level: 2
       type: single
@@ -200,6 +205,7 @@ steps:
       `idle in transaction` is the usual culprit: an app or a notebook that ran `BEGIN` and
       never committed. Set `idle_in_transaction_session_timeout`, and since PostgreSQL 17
       `transaction_timeout`, to end them automatically.
+    diagram: pg-long-transactions
     check:
       level: 2
       type: single
@@ -224,8 +230,8 @@ steps:
   - part: see
     title: Two sessions, one row
     body: >-
-      Step through a sale in each session, first under Read Committed, then under Repeatable
-      Read. Watch `xmin`, `xmax` and which version T1 sees.
+      Run two sessions step by step and see how each snapshot judges every row version. Then
+      change the isolation level and the scenario, and look for a lost update and for write skew.
     visual: pg-mvcc-snapshots
 
   - part: check

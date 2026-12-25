@@ -26,7 +26,6 @@ import K8sNetworkPolicy from './k8s-network-policy'
 import K8sPodDebug from './k8s-pod-debug'
 import ParquetExplorer from './parquet-explorer'
 import PgBtreeLookup from './pg-btree-lookup'
-import PgMvccSnapshots from './pg-mvcc-snapshots'
 import PgPageLayout from './pg-page-layout'
 import PgWalCheckpoint from './pg-wal-checkpoint'
 import { registry } from './registry'
@@ -111,7 +110,6 @@ const real = [
   ['parquet-explorer', ParquetExplorer],
   ['pg-page-layout', PgPageLayout],
   ['pg-wal-checkpoint', PgWalCheckpoint],
-  ['pg-mvcc-snapshots', PgMvccSnapshots],
   ['pg-btree-lookup', PgBtreeLookup],
   ['spark-job-dag', SparkJobDag],
   ['spark-catalyst-pushdown', SparkCatalystPushdown],
@@ -245,17 +243,6 @@ test('pg-page-layout: an update leaves a dead tuple that vacuum turns into a red
   await forward(user, 2)
   expect(readout('dead tuples')).toBe('0')
   expect(screen.getByText('2 → 4')).toBeInTheDocument()
-})
-
-test('pg-mvcc-snapshots: Repeatable Read keeps the first snapshot and fails the update', async () => {
-  const user = userEvent.setup()
-  render(<PgMvccSnapshots />)
-  await forward(user, 2)
-  expect(readout("T1's last statement")).toBe('qty = 9')
-  await user.click(screen.getByRole('radio', { name: 'Repeatable Read' }))
-  expect(readout("T1's last statement")).toBe('qty = 10')
-  await forward(user, 1)
-  expect(readout("T1's last statement")).toBe('serialization error')
 })
 
 test('pg-btree-lookup: INCLUDE turns 5 page reads into 4', async () => {

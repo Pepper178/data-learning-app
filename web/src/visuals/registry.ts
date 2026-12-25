@@ -85,9 +85,39 @@ export const registry = {
       'With synchronous_commit off, COMMIT returns while its record is still in the WAL buffers. A crash before the WAL writer flushes it loses a commit the client saw succeed; a crash after the flush loses nothing.',
   },
   'pg-mvcc-snapshots': {
-    title: 'Snapshots under two isolation levels',
+    title: 'Two sessions, their snapshots and the row versions',
     description:
-      'Two sessions and the row versions of one inventory row, with xmin and xmax. T2 updates and commits while T1 reads. Under Read Committed T1 sees the new value and its own update succeeds; under Repeatable Read T1 keeps seeing the old value and its update fails with a serialization error.',
+      'Two sessions work on the same data. Each has a snapshot, printed as xmin, xmax and the list of transactions still running, and every row version is judged against it: seen or skipped, with the reason. At Read Committed each statement takes a new snapshot, so session A reads qty 9 after B commits. At Repeatable Read it keeps its first snapshot, still reads 10, and its update fails with error 40001. If the app writes a number it read earlier, Read Committed loses one of two sales. With a rule of at most 2 featured products, both Read Committed and Repeatable Read let two sessions insert at once and end with 3; Serializable stops the second one.',
+  },
+  'pg-row-versions': {
+    title: 'What a write leaves on the page',
+    description:
+      'One row of inventory with its xmin and xmax, and what another session reads at the same time. An update sets xmax on the old version and adds a new one. A delete only sets xmax. The other session keeps reading the old version, without waiting, until the writer commits. After a rollback it reads the old version for good.',
+  },
+  'pg-snapshot-judge': {
+    title: 'Judge one version yourself',
+    description:
+      'A fixed snapshot 801:805:801,803 and one row version. You choose the xmin and xmax of the version. It is visible when xmin had finished at the time of the snapshot and xmax had not. Transactions in the running list, or from 805 up, count as not finished, even if they have committed since.',
+  },
+  'pg-isolation-levels': {
+    title: 'The same SELECT at two levels',
+    description:
+      'Session A runs at Read Committed and session B at Repeatable Read. Both have read qty 10. Another session sells a unit and commits. When both run SELECT again, A takes a new snapshot and reads 9, while B keeps its first snapshot and reads 10.',
+  },
+  'pg-write-skew': {
+    title: 'Two inserts that break a rule together',
+    description:
+      'Two transactions have each counted 1 featured product and inserted one more. At Repeatable Read both commit and the merchant ends with 3, over the limit of 2. At Serializable the second commit fails with error 40001.',
+  },
+  'pg-lost-update': {
+    title: 'Find an order that loses a sale',
+    description:
+      'Two sessions each sell one unit, and you choose whose statement runs next. When the app writes a number it read before, both can write 9 and one sale is lost. With SET qty = qty - 1, or with SELECT FOR UPDATE, the second session waits and then works on the newest version, so qty ends at 8 in every order.',
+  },
+  'pg-long-transactions': {
+    title: 'One idle session holds back cleanup',
+    description:
+      'Two sessions in pg_stat_activity with their backend_xmin. The older one has been idle in transaction since 09:00. Every hour adds 400,000 transactions whose dead versions vacuum must keep. Ending that session moves the horizon to the next oldest snapshot.',
   },
   'pg-vacuum-horizon': {
     title: 'Dead versions, the xmin horizon and vacuum',
