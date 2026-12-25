@@ -21,7 +21,8 @@ describe('spark-tuning-knobs model', () => {
       'many tiny tasks',
     )
     expect(measure({ ...base, partitions: 8000 }, false).verdict).toBe('fine')
-    expect(stages(base, true)[0]?.split).toBeGreaterThan(0)
+    // Split toward the average ordinary partition (164 MB), which is above the 64 MB target.
+    expect(stages(base, true)[0]?.split).toBe(51)
     expect(measure({ ...base, aqe: false }, true).verdict).toBe('spills to disk')
     expect(measure(base, true).verdict).toBe('fine')
     // With 8 partitions the hot one is under 5 times the median, so it is not split.
@@ -39,6 +40,7 @@ describe('spark-tuning-knobs model', () => {
     )
     expect(s.runs[1]?.changed).toEqual(['partitions', 'AQE'])
     expect(TUNE.step(s, { type: 'run' })).toBeNull()
+    expect(code(base).join('')).toContain('spark.databricks.optimizer')
     for (const line of code(base)) expect(line.length).toBeLessThanOrEqual(34)
   })
 
