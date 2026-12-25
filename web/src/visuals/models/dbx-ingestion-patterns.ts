@@ -46,7 +46,7 @@ function step(s: LoadState, event: LoadEvent) {
     const fresh = Array.from({ length: n }, (_, i) => `day${day}-${i + 1}.json`)
     return {
       state: { ...s, day, files: [...s.files, ...fresh], lastRead: null },
-      note: `Day ${day}: ${count(n)} land in the folder.`,
+      note: `Day ${day}: ${count(n)} ${n === 1 ? 'lands' : 'land'} in the folder.`,
     }
   }
   if (event.type === 'forget') {
@@ -83,7 +83,7 @@ function step(s: LoadState, event: LoadEvent) {
     state,
     note:
       again > 0
-        ? `The checkpoint is new and empty, so all ${count(read.length)} look new. They are added to the table again: ${again} are in it twice.${after}`
+        ? `The checkpoint is new and empty, so all ${count(read.length)} look new. They are added to the table, and ${again} of them were in it already.${after}`
         : `The checkpoint does not list ${count(read.length)}. The load reads only ${read.length === 1 ? 'that one' : 'those'}, adds the rows and updates the checkpoint.${after}`,
   }
 }

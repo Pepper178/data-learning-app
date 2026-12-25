@@ -39,6 +39,13 @@ describe('dbx-ingestion-patterns model', () => {
     expect(doubled(after('incremental', land, go, go))).toBe(0)
   })
 
+  test('the note after a lost checkpoint counts copies that were there', () => {
+    const events: LoadEvent[] = [land, go, forget, go, forget, go]
+    const note = run(MACHINES.incremental, events).at(-1)?.note
+    expect(note).toMatch(/3 of them were in it already/)
+    expect(run(MACHINES.full, [land, land, land]).at(-1)?.note).toMatch(/1 file lands/)
+  })
+
   test.each(PATTERNS)('%s: rows double only after a lost checkpoint', (p) => {
     const visit = (events: LoadEvent[]) => {
       const history = run(MACHINES[p], events)
@@ -70,7 +77,7 @@ describe('dbx-ingestion-patterns visual', () => {
     await user.click(button('Forward'))
     await user.click(button('Delete the checkpoint'))
     await user.click(button('Run the job'))
-    expect(readout('files loaded twice')).toBe('3')
+    expect(readout('extra copies of files')).toBe('3')
     expect(await seriousViolations(container)).toEqual([])
   })
 })
