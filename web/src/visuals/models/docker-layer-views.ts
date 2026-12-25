@@ -104,7 +104,7 @@ export const tagMachine = (ref: Ref): Machine<TagState, TagEvent> => ({
           ? 'The digest names the content itself, so the server gets exactly this image, whatever happened to the tag.'
           : other !== null && other !== pulled
             ? 'Same line, another image. Both servers say billing:1.4, and they run different code.'
-            : `The server asks what billing:1.4 is now, and gets ${DIGEST[pulled]}.`,
+            : `The server pulls the image: it asks the registry what billing:1.4 is now, and gets ${DIGEST[pulled]}.`,
     }
   },
   next: () => null,
