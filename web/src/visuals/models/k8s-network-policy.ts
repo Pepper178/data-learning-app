@@ -196,11 +196,11 @@ export type Event =
 
 const EFFECT: Record<PolicyId, string> = {
   'deny-all-ingress':
-    'Its podSelector is empty, so it selects all three pods for Ingress. It allows nothing, so nobody may enter them now.',
+    'Its podSelector is empty, so it selects all three pods for Ingress. It allows nothing itself, so only what another policy allows may still enter.',
   'postgres-from-airflow':
     'It selects postgres and allows one source on one port. If another policy selects postgres too, the rules add up.',
   'deny-all-egress':
-    'It selects all three pods for Egress and allows nothing. That includes questions to the DNS server.',
+    'It selects all three pods for Egress and allows nothing itself. Even questions to the DNS server need a policy that allows them now.',
   'allow-dns':
     'It selects every pod for Egress and allows port 53 to CoreDNS in kube-system. Even alone it closes all other outgoing traffic.',
   'airflow-to-postgres':
@@ -214,9 +214,11 @@ function step(s: State, e: Event): Outcome<State> | null {
       const on = POLICY_IDS.filter((id) => (id === e.policy ? !was : s.on.includes(id)))
       return {
         state: { ...s, on, shown: was ? s.shown : e.policy, tried: [] },
-        note: was
-          ? `You delete ${e.policy}. Pods that no other policy selects for ${POLICIES[e.policy].direction} are open again in that direction.`
-          : `You apply ${e.policy}. ${EFFECT[e.policy]}`,
+        note: !s.enforced
+          ? `You ${was ? 'delete' : 'apply'} ${e.policy}. The API ${was ? 'removes' : 'stores'} it, but this network plugin does not enforce policies: nothing changes for the pods.`
+          : was
+            ? `You delete ${e.policy}. Pods that no other policy selects for ${POLICIES[e.policy].direction} are open again in that direction.`
+            : `You apply ${e.policy}. ${EFFECT[e.policy]}`,
       }
     }
     case 'enforce':

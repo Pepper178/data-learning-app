@@ -45,7 +45,10 @@ function PodBox({ s, pod }: { s: State; pod: PodName }) {
             key={direction}
             id={`${pod}-${direction}`}
             rev={by.join()}
-            {...(by.length > 0 && { state: 'waiting', word: 'only what they allow' })}
+            {...(by.length > 0 &&
+              (s.enforced
+                ? { state: 'waiting', word: 'only what they allow' }
+                : { state: 'stale', word: 'not enforced' }))}
           >
             <strong>{direction}</strong>: {by.length > 0 ? by.join(', ') : 'open, not selected'}
           </Token>
