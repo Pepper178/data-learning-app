@@ -37,11 +37,18 @@ describe('bundle-ci-pipeline model', () => {
   })
 })
 
+test('the workflow names its environment and may read the code', () => {
+  const { lines } = code(end())
+  expect(lines).toContain('environment: dev')
+  expect(lines).toContain('  contents: read')
+  expect(code(end({ type: 'permission' })).lines).toContain('  contents: read')
+})
+
 describe('bundle-ci-pipeline visuals', () => {
   test('a fork gets no token', async () => {
     const user = userEvent.setup()
     const { container } = render(<BundleCiPipeline />)
-    await user.click(button('Run from a fork'))
+    await user.click(button('Run in a fork'))
     await user.click(radio('Stops at the exchange'))
     await user.click(button('Lock in'))
     for (let i = 0; i < 4; i++) await user.click(button('Forward'))

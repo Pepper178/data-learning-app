@@ -5,8 +5,8 @@ import { describe, expect, test } from 'vitest'
 import { seriousViolations } from '../test/axe'
 import BundleTargets, { Substitutions, TaskMerge, WarehouseLookup } from './bundle-targets'
 import { button, place, playThrough, radio } from './dbx-test-kit'
-import { run } from './kit/sim'
-import { code, MACHINE, merged, YAML, type VarEvent } from './models/bundle-targets'
+import { run, stateOf } from './kit/sim'
+import { code, held, MACHINE, merged, YAML, type VarEvent } from './models/bundle-targets'
 
 const value = (...events: VarEvent[]) =>
   playThrough(MACHINE, events.length ? run(MACHINE, events) : []).s.value
@@ -30,11 +30,22 @@ describe('bundle-targets model', () => {
   })
 })
 
+test('an overrides file belongs to one target, and the command shows what is set', () => {
+  const h = run(MACHINE, [
+    { type: 'set', place: 'file' },
+    { type: 'target', target: 'dev' },
+  ])
+  const { s } = stateOf(MACHINE, h)
+  expect(held(s, 'file')).toBeNull()
+  expect(code(s)).toEqual(['export BUNDLE_VAR_catalog=ci_tmp', 'databricks bundle deploy -t dev'])
+  expect(code({ ...s, set: { cli: true, env: false } })[0]).toMatch(/ \\$/)
+})
+
 describe('bundle-targets visuals', () => {
   test('search the places', async () => {
     const user = userEvent.setup()
     const { container } = render(<BundleTargets />)
-    await user.click(button('BUNDLE_VAR_catalog'))
+    await user.click(button('Remove BUNDLE_VAR_catalog'))
     await user.click(screen.getAllByRole('radio', { name: 'prod' })[1] as HTMLElement)
     await user.click(button('Lock in'))
     for (let i = 0; i < 4; i++) await user.click(button('Forward'))

@@ -2,7 +2,7 @@
 // with workload identity federation the sign-in is a token exchange. Checked against
 // https://docs.databricks.com/aws/en/dev-tools/auth/provider-github (id-token: write lets GitHub
 // issue an OIDC token; the CLI exchanges it for a Databricks OAuth token; the federation policy
-// checks issuer, subject and audience) and .../dev-tools/cli/bundle-commands (validate, deploy,
+// checks issuer, subject and audience; environment: puts the environment in the subject) and .../dev-tools/cli/bundle-commands (validate, deploy,
 // run). The CLI signs in within its first command; the model draws it as steps of its own.
 import type { Machine, Outcome } from '../kit/sim'
 import { predictOnce } from './predict-once'
@@ -123,7 +123,9 @@ function step(s: CiState, e: CiEvent): Outcome<CiState> | null {
     case 'fork':
       return again(
         { trusted: !s.trusted },
-        s.trusted ? 'The workflow runs from a fork.' : 'It runs from the trusted repository.',
+        s.trusted
+          ? 'Someone runs this workflow in a fork, a copy of the repository under another name.'
+          : 'It runs in the trusted repository.',
       )
     case 'leave':
       return again(
@@ -183,7 +185,10 @@ export function code(s: CiState): { lines: string[]; current: number } {
   const lines = [
     ...(s.auth === 'oidc'
       ? [
-          ...(s.idToken ? ['permissions:', '  id-token: write'] : []),
+          'permissions:',
+          ...(s.idToken ? ['  id-token: write'] : []),
+          '  contents: read',
+          `environment: ${target(s)}`,
           'env:',
           '  DATABRICKS_AUTH_TYPE:',
           '    github-oidc',

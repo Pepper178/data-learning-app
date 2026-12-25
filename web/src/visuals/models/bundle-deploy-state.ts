@@ -3,8 +3,8 @@
 // tracked by ID in a state stored in the workspace; a removed resource is removed on deploy;
 // bundle identity is name, target and workspace; destroy deletes what was deployed) and
 // .../dev-tools/bundles/deployment-modes (development: [dev <short name>] prefix, paused
-// schedules). That renaming a resource key deletes and creates it again is in the CLI release
-// notes, https://github.com/databricks/cli/releases. Job IDs are examples.
+// schedules). "Renaming a deployed resource recreates it" (unbind, rename and bind keeps it):
+// https://github.com/databricks/cli/blob/main/CHANGELOG.md, v1.32.0. Job IDs are examples.
 import type { Machine, Outcome } from '../kit/sim'
 import { predictOnce } from './predict-once'
 
@@ -93,13 +93,14 @@ function deploy(s: BundleState): Outcome<BundleState> {
   return {
     state: { ...s, jobs: [...kept, ...made], nextId: id, deploys: s.deploys + 1 },
     note: said.length
-      ? `bundle deploy -t ${s.target}: ${said.join(', ')}. The state now lists these IDs.`
+      ? `bundle deploy -t ${s.target}: ${said.join(', ')}. The state now matches the YAML.`
       : `bundle deploy -t ${s.target}: the YAML matches the state, so no job changes.`,
   }
 }
 
 function step(s: BundleState, e: BundleEvent): Outcome<BundleState> | null {
   const to = (more: Partial<BundleState>, note: string) => ({ state: { ...s, ...more }, note })
+  const deployed = (k: Key) => tracked(s).some((j) => j.key === k)
   const has = (k: Key) => s.yaml.some((r) => r.key === k)
   switch (e.type) {
     case 'deploy':
@@ -113,7 +114,7 @@ function step(s: BundleState, e: BundleEvent): Outcome<BundleState> | null {
       return has('report')
         ? to(
             { yaml: s.yaml.filter((r) => r.key !== 'report') },
-            'You delete report from the YAML. The job is still in the workspace.',
+            `You delete report from the YAML.${deployed('report') ? ' The job is still in the workspace.' : ' It was not deployed here.'}`,
           )
         : to(
             { yaml: [...s.yaml, { key: 'report', rev: 1 }], added: true },
@@ -125,7 +126,7 @@ function step(s: BundleState, e: BundleEvent): Outcome<BundleState> | null {
             {
               yaml: s.yaml.map((r) => (r.key === 'orders_daily' ? { ...r, key: 'orders_etl' } : r)),
             },
-            'You rename the resource key to orders_etl. The state only knows orders_daily.',
+            `You rename the resource key to orders_etl.${deployed('orders_daily') ? ' The state only knows orders_daily.' : ' No deploy here has used the old key.'}`,
           )
         : null
     case 'name':
@@ -143,7 +144,7 @@ function step(s: BundleState, e: BundleEvent): Outcome<BundleState> | null {
       if (gone.length === 0) return null
       return to(
         { jobs: s.jobs.filter((j) => !gone.includes(j)) },
-        `bundle destroy -t ${s.target} deletes the ${gone.length === 1 ? 'job' : `${gone.length} jobs`} in this state. Others stay.`,
+        `bundle destroy -t ${s.target} deletes the ${gone.length === 1 ? 'job' : `${gone.length} jobs`} in this state.${s.jobs.length > gone.length ? ' Others stay.' : ''}`,
       )
     }
   }
