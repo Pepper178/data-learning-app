@@ -31,6 +31,7 @@ steps:
       ```
 
       **BROWSE** lets people see an object's metadata (for discovery) without reading data.
+    diagram: grants-task-needs
     check:
       level: 1
       type: single
@@ -64,6 +65,7 @@ steps:
 
       **Ownership** does not flow down. The owner of an object (or a holder of **MANAGE**)
       can grant on it.
+    diagram: grants-flow-down
     check:
       level: 2
       type: single
@@ -95,6 +97,7 @@ steps:
 
       ABAC **deny policies** exist (in Beta), but they deny only the right to manage access
       control (MANAGE ACCESS CONTROL), never reading data.
+    diagram: grants-two-groups
     check:
       level: 2
       type: single
@@ -114,10 +117,10 @@ steps:
           why: The schema grant still allows the read.
 
   - part: see
-    title: Where to grant
+    title: Check a query down the path
     body: >-
-      Pick where SELECT is granted. See whether the group reads `orders` and a table created
-      later. Then revoke it and watch where the REVOKE must happen.
+      Grant and revoke one privilege at a time, then follow the check for a query by Mai
+      down the path. Create a new table, or take Mai out of the group.
     visual: uc-grant-inheritance
 
   - part: check
