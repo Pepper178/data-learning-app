@@ -739,6 +739,21 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     for (let i = 0; i < 2; i++) await press('Forward')
     await expect(figure.getByText('login found').first()).toBeVisible()
   },
+  'docker-storage-lifecycle': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await focusByTab(page, figure.getByRole('radio', { name: 'Nothing mounted' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Named volume' })).toBeChecked()
+    for (let i = 0; i < 3; i++) await press('Forward')
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.getByText(/Result: All of them/)).toBeVisible()
+    await press('down -v')
+    await expect(figure.getByText('gone', { exact: true })).toBeVisible()
+  },
   'docker-network-reach': async (page, figure) => {
     const press = async (name: string) => {
       await focusByTab(page, figure.getByRole('button', { name, exact: true }))
