@@ -815,9 +815,29 @@ export const registry = {
       'The manifest in Git and the Deployment in etcd both say 3 replicas. Scaling with kubectl changes only the live object, and the cluster adds pods. Applying the file writes 3 again, and the cluster deletes the extra pods.',
   },
   'k8s-requests-limits': {
-    title: 'Requests, limits and who gets killed',
+    title: 'Placed by requests, killed by real use',
     description:
-      'A 48 GiB node runs Guaranteed Postgres, two Burstable Spark executors with an 8Gi request and 12Gi limit, and a BestEffort notebook. A slider sets how much memory each executor uses. Past the eviction threshold the notebook is evicted first; above 12 GiB each executor is OOMKilled whatever the node has free.',
+      'A simulation of five pods on two nodes with 32 GiB each. The scheduler adds up requests, not real use: trino-worker asks for 24Gi and stays Pending although both nodes are half idle, until its request is lowered. At run time, spark-exec-1 above its CPU limit is throttled, and above its memory limit it is OOMKilled with exit code 137 and restarted on the same node. When the notebook fills a node, the kubelet evicts the pod that is furthest above its memory request, which is the notebook; Guaranteed Postgres stays.',
+  },
+  'k8s-limit-effects': {
+    title: 'Over the limit: pause or kill',
+    description:
+      'A container with a limit of 4 CPUs and 8Gi. With 8 busy threads it uses its CPU time in 50 ms and is paused for the other 50 ms of every 100 ms. With more than 8 GiB of memory the kernel kills it: OOMKilled, exit code 137.',
+  },
+  'k8s-paper-full': {
+    title: 'Full on paper',
+    description:
+      'Eight pods that each use 5 GiB and one node with 32 GiB. With a request of 16Gi two pods fit and six are Pending, while the node uses 10 GiB. With 6Gi five fit. With 2Gi all eight are placed, but together they want 40 GiB, more than the node has.',
+  },
+  'k8s-eviction-order': {
+    title: 'Who is evicted first',
+    description:
+      'Four pods on a node that is short of memory. The kubelet first evicts csv-import, a Burstable pod that uses 6 GiB more than it requested, then debug-shell, a BestEffort pod that is 3 GiB above its request of nothing. Kafka, which is Guaranteed, and dbt-run, which is Burstable but within its request, stay.',
+  },
+  'k8s-node-rules': {
+    title: 'Which nodes may take the pod',
+    description:
+      'Three nodes: node-1 with label disk=hdd, node-2 with disk=ssd, and gpu-1 with disk=ssd and a GPU taint. A nodeSelector rules out nodes with another label. The taint repels every pod without a matching toleration. A toleration alone opens gpu-1 but does not pull the pod there.',
   },
   'k8s-statefulset-volumes': {
     title: 'Deployment and StatefulSet replacements',

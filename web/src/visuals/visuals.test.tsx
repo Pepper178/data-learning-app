@@ -221,17 +221,6 @@ function readout(label: string): string | null | undefined {
     ?.textContent
 }
 
-test('k8s-requests-limits: BestEffort is evicted first, executors OOMKilled above the limit', () => {
-  render(<K8sRequestsLimits />)
-  expect(readout('notebook (BestEffort)')).toBe('Running')
-  const slider = screen.getByRole('slider', { name: 'Memory each executor uses' })
-  fireEvent.change(slider, { target: { value: '11' } })
-  expect(readout('notebook (BestEffort)')).toBe('Evicted')
-  expect(readout('postgres (Guaranteed)')).toBe('Running')
-  fireEvent.change(slider, { target: { value: '13' } })
-  expect(readout('2 executors (Burstable)')).toBe('OOMKilled')
-})
-
 test('k8s-statefulset-volumes: a StatefulSet member comes back with its data', async () => {
   const user = userEvent.setup()
   render(<K8sStatefulsetVolumes />)
