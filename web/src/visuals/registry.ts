@@ -50,9 +50,34 @@ export const registry = {
     placeholder: true,
   },
   'pg-page-layout': {
-    title: 'One heap page, step by step',
+    title: 'Line pointers, free space and HOT updates',
     description:
-      'One 8 kB page of the orders table. Three inserts add line pointers and 120-byte tuples; an update writes a new version and leaves a dead one; a row with a 6 kB note keeps a pointer while the note goes to the TOAST table in 2 chunks; vacuum frees the dead tuple and leaves a redirect. Readouts show free space and live and dead tuples.',
+      'Page 0 of the inventory table with its line pointers, row versions and free bytes, and the index on product_id. At fillfactor 70 the page keeps free space: an update writes the new version on the same page and the index entry stays as it is, a HOT update. At fillfactor 100 there is no room, so the new version goes to page 1 and the index gets a second entry. A delete only sets xmax. When a page runs short of space, the next statement prunes it: dead versions go, and line pointer 1 becomes a redirect to the newest version. Vacuum also removes index entries and frees line pointers, and an insert uses them again. An index on qty stops HOT updates, even with free space.',
+  },
+  'pg-heap-read': {
+    title: 'A query reads whole pages',
+    description:
+      'The file of a small orders table with four pages, and shared buffers in memory. Selecting one order loads the whole page that holds it, 8 kB. Counting all rows loads all four pages.',
+  },
+  'pg-tuple-width': {
+    title: 'What a row costs besides its data',
+    description:
+      'A slider sets the number of int columns. Every row pays 4 bytes for its line pointer and 24 for its header, plus padding. With 2 int columns, 226 rows fit on a page and 78 percent of the space is not data; with 64 columns that share falls to 10 percent.',
+  },
+  'pg-update-hot': {
+    title: 'The index still finds the row',
+    description:
+      'Four products on one page and the index on product_id. An update writes the new version at line pointer 5 and adds no index entry. A lookup follows the index to line pointer 1 and from there to the newest version. After more updates the page is pruned and line pointer 1 is a redirect.',
+  },
+  'pg-toast': {
+    title: 'Where a large value goes',
+    description:
+      'A slider sets the size of a description. Under about 2 kB the row stays as it is. Above that the value is compressed, and if the row is still too large it moves to the TOAST table in chunks, leaving an 18-byte pointer. A query without that column never reads the chunks; SELECT * does.',
+  },
+  'pg-fillfactor': {
+    title: 'Free space against table size',
+    description:
+      'Every product on a page is updated once per click. At fillfactor 100 the page starts full, so some updates go to another page and need an index entry. At 70 every update stays on its page and is HOT, but the table needs half as many pages again. At 50 it needs twice as many and gains nothing more.',
   },
   'pg-wal-checkpoint': {
     title: 'WAL, checkpoints and a crash',

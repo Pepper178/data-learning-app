@@ -15,6 +15,7 @@ steps:
       - Pages hold rows in no particular order. A heap is not sorted by any column.
 
       To read one row, PostgreSQL reads its whole page. To count all rows, it reads every page.
+    diagram: pg-heap-read
     check:
       level: 1
       type: single
@@ -51,6 +52,7 @@ steps:
 
       A row's physical address is its **ctid**: `(page, line pointer)`, for example `(0,3)`.
       Indexes point at ctids.
+    diagram: pg-tuple-width
     check:
       level: 1
       type: single
@@ -89,6 +91,7 @@ steps:
       a **HOT update** (heap-only tuple): the indexes keep pointing at the old line pointer,
       which leads to the new version. No index entry is written, which makes the update much
       cheaper.
+    diagram: pg-update-hot
     check:
       level: 2
       type: single
@@ -124,6 +127,7 @@ steps:
       - Updating other columns of a row keeps its unchanged TOAST values as they are.
       - Compression is `pglz` by default; `lz4` is faster if the server was built with it
         (`default_toast_compression`, or per column).
+    diagram: pg-toast
     check:
       level: 2
       type: single
@@ -163,6 +167,7 @@ steps:
 
       *Trade-off:* the table gets bigger (here about 25 % more pages), so scans read more. Keep
       100 for tables that are only inserted into, such as `orders` history.
+    diagram: pg-fillfactor
     check:
       level: 2
       type: single
@@ -185,10 +190,10 @@ steps:
           why: It compacts pages to full again, which leaves no room for the next updates.
 
   - part: see
-    title: Watch a page fill up
+    title: Change rows on a page
     body: >-
-      Step through inserts, an update, a large value and a vacuum on one page of `orders`.
-      Watch the line pointers, the free space and where each version lives.
+      Update, delete and insert on one page of `inventory`. Watch the line pointers, the free
+      space and the index. Then compare `fillfactor` 70 with 100, and add an index on `qty`.
     visual: pg-page-layout
 
   - part: check

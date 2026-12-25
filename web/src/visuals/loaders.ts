@@ -12,6 +12,11 @@ export const loaders = {
   'spark-skew-task-bars': () => import('./spark-skew-task-bars.tsx'),
   'spark-salting': () => import('./spark-salting.tsx'),
   'pg-page-layout': () => import('./pg-page-layout.tsx'),
+  'pg-heap-read': () => import('./pg-page-layout.tsx').then((m) => ({ default: m.PgHeapRead })),
+  'pg-tuple-width': () => import('./pg-page-layout.tsx').then((m) => ({ default: m.PgTupleWidth })),
+  'pg-update-hot': () => import('./pg-page-layout.tsx').then((m) => ({ default: m.PgUpdateHot })),
+  'pg-toast': () => import('./pg-page-layout.tsx').then((m) => ({ default: m.PgToast })),
+  'pg-fillfactor': () => import('./pg-page-layout.tsx').then((m) => ({ default: m.PgFillfactor })),
   'pg-wal-checkpoint': () => import('./pg-wal-checkpoint.tsx'),
   'pg-wal-buffers': () =>
     import('./pg-wal-checkpoint.tsx').then((m) => ({ default: m.PgWalBuffers })),
