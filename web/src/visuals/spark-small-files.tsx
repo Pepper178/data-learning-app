@@ -17,6 +17,7 @@ import {
   DAY_SIZE,
   daysIn,
   FILE_SIZES_MB,
+  HOMES,
   filesOf,
   FOLDERS,
   NEW_DAYS,
@@ -48,12 +49,14 @@ const MODES = [
   { value: 'dynamic', label: 'dynamic' },
 ] as const
 
-/** One folder per day, with the files readers can see. */
+/** One folder per value of the partition column, with the files readers can see. */
 function Folders({
+  column = 'event_date',
   days,
   table,
   lost,
 }: {
+  column?: string
   days: readonly string[]
   table: readonly DataFile[]
   /** Days that were in the table before and are not now. */
@@ -66,7 +69,7 @@ function Folders({
         return (
           <Place
             key={day}
-            name={`event_date=${day}`}
+            name={`${column}=${day}`}
             kind="store"
             empty="no folder"
             {...(files.length === 0 && lost(day)
@@ -351,7 +354,7 @@ export function SparkShapeWrite() {
   )
 }
 
-/** Learn step 4: what one day's overwrite does to the other days. */
+/** Learn step 4: what an overwrite of one country does to the others. */
 export function SparkOverwriteMode() {
   const sim = useSim(overwriteMachine)
   return (
@@ -359,11 +362,11 @@ export function SparkOverwriteMode() {
       {({ reducedMotion }) => (
         <>
           <Scene still={reducedMotion}>
-            <Folders days={OLD_DAYS} table={sim.state.table} lost={() => true} />
+            <Folders column="country" days={HOMES} table={sim.state.table} lost={() => true} />
           </Scene>
           <MiniSim<OverwriteState, Mode>
             sim={sim}
-            label="Write 12-31 again"
+            label="Write TH again"
             actions={[
               { label: 'static, the default', event: 'static' },
               { label: 'dynamic', event: 'dynamic' },
@@ -375,21 +378,21 @@ export function SparkOverwriteMode() {
   )
 }
 
-const COLUMN_CHOICE = (['order_date', 'customer_id', 'country'] as const).map((value) => ({
+const COLUMN_CHOICE = (['event_date', 'user_id', 'event_type'] as const).map((value) => ({
   value,
   label: value,
 }))
 
 /** Learn step 5: the folders each candidate column would make. */
 export function SparkPartitionColumns() {
-  const [column, setColumn] = useState<Column>('customer_id')
+  const [column, setColumn] = useState<Column>('user_id')
   const c = COLUMNS[column]
   return (
     <VisualFrame id="spark-partition-columns">
       {() => (
         <>
           <Choice
-            label="Partition 2 TB of orders by"
+            label="Partition 3 TB of clickstream by"
             options={COLUMN_CHOICE}
             value={column}
             onChange={setColumn}

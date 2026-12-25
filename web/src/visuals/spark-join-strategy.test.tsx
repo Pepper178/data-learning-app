@@ -154,11 +154,11 @@ describe('small views', () => {
   test('spark-loop-join', async () => {
     const { container } = render(<SparkLoopJoin />)
     expect(caption()).toHaveTextContent('= 12 tests')
-    pickRadio('merchant_id = merchant_id')
+    pickRadio('campaign_id = campaign_id')
     expect(caption()).toHaveTextContent('4 lookups')
     expect(await seriousViolations(container)).toEqual([])
   })
-  test('spark-join-hints: the hint fails once the table is 6 GB', async () => {
+  test('spark-join-hints: the hint fails once the table is 5 GB', async () => {
     const { container } = render(<SparkJoinHints />)
     fireEvent.change(screen.getByRole('slider'), { target: { value: '2' } })
     expect(place('With F.broadcast()').getByText('job fails')).toBeInTheDocument()

@@ -273,28 +273,28 @@ export type CheckpointEvent = 'go' | 'crash'
 export const checkpointMachine: Machine<CheckpointState, CheckpointEvent> = {
   initial: { up: true, offsets: false, written: 0, wrote: false, committed: false },
   intro:
-    'Batch 811 is committed. Kafka has new rows up to offset 900. Crash the query whenever you like.',
+    'Batch 40 is committed. Kafka has new rows up to offset 900. Crash the query whenever you like.',
   step(s, e) {
     if (e === 'crash') {
       if (!s.up || s.committed) return null
       return {
         state: { ...s, up: false, wrote: false },
         note: s.offsets
-          ? 'The query is gone. The checkpoint has the offsets of batch 812 and no commit for it.'
-          : 'The query is gone. The checkpoint knows only batch 811, which is committed.',
+          ? 'The query is gone. The checkpoint has the offsets of batch 41 and no commit for it.'
+          : 'The query is gone. The checkpoint knows only batch 40, which is committed.',
       }
     }
     if (!s.up)
       return {
         state: { ...s, up: true },
         note: s.offsets
-          ? 'Spark finds batch 812 without a commit, so it runs that batch again with the same offsets, even if Kafka has more rows now.'
-          : 'Spark finds nothing open and plans batch 812 as usual.',
+          ? 'Spark finds batch 41 without a commit, so it runs that batch again with the same offsets, even if Kafka has more rows now.'
+          : 'Spark finds nothing open and plans batch 41 as usual.',
       }
     if (!s.offsets)
       return {
         state: { ...s, offsets: true },
-        note: 'First the driver writes which offsets batch 812 will read. Only then may the batch run.',
+        note: 'First the driver writes which offsets batch 41 will read. Only then may the batch run.',
       }
     if (s.committed) return null
     if (!s.wrote)
@@ -303,11 +303,11 @@ export const checkpointMachine: Machine<CheckpointState, CheckpointEvent> = {
         note:
           s.written === 0
             ? 'The batch reads 801 to 900 and writes its result to the sink.'
-            : 'The same rows are written again. An Iceberg table sees that batch 812 is there already; a Kafka topic now has them more than once.',
+            : 'The same rows are written again. An Iceberg table sees that batch 41 is there already; a Kafka topic now has them more than once.',
       }
     return {
       state: { ...s, committed: true },
-      note: 'The commit is written last. From now on batch 812 is never run again.',
+      note: 'The commit is written last. From now on batch 41 is never run again.',
     }
   },
   next: () => null,
@@ -315,7 +315,7 @@ export const checkpointMachine: Machine<CheckpointState, CheckpointEvent> = {
 
 // Learn step 3: state of a deduplication.
 
-export const GB_PER_DAY = 50
+export const GB_PER_DAY = 20
 export const stateGb = (days: number) => ({
   forever: days * GB_PER_DAY,
   bounded: Math.min(days, 1) * GB_PER_DAY,
@@ -323,7 +323,7 @@ export const stateGb = (days: number) => ({
 
 // Learn step 4: one watermark, four windows.
 
-export const WINDOWS = [710, 720, 730, 740] as const
+export const WINDOWS = [520, 530, 540, 550] as const
 export const DELAY = 10
 export const closedBy = (latest: number) => WINDOWS.filter((w) => ended(w, latest - DELAY))
 

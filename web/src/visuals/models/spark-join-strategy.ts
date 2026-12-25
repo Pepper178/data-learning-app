@@ -26,7 +26,7 @@ export const ORDERS_MB = 2 * 1_024 * 1_024
 
 export type Table = 'vip_customers' | 'active_customers' | 'customers'
 export const TABLE_MB: Record<Table, number> = {
-  vip_customers: 5,
+  vip_customers: 8,
   active_customers: 6 * 1_024,
   customers: 40 * 1_024,
 }
@@ -304,18 +304,23 @@ export const mergeMachine: Machine<MergeState, 'compare'> = {
 
 // Learn step 3: pairs compared with and without an equality key.
 
-export const PAYMENTS = [10, 50, 90, 20] as const
-export const MINIMUMS = [15, 30, 60] as const
-export function loopMatches(amount: number): number {
-  return MINIMUMS.filter((min) => amount > min).length
-}
+/** Hours of the day. */
+export const CLICKS = [9, 11, 14, 20] as const
+export const CAMPAIGNS = [
+  { id: 'k1', start: 8, end: 12 },
+  { id: 'k2', start: 10, end: 15 },
+  { id: 'k3', start: 18, end: 22 },
+] as const
+export type Campaign = (typeof CAMPAIGNS)[number]
+export const inCampaign = (ts: number, c: Campaign) => ts >= c.start && ts <= c.end
+export const loopMatches = (ts: number) => CAMPAIGNS.filter((c) => inCampaign(ts, c)).length
 
 // Learn step 4: a hint while the table grows.
 
 export const GROWTH = [
-  { year: 2023, mb: 50 },
-  { year: 2024, mb: 1_024 },
-  { year: 2025, mb: 6 * 1_024 },
+  { year: 2023, mb: 80 },
+  { year: 2024, mb: 700 },
+  { year: 2025, mb: 5 * 1_024 },
   { year: 2026, mb: 9 * 1_024 },
 ] as const
 
