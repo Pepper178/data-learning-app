@@ -306,8 +306,8 @@ export function progress(c: Config, s: WalkState) {
 export function code(c: Config): string[] {
   return [
     'CREATE INDEX ON orders',
-    c.order === 'customer-first' ? '  (customer_id, created_at)' : '  (created_at, customer_id)',
-    ...(c.covering ? ['  INCLUDE (total);'] : ['  ;']),
+    `  (${c.order === 'customer-first' ? 'customer_id, created_at' : 'created_at, customer_id'})${c.covering ? '' : ';'}`,
+    ...(c.covering ? ['  INCLUDE (total);'] : []),
     'EXPLAIN (ANALYZE, BUFFERS)',
     'SELECT total FROM orders',
     ...QUERIES[c.query].where,

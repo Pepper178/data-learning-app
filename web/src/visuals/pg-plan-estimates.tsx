@@ -262,12 +262,14 @@ export function PgExplainLoops() {
     <VisualFrame id="pg-explain-loops">
       {() => (
         <>
-          <Choice
-            label="Read one node"
-            options={NODE_IDS.map((value) => ({ value, label: NODES[value].label }))}
-            value={id}
-            onChange={setId}
-          />
+          <div className="controls">
+            <Choice
+              label="Read one node"
+              options={NODE_IDS.map((value) => ({ value, label: NODES[value].label }))}
+              value={id}
+              onChange={setId}
+            />
+          </div>
           <CodePanel
             label="EXPLAIN ANALYZE, folded, costs left out"
             lines={EXPLAIN}
@@ -300,12 +302,14 @@ export function PgStatsTarget() {
     <VisualFrame id="pg-stats-target">
       {() => (
         <>
-          <Choice
-            label="Statistics target of merchant_id"
-            options={TARGET_OPTIONS}
-            value={target}
-            onChange={setTarget}
-          />
+          <div className="controls">
+            <Choice
+              label="Statistics target of merchant_id"
+              options={TARGET_OPTIONS}
+              value={target}
+              onChange={setTarget}
+            />
+          </div>
           <div className="table-wrap">
             <table className="table">
               <thead>
@@ -519,14 +523,16 @@ export function PgWorkMem() {
     <VisualFrame id="pg-work-mem">
       {({ reducedMotion }) => (
         <>
-          <Slider
-            label="work_mem"
-            min={0}
-            max={WORK_MEM_MB.length - 1}
-            value={index}
-            onChange={setIndex}
-            format={(i) => size(WORK_MEM_MB[i] ?? 0)}
-          />
+          <div className="controls">
+            <Slider
+              label="work_mem"
+              min={0}
+              max={WORK_MEM_MB.length - 1}
+              value={index}
+              onChange={setIndex}
+              format={(i) => size(WORK_MEM_MB[i] ?? 0)}
+            />
+          </div>
           <Scene still={reducedMotion}>
             <div className="boxes">
               {[

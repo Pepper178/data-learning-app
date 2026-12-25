@@ -202,7 +202,7 @@ function select(s: MvccState, n: Name): Step {
   const list = snap.running.length > 0 ? `, with ${snap.running.join(', ')} still running` : ''
   return {
     state,
-    note: `Session ${n} ${fresh ? 'takes a snapshot' : 'keeps its first snapshot'} ${snapshotText(snap)}: everything below ${snap.xmax} had finished${list}. It reads ${result}.`,
+    note: `Session ${n} ${fresh ? 'takes a snapshot' : 'keeps its first snapshot'} ${snapshotText(snap)}. Everything below ${snap.xmax} had finished${list}. It reads ${result}.`,
   }
 }
 

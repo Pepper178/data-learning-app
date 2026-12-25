@@ -143,9 +143,12 @@ function MvccScene({ s, still }: { s: MvccState; still: boolean }) {
 }
 
 function facts(s: MvccState): Fact[] {
-  const snap = s.sessions[s.viewer].snapshot
+  // A session that just ended has none left; then the other one's is worth a look.
+  const other = s.viewer === 'A' ? 'B' : 'A'
+  const n = !s.sessions[s.viewer].snapshot && s.sessions[other].snapshot ? other : s.viewer
+  const snap = s.sessions[n].snapshot
   return [
-    { name: 'Snapshot of session', value: s.viewer },
+    { name: 'Snapshot of session', value: n },
     { name: 'xmin: lowest running xid', value: snap ? String(snap.xmin) : 'no snapshot' },
     { name: 'xmax: highest finished + 1', value: snap ? String(snap.xmax) : 'no snapshot' },
     {
@@ -267,8 +270,10 @@ export default function PgMvccSnapshots() {
     <VisualFrame id="pg-mvcc-snapshots">
       {({ reducedMotion }) => (
         <>
-          <Choice label="Scenario" options={SCENARIOS} value={scenario} onChange={setScenario} />
-          <Choice label="Isolation level" options={LEVELS} value={iso} onChange={setIso} />
+          <div className="controls">
+            <Choice label="Scenario" options={SCENARIOS} value={scenario} onChange={setScenario} />
+            <Choice label="Isolation level" options={LEVELS} value={iso} onChange={setIso} />
+          </div>
           <Simulation
             key={`${scenario} ${iso}`}
             scenario={scenario}
@@ -334,6 +339,20 @@ export function PgSnapshotJudge() {
     <VisualFrame id="pg-snapshot-judge">
       {({ reducedMotion }) => (
         <>
+          <div className="controls">
+            <Choice
+              label="The version’s xmin"
+              options={toOptions(XMINS)}
+              value={xmin}
+              onChange={setXmin}
+            />
+            <Choice
+              label="The version’s xmax"
+              options={toOptions(XMAXES)}
+              value={xmax}
+              onChange={setXmax}
+            />
+          </div>
           <Scene still={reducedMotion}>
             <Place name={`Your snapshot ${snapshotText(SNAPSHOT)}`} stack>
               <Token id="below">below 801: all finished</Token>
@@ -341,20 +360,6 @@ export function PgSnapshotJudge() {
               <Token id="between">802, 804: had finished</Token>
               <Token id="above">805 and up: had not finished</Token>
             </Place>
-          </Scene>
-          <Choice
-            label="The version’s xmin"
-            options={toOptions(XMINS)}
-            value={xmin}
-            onChange={setXmin}
-          />
-          <Choice
-            label="The version’s xmax"
-            options={toOptions(XMAXES)}
-            value={xmax}
-            onChange={setXmax}
-          />
-          <Scene still={reducedMotion}>
             <Place name="Row version" kind="store">
               <Token
                 id="version"
@@ -473,14 +478,16 @@ export function PgWriteSkew() {
     <VisualFrame id="pg-write-skew">
       {({ reducedMotion }) => (
         <>
-          <Choice
-            label="Isolation level"
-            options={LEVELS.filter(
-              (l): l is { value: SkewLevel; label: string } => l.value in SKEW,
-            )}
-            value={iso}
-            onChange={setIso}
-          />
+          <div className="controls">
+            <Choice
+              label="Isolation level"
+              options={LEVELS.filter(
+                (l): l is { value: SkewLevel; label: string } => l.value in SKEW,
+              )}
+              value={iso}
+              onChange={setIso}
+            />
+          </div>
           <WriteSkew key={iso} iso={iso} still={reducedMotion} />
         </>
       )}
@@ -538,12 +545,14 @@ export function PgLostUpdate() {
     <VisualFrame id="pg-lost-update">
       {({ reducedMotion }) => (
         <>
-          <Choice
-            label="How the sale is written"
-            options={FIX_OPTIONS}
-            value={fix}
-            onChange={setFix}
-          />
+          <div className="controls">
+            <Choice
+              label="How the sale is written"
+              options={FIX_OPTIONS}
+              value={fix}
+              onChange={setFix}
+            />
+          </div>
           <LostUpdate key={fix} fix={fix} still={reducedMotion} />
         </>
       )}

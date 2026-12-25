@@ -303,14 +303,16 @@ export function PgBtreeHeight() {
     <VisualFrame id="pg-btree-height">
       {({ reducedMotion }) => (
         <>
-          <Slider
-            label="Rows in the table"
-            min={0}
-            max={HEIGHT_ROWS.length - 1}
-            value={index}
-            onChange={setIndex}
-            format={(i) => num(HEIGHT_ROWS[i] ?? 0)}
-          />
+          <div className="controls">
+            <Slider
+              label="Rows in the table"
+              min={0}
+              max={HEIGHT_ROWS.length - 1}
+              value={index}
+              onChange={setIndex}
+              format={(i) => num(HEIGHT_ROWS[i] ?? 0)}
+            />
+          </div>
           <Scene still={reducedMotion}>
             <Place name="Levels of the index, root first" stack>
               {pages.map((n, i) => (
@@ -414,13 +416,15 @@ export function PgIndexOrder() {
     <VisualFrame id="pg-index-order">
       {({ reducedMotion }) => (
         <>
-          <Choice
-            label="Index on orders"
-            options={ORDER_OPTIONS}
-            value={order}
-            onChange={setOrder}
-          />
-          <Choice label="Query" options={ORDER_QUERIES} value={query} onChange={setQuery} />
+          <div className="controls">
+            <Choice
+              label="Index on orders"
+              options={ORDER_OPTIONS}
+              value={order}
+              onChange={setOrder}
+            />
+            <Choice label="Query" options={ORDER_QUERIES} value={query} onChange={setQuery} />
+          </div>
           <CodePanel label="Filter" lines={q.where} />
           <Scene still={reducedMotion}>
             <div className="boxes boxes--3">
@@ -469,13 +473,15 @@ export function PgIndexVariants() {
     <VisualFrame id="pg-index-variants">
       {({ reducedMotion }) => (
         <>
-          <Choice label="Index" options={VARIANT_OPTIONS} value={variant} onChange={setVariant} />
-          <Choice
-            label="Query"
-            options={v.queries.map((x, i) => ({ value: String(i), label: x.label }))}
-            value={query}
-            onChange={setQuery}
-          />
+          <div className="controls">
+            <Choice label="Index" options={VARIANT_OPTIONS} value={variant} onChange={setVariant} />
+            <Choice
+              label="Query"
+              options={v.queries.map((x, i) => ({ value: String(i), label: x.label }))}
+              value={query}
+              onChange={setQuery}
+            />
+          </div>
           <CodePanel label="Index and query" lines={[...v.create, '', ...q.sql]} />
           <Scene still={reducedMotion}>
             <div className="boxes">
@@ -534,7 +540,7 @@ export function PgIndexWrites() {
                       : {})}
                 >
                   <Token id={name} rev={s.entries[name]} from="heap">
-                    {s.entries[name]} entries written
+                    {s.entries[name]} {s.entries[name] === 1 ? 'entry' : 'entries'} written
                   </Token>
                 </Place>
               ))}
@@ -615,7 +621,9 @@ function Gin({ still }: { still: boolean }) {
   const rows = ginRows(query)
   return (
     <>
-      <Choice label="WHERE attributes" options={GIN_OPTIONS} value={query} onChange={setQuery} />
+      <div className="controls">
+        <Choice label="WHERE attributes" options={GIN_OPTIONS} value={query} onChange={setQuery} />
+      </div>
       <Scene still={still}>
         <div className="boxes boxes--3">
           <Place name="GIN: each key and value, with its rows" kind="store" stack>
@@ -656,7 +664,9 @@ export function PgBrinGin() {
     <VisualFrame id="pg-brin-gin">
       {({ reducedMotion }) => (
         <>
-          <Choice label="Index type" options={KIND_OPTIONS} value={kind} onChange={setKind} />
+          <div className="controls">
+            <Choice label="Index type" options={KIND_OPTIONS} value={kind} onChange={setKind} />
+          </div>
           {kind === 'brin' ? <Brin still={reducedMotion} /> : <Gin still={reducedMotion} />}
         </>
       )}
