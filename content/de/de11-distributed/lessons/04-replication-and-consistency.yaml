@@ -20,6 +20,7 @@ steps:
 
       It is one machine anyway, and nightly dumps cover data loss. The trade: a Postgres restart
       stops Airflow, Polaris, Keycloak and Metabase together.
+    diagram: ds-one-or-three
     check:
       level: 1
       type: single
@@ -53,6 +54,7 @@ steps:
       ```sql
       SELECT client_addr, replay_lag FROM pg_stat_replication;
       ```
+    diagram: ds-wal-order
     check:
       level: 2
       type: single
@@ -91,6 +93,7 @@ steps:
 
       By default the commit waits until the replica has the WAL **on disk** (no data lost), not
       until it is **applied**. To read your write on the replica, use `remote_apply`.
+    diagram: ds-commit-levels
     check:
       level: 2
       type: single
@@ -127,6 +130,7 @@ steps:
       ```bash
       psql "host=platform-pg-ro dbname=airflow user=airflow" -c "SELECT ..."
       ```
+    diagram: ds-monotonic-reads
     check:
       level: 2
       type: single
@@ -165,6 +169,7 @@ steps:
       Eventual consistency is cheap and keeps working when the source is down. Know the bound:
       a rotated password may take an hour to reach the Secret, unless you force a refresh, and
       a pod that reads it as an environment variable needs a restart after that.
+    diagram: ds-git-sync-lag
     check:
       level: 2
       type: single
@@ -189,8 +194,8 @@ steps:
   - part: see
     title: Commit, read, fail
     body: >-
-      Choose a commit mode and where the read goes, then add an event. Watch the commit time,
-      what the read returns, and whether a failover loses the update.
+      Choose a commit mode, then follow the WAL to the replica. Read from either server at any moment,
+      stop the replica, or let the primary die and see which updates survive the failover.
     visual: ds-replication-lag
 
   - part: check

@@ -980,9 +980,34 @@ export const registry = {
       "One StarRocks query scans 12 GB of fct_orders files in object storage and runs four times. Choose one or three compute nodes, the local cache per node (none, 6 GB or 24 GB) and what happens before run 3. The first run is cold and reads object storage; later runs are warm when each node's share fits its cache. With one node and a 6 GB cache the 12 GB scan evicts itself and never hits, while three nodes split it into 4 GB shares that fit. A restart keeps the cache, which is on a volume; replacing the nodes starts cold again. Example speeds: 0.5 GB/s from object storage and 2 GB/s from the cache per node.",
   },
   'ds-replication-lag': {
-    title: 'Replicas, commit modes and stale reads',
+    title: 'WAL on its way to a replica',
     description:
-      "An app marks order 1042 as paid on a Postgres primary with one streaming replica, then reads it back. Choose the commit mode (asynchronous, synchronous on, or synchronous with remote_apply), where the read goes, and an event. Asynchronous commits return in 2 ms but a replica read 100 ms later still shows pending, and a primary crash can lose the update. Synchronous on waits for the WAL to be on the replica's disk, so no update is lost, but a replica read can still be stale; remote_apply waits until the change is visible on the replica. With a synchronous replica down, every commit waits; with an asynchronous one down, commits go on and a replica read returns an error. The CloudNativePG cluster settings and the app's SQL follow the choices. Example times: 3 ms to send WAL, 800 ms replay lag.",
+      "An app updates order 1042 on a Postgres primary, and one replica follows by streaming WAL. Both servers show the status their queries see, and both logs show how far each record has come: received, on disk, replayed. Choose the commit mode. An asynchronous COMMIT returns at once, so a read from the replica gives the old status, and an update whose WAL never left is lost when the primary dies. A synchronous COMMIT with on returns when the WAL is on the replica's disk: nothing is lost, but the replica can still answer with the old status. With remote_apply it returns after the replay, so the replica shows the write. You can stop the replica: then a synchronous COMMIT waits, and a read from the replica returns an error, not an old value. The positions sent, flushed and replayed are shown as in pg_stat_replication.",
+  },
+  'ds-one-or-three': {
+    title: 'Losing the node of the primary',
+    description:
+      'A Postgres cluster with one instance or with three. With one instance, losing its node stops Airflow, Polaris, Keycloak and Metabase until the node returns. With three, the operator promotes a replica, the services reconnect through platform-pg-rw, and the old node later joins as a replica.',
+  },
+  'ds-wal-order': {
+    title: 'Replay, one WAL record at a time',
+    description:
+      'Two sales each insert an order and take one item from stock. A replica replays their WAL records in order. Its queries change only when a commit record is replayed, so orders and stock always fit together: the report can be old, but never half a sale.',
+  },
+  'ds-commit-levels': {
+    title: 'How far a COMMIT waits',
+    description:
+      "The way of one commit in four stages: WAL on the primary's disk, received by the replica, on the replica's disk, and applied there. The synchronous_commit level sets which stages COMMIT waits for: local one, remote_write two, on three, and remote_apply all four.",
+  },
+  'ds-monotonic-reads': {
+    title: 'Two replicas, one user',
+    description:
+      'A page shows the number of open incidents, which falls from 12 to 8 to 5. One replica is up to date and one is behind. When reloads alternate between them, the user sees 5 and then 12 again: time goes backwards. Staying on one replica prevents it.',
+  },
+  'ds-git-sync-lag': {
+    title: 'A copy that is at most 30 seconds old',
+    description:
+      'git-sync copies a branch every 30 seconds and Airflow reads the copy. After a merge the copy is behind until the next pull. When the Git server is down the pull fails, and Airflow goes on with the last copy.',
   },
   'ds-startup-order': {
     title: 'Start-up order with depends_on',

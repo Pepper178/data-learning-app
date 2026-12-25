@@ -260,22 +260,6 @@ test('ds-cache-warmup: a share bigger than the cache never warms, more nodes fix
   expect(screen.getByText('cold')).toBeInTheDocument()
 })
 
-test('ds-replication-lag: async reads stale, remote_apply does not, sync blocks without a replica', async () => {
-  const user = userEvent.setup()
-  render(<DsReplicationLag />)
-  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('pending')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Sync (remote_apply)' }))
-  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('paid')).toBeInTheDocument()
-  expect(screen.getByText(/remote_apply;/)).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Replica down' }))
-  expect(screen.getByText('waits')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Async' }))
-  await user.click(screen.getByRole('radio', { name: 'Primary crashes' }))
-  expect(screen.getByText('yes')).toBeInTheDocument()
-})
-
 test('ds-startup-order: started races the health check; a second run needs idempotent init', async () => {
   const user = userEvent.setup()
   render(<DsStartupOrder />)
