@@ -124,7 +124,7 @@ steps:
       ```
 
       In Airflow 3 the scheduler runs backfills, with their own run limit. `--reprocess-behavior`
-      chooses which runs to create: only missing ones (`none`, the default), also failed ones
+      chooses which dates to run: only missing ones (`none`, the default), also failed ones
       (`failed`), or all (`completed`).
     diagram: airflow-backfill-behavior
     check:
