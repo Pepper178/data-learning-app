@@ -145,7 +145,7 @@ export interface Reaction {
 export const reactions = ({ selfHeal, prune }: Switches): Reaction[] => [
   { change: 'New commit: memory limit 1Gi', undone: true, what: 'applied' },
   {
-    change: 'kubectl set env on dq-api',
+    change: 'kubectl set image on dq-api',
     undone: selfHeal,
     what: selfHeal ? 'undone in seconds' : 'stays until the next commit',
   },

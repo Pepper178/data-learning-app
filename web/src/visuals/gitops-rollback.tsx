@@ -70,7 +70,7 @@ export default function GitopsRollback() {
               <div className="readouts">
                 <Readout
                   value={sync}
-                  label="sync: does the cluster match Git?"
+                  label="sync: does the cluster match the commit Argo CD has seen?"
                   tone={sync === 'Synced' ? 'good' : 'bad'}
                 />
                 <Readout

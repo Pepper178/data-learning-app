@@ -140,7 +140,7 @@ function step(s: State, { type }: Event): Outcome<State> | null {
           last: type,
           did: did(type),
         },
-        note: `Someone runs kubectl scale. The live Deployment now wants ${to} replicas, and Git does not know about it. Argo CD watches the cluster, so it sees this at once.`,
+        note: `Someone runs kubectl scale. The live Deployment now wants ${to} replica${to === 1 ? '' : 's'}, and Git does not know about it. Argo CD watches the cluster, so it sees this at once.`,
       }
     }
     case 'delete':
