@@ -370,7 +370,11 @@ export function AirflowTaskStates() {
                 ? { label: 'Queue the retry', event: { type: 'queue' } }
                 : sim.state.rows.load.state === 'queued'
                   ? { label: 'Start the retry', event: { type: 'start' } }
-                  : { label: 'Retry delay ends', event: { type: 'schedule' } },
+                  : {
+                      label: 'Retry delay ends',
+                      event: { type: 'schedule' },
+                      when: sim.state.rows.load.state === 'up_for_retry',
+                    },
             ]}
           />
         </>

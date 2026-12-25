@@ -105,7 +105,7 @@ test('a state is said in words on places and tokens, and idle adds nothing', () 
   )
   expect(screen.getByRole('region', { name: 'worker' })).toHaveClass('is-failed', 'box--process')
   expect(screen.getByRole('heading')).toHaveTextContent('worker ✕ killed')
-  expect(screen.getByText('load')).toHaveTextContent('load … waiting')
+  expect(screen.getByText('load').closest('[data-token]')).toHaveTextContent('load … waiting')
   expect(screen.getByText('report').textContent?.trim()).toBe('report')
 })
 
@@ -189,11 +189,11 @@ describe('sim in a visual', () => {
     try {
       const { unmount } = render(<Demo still />)
       await user.click(button('Write'))
-      expect(screen.getByText('page 7')).toHaveAttribute('data-moved')
+      expect(screen.getByText('page 7').closest('[data-token]')).toHaveAttribute('data-moved')
       expect(animate).not.toHaveBeenCalled()
       unmount()
       render(<Demo />)
-      expect(screen.getByText('page 7')).not.toHaveAttribute('data-moved')
+      expect(screen.getByText('page 7').closest('[data-token]')).not.toHaveAttribute('data-moved')
       await user.click(button('Write'))
       expect(animate).toHaveBeenCalledTimes(1)
     } finally {

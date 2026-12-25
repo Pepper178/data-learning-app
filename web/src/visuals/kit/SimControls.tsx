@@ -30,12 +30,17 @@ export function SimButton({ children, onClick, disabled = false, solid, pressed 
   )
 }
 
-interface SimActionsProps<S, E> {
+export interface SimActionsProps<S, E> {
   sim: Sim<S, E>
   /** Who acts, e.g. "Session A". */
   label: string
   /** Keep the order fixed: a button may change its label (Kill, Start) and keeps focus. */
-  actions: readonly { label: string; event: E }[]
+  actions: readonly {
+    label: string
+    event: E
+    /** False when the machine allows the event but the label would not fit it. */
+    when?: boolean
+  }[]
 }
 
 /** What the learner can do now. The machine decides which actions are possible. */
@@ -46,7 +51,11 @@ export function SimActions<S, E>({ sim, label, actions }: SimActionsProps<S, E>)
         {label}
       </span>
       {actions.map((a, i) => (
-        <SimButton key={i} disabled={!sim.can(a.event)} onClick={() => sim.send(a.event)}>
+        <SimButton
+          key={i}
+          disabled={a.when === false || !sim.can(a.event)}
+          onClick={() => sim.send(a.event)}
+        >
           {a.label}
         </SimButton>
       ))}
