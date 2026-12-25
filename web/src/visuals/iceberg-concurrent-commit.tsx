@@ -150,7 +150,9 @@ function Simulation({ a, b, still }: { a: JobId; b: JobId; still: boolean }) {
   const [race] = useState(() => raceOf(a, b))
   const sim = useSim(race)
   const { s } = sim.state
-  const acting = sim.event && 'writer' in sim.event ? sim.event.writer : 'A'
+  // An answered question is an event too, but not one of a job.
+  const last = sim.history.findLast(({ event }) => 'writer' in event)?.event
+  const acting = last && 'writer' in last ? last.writer : 'A'
   const { lines, current } = request(s, acting)
   return (
     <SimColumns
