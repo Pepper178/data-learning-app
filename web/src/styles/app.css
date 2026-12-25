@@ -2882,3 +2882,11 @@ ol.box__chips {
   display: block;
   min-height: 8lh;
 }
+
+/* op3-containers: a command or a line of output inside a token. */
+.docker-line {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: var(--t-meta);
+  white-space: pre-wrap;
+}
