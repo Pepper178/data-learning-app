@@ -26,6 +26,7 @@ steps:
 
       Calling `load(extract())` sets the dependency **and** passes the return value. The value
       travels through **XCom** (cross-communication), stored by Airflow between the tasks.
+    diagram: airflow-taskflow-call
     check:
       level: 1
       type: single
@@ -58,6 +59,7 @@ steps:
       - Write the data to object storage or a table, and pass its **path** or **name**.
       - A custom **XCom backend** can store values in object storage, but the habit of passing
         references still holds.
+    diagram: airflow-pass-reference
     check:
       level: 2
       type: single
@@ -91,6 +93,7 @@ steps:
 
       Read variables **inside tasks** or with templates (`{{ var.value.bucket }}`), not at the
       top level, where each parse would fetch them.
+    diagram: airflow-connection-lookup
     check:
       level: 2
       type: single
@@ -115,8 +118,8 @@ steps:
   - part: see
     title: See what goes into XCom
     body: >-
-      Pick what the extract task returns: a path, a row count, or the rows themselves. Watch the
-      size that lands in the metadata database and what it does to the UI.
+      Pick what the extract task returns: a path, a list of ids, or the rows themselves. Follow the
+      value into the metadata database and on to the next task, then try object storage.
     visual: airflow-xcom-size
 
   - part: check
