@@ -148,7 +148,8 @@ function Servers({ s, still }: { s: ReplicationState; still: boolean }) {
 
 function facts(s: ReplicationState): Fact[] {
   const linked = s.primary === 'up' && s.replica === 'up'
-  const position = (n: number) => (linked ? lsn(n) : 'no replica connected')
+  const position = (n: number) =>
+    linked ? lsn(n) : s.primary === 'dead' ? 'no answer' : 'no replica connected'
   return [
     {
       name: 'pg_current_wal_flush_lsn()',
