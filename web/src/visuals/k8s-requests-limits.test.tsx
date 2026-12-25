@@ -12,6 +12,7 @@ import { run, send, stateOf } from './kit/sim'
 import {
   cpuGiven,
   evictionOrder,
+  heldGib,
   MACHINE,
   NODE,
   NODES,
@@ -68,6 +69,12 @@ describe('k8s-requests-limits model', () => {
       node: 'node-2',
       restarts: 1,
     })
+  })
+
+  test('a container never holds more than its memory limit, it only asks for more', () => {
+    const p = podIn('spark-exec-1', [...five, { type: 'exec-memory' }])
+    expect(p?.wants.gib).toBe(17)
+    expect(p && heldGib(p)).toBe(16)
   })
 
   test('over the CPU limit it only gets less', () => {
