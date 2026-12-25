@@ -193,6 +193,21 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
     await expect(figure.locator('.readout__value', { hasText: '12:11' })).toBeVisible()
   },
+  'k8s-reconcile': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      const button = figure.getByRole('button', { name })
+      await focusByTab(page, button)
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 6)
+    await expect(figure.locator('.stepper__caption')).toContainText('Wanted 3, ready 3')
+    await press('Lose node-2')
+    await expect(figure.getByText(/Predict first/)).toBeVisible()
+    await press('Skip')
+    await press('Forward', 6)
+    await expect(figure.getByText(/Result: After about 6 minutes/)).toBeVisible()
+    await expect(figure.locator('.stepper__caption')).toContainText('Wanted 3, ready 3')
+  },
   'k8s-network-policy': async (page, figure) => {
     const deny = figure.getByRole('button', { name: 'Deny all ingress' })
     await focusByTab(page, deny)

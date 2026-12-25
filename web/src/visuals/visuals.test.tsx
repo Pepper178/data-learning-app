@@ -457,15 +457,6 @@ test('lakehouse-maintenance: compaction cuts the file count', async () => {
   expect(readout('data files')).toBe('336')
 })
 
-test('k8s-reconcile: a deleted pod is replaced', async () => {
-  const user = userEvent.setup()
-  render(<K8sReconcile />)
-  await forward(user, 1)
-  expect(readout('running replicas')).toBe('2')
-  await forward(user, 3)
-  expect(readout('running replicas')).toBe('3')
-})
-
 test('k8s-requests-limits: BestEffort is evicted first, executors OOMKilled above the limit', () => {
   render(<K8sRequestsLimits />)
   expect(readout('notebook (BestEffort)')).toBe('Running')
