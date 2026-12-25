@@ -1074,7 +1074,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
   'job-control-flow': async (page, figure) => {
     await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
     for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
-    await expect(figure.getByText('attempt 1')).toBeVisible()
+    await expect(figure.getByText('attempt 1', { exact: true })).toBeVisible()
   },
   'job-repair-run': async (page, figure) => {
     await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))

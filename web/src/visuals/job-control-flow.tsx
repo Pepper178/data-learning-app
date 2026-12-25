@@ -317,8 +317,8 @@ export function IfElseBranch() {
 }
 
 const TABLES = [
-  { table: 'orders', key: 'order_id' },
-  { table: 'clients', key: 'client_id' },
+  { table: 'orders', key: 'oid' },
+  { table: 'clients', key: 'cid' },
   { table: 'items', key: 'sku' },
 ]
 
