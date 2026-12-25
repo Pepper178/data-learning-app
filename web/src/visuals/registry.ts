@@ -974,6 +974,31 @@ export const registry = {
     description:
       'A table has order_id from 1 to 1,000,000. Without a partition column, Spark reads it in one query over one connection. Turn on partitioning by order_id and choose 4 or 8 partitions and an upperBound of 1,000,000 or 100,000. Spark sends one query per range. The bounds only set the size of each range: with upperBound 100,000 the last query takes every order_id above it, so it reads over 90% of the rows, but all 1,000,000 rows are still read. The PySpark options are shown.',
   },
+  'dbx-nested-json': {
+    title: 'One JSON order, opened three ways',
+    description:
+      'Bronze keeps orders as JSON strings. Open one as the raw string, as a struct with from_json, or as a VARIANT with parse_json, and read paths inside it. A path on the string returns a STRING, ignores case and may use [*]. A struct gives every value a fixed type but drops fields its schema does not name. A VARIANT keeps every field, and its names must match case exactly. The learner predicts how many rows explode gives: one per item, and none for an order with an empty array, which explode_outer keeps as one row with NULL. Then an order with a new field, coupon, arrives: the struct cannot reach it, the string and the VARIANT can.',
+  },
+  'json-path-walk': {
+    title: 'Follow a path into the text',
+    description:
+      'One JSON order on eleven lines. Choose a path and see the lines it passes and the value it returns. Dots go down one level, positions start at 0, plain names ignore case and names in brackets do not.',
+  },
+  'json-schema-fit': {
+    title: 'When the record does not fit the schema',
+    description:
+      'The same customer record through from_json and through parse_json. A new field is lost by from_json and a value of the wrong type becomes NULL, both without an error. A VARIANT keeps both.',
+  },
+  'explode-repeats': {
+    title: 'Order columns repeat after an explode',
+    description:
+      'A slider sets the number of items in one order worth 40. After the explode the order has one row per item and each row repeats the total, so the sum of total is too high for more than one item.',
+  },
+  'ingest-picker': {
+    title: 'From source to method',
+    description:
+      'Choose one of four sources and see the method that fits, how it starts and why: Auto Loader for millions of files, Lakeflow Connect for a database copied hourly, Lakehouse Federation for a few lookups, and a REST pull into a volume for a tool with only an API.',
+  },
   'medallion-cleaning': {
     title: 'Bronze to silver, one fix at a time',
     description:

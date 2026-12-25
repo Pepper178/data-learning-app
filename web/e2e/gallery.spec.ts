@@ -737,6 +737,21 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('Space')
     await expect(figure.locator('.readout__value', { hasText: '25%' })).toBeVisible()
   },
+  'dbx-nested-json': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    for (let i = 0; i < 3; i++) await press('Forward')
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.locator('.readout__value', { hasText: '1 of 2' })).toBeVisible()
+    await press('An order with a new field arrives')
+    await focusByTab(page, figure.getByRole('radio', { name: 'from_json, a struct' }))
+    await page.keyboard.press('ArrowRight')
+    await press('coupon')
+    await expect(figure.getByRole('region', { name: 'Result' })).toContainText('TET')
+  },
   'medallion-cleaning': async (page, figure) => {
     await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
     for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')

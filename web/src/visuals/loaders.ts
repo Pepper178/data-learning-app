@@ -319,6 +319,13 @@ export const loaders = {
   'auto-loader-schema': () => import('./auto-loader-schema.tsx'),
   'dbx-connector-chooser': () => import('./dbx-connector-chooser.tsx'),
   'jdbc-parallel-read': () => import('./jdbc-parallel-read.tsx'),
+  'dbx-nested-json': () => import('./dbx-nested-json.tsx'),
+  'json-path-walk': () =>
+    import('./dbx-nested-json.tsx').then((m) => ({ default: m.JsonPathWalk })),
+  'json-schema-fit': () => import('./dbx-nested-json.tsx').then((m) => ({ default: m.SchemaFit })),
+  'explode-repeats': () =>
+    import('./dbx-nested-json.tsx').then((m) => ({ default: m.ExplodeRepeats })),
+  'ingest-picker': () => import('./dbx-nested-json.tsx').then((m) => ({ default: m.IngestPicker })),
   'medallion-cleaning': () => import('./medallion-cleaning.tsx'),
   'join-result-explorer': () => import('./join-result-explorer.tsx'),
   'explode-arrays': () => import('./explode-arrays.tsx'),
