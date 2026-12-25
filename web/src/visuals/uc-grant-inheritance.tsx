@@ -163,7 +163,7 @@ export function TaskNeeds() {
           <Scene still={reducedMotion}>
             <Place name="Lan needs" stack>
               {t.needs.map(([object, priv]) => (
-                <Token key={object} id={object} rev={priv} state="active" word={priv}>
+                <Token key={priv} id={priv} state="active" word={priv}>
                   on {object}
                 </Token>
               ))}
