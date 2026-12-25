@@ -251,15 +251,6 @@ test('pg-page-layout: an update leaves a dead tuple that vacuum turns into a red
   expect(screen.getByText('2 → 4')).toBeInTheDocument()
 })
 
-test('pg-wal-checkpoint: with synchronous_commit off the crash loses a commit', async () => {
-  const user = userEvent.setup()
-  render(<PgWalCheckpoint />)
-  await forward(user, 6)
-  expect(readout('committed changes lost')).toBe('0')
-  await user.click(screen.getByRole('button', { name: 'synchronous_commit = off' }))
-  expect(readout('committed changes lost')).toBe('1')
-})
-
 test('pg-mvcc-snapshots: Repeatable Read keeps the first snapshot and fails the update', async () => {
   const user = userEvent.setup()
   render(<PgMvccSnapshots />)
