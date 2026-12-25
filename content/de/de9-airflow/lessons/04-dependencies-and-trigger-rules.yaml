@@ -14,9 +14,10 @@ steps:
       - `one_failed`: at least one upstream failed. Good for an alert task.
       - `none_failed`: no upstream failed; skipped ones are fine.
       - `none_failed_min_one_success`: as above, and at least one succeeded.
-      - `always`: run no matter what.
+      - `always`: do not wait for the upstream tasks at all.
 
       When the rule can no longer be met, the task becomes `upstream_failed` or `skipped`.
+    diagram: airflow-rule-table
     check:
       level: 1
       type: single
@@ -54,6 +55,7 @@ steps:
       ```
 
       It then runs when the chosen branch succeeds and the other was skipped.
+    diagram: airflow-branch-skip
     check:
       level: 2
       type: single
@@ -91,6 +93,7 @@ steps:
 
       Limits: at most 1,024 items by default (`max_map_length`). Use
       `max_active_tis_per_dagrun` to cap how many run at once.
+    diagram: airflow-mapped-tasks
     check:
       level: 2
       type: single
@@ -122,6 +125,7 @@ steps:
       The cost: one failed day blocks every later day until someone fixes it, and backfills
       must run in order. Use it only when the order truly matters; otherwise, make each run
       independent.
+    diagram: airflow-past-dependency
     check:
       level: 2
       type: single
@@ -146,8 +150,8 @@ steps:
   - part: see
     title: Watch trigger rules decide
     body: >-
-      Set each upstream task to success, failed or skipped, then pick a trigger rule for the
-      downstream task. See whether it runs, skips or becomes upstream_failed.
+      Choose how the two loads end, then pick a trigger rule for `report`. Step through the run and
+      see whether each task runs, is skipped or becomes `upstream_failed`.
     visual: airflow-trigger-rules
 
   - part: check

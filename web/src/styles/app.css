@@ -2752,3 +2752,44 @@ ol.box__chips {
 .controls--tight .ctl {
   min-width: 0;
 }
+
+/* A DAG from top to bottom (TaskGraph). */
+.task-graph__layer {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--s2);
+}
+
+.task-graph .token {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--s2);
+  background: var(--field);
+}
+
+.task-graph .token.is-active,
+.task-graph .token.is-new {
+  background: var(--st-active);
+}
+
+.task-graph .token.is-waiting {
+  background: var(--st-waiting);
+}
+
+.task-graph .token.is-failed {
+  background: var(--st-failed);
+}
+
+.task-graph__edges {
+  display: block;
+  width: 100%;
+  height: 22px;
+}
+
+.task-graph__edges line {
+  stroke: var(--ink);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
