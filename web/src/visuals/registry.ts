@@ -1620,9 +1620,29 @@ export const registry = {
       'Three orders keep tags as one string: o1 has vip,eu, o2 has eu and o3 has none. Step through split, which makes arrays, then explode or explode_outer, then a filter that removes vip. explode drops o3 because its array is NULL, so 2 of 3 orders remain; explode_outer keeps o3 as a row with a NULL tag, so all 3 remain. The PySpark line for each step is marked.',
   },
   'dedupe-window': {
-    title: 'Three ways to deduplicate',
+    title: 'Deduplication, row by row',
     description:
-      'Four events arrive: o1 new at 09:00, o1 paid at 09:05 twice, and o2 new at 10:00. distinct() removes only the exact copy, so o1 keeps two rows. dropDuplicates on order_id keeps one row per order, but not a chosen one: o1 may keep new or paid. A row_number window ordered by updated_at, keeping row 1, keeps o1 paid every time. The PySpark for each method is shown.',
+      'Four order events, one an exact copy. The window method partitions by order_id, sorts each partition newest first, numbers the rows and keeps rn = 1. distinct() drops only the exact copy. dropDuplicates keeps one row per order with no promise which. A refund with the same updated_at as the payment makes the winner change between runs, until seq is added to the order.',
+  },
+  'copies-or-keys': {
+    title: 'Exact copies or duplicate keys',
+    description:
+      'Four payment rows. distinct() removes only the row equal in every column; dropDuplicates on order_id keeps one row per order, with no promise which.',
+  },
+  'number-rows': {
+    title: 'Which row gets number 1',
+    description:
+      'Logins of two users. row_number partitions by user_id and numbers by login_at; ascending keeps the first login, descending the last.',
+  },
+  'count-kinds': {
+    title: 'Which counts move with more orders',
+    description:
+      'Three orders from two customers. Each extra order raises count and can change the mean, while the number of distinct customers stays 2.',
+  },
+  'profile-check': {
+    title: 'A quick profile finds a bad value',
+    description:
+      'summary() of five amounts shows count, min, the 25th percentile and max. A minimum of -40 points at bad data; filtering to positive amounts removes it.',
   },
   'spark-tuning-knobs': {
     title: 'Tuning a join and a group by',

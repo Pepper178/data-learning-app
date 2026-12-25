@@ -10,6 +10,7 @@ source:
 steps:
   - part: learn
     title: Exact copies and duplicate keys
+    diagram: copies-or-keys
     body: |
       Two kinds of duplicates need different tools:
 
@@ -44,6 +45,7 @@ steps:
 
   - part: learn
     title: Keeping the latest row per key
+    diagram: number-rows
     body: |
       `dropDuplicates(["order_id"])` keeps one row per order, but Spark **does not promise
       which**. To keep the newest on purpose, number the rows per key with a window and keep
@@ -81,6 +83,7 @@ steps:
 
   - part: learn
     title: Counting and averaging
+    diagram: count-kinds
     body: |
       The common aggregates, by group:
 
@@ -115,6 +118,7 @@ steps:
 
   - part: learn
     title: summary and describe
+    diagram: profile-check
     body: |
       For a quick profile of a DataFrame:
 

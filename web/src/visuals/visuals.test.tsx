@@ -66,7 +66,6 @@ import ExpectationsFlow from './expectations-flow'
 import { code as medallionCode } from './models/medallion-cleaning'
 import { code as joinCode } from './models/join-result-explorer'
 import { code as explodeCode } from './models/explode-arrays'
-import { code as dedupeCode } from './models/dedupe-window'
 import { code as tuningCode } from './models/spark-tuning-knobs'
 import { code as goldCode } from './models/gold-object-chooser'
 import { code as expectationsCode } from './models/expectations-flow'
@@ -406,16 +405,6 @@ test('explode-arrays: explode loses the order with no tags; explode_outer keeps 
   expect(screen.getByText('3 of 3', { selector: '.readout__value' })).toBeInTheDocument()
 })
 
-test('dedupe-window: only the window keeps the latest row on purpose', async () => {
-  const user = userEvent.setup()
-  render(<DedupeWindow />)
-  expect(screen.getByText('new and paid', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'dropDuplicates(["order_id"])' }))
-  expect(screen.getByText('any one row', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'row_number() window' }))
-  expect(screen.getByText('paid (latest)', { selector: '.readout__value' })).toBeInTheDocument()
-})
-
 test('spark-tuning-knobs: a higher threshold broadcasts; 8 partitions spill', async () => {
   const user = userEvent.setup()
   render(<SparkTuningKnobs />)
@@ -468,9 +457,6 @@ test('DBX3 code samples fit a 360 px code panel (34 columns)', () => {
     joinCode({ type: 'cross', twoKeys: false, broadcast: true }),
     explodeCode('explode'),
     explodeCode('explode_outer'),
-    dedupeCode('window'),
-    dedupeCode('dropDuplicates'),
-    dedupeCode('distinct'),
     tuningCode({ threshold: '-1', partitions: 200, aqe: false }),
     tuningCode({ threshold: '10MB', partitions: 8000, aqe: true }),
     ...(['view', 'mv', 'st', 'table'] as const).map((o) => goldCode(o)),

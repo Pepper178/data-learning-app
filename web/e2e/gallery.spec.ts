@@ -1025,12 +1025,16 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: '2 of 3' })).toBeVisible()
   },
   'dedupe-window': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: 'distinct()', exact: true }))
-    await page.keyboard.press('ArrowRight')
-    await expect(
-      figure.getByRole('radio', { name: 'dropDuplicates(["order_id"])', exact: true }),
-    ).toBeChecked()
-    await expect(figure.locator('.readout__value', { hasText: 'any one row' })).toBeVisible()
+    const forward = figure.getByRole('button', { name: 'Forward', exact: true })
+    await focusByTab(page, forward)
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('radio', { name: 'o1 09:00 new', exact: true }))
+    await page.keyboard.press('ArrowDown')
+    await focusByTab(page, figure.getByRole('button', { name: 'Lock in', exact: true }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, forward)
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: 'paid' })).toBeVisible()
   },
   'spark-tuning-knobs': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: '10 MB (default)', exact: true }))
