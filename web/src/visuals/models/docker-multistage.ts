@@ -161,6 +161,10 @@ const image = (settings: Settings) =>
   layers(settings, { ran: Infinity, listed: false, opened: false }, 'final')
 export const leaks = (settings: Settings) => image(settings).some((l) => l.secret)
 
+/** `ls -A /root`: pip and uv keep their caches there, in the stage in which they ran. */
+export const rootFiles = (settings: Settings) =>
+  settings.stages === 'single' ? ['.bashrc', '.cache', '.profile'] : ['.bashrc', '.profile']
+
 export function tools(settings: Settings): string {
   const uv = image(settings).some((l) => l.id === 'uv')
   return [

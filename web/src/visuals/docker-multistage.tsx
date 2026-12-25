@@ -35,6 +35,7 @@ import {
   layers,
   leaks,
   linesOf,
+  rootFiles,
   sizeMb,
   tools,
   type Base,
@@ -183,7 +184,11 @@ function Build({ settings, still }: { settings: Settings; still: boolean }) {
           {s.listed && (
             <Token id="list">
               <code className="docker-line">$ docker run --rm learn-api ls -A /root</code>
-              <code className="docker-line">.bashrc .profile</code>
+              {rootFiles(settings).map((f) => (
+                <code key={f} className="docker-line">
+                  {f}
+                </code>
+              ))}
             </Token>
           )}
           {s.opened && (
