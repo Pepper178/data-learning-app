@@ -1,6 +1,6 @@
 // One pipeline update with two expectations, row by row. Warn keeps the row and counts it, drop
-// removes and counts it, fail stops the update, which is rolled back atomically and records no
-// metric for that rule (https://docs.databricks.com/aws/en/ldp/expectations).
+// removes and counts it, fail stops the update, which is rolled back atomically. The docs promise
+// metrics for warn and drop rules only (https://docs.databricks.com/aws/en/ldp/expectations).
 import type { Machine, Outcome } from '../kit/sim'
 import { predictOnce } from './predict-once'
 
@@ -85,7 +85,7 @@ function step(s: FlowState, event: FlowEvent): Outcome<FlowState> | null {
       if (s.actions[event.rule] === event.action) return null
       return {
         state: fresh({ ...s, actions: { ...s.actions, [event.rule]: event.action } }),
-        note: `${event.rule} now ${event.action === 'warn' ? 'only warns' : event.action === 'drop' ? 'drops the row' : 'fails the update'}. A new update starts.`,
+        note: `${event.rule} now ${event.action === 'warn' ? 'only warns' : event.action === 'drop' ? 'drops the row' : 'fails the update'}. This update starts over.`,
       }
     case 'check': {
       const r = s.rows[s.checked]
@@ -121,7 +121,7 @@ function step(s: FlowState, event: FlowEvent): Outcome<FlowState> | null {
           ...s,
           rows: s.rows.map((r) => ({ ...r, id: r.key, amount: Math.abs(r.amount) })),
         }),
-        note: 'The source data is repaired: every row now has an id and a positive amount. A new update starts.',
+        note: 'The source data is repaired: every row now has an id and a positive amount. This update starts over.',
       }
   }
 }
