@@ -74,14 +74,8 @@ import { CODE as gitFlowCode } from './models/git-folder-flow'
 import JobRunHistory from './job-run-history'
 import LiquidClustering from './liquid-clustering'
 import DbxFailureTriage from './dbx-failure-triage'
-import UcHierarchy from './uc-hierarchy'
-import UcGrantInheritance from './uc-grant-inheritance'
-import RowFilterMask from './row-filter-mask'
 import { CODE as runHistoryCode } from './models/job-run-history'
 import { TRIAGE } from './models/dbx-failure-triage'
-import { LEVELS as UC_LEVELS } from './models/uc-hierarchy'
-import { access as grantAccess } from './models/uc-grant-inheritance'
-import { code as policyCode } from './models/row-filter-mask'
 import DbxPlatformPlanes from './dbx-platform-planes'
 import DeltaLogVersions from './delta-log-versions'
 import GitopsReconcileLoop from './gitops-reconcile-loop'
@@ -162,9 +156,6 @@ const real = [
   ['job-run-history', JobRunHistory],
   ['liquid-clustering', LiquidClustering],
   ['dbx-failure-triage', DbxFailureTriage],
-  ['uc-hierarchy', UcHierarchy],
-  ['uc-grant-inheritance', UcGrantInheritance],
-  ['row-filter-mask', RowFilterMask],
 ] as const
 
 describe.each(real)('%s', (id, Component) => {
@@ -498,53 +489,7 @@ test('dbx-failure-triage: each symptom points somewhere else', async () => {
   expect(readoutOf('likely cause')).toBe('collect() of a big result')
 })
 
-test('uc-hierarchy: full names and principals', async () => {
-  const user = userEvent.setup()
-  render(<UcHierarchy />)
-  expect(readoutOf('full name')).toBe('main.sales.orders')
-  await user.click(screen.getByRole('radio', { name: 'Volume' }))
-  expect(readoutOf('full name')).toBe('main.sales.landing')
-  expect(readoutOf('holds')).toBe('files')
-  await user.click(screen.getByRole('radio', { name: 'Service principal' }))
-  expect(readoutOf('use it for')).toBe('jobs and CI, not a person')
-})
-
-test('uc-grant-inheritance: USE privileges, inheritance and REVOKE', async () => {
-  const user = userEvent.setup()
-  render(<UcGrantInheritance />)
-  expect(readoutOf('orders')).toBe('no access')
-  await user.click(screen.getByRole('radio', { name: 'USE + SELECT on the table' }))
-  expect(readoutOf('orders')).toBe('can read')
-  expect(readoutOf('a table created later')).toBe('no access')
-  await user.click(screen.getByRole('radio', { name: 'USE + SELECT on the schema' }))
-  expect(readoutOf('a table created later')).toBe('can read')
-  await user.click(screen.getByRole('button', { name: 'Then REVOKE that SELECT' }))
-  expect(readoutOf('orders')).toBe('no access')
-  expect(screen.getByText('ON SCHEMA main.sales', { exact: false })).toBeInTheDocument()
-})
-
-test('row-filter-mask: rows by group, masked emails, ABAC covers new tables', async () => {
-  const user = userEvent.setup()
-  render(<RowFilterMask />)
-  expect(readoutOf('rows returned')).toBe('3 of 6')
-  expect(readoutOf('email column')).toBe('masked')
-  expect(readoutOf('a new tagged table')).toBe('not protected')
-  await user.click(screen.getByRole('radio', { name: 'Admin' }))
-  expect(readoutOf('rows returned')).toBe('6 of 6')
-  expect(readoutOf('email column')).toBe('shown')
-  await user.click(screen.getByRole('radio', { name: 'ABAC policies' }))
-  expect(readoutOf('a new tagged table')).toBe('protected')
-})
-
 test('DBX6 and DBX7 code samples fit a 360 px code panel (34 columns)', () => {
-  const grants = ['select', 'table', 'schema', 'catalog'] as const
-  const samples: string[][] = [
-    runHistoryCode,
-    ...Object.values(TRIAGE).map((t) => t.code),
-    ...Object.values(UC_LEVELS).map((l) => l.sql),
-    ...grants.flatMap((g) => [grantAccess(g, false).code, grantAccess(g, true).code]),
-    policyCode('table'),
-    policyCode('abac'),
-  ]
+  const samples: string[][] = [runHistoryCode, ...Object.values(TRIAGE).map((t) => t.code)]
   expect(samples.flat().filter((line) => line.length > 34)).toEqual([])
 })

@@ -94,7 +94,7 @@ function step(s: JoinState, event: JoinEvent): Outcome<JoinState> | null {
       if (event.how === s.type) return null
       return {
         state: restart({ ...s, type: event.how }),
-        note: `Now a ${event.how} join. The matching starts over.`,
+        note: `Now ${event.how === 'inner' ? 'an' : 'a'} ${event.how} join. The matching starts over.`,
       }
     case 'keys':
       if (event.two === s.twoKeys) return null
@@ -163,7 +163,7 @@ export const MACHINE = predictOnce(JOIN, {
     const options = [...new Set([s.orders.length, n, n + 1])].sort((a, b) => a - b)
     if (options.length < 3) options.push(n + 2)
     return {
-      text: `${s.orders.length} orders, ${s.customers.length} customers, a ${s.type} join${s.type === 'cross' ? '' : ` on ${s.twoKeys ? 'both keys' : 'customer_id'}`}. How many result rows?`,
+      text: `${s.orders.length} orders, ${s.customers.length} customers, ${s.type === 'inner' ? 'an' : 'a'} ${s.type} join${s.type === 'cross' ? '' : ` on ${s.twoKeys ? 'both keys' : 'customer_id'}`}. How many result rows?`,
       options: options.map(String),
       answer: String(n),
       why: 'Each order adds one row per match. With no match, only a left join keeps it.',
