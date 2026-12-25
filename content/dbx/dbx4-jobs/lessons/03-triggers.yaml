@@ -71,7 +71,8 @@ steps:
       level: 2
       type: single
       prompt: >-
-        A partner uploads 200 files over about 3 minutes. Each upload starts its own run.
+        A partner uploads 200 files over about 3 minutes. The job starts several runs for
+        one upload.
         Which setting gives one run per upload batch?
       hint: Wait until the files stop.
       options:
@@ -136,8 +137,8 @@ steps:
       no new runs start, and runs already going finish.
 
       **Max concurrent runs** defaults to 1. If a trigger fires while a run is active, the
-      new run is **queued** when queueing is on (the default for jobs made in the UI) and
-      **skipped** when it is off.
+      new run is **queued** for up to 48 hours when queueing is on (the default for jobs made
+      in the UI) and **skipped** when it is off.
     diagram: continuous-restarts
     check:
       level: 2
@@ -188,7 +189,7 @@ steps:
       - level: 3
         type: single
         prompt: >-
-          A file arrival job watches `/Volumes/raw/feed/`. The partner overwrites `daily.csv`
+          A file arrival job watches `/Volumes/raw/partner/feed/`. The partner overwrites `daily.csv`
           each day with the same name. The job stopped starting. File events are off. Why?
         hint: Is it a new file?
         options:

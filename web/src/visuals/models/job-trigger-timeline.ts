@@ -123,7 +123,8 @@ export function code(trigger: Trigger): string[] {
       `    "0 0 ${trigger === 'daily' ? '6' : '*'} * * ?"`,
       '  timezone_id: UTC',
     ]
-  if (trigger === 'file') return ['trigger:', '  file_arrival:', '    url: /Volumes/raw/orders/']
+  if (trigger === 'file')
+    return ['trigger:', '  file_arrival:', '    url: >-', '      /Volumes/raw/sales/orders/']
   if (trigger === 'table')
     return [
       'trigger:',
@@ -137,7 +138,7 @@ export function code(trigger: Trigger): string[] {
 
 /** Line to highlight: the cron expression, the watched path or table, or the pause status. */
 export function focusLine(trigger: Trigger): number {
-  if (trigger === 'table') return 3
+  if (trigger === 'table' || trigger === 'file') return 3
   if (trigger === 'continuous') return 1
   return 2
 }
