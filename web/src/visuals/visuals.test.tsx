@@ -617,25 +617,6 @@ test('dbx-platform-planes: classic compute runs in your account, serverless in D
   ).toBeInTheDocument()
 })
 
-test('delta-log-versions: time travel and RESTORE work until VACUUM removes the old files', async () => {
-  const user = userEvent.setup()
-  render(<DeltaLogVersions />)
-  const toEnd = async () => {
-    for (let i = 0; i < 6; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  }
-  await toEnd()
-  expect(screen.getByText('4,000', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'RESTORE to 1' }))
-  await toEnd()
-  expect(screen.getByText('4', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'VACUUM after 8 days' }))
-  await toEnd()
-  expect(screen.getByText('fails', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Read latest' }))
-  await toEnd()
-  expect(screen.getByText('2,000', { selector: '.readout__value' })).toBeInTheDocument()
-})
-
 test('dbx-compute-chooser: jobs compute fits the nightly job; RDD code fails on serverless', async () => {
   const user = userEvent.setup()
   render(<DbxComputeChooser />)

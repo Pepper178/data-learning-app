@@ -688,10 +688,17 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.scene').getByText(/hangs/).first()).toBeVisible()
   },
   'delta-log-versions': async (page, figure) => {
-    const forward = figure.getByRole('button', { name: 'Forward' })
-    await focusByTab(page, forward)
-    for (let i = 0; i < 5; i++) await page.keyboard.press('Enter')
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    for (let i = 0; i < 5; i++) await press('Forward')
+    await press('Skip')
+    await press('Forward')
     await expect(figure.locator('.readout__value', { hasText: '4,000' })).toBeVisible()
+    await press('VACUUM 8 days later')
+    await press('RESTORE to 1')
+    await expect(figure.locator('.readout__value', { hasText: 'fails' })).toBeVisible()
   },
   'dbx-compute-chooser': async (page, figure) => {
     const forward = figure.getByRole('button', { name: 'Forward' })
