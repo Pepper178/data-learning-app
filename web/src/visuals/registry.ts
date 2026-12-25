@@ -1162,7 +1162,7 @@ export const registry = {
   'docker-socket-proxy': {
     title: 'What a filter lets through',
     description:
-      'A dashboard sends three requests to Docker: list the containers, read the settings of one, and create a container with the disk of the host. With the socket all three work, and the last one gives away the host. A filtered proxy answers the two that read and refuses the last with 403.',
+      'Traefik, a web router, asks Docker for the containers and for the settings of one. An intruder in it asks for a new container with the disk of the host. With the socket all three requests work, and the last one gives away the host. A filtered proxy answers the two that read and refuses the last with 403.',
   },
   'docker-secret-file': {
     title: 'Where the environment travels',

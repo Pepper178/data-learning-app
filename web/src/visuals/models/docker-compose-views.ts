@@ -2,6 +2,8 @@
 // - depends_on conditions: https://docs.docker.com/reference/compose-file/services/#depends_on
 // - no-new-privileges: https://docs.kernel.org/userspace-api/no_new_privs.html (execve no longer
 //   gives what the file could give, such as the owner of a setuid program)
+// - Traefik reads containers and their labels through the Docker API:
+//   https://doc.traefik.io/traefik/providers/docker/
 // - Docker API and a filtered proxy: https://docs.docker.com/reference/api/engine/ and
 //   https://github.com/Tecnativa/docker-socket-proxy (POST=0 answers 403 to every change)
 // - Compose secrets: https://docs.docker.com/compose/how-tos/use-secrets/
@@ -65,12 +67,12 @@ export const setuidRunsAs = (noNewPrivileges: boolean) => (noNewPrivileges ? APP
 
 export type SocketAccess = 'socket' | 'proxy'
 export const REQUESTS = [
-  { method: 'GET', path: '/containers/json', does: 'list the containers' },
-  { method: 'GET', path: '/containers/api/json', does: 'read all settings of api' },
+  { method: 'GET', path: '/containers/json', does: 'find the containers and their labels' },
+  { method: 'GET', path: '/containers/api/json', does: 'find the address of api' },
   {
     method: 'POST',
     path: '/containers/create',
-    does: 'make a container with the disk of the host',
+    does: 'from an intruder: make a container with the disk of the host',
   },
 ] as const
 export const allowed = (access: SocketAccess, method: 'GET' | 'POST') =>

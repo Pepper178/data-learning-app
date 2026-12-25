@@ -80,6 +80,11 @@ describe('small views', () => {
     expect(await seriousViolations(container)).toEqual([])
   })
 
+  test('docker-socket-proxy: another case than the quick check below it', () => {
+    render(<DockerSocketProxy />)
+    expect(screen.getByRole('region', { name: 'Requests from Traefik' })).toBeInTheDocument()
+  })
+
   test('docker-secret-file: a path does not give the password away', async () => {
     const { container } = render(<DockerSecretFile />)
     expect(screen.getAllByText('has the password')).toHaveLength(2)
