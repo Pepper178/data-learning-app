@@ -35,6 +35,17 @@ export const loaders = {
     import('./pg-vacuum-horizon.tsx').then((m) => ({ default: m.PgXidWraparound })),
   'pg-btree-lookup': () => import('./pg-btree-lookup.tsx'),
   'pg-plan-estimates': () => import('./pg-plan-estimates.tsx'),
+  'pg-explain-loops': () =>
+    import('./pg-plan-estimates.tsx').then((m) => ({ default: m.PgExplainLoops })),
+  'pg-stats-target': () =>
+    import('./pg-plan-estimates.tsx').then((m) => ({ default: m.PgStatsTarget })),
+  'pg-estimate-errors': () =>
+    import('./pg-plan-estimates.tsx').then((m) => ({ default: m.PgEstimateErrors })),
+  'pg-join-costs': () =>
+    import('./pg-plan-estimates.tsx').then((m) => ({ default: m.PgJoinCosts })),
+  'pg-extended-stats': () =>
+    import('./pg-plan-estimates.tsx').then((m) => ({ default: m.PgExtendedStats })),
+  'pg-work-mem': () => import('./pg-plan-estimates.tsx').then((m) => ({ default: m.PgWorkMem })),
   'spark-job-dag': () => import('./spark-job-dag.tsx'),
   'spark-catalyst-pushdown': () => import('./spark-catalyst-pushdown.tsx'),
   'spark-partition-sizing': () => import('./spark-partition-sizing.tsx'),

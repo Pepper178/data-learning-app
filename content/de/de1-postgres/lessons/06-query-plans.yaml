@@ -20,6 +20,7 @@ steps:
       - Since PostgreSQL 18, `ANALYZE` also shows buffers: `shared hit` (cache) and `read` (disk).
 
       It really executes the statement: wrap an `UPDATE` or `DELETE` in `BEGIN` ... `ROLLBACK`.
+    diagram: pg-explain-loops
     check:
       level: 1
       type: single
@@ -55,6 +56,7 @@ steps:
       Autovacuum runs `ANALYZE` when changed rows exceed 50 + 0.1 × rows. A big load or bulk
       update can leave statistics stale until then. For a skewed column, raise its target:
       `ALTER TABLE orders ALTER COLUMN merchant_id SET STATISTICS 1000`.
+    diagram: pg-stats-target
     check:
       level: 2
       type: single
@@ -91,6 +93,7 @@ steps:
          rewrite the filter so it can be estimated.
 
       Nodes above a bad estimate inherit the error, so fix the lowest one first.
+    diagram: pg-estimate-errors
     check:
       level: 2
       type: single
@@ -124,6 +127,7 @@ steps:
 
       A nested loop is excellent for 100 outer rows and terrible for 2 million: each loop is an
       index lookup. A hash join reads each side once but needs memory for its hash table.
+    diagram: pg-join-costs
     check:
       level: 2
       type: single
@@ -161,6 +165,7 @@ steps:
 
       `dependencies` captures that city decides country; `ndistinct` helps `GROUP BY` on the
       pair; `mcv` stores common value pairs. They apply after the next `ANALYZE`.
+    diagram: pg-extended-stats
     check:
       level: 2
       type: single
@@ -194,6 +199,7 @@ steps:
       Raise `work_mem` for the session that needs it: `SET work_mem = '256MB'`. A server-wide
       raise is risky, since each sort or hash node in each connection can use that much.
       `log_temp_files` logs every spill above a size.
+    diagram: pg-work-mem
     check:
       level: 2
       type: single
@@ -218,8 +224,8 @@ steps:
   - part: see
     title: Fix the statistics, change the plan
     body: >-
-      The plan joins refunded orders to customers after a bulk fix. Switch from stale statistics
-      to after `ANALYZE` and compare estimates, the join and the runtime.
+      The query joins refunded orders to customers. Run it, let a bulk fix change 2 million rows,
+      and run it again before and after `ANALYZE`. Follow the estimate, the costs and the join.
     visual: pg-plan-estimates
 
   - part: check
