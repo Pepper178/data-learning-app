@@ -287,7 +287,32 @@ export const registry = {
   'spark-join-strategy': {
     title: 'How Spark picks a join strategy',
     description:
-      'The 2 TB orders table joined with a smaller table of 5 MB to 300 GB. Up to the 10 MB broadcast threshold Spark broadcasts the small side and shuffles nothing; above it, a sort-merge join shuffles both sides, about 2 TB. A broadcast hint forces broadcast: risky at 2 GB and refused above the default 8 GB limit, where the job fails.',
+      'The 2 TB orders table joins a table of 5 MB, 6 GB or 40 GB, on two of 50 executors. A table under the 10 MB threshold is collected by the driver and copied to every executor as a hash table; no order moves. Bigger tables get a sort-merge join: both sides are shuffled by hash of the key, sorted, and walked side by side. A SHUFFLE_HASH hint shuffles both sides but builds a hash table per task instead of sorting. A BROADCAST hint on 6 GB runs executors out of memory, and on 40 GB the driver refuses because of the 8 GB limit. When customer 12 is in the table twice, each of its orders comes out twice, whatever the strategy.',
+  },
+  'spark-broadcast-join': {
+    title: 'The small table travels',
+    description:
+      'Two executors hold rows of orders. The driver collects the 5 MB table, sends a full copy to each executor as a hash table, and every order looks up its customer locally. No order changes place.',
+  },
+  'spark-sort-merge-walk': {
+    title: 'Two sorted lists, two pointers',
+    description:
+      'Orders and customers of one task are sorted by customer. Two pointers walk down: equal keys give a joined row, otherwise the pointer at the smaller key moves on. Each list is read once.',
+  },
+  'spark-loop-join': {
+    title: 'Without an equality, every pair is tested',
+    description:
+      'Four payments joined with three merchants. With the condition amount > min_amount each payment is tested against every merchant, 12 tests. With an equality on merchant_id each payment needs one lookup, 4 in all.',
+  },
+  'spark-join-hints': {
+    title: 'A broadcast hint while the table grows',
+    description:
+      'The same nightly join from 2023 to 2026 while the hinted table grows from 50 MB to 9 GB. With the hint the job runs in the first two years, runs out of memory at 6 GB and is refused above 8 GB. Without the hint Spark uses a sort-merge join, which spills to disk and finishes.',
+  },
+  'spark-duplicate-keys': {
+    title: 'Matches multiply',
+    description:
+      'Orders and payments of one customer joined on customer_id. The result has one row for every pair, so 3 orders and 3 payments give 9 rows.',
   },
   'spark-memory-spill': {
     title: 'Executor memory and spill',

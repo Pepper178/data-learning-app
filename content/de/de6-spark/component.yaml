@@ -47,7 +47,7 @@ outline:
       - Predict which strategy Spark picks from table sizes and settings
       - Use join hints and know when they backfire
       - Avoid exploding joins on duplicate keys
-    visuals: [spark-join-strategy]
+    visuals: [spark-broadcast-join, spark-sort-merge-walk, spark-join-strategy]
   - id: de6-spark/05-data-skew
     title: Data skew
     goals:
