@@ -1,6 +1,9 @@
 // Namespace `data` runs airflow-worker, a notebook and postgres. Four connections are tried:
 // two into postgres on 5432 (by Service name), one DNS lookup, one call to a partner API
 // outside the cluster. Policies: deny all ingress, allow airflow → postgres, and an egress mode.
+// Kubernetes docs: any policy that selects a pod for ingress isolates it, so the allow rule alone
+// already closes postgres to everyone else.
+// https://kubernetes.io/docs/concepts/services-networking/network-policies/
 export type Egress = 'open' | 'deny-all' | 'cluster-dns'
 
 export interface Policies {
@@ -16,6 +19,11 @@ export interface Connection {
   reason: string
 }
 
+/** True when some ingress policy selects postgres. */
+function postgresIsolated(p: Policies): boolean {
+  return p.denyIngress || p.allowAirflowPg
+}
+
 export function connections(p: Policies): Connection[] {
   if (!p.enforced)
     return [
@@ -27,7 +35,7 @@ export function connections(p: Policies): Connection[] {
 
   const dnsOk = p.egress !== 'deny-all'
   const pgIngress = (from: 'airflow' | 'notebook'): string | null => {
-    if (!p.denyIngress) return null
+    if (!postgresIsolated(p)) return null
     if (from === 'airflow' && p.allowAirflowPg) return null
     return 'ingress to postgres not allowed'
   }
@@ -56,7 +64,7 @@ export function connections(p: Policies): Connection[] {
 }
 
 export function postgresOpenTo(p: Policies): string {
-  if (!p.enforced || !p.denyIngress) return 'every pod'
+  if (!p.enforced || !postgresIsolated(p)) return 'every pod'
   return p.allowAirflowPg ? 'airflow only' : 'nobody'
 }
 
@@ -69,5 +77,9 @@ export function note(p: Policies): string {
     return 'Deny-all ingress selects every pod in the namespace. Postgres now accepts nothing until a policy allows it.'
   if (p.denyIngress)
     return 'Policies add up: deny-all plus one allow rule lets only airflow-worker reach postgres on 5432.'
+  if (p.allowAirflowPg)
+    return 'The allow rule selects postgres, and that alone isolates it: only airflow-worker gets in. Other pods still accept all ingress.'
+  if (p.egress === 'cluster-dns')
+    return 'No ingress policy, so postgres accepts every pod. The egress policy lets pods reach the cluster and DNS, but nothing outside.'
   return 'No policy selects these pods, so every connection is allowed.'
 }

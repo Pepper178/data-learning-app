@@ -212,7 +212,7 @@ export const registry = {
   'k8s-network-policy': {
     title: 'Network policies, connection by connection',
     description:
-      'Namespace data runs airflow-worker, a notebook and postgres. Four connections are tried: two into postgres on port 5432, a DNS lookup, and a call to a partner API outside the cluster. Toggles add a deny-all ingress policy, an allow rule from airflow-worker to postgres, an egress mode (open, deny all, or cluster plus DNS), and whether the network plugin enforces policies. Each connection shows allowed or blocked and why: deny all egress also blocks DNS, so calls by Service name fail.',
+      'Namespace data runs airflow-worker, a notebook and postgres. Four connections are tried: two into postgres on port 5432, a DNS lookup, and a call to a partner API outside the cluster. Toggles add a deny-all ingress policy, an allow rule from airflow-worker to postgres, an egress mode (open, deny all, or cluster plus DNS), and whether the network plugin enforces policies. Each connection shows allowed or blocked and why: the allow rule alone already closes postgres to every other pod, and deny all egress also blocks DNS, so calls by Service name fail.',
   },
   'ds-request-path': {
     title: 'A request, hop by hop through the platform',
