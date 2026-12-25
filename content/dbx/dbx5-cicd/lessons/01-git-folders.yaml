@@ -21,6 +21,7 @@ steps:
 
       Notebook **outputs** are not committed for source-format notebooks (`.py`, `.sql`,
       `.scala`, `.r`), so results and data shown in cells do not end up in Git.
+    diagram: git-notebook-parts
     check:
       level: 1
       type: single
@@ -59,6 +60,7 @@ steps:
       git commit -am "Parse order dates"
       git push -u origin HEAD
       ```
+    diagram: git-switch-files
     check:
       level: 2
       type: single
@@ -90,6 +92,7 @@ steps:
 
       A pull that changes a notebook clears that notebook's state: outputs, comments and
       widgets.
+    diagram: git-merge-pull
     check:
       level: 2
       type: single
