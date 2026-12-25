@@ -147,6 +147,10 @@ export function committedRows(s: MvccState): Version[] {
   )
 }
 
+/** Committed sales: each one left its own version of product 7. */
+export const unitsSold = (s: MvccState): number =>
+  s.versions.filter((v) => v.xmin !== OLD_XID && s.xacts[v.xmin] === 'committed').length
+
 type Step = ReturnType<Machine<MvccState, MvccEvent>['step']>
 
 const set = (s: MvccState, n: Name, change: Partial<Session>): MvccState => ({
@@ -424,11 +428,12 @@ function outcome(s: MvccState, by: Name, kind: 'read' | 'write' | 'commit'): str
 /** Asks once per scenario, right before the statement that shows the point of it. */
 function ask(s: MvccState): Question | null {
   const [a, b] = [s.sessions.A, s.sessions.B]
+  const bSoldOne = b.done && b.status === 'idle' && unitsSold(s) === 1
   let about: Pick<Question, 'text' | 'event' | 'options' | 'why'> & {
     kind: 'read' | 'write' | 'commit'
   }
   if (s.scenario === 'sql') {
-    if (!(b.done && a.status === 'open' && a.read === 10 && !a.wrote)) return null
+    if (!(bSoldOne && a.status === 'open' && a.read === 10 && !a.wrote)) return null
     about = {
       kind: 'read',
       text: 'B has committed. Session A runs its SELECT again. What does it read?',
@@ -440,7 +445,7 @@ function ask(s: MvccState): Question | null {
           : 'The transaction keeps its first snapshot, and B had not committed at that moment.',
     }
   } else if (s.scenario === 'app') {
-    if (!(b.done && a.status === 'open' && a.read === 10 && !a.wrote)) return null
+    if (!(bSoldOne && a.status === 'open' && a.read === 10 && !a.wrote)) return null
     about = {
       kind: 'write',
       text: 'both sessions read 10, and B has sold one unit. Session A now writes 10 − 1. What happens?',
@@ -460,8 +465,8 @@ function ask(s: MvccState): Question | null {
       options: ['2 featured products', '3 featured products', 'Session B gets an error'],
       why:
         b.iso === 'serializable'
-          ? 'Each transaction counted before the other one inserted. Serializable notices this and stops the second.'
-          : 'Each transaction counted 1 before the other one inserted. They wrote different rows, so nothing clashed: write skew.',
+          ? 'Neither transaction saw the other one’s insert when it counted. Serializable notices this and stops the second.'
+          : 'Each transaction counted 1, because the other one’s insert had not committed yet. They wrote different rows, so nothing clashed: write skew.',
     }
   }
   const out = base(s, about.event)
@@ -496,7 +501,7 @@ export function mvcc(
   iso: Isolation | Record<Name, Isolation>,
 ): Machine<MvccState, MvccEvent> {
   const levels = typeof iso === 'string' ? { A: iso, B: iso } : iso
-  return {
+  const machine: Machine<MvccState, MvccEvent> = {
     initial: {
       scenario,
       versions: [
@@ -525,39 +530,47 @@ export function mvcc(
     },
 
     next(s) {
-      const { A: a, B: b } = s.sessions
-      const q = s.question
-      if (q && !q.revealed) return q.prediction === undefined ? null : q.event
-      for (const n of ['A', 'B'] as const)
-        if (s.sessions[n].status === 'failed') return { type: 'rollback', by: n }
-      if (a.status === 'waiting') return { type: 'commit', by: 'B' }
-      if (b.status === 'waiting') return { type: 'commit', by: 'A' }
-      const finishing = (n: Name): MvccEvent | null => {
-        const me = s.sessions[n]
-        if (me.wrote) return { type: 'commit', by: n }
-        if (me.done) return me.status === 'open' ? { type: 'commit', by: n } : null
-        if (me.read === null) return { type: 'select', by: n }
-        if (scenario === 'featured' && me.read >= LIMIT)
-          return me.status === 'open' ? { type: 'commit', by: n } : null
-        return { type: 'write', by: n }
-      }
-      if (scenario === 'featured') {
-        // Both count before either inserts, and both insert before either commits.
-        if (a.read === null && !a.done) return { type: 'select', by: 'A' }
-        if (b.read === null && !b.done && !a.done) return { type: 'select', by: 'B' }
-        if (!a.wrote && !a.done && (a.read ?? 0) < LIMIT) return { type: 'write', by: 'A' }
-        if (b.read !== null && !b.wrote && b.read < LIMIT && !b.done)
-          return { type: 'write', by: 'B' }
-        return finishing('A') ?? finishing('B')
-      }
-      if (a.read === null && !a.done) return { type: 'select', by: 'A' }
-      if (scenario === 'app' && b.read === null && !b.done) return { type: 'select', by: 'B' }
-      if (!b.wrote && !b.done) return { type: 'write', by: 'B' }
-      if (scenario === 'sql' && s.others === 0) return { type: 'other', sells: false }
-      if (scenario === 'sql' && b.wrote && a.reads === 1) return { type: 'select', by: 'A' }
-      return finishing('B') ?? finishing('A')
+      const event = plan(s)
+      // The page may be full after many rollbacks.
+      return event && machine.step(s, event) ? event : null
     },
   }
+
+  function plan(s: MvccState): MvccEvent | null {
+    const { A: a, B: b } = s.sessions
+    const q = s.question
+    if (q && !q.revealed) return q.prediction === undefined ? null : q.event
+    for (const n of ['A', 'B'] as const)
+      if (s.sessions[n].status === 'failed') return { type: 'rollback', by: n }
+    if (a.status === 'waiting') return { type: 'commit', by: 'B' }
+    if (b.status === 'waiting') return { type: 'commit', by: 'A' }
+    const finishing = (n: Name): MvccEvent | null => {
+      const me = s.sessions[n]
+      if (me.wrote) return { type: 'commit', by: n }
+      if (me.done) return me.status === 'open' ? { type: 'commit', by: n } : null
+      if (me.read === null) return { type: 'select', by: n }
+      if (scenario === 'featured' && me.read >= LIMIT)
+        return me.status === 'open' ? { type: 'commit', by: n } : null
+      return { type: 'write', by: n }
+    }
+    if (scenario === 'featured') {
+      // Both count before either inserts, and both insert before either commits.
+      if (a.read === null && !a.done) return { type: 'select', by: 'A' }
+      if (b.read === null && !b.done && !a.done) return { type: 'select', by: 'B' }
+      if (!a.wrote && !a.done && (a.read ?? 0) < LIMIT) return { type: 'write', by: 'A' }
+      if (b.read !== null && !b.wrote && b.read < LIMIT && !b.done)
+        return { type: 'write', by: 'B' }
+      return finishing('A') ?? finishing('B')
+    }
+    if (a.read === null && !a.done) return { type: 'select', by: 'A' }
+    if (scenario === 'app' && b.read === null && !b.done) return { type: 'select', by: 'B' }
+    if (!b.wrote && !b.done) return { type: 'write', by: 'B' }
+    if (scenario === 'sql' && s.others === 0) return { type: 'other', sells: false }
+    if (scenario === 'sql' && b.wrote && a.reads === 1) return { type: 'select', by: 'A' }
+    return finishing('B') ?? finishing('A')
+  }
+
+  return machine
 }
 
 const LEVEL: Record<Isolation, string> = {

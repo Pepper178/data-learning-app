@@ -108,10 +108,8 @@ function advance(s: PlanState): Step {
       state: {
         ...s,
         query: { ...q, phase: 'planned' },
-        question: s.question && {
-          ...s.question,
-          revealed: s.question.prediction !== undefined,
-        },
+        // Not answered: ask again the next time the estimate is far off.
+        question: s.question?.prediction === undefined ? null : { ...s.question, revealed: true },
       },
       note: `For ${num(q.estimate)} rows, ${q.join} costs ${num(q.costs[q.join])} and ${other} ${num(q.costs[other])}. The planner takes the cheaper one.`,
     }

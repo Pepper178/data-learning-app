@@ -8,6 +8,7 @@ import {
   committedRows,
   mvcc,
   snapshotText,
+  unitsSold,
   type Isolation,
   type MvccEvent,
   type MvccState,
@@ -41,6 +42,59 @@ const after = (scenario: Scenario, iso: Isolation, ...events: MvccEvent[]) => {
   const m = mvcc(scenario, iso)
   return stateOf(m, run(m, events))
 }
+
+/** Every state within `depth` statements of the start. */
+function* reachable(scenario: Scenario, iso: Isolation, depth: number): Generator<MvccState> {
+  const m = mvcc(scenario, iso)
+  const events = (['A', 'B'] as const).flatMap((by) =>
+    (['select', 'write', 'commit', 'rollback'] as const).map((type) => e(type, by)),
+  )
+  const seen = new Set<string>()
+  let level = [m.initial]
+  for (let d = 0; d <= depth; d++) {
+    yield* level
+    level = level.flatMap((s) =>
+      events.flatMap((event) => {
+        const after = m.step(s, event)?.state
+        const id = JSON.stringify(after)
+        if (!after || seen.has(id)) return []
+        seen.add(id)
+        return [after]
+      }),
+    )
+  }
+}
+
+describe('any order of statements', () => {
+  test('SQL that computes qty - 1 never loses a sale, also when one session sells twice', () => {
+    for (const iso of LEVELS)
+      for (const s of reachable('sql', iso, 6))
+        expect(committedRows(s)[0]?.qty).toBe(10 - unitsSold(s))
+  })
+
+  test('a question fits the state: its answer is on offer and B sold exactly one unit', () => {
+    for (const scenario of SCENARIOS)
+      for (const iso of LEVELS)
+        for (const s of reachable(scenario, iso, 6)) {
+          if (!s.question || s.question.revealed) continue
+          expect(s.question.options).toContain(s.question.answer)
+          if (scenario !== 'featured') expect(unitsSold(s)).toBe(1)
+        }
+  })
+
+  test('Forward is never offered for a statement that cannot run', () => {
+    const m = mvcc('sql', 'read-committed')
+    // Seven versions fill the page: six rolled back updates.
+    const full = after(
+      'sql',
+      'read-committed',
+      ...Array.from({ length: 6 }, () => [e('write', 'B'), e('rollback', 'B')]).flat(),
+      e('select', 'A'),
+    )
+    const next = m.next(full)
+    expect(next === null || m.step(full, next) !== null).toBe(true)
+  })
+})
 
 /** Follows Forward to the end, skipping predictions. */
 function finish(scenario: Scenario, iso: Isolation, events: MvccEvent[] = []) {

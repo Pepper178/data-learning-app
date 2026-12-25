@@ -35,10 +35,25 @@ const XIDS: VacuumEvent = { type: 'xids' }
 const after = (...events: VacuumEvent[]) => stateOf(machine, run(machine, events))
 
 describe('pg-vacuum-horizon model', () => {
+  test('a question that was not answered is dropped, so its answer never goes stale', () => {
+    // Session B holds everything back, the question is left open, and then B ends.
+    const s = after(OPEN, SELL, VACUUM, VACUUM)
+    expect(s.question).toBeNull()
+    expect(after(OPEN, SELL, VACUUM, VACUUM, CLOSE, VACUUM).question).toBeNull()
+    expect(after(OPEN, SELL, VACUUM, VACUUM, SELL, VACUUM).question?.answer).toBe('0 of 2')
+  })
+
+  test('freezing counts age from the next xid, and stops at an old snapshot', () => {
+    const s = after(SELL, OPEN, XIDS, { type: 'autovacuum' }, VACUUM)
+    // Everything older than B's snapshot is frozen; the horizon itself stays put.
+    expect(tuples(s).every((t) => t.frozen)).toBe(true)
+    expect(s.relfrozenxid).toBe(802)
+  })
+
   test('vacuum removes versions that died before the snapshot, and keeps later ones', () => {
     const s = after(SELL, OPEN, SELL, SELL, VACUUM, VACUUM)
     expect(s.report).toMatchObject({ removed: 1, kept: 2, cutoff: 802, age: 2 })
-    expect(s.question?.answer).toBe('1 of 3')
+    expect(after(SELL, OPEN, SELL, SELL, VACUUM).question?.answer).toBe('1 of 3')
     expect(
       after(SELL, OPEN, SELL, SELL, VACUUM, VACUUM, CLOSE, VACUUM, VACUUM).report,
     ).toMatchObject({ removed: 2, kept: 0 })
