@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
+import { rollback } from './gitops-rollback'
 import {
   connections,
   note as policyNote,
@@ -24,5 +25,19 @@ describe('k8s-network-policy', () => {
     expect(policyNote(p)).toMatch(/No policy selects/)
     expect(policyNote({ ...p, egress: 'cluster-dns' })).not.toMatch(/No policy selects/)
     expect(policyNote({ ...p, allowAirflowPg: true })).not.toMatch(/No policy selects/)
+  })
+})
+
+describe('gitops-rollback', () => {
+  test('without automated sync a revert fixes Git but not the cluster', () => {
+    const r = rollback({ undo: 'revert', autoSync: false })
+    expect(r.moments.map((m) => m.status)).toEqual([
+      'Synced',
+      'OutOfSync',
+      'OutOfSync',
+      'OutOfSync',
+    ])
+    expect(r.goodAtEnd).toBe(false)
+    expect(rollback({ undo: 'revert', autoSync: true }).goodAtEnd).toBe(true)
   })
 })
