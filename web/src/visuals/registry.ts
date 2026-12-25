@@ -225,9 +225,29 @@ export const registry = {
       'Three queries with their output. orders.snapshots comes from metadata.json and shows what each commit added. orders.manifests comes from the current manifest list. orders.files comes from the manifests, here counted per day. None of them opens a data file.',
   },
   'iceberg-pruning': {
-    title: 'How partitions and sort order skip files',
+    title: 'Why each file is read or skipped',
     description:
-      '30 days of clickstream in 9,000 files, queried for one day and one user. Partitioned by days and in random order, the query opens the 300 files of that day. Adding a sort order on user_id brings it to one file. Without partitions and sorting, all 9,000 files are opened.',
+      'Manifests of the clickstream table, each with its data files, their partition and their min and max of event_time and user_id. A query is planned in three steps: the manifest list skips manifests by partition range, the manifests skip files by partition and by min and max, and the files that may match are opened. For one day and user 42, the unsorted files of that day all span user 42, so all three are opened and two hold no match. A sort order changes nothing for files that exist; once the day is rewritten, one file is opened. A new hourly partitioning applies only to new and rewritten files. A filter on a CAST of event_time can be compared with nothing, so every file is opened.',
+  },
+  'iceberg-partition-transforms': {
+    title: 'From a column value to a partition',
+    description:
+      'Four transforms applied to four rows each. days and hours cut a timestamp, bucket(16, customer_id) hashes the customer into one of 16 buckets, and truncate(4, zip_code) keeps the first four characters. The loader writes only the column; the partition is computed.',
+  },
+  'iceberg-hidden-filter': {
+    title: 'A filter on event_time becomes one on days',
+    description:
+      'A slider sets the start time of the filter. Iceberg turns it into a filter on the day partitions: earlier days are skipped, later days are read. When the filter starts in the middle of a day, that whole day is read and its early rows are dropped.',
+  },
+  'iceberg-spec-evolution': {
+    title: 'Two partition specs in one table',
+    description:
+      'A table with daily partitions of 80 GB. Replacing days with hours adds a second spec to the metadata and rewrites nothing. Days written afterwards have 24 hourly partitions, so one hour costs about 3.3 GB to read instead of 80 GB. The old days stay daily.',
+  },
+  'iceberg-sorted-ranges': {
+    title: 'The same rows, sorted or not',
+    description:
+      'Twelve rows of one day in three files with the min and max of user_id. In arrival order each file spans almost every user, so a lookup opens nearly all of them. Written in order of user_id, each file has a narrow range and a lookup opens one at most.',
   },
   'iceberg-snapshot-expiry': {
     title: 'Snapshots, storage and time travel',
