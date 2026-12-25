@@ -14,6 +14,7 @@ steps:
 
       The network plugin (CNI) enforces it. Calico and Cilium do; Flannel alone does not, and a
       policy there is accepted but changes nothing.
+    diagram: k8s-policy-enforced
     check:
       level: 1
       type: single
@@ -54,6 +55,7 @@ steps:
       - `from` can hold a `podSelector`, a `namespaceSelector` (pods in other namespaces) and
         an `ipBlock` (address ranges).
       - Policies **add up**: traffic passes if any policy allows it. There are no deny rules.
+    diagram: k8s-policy-from
     check:
       level: 2
       type: single
@@ -92,6 +94,7 @@ steps:
 
       An empty `podSelector` selects every pod in the namespace. `ingress: []` allows nothing.
       Careful: `ingress: [{}]` is the opposite; one empty rule allows everything.
+    diagram: k8s-default-deny
     check:
       level: 2
       type: single
@@ -125,6 +128,7 @@ steps:
 
       A practical default: allow egress inside the cluster and DNS, block the internet, and open
       `ipBlock` ranges only for pods that call outside APIs.
+    diagram: k8s-policy-types
     check:
       level: 2
       type: single
@@ -148,10 +152,12 @@ steps:
           why: The lookup is blocked, so waiting longer does not help.
 
   - part: see
-    title: Try policies on four connections
+    title: Follow a connection through the policies
     body: >-
-      Add a deny-all ingress policy, allow airflow-worker to reach Postgres, change the egress
-      mode, and switch off enforcement. Watch which connections pass and why the others fail.
+      Apply policies one by one and try to connect. For each pod you see which policies select
+      it, and each connection shows the check where it stops: the name lookup, leaving the
+      source, or entering the target. Then switch to a network plugin that does not enforce
+      policies.
     visual: k8s-network-policy
 
   - part: check

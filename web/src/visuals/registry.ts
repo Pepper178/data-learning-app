@@ -900,9 +900,29 @@ export const registry = {
       'Service account dq-checker wants to list ConfigMaps. Without rules the API server answers no. A Role that allows get and list changes nothing until a RoleBinding gives it to the account. After that list is allowed, while delete is still forbidden.',
   },
   'k8s-network-policy': {
-    title: 'Network policies, connection by connection',
+    title: 'Which policy selects which pod',
     description:
-      'Namespace data runs airflow-worker, a notebook and postgres. Four connections are tried: two into postgres on port 5432, a DNS lookup, and a call to a partner API outside the cluster. Toggles add a deny-all ingress policy, an allow rule from airflow-worker to postgres, an egress mode (open, deny all, or cluster plus DNS), and whether the network plugin enforces policies. Each connection shows allowed or blocked and why: the allow rule alone already closes postgres to every other pod, and deny all egress also blocks DNS, so calls by Service name fail.',
+      'A simulation of namespace data with airflow-worker, a notebook and postgres. You apply or delete five policies: deny all ingress, postgres from airflow, deny all egress, allow DNS, and airflow to postgres. For each pod the scene lists the policies that select it for ingress and for egress. A connection goes through three checks: the name lookup, leaving the source, and entering the target. The allow rule for postgres alone already keeps the notebook out. After deny all egress, airflow-worker needs both DNS and an egress rule, besides the ingress rule at postgres. With a network plugin that does not enforce policies everything connects.',
+  },
+  'k8s-policy-enforced': {
+    title: 'Stored is not enforced',
+    description:
+      'A policy that lets only cart enter redis. With Calico the policy becomes filter rules on the node, and a test pod from another namespace times out. With Flannel alone the policy is stored in etcd, no filter rule exists, and the test pod still connects.',
+  },
+  'k8s-policy-from': {
+    title: 'Who a from entry lets in',
+    description:
+      'Four pods: metabase and jupyter, each in namespaces data and bi. A pod label alone lets in metabase from data, the namespace of the policy. A namespace alone lets in both pods from bi. Both selectors in one entry let in only metabase from bi. Written as two entries they let in three pods.',
+  },
+  'k8s-default-deny': {
+    title: 'The pod nobody thought of',
+    description:
+      'Only clickhouse has a policy. A newly deployed superset is open to every pod in the cluster. After a deny-all ingress policy, superset accepts nobody until a policy allows nginx, and clickhouse still accepts metabase.',
+  },
+  'k8s-policy-types': {
+    title: 'What a missing policyTypes means',
+    description:
+      'A policy with egress rules only. Without policyTypes it also counts as an ingress policy with no rules, so nobody may enter the pods. With policyTypes set to Egress, incoming traffic stays open.',
   },
   'ds-request-path': {
     title: 'A request, hop by hop through the platform',
