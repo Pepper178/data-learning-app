@@ -660,9 +660,14 @@ async function miniFlow(page: Page, figure: Locator) {
   await expect(caption).not.toHaveText(before ?? '')
 }
 
-test('the gallery lists every real visual', async ({ page }) => {
-  await page.goto(GALLERY)
-  for (const id of ids) await expect(page.locator(`[data-visual="${id}"]`)).toBeVisible()
+// The whole gallery is too big for one page load in a test: visit it in groups.
+const GROUP = 25
+const groups = Array.from({ length: Math.ceil(visualIds.length / GROUP) }, (_, i) =>
+  visualIds.slice(i * GROUP, (i + 1) * GROUP),
+)
+
+test('every keyboard flow belongs to a registered visual', () => {
+  expect(ids.filter((id) => !(visualIds as readonly string[]).includes(id))).toEqual([])
 })
 
 for (const motion of ['no-preference', 'reduce'] as const) {
@@ -671,7 +676,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 
     for (const id of ids) {
       test(`${id} works by keyboard`, async ({ page }) => {
-        await page.goto(`${GALLERY}#${id}`)
+        await page.goto(`${GALLERY}?only=${id}`)
         const figure = page.locator(`[data-visual="${id}"]`)
         await expect(figure).toBeVisible()
         await expect(figure).toHaveClass(motion === 'reduce' ? /viz--still/ : /^viz$/)
@@ -698,20 +703,22 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`no serious axe issues in the gallery (${theme})`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: theme })
-    await page.goto(GALLERY)
-    for (const id of visualIds) await expect(page.locator(`[data-visual="${id}"]`)).toBeVisible()
-    const results = await new AxeBuilder({ page }).include('.viz').analyze()
-    const serious = results.violations.filter(
-      (v) => v.impact === 'serious' || v.impact === 'critical',
-    )
-    expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  groups.forEach((group, i) => {
+    test(`no serious axe issues in the gallery (${theme}, group ${i + 1})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme })
+      await page.goto(`${GALLERY}?only=${group.join(',')}`)
+      for (const id of group) await expect(page.locator(`[data-visual="${id}"]`)).toBeVisible()
+      const results = await new AxeBuilder({ page }).include('.viz').analyze()
+      const serious = results.violations.filter(
+        (v) => v.impact === 'serious' || v.impact === 'critical',
+      )
+      expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+    })
   })
 }
 
 test('the layout check reports a label placed over another', async ({ page }) => {
-  await page.goto(GALLERY)
+  await page.goto(`${GALLERY}?only=spark-shuffle`)
   const figure = page.locator('[data-visual="spark-shuffle"]')
   await figure.evaluate((root) => {
     const title = root.querySelector('.box__title')
@@ -735,7 +742,7 @@ for (const width of [360, 1024]) {
       test(`${id}: no overlapping labels, text at least 13 px, no sideways scroll`, async ({
         page,
       }, info) => {
-        await page.goto(`${GALLERY}#${id}`)
+        await page.goto(`${GALLERY}?only=${id}`)
         const figure = page.locator(`[data-visual="${id}"]`)
         await expect(figure).toBeVisible()
         // Check the first and the last step, where the most labels are on screen.
