@@ -15,7 +15,7 @@ import {
   DAY_ROWS,
   isCopy,
   loadMachine,
-  MAX_TRIES,
+  TRIES,
   rows,
   type LoadEvent,
   type Write,
@@ -32,7 +32,7 @@ describe('model', () => {
   test('replacing writes end with every row once, whatever crashes', () => {
     for (const w of ['delete-insert', 'transaction'] as const)
       for (const { s } of reachable(loadMachine(w), EVENTS, 20000)) {
-        expect(s.tries).toBeLessThanOrEqual(MAX_TRIES)
+        expect(s.tries).toBeLessThanOrEqual(s.maxTries)
         if (s.task !== 'success') continue
         expect(rows(s.committed)).toBe(DAY_ROWS)
         expect(s.committed.some((_, i) => isCopy(s.committed, i))).toBe(false)
@@ -43,6 +43,31 @@ describe('model', () => {
     for (const { s } of reachable(loadMachine('transaction'), EVENTS, 20000)) {
       expect([0, DAY_ROWS]).toContain(rows(s.committed))
       if (s.task !== 'running') expect(s.open).toEqual([])
+    }
+  })
+
+  test('clearing keeps the try number and allows retries=2 again', () => {
+    const machine = loadMachine('append')
+    const go = (from: typeof machine.initial, ...types: LoadEvent['type'][]) =>
+      types.reduce((state, type) => {
+        const out = machine.step(state, { type })
+        if (!out) throw new Error(`impossible: ${type}`)
+        return out.state
+      }, from)
+    const crash = ['start', 'crash'] as const
+    const failed = go(machine.initial, ...crash, ...crash, ...crash)
+    expect(failed.s).toMatchObject({ task: 'failed', tries: TRIES })
+    const again = go(failed, 'clear', ...crash)
+    expect(again.s).toMatchObject({ task: 'up_for_retry', tries: TRIES + 1 })
+    expect(go(again, ...crash, ...crash).s).toMatchObject({ task: 'failed', tries: 2 * TRIES })
+  })
+
+  test('a waiting task can always start', () => {
+    for (const w of WRITES) {
+      const machine = loadMachine(w)
+      for (const state of reachable(machine, EVENTS, 20000))
+        if (state.s.task === 'scheduled' || state.s.task === 'up_for_retry')
+          expect(machine.step(state, { type: 'start' })).not.toBeNull()
     }
   })
 

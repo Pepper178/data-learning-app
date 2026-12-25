@@ -9,6 +9,8 @@
 //   https://www.psycopg.org/docs/usage.html#with-statement
 // - a task whose heartbeats stop is failed or retried by the scheduler:
 //   https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/tasks.html
+// - clearing keeps the try number and allows all retries again, clear_task_instances:
+//   https://github.com/apache/airflow/blob/main/airflow-core/src/airflow/models/taskinstance.py
 // Example values: 1,200 payments, retries=2. Simplified: the 5 minutes until the scheduler
 // notices the dead worker, and retry_delay, are one step.
 import { predictOnce } from './predict-once'
@@ -18,8 +20,9 @@ export type Write = 'append' | 'delete-insert' | 'transaction'
 export const BATCH = 400
 export const BATCHES = 3
 export const DAY_ROWS = BATCH * BATCHES
-export const MAX_TRIES = 3
-/** Enough for a few crashes and reruns. */
+/** Tries with retries=2. */
+export const TRIES = 3
+/** Clearing is possible while all its tries still fit on the screen. */
 const MAX_STARTS = 6
 
 export interface Batch {
@@ -38,7 +41,10 @@ const PLAN: Record<Write, readonly Statement[]> = {
 
 export interface LoadState {
   task: 'scheduled' | 'running' | 'up_for_retry' | 'success' | 'failed'
+  /** The number of the current try. Clearing does not reset it. */
   tries: number
+  /** The last try before the task is failed. */
+  maxTries: number
   starts: number
   /** Statements this try has finished. */
   statement: number
@@ -69,8 +75,7 @@ function step(w: Write, s: LoadState, e: LoadEvent): Outcome<LoadState> | null {
   const plan = PLAN[w]
   switch (e.type) {
     case 'start': {
-      if ((s.task !== 'scheduled' && s.task !== 'up_for_retry') || s.starts >= MAX_STARTS)
-        return null
+      if (s.task !== 'scheduled' && s.task !== 'up_for_retry') return null
       const n = rows(s.committed)
       return {
         state: { ...s, task: 'running', tries: s.tries + 1, starts: s.starts + 1, statement: 0 },
@@ -131,7 +136,7 @@ function step(w: Write, s: LoadState, e: LoadEvent): Outcome<LoadState> | null {
     }
     case 'crash': {
       if (s.task !== 'running') return null
-      const failed = s.tries >= MAX_TRIES
+      const failed = s.tries >= s.maxTries
       const written = rows(s.committed)
       return {
         state: {
@@ -150,10 +155,11 @@ function step(w: Write, s: LoadState, e: LoadEvent): Outcome<LoadState> | null {
       }
     }
     case 'clear':
-      if ((s.task !== 'success' && s.task !== 'failed') || s.starts >= MAX_STARTS) return null
+      if ((s.task !== 'success' && s.task !== 'failed') || s.starts > MAX_STARTS - TRIES)
+        return null
       return {
-        state: { ...s, task: 'scheduled', tries: 0, statement: 0 },
-        note: 'Somebody clears the task in the UI to run it again. Clearing resets the task, not the table.',
+        state: { ...s, task: 'scheduled', maxTries: s.tries + TRIES, statement: 0 },
+        note: 'Somebody clears the task in the UI to run it again. Clearing resets the state of the task and allows two retries again. It does not touch the table.',
       }
   }
 }
@@ -161,6 +167,7 @@ function step(w: Write, s: LoadState, e: LoadEvent): Outcome<LoadState> | null {
 const INITIAL: LoadState = {
   task: 'scheduled',
   tries: 0,
+  maxTries: TRIES,
   starts: 0,
   statement: 0,
   committed: [],
