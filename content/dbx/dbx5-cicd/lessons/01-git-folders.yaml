@@ -51,8 +51,9 @@ steps:
       3. Write a **commit message** (required) and press **Commit & Push**.
 
       The branch dropdown switches branches. Switching changes the files in the folder:
-      notebooks that do not exist on the new branch are removed from the workspace, so commit
-      first.
+      committed notebooks that the new branch does not have are removed from the workspace,
+      and come back when you switch back. Uncommitted changes move with you to the new branch
+      if they do not conflict with it, so commit first to keep them on the right branch.
 
       ```bash
       # the same flow with plain git
@@ -77,7 +78,7 @@ steps:
           why: Pull brings remote changes in; it does not send yours.
         - text: Switch to main so the files are uploaded
           correct: false
-          why: Switching does not push, and may remove the edited files.
+          why: Switching does not push anything.
 
   - part: learn
     title: Pull requests live in the Git provider
@@ -123,19 +124,19 @@ steps:
       - level: 3
         type: single
         prompt: >-
-          A teammate switched their Git folder from `feature/a` to `main` before committing.
-          Their new notebook is gone from the folder. What happened?
+          A teammate committed and pushed a new notebook on `feature/a`, then switched their
+          Git folder to `main`. The notebook is gone from the folder. What happened?
         hint: Switching changes the files.
         options:
           - text: The switch removed files main does not have
             correct: true
-            why: Assets missing from the new branch are removed from the folder.
+            why: It is safe on feature/a and returns when they switch back.
           - text: Git folders delete notebooks older than a day
             correct: false
             why: There is no such age rule.
           - text: main was protected, so the file was rejected
             correct: false
-            why: Nothing was pushed; the switch changed the files.
+            why: Nothing was pushed to main; the switch changed the files.
           - text: The notebook was too large for a Git folder
             correct: false
             why: A size limit would block a commit, not remove a file.
