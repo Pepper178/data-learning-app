@@ -58,7 +58,7 @@ function go(s: PlanesState): { state: PlanesState; note: string } | null {
     case 'accepted':
       return to(
         'sent',
-        `The control plane hands the query to the compute in ${ACCOUNT[s.compute]}.`,
+        `The control plane hands the query to the compute in ${s.compute === 'classic' ? 'your cloud account' : 'the Databricks account'}.`,
       )
     case 'sent':
       return s.granted
@@ -80,7 +80,7 @@ function go(s: PlanesState): { state: PlanesState; note: string } | null {
       return s.lost
         ? to(
             'read',
-            'Spark runs the lost tasks again: the same 4 files are read from storage once more. The files were never on the lost machine only.',
+            'Spark runs the lost tasks again: the same 4 files are read from storage once more. The lost machine only had a copy.',
             { lost: false, readGb: s.readGb + WORKER_GB },
           )
         : to(
@@ -114,7 +114,7 @@ function step(s: PlanesState, event: PlanesEvent) {
         state: {
           ...s,
           granted: !s.granted,
-          stage: s.stage === 'done' ? ('idle' as const) : s.stage,
+          ...(resting(s) && { stage: 'idle' as const, readGb: 0 }),
         },
         note: s.granted
           ? 'An owner takes SELECT on orders away from you. The change is in Unity Catalog, so it counts for every kind of compute.'
@@ -158,7 +158,7 @@ export const MACHINE = predictOnce<PlanesState, PlanesEvent>(
     intro:
       'Your query counts the December orders per country. Step forward to follow the query one way and the data the other way.',
     step,
-    next: (s) => (go(s) && (s.stage !== 'denied' || s.granted) ? { type: 'go' } : null),
+    next: (s) => (go(s) && s.stage !== 'denied' ? { type: 'go' } : null),
   },
   {
     place: 'planes',
