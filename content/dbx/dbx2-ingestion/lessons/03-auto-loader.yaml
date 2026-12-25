@@ -22,6 +22,7 @@ steps:
           .load("/Volumes/main/raw/orders/")
           .writeStream
           .option("checkpointLocation", "/Volumes/main/meta/ckpt/orders")
+          .option("mergeSchema", "true")      # the table may get new columns
           .trigger(availableNow=True)
           .toTable("main.bronze.orders"))
       ```
@@ -30,6 +31,7 @@ steps:
       processed exactly once, even after a failure. Each stream needs its own checkpoint. The
       **schema location** keeps the schema Auto Loader inferred and every change to it; it can
       be the same folder as the checkpoint.
+    diagram: auto-loader-once
     check:
       level: 1
       type: single
@@ -62,6 +64,7 @@ steps:
       performs and scales better than listing. File events are turned on for the external
       location that holds the files; then no extra permissions are needed when the stream is
       set up. You can switch modes between restarts and still process each file exactly once.
+    diagram: auto-loader-detection
     check:
       level: 2
       type: single
@@ -98,6 +101,7 @@ steps:
       **Schema hints** fix the types of the columns you name and leave the rest inferred.
       Values that do not fit the schema go into the **rescued data column**,
       `_rescued_data`, as JSON with the source file path, instead of being lost.
+    diagram: auto-loader-types
     check:
       level: 2
       type: single
@@ -131,7 +135,10 @@ steps:
         keeps running.
 
       With `addNewColumns`, run the stream as a Lakeflow Jobs task with retries, so the restart
-      that picks up the new column happens on its own. Existing column types never change.
+      that picks up the new column happens on its own. The write needs `mergeSchema` too: the
+      bronze table has its own schema and refuses a column it does not know. Existing column
+      types never change.
+    diagram: auto-loader-retries
     check:
       level: 2
       type: single
@@ -153,8 +160,8 @@ steps:
   - part: see
     title: A new column, four modes
     body: >-
-      File 1 has two columns; file 2 adds coupon. Choose a schema evolution mode and step
-      through to see what happens to the stream and to coupon.
+      File 1 has two columns; file 2 adds coupon. Choose a schema evolution mode and see what
+      happens to the stream, the saved schema, the checkpoint and the value of coupon.
     visual: auto-loader-schema
 
   - part: check
