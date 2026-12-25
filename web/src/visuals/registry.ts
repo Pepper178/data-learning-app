@@ -235,9 +235,29 @@ export const registry = {
       'The 200 GB inventory table is overwritten every night. Without expiry each snapshot keeps its 200 GB, so storage grows night after night. Daily expiry keeps a chosen number of days: storage stays bounded, and time travel reaches back only that far.',
   },
   'iceberg-cow-mor': {
-    title: 'Copy-on-write and merge-on-read',
+    title: 'What an update does to the files',
     description:
-      'Daily updates of 2,000 orders rows spread over 120 files of 512 MB. Copy-on-write rewrites those files, 60 GB per update, and full scans stay at 100 s. Merge-on-read writes a few MB of delete files per update, but they pile up and slow every scan until weekly compaction folds them in.',
+      'Twelve orders in three data files, with every row, every delete file and what a reader makes of them. An update of orders 2 and 7 under copy-on-write writes two whole files again, 8 rows for 2 changes, and a read still opens 3 files. Under merge-on-read Spark writes the positions of the two old rows into delete files and the new versions into a small file, so a read opens 6 files and drops the deleted rows. Flink writes only the keys, and a reader must check them in every older file that may hold them. Compaction writes the rows that are left into new files. Position delete files whose data file is gone stay listed until they are cleaned up as well. All replaced files stay in storage for older snapshots.',
+  },
+  'iceberg-rewrite-or-record': {
+    title: 'One deleted row, two ways to write it',
+    description:
+      'A 512 MB file holds one order that is deleted. Copy-on-write writes a new 512 MB file without the row, and queries open only that file. Merge-on-read writes a delete file of about 2 KB, and every query opens both files and drops the row.',
+  },
+  'iceberg-delete-kinds': {
+    title: 'Inside a delete file',
+    description:
+      'The content of three kinds of delete. A position delete file lists a data file and row positions. A deletion vector is one bitmap of positions for one data file. An equality delete file holds only a key, such as order_id 42, which readers must compare with the rows of every older file that may hold it.',
+  },
+  'iceberg-merge-upsert': {
+    title: 'MERGE needs one source row per key',
+    description:
+      'The source holds two events for customer 7 and one for customer 9. The MERGE fails, because one target row matches two source rows, and nothing is committed. After keeping the latest event per key, the MERGE updates customer 7 and inserts customer 9 in one commit.',
+  },
+  'iceberg-compaction': {
+    title: 'Compaction is one more commit',
+    description:
+      'Flink has committed 60 files of 2 MB. Compaction copies them into one file of 120 MB and commits. A query that was already running keeps reading its 60 files, a new query opens one, and the small files stay in storage for older snapshots.',
   },
   'iceberg-concurrent-commit': {
     title: 'Two writers commit at once',

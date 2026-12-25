@@ -157,6 +157,33 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('ArrowRight')
     await expect(figure.getByRole('cell', { name: '2026-12-05' })).toBeVisible()
   },
+  'iceberg-cow-mor': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await focusByTab(page, figure.getByRole('radio', { name: 'Copy-on-write' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Merge-on-read, Spark' })).toBeChecked()
+    await press('Update orders 2 and 7')
+    await press('Skip')
+    await press('Read the table')
+    await expect(figure.getByRole('status')).toContainText('Result: 6 files')
+    await press('Compact data files')
+    await expect(figure.getByText('data file is gone')).toHaveCount(2)
+    await press('Clean up delete files')
+    await expect(figure.getByText('data file is gone')).toHaveCount(0)
+  },
+  'iceberg-rewrite-or-record': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Copy-on-write' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('The commit writes 2 KB', { exact: false })).toBeVisible()
+  },
+  'iceberg-delete-kinds': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Position deletes' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('dv-1.puffin, format v3')).toBeVisible()
+  },
   'pg-mvcc-snapshots': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
     await page.keyboard.press('ArrowRight')

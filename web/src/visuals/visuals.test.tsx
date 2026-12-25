@@ -422,15 +422,6 @@ test('iceberg-snapshot-expiry: expiry bounds storage', async () => {
   expect(readout('storage for a 200 GB table')).toBe('1.0 TB')
 })
 
-test('iceberg-cow-mor: merge-on-read writes little but piles up delete files', async () => {
-  const user = userEvent.setup()
-  render(<IcebergCowMor />)
-  expect(readout('written per update')).toBe('60 GB')
-  await user.click(screen.getByRole('radio', { name: 'Merge-on-read' }))
-  expect(readout('written per update')).toBe('6 MB')
-  expect(readout('delete files')).toBe('840')
-})
-
 test('iceberg-concurrent-commit: a delete on the same files fails the compaction', async () => {
   const user = userEvent.setup()
   render(<IcebergConcurrentCommit />)
