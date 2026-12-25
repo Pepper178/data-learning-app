@@ -3,7 +3,7 @@
 // data); a jump that stays is a step change (often a deploy or a source change). Run durations
 // are in the job's run history and in system.lakeflow.job_run_timeline.
 // Run history, the matrix and task details: https://docs.databricks.com/aws/en/jobs/monitor
-// System tables split long runs into hourly rows:
+// System tables split runs into rows at each clock hour:
 // https://docs.databricks.com/aws/en/admin/system-tables/jobs
 // Task names, durations and row counts are example values.
 import { predictOnce } from './predict-once'
@@ -87,23 +87,23 @@ export interface Evidence {
   deployed: boolean
 }
 
-const USUAL = [
-  { task: 'ingest', usual: 4 },
-  { task: 'transform', usual: 12 },
-  { task: 'publish', usual: 4 },
-]
+/** Minutes of the tasks that never change; transform takes the rest of a run. */
+const STEADY = 4
 
 export const EVIDENCE: Record<Pattern, Evidence> = {
   spike: { attempts: 1, usualRows: 10, rows: 33, deployed: false },
-  trend: { attempts: 1, usualRows: 10, rows: 19, deployed: false },
+  trend: { attempts: 1, usualRows: 10, rows: 17, deployed: false },
   step: { attempts: 1, usualRows: 10, rows: 10, deployed: true },
 }
 
 /** The latest run split into its tasks: only transform differs from a usual run. */
 export function taskTimes(p: Pattern): TaskTime[] {
-  const latest = RUNS[p].at(-1) ?? 0
-  const rest = USUAL.filter((t) => t.task !== 'transform').reduce((n, t) => n + t.usual, 0)
-  return USUAL.map((t) => ({ ...t, latest: t.task === 'transform' ? latest - rest : t.usual }))
+  const { baseline, latest } = judge(p)
+  return [
+    { task: 'ingest', usual: STEADY, latest: STEADY },
+    { task: 'transform', usual: baseline - 2 * STEADY, latest: latest - 2 * STEADY },
+    { task: 'publish', usual: STEADY, latest: STEADY },
+  ]
 }
 
 export const slowest = (p: Pattern) =>

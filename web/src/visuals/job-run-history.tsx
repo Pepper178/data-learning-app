@@ -128,12 +128,14 @@ export default function JobRunHistory() {
   )
 }
 
-/** Learn step 1: a long run has one row per hour in the system table. */
+/** Learn step 1: a run has one row per clock hour it touches in the system table. */
 export function RunHourSlices() {
   const [minutes, setMinutes] = useState(150)
-  const slices = Array.from({ length: Math.ceil(minutes / 60) }, (_, i) => ({
-    from: i * 60,
-    to: Math.min(minutes, (i + 1) * 60),
+  const first = 20
+  const end = first + minutes
+  const slices = Array.from({ length: Math.ceil(end / 60) }, (_, i) => ({
+    from: Math.max(first, i * 60),
+    to: Math.min(end, (i + 1) * 60),
   }))
   const clock = (m: number) =>
     `${String(2 + Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
@@ -142,7 +144,7 @@ export function RunHourSlices() {
       {() => (
         <>
           <Slider
-            label="The run takes"
+            label="The run starts at 02:20 and takes"
             min={20}
             max={200}
             step={10}
@@ -155,8 +157,9 @@ export function RunHourSlices() {
             rows={slices.map((s) => ['884', clock(s.from), clock(s.to)])}
           />
           <Say>
-            {slices.length} row{slices.length === 1 ? '' : 's'} for one run. Last end minus first
-            start gives {minutes} minutes{slices.length > 1 && '; one row alone would not'}.
+            {slices.length} row{slices.length === 1 ? '' : 's'} for one run, cut at each full hour.
+            Last end minus first start gives {minutes} minutes
+            {slices.length > 1 && '; one row alone would not'}.
           </Say>
         </>
       )}
