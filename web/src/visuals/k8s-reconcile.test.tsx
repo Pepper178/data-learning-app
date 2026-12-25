@@ -3,7 +3,12 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { seriousViolations } from '../test/axe'
 import { run, send, stateOf, type History } from './kit/sim'
-import K8sReconcile from './k8s-reconcile'
+import K8sReconcile, {
+  K8sCreatePods,
+  K8sGitDrift,
+  K8sLabelSelector,
+  K8sPodOwners,
+} from './k8s-reconcile'
 import {
   BARE,
   code,
@@ -238,5 +243,49 @@ describe('k8s-reconcile visual', () => {
     for (let i = 0; i < 10; i++) act(() => vi.advanceTimersByTime(3000))
     expect(readout('pods ready')).toBe('3')
     expect(button('Play')).toHaveAttribute('aria-disabled', 'true')
+  })
+})
+
+describe('small views for the Learn steps', () => {
+  const press = (...names: string[]) => names.forEach((name) => fireEvent.click(button(name)))
+  const REACT = 'Let the cluster react'
+
+  test('k8s-create-pods: no part can act before the one ahead of it', async () => {
+    const { container } = render(<K8sCreatePods />)
+    expect(button('Scheduler')).toHaveAttribute('aria-disabled', 'true')
+    press('ReplicaSet controller', 'Scheduler', 'Kubelets')
+    expect(place('etcd').getAllByText('Pending')).toHaveLength(3)
+    press('Kubelets report')
+    expect(place('etcd').getAllByText('Running, ready')).toHaveLength(3)
+    expect(await seriousViolations(container)).toEqual([])
+  })
+
+  test('k8s-pod-owners: only the owned pod comes back', async () => {
+    const { container } = render(<K8sPodOwners />)
+    press(`Delete ${BARE}`, REACT, REACT)
+    expect(place('etcd').queryByText(BARE)).toBeNull()
+    expect(button(REACT)).toHaveAttribute('aria-disabled', 'true')
+    press('Delete an orders-api pod', REACT)
+    expect(place('etcd').getByText('h2v6n')).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
+  })
+
+  test('k8s-label-selector: the pod leaves the Service and the ReplicaSet', async () => {
+    const { container } = render(<K8sLabelSelector />)
+    press('Change a label')
+    expect(place('Service endpoints').queryByText(/b4x2k/)).toBeNull()
+    press(REACT)
+    expect(place('etcd').getByText('h2v6n')).toBeInTheDocument()
+    expect(place('etcd').getByText('b4x2k')).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
+  })
+
+  test('k8s-git-drift: scaling drifts from the file, apply undoes it', async () => {
+    const { container } = render(<K8sGitDrift />)
+    press('kubectl scale: one more')
+    expect(place('etcd').getByText('differs from Git')).toBeInTheDocument()
+    press('kubectl apply -f')
+    expect(place('etcd').queryByText('differs from Git')).toBeNull()
+    expect(await seriousViolations(container)).toEqual([])
   })
 })

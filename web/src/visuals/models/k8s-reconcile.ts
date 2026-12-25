@@ -127,6 +127,11 @@ export function readyPods(s: ClusterState): number {
   return counted(s).filter((p) => p.ready).length
 }
 
+/** Pods a Service with the selector app=orders-api sends traffic to, whoever owns them. */
+export function endpoints(s: ClusterState): Pod[] {
+  return s.pods.filter((p) => p.app === APP && p.ready)
+}
+
 export function unscheduled(s: ClusterState): Pod[] {
   return s.pods.filter((p) => p.node === null && !p.deleting)
 }

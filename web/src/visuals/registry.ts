@@ -209,6 +209,26 @@ export const registry = {
     description:
       'A simulation of the reconcile loop. A Deployment is stored in etcd through the API server; the Deployment controller writes a ReplicaSet, the ReplicaSet controller creates pod objects, the scheduler binds them to nodes, and the kubelets start containers and report back. You can change the replicas, delete a pod or cut off node-2. A deleted pod is replaced at once. A lost node is marked Unknown after about 50 seconds, and its pod is replaced only after another 5 minutes, while the old container may still run.',
   },
+  'k8s-create-pods': {
+    title: 'Three parts, one job each',
+    description:
+      'A Deployment with 3 replicas is stored in etcd and no pod exists yet. The ReplicaSet controller creates three pod objects, the scheduler writes a node into each, and the kubelets start the containers and then report them as Running. No part can act before the one ahead of it has written its result.',
+  },
+  'k8s-pod-owners': {
+    title: 'Who replaces a deleted pod',
+    description:
+      'Three pods are owned by a ReplicaSet and one, psql-client, was created by hand. When an owned pod is deleted, the ReplicaSet controller counts one too few and creates a new pod with a new name and IP. When the bare pod is deleted, no controller counts it and nothing replaces it.',
+  },
+  'k8s-label-selector': {
+    title: 'One label, two selectors',
+    description:
+      'A ReplicaSet and a Service both select app=orders-api. When the label of one pod changes, the pod keeps running but leaves the Service endpoints, and the ReplicaSet releases it and creates another. When the label is changed back, the ReplicaSet adopts the pod and deletes a surplus one.',
+  },
+  'k8s-git-drift': {
+    title: 'The file and the live object',
+    description:
+      'The manifest in Git and the Deployment in etcd both say 3 replicas. Scaling with kubectl changes only the live object, and the cluster adds pods. Applying the file writes 3 again, and the cluster deletes the extra pods.',
+  },
   'k8s-requests-limits': {
     title: 'Requests, limits and who gets killed',
     description:

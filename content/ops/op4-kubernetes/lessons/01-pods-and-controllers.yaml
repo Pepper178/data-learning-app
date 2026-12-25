@@ -16,6 +16,7 @@ steps:
 
       The **scheduler** picks a node for each new pod; the **kubelet** on that node starts its
       containers.
+    diagram: k8s-create-pods
     check:
       level: 1
       type: single
@@ -48,6 +49,7 @@ steps:
       You almost never create bare pods. When a node goes silent, Kubernetes marks it `Unknown`
       after about 50 seconds and evicts its pods about 5 minutes later (defaults). A controller
       then creates replacements; a bare pod is simply gone.
+    diagram: k8s-pod-owners
     check:
       level: 2
       type: single
@@ -83,6 +85,7 @@ steps:
 
       A typo in a label means a Service with no endpoints, or a controller that does not see
       its pods. `kubectl get pods -l app=orders-api` shows what a selector matches.
+    diagram: k8s-label-selector
     check:
       level: 2
       type: single
@@ -112,6 +115,7 @@ steps:
 
       Keep manifests in Git and change them there; apply with `kubectl apply -f` or a GitOps
       tool. The cluster then always matches a reviewed file.
+    diagram: k8s-git-drift
     check:
       level: 2
       type: single
