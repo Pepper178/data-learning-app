@@ -179,7 +179,7 @@ describe('small views for the Learn steps', () => {
     click('Check the node below')
     click('Check the node below')
     expect(button('Check the node below')).toHaveAttribute('aria-disabled', 'true')
-    click('ANALYZE orders')
+    click('ANALYZE payments')
     expect(screen.getAllByText('about right')).toHaveLength(3)
   })
 

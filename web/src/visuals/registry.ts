@@ -67,7 +67,7 @@ export const registry = {
   'pg-heap-read': {
     title: 'A query reads whole pages',
     description:
-      'The file of a small orders table with four pages, and shared buffers in memory. Selecting one order loads the whole page that holds it, 8 kB. Counting all rows loads all four pages.',
+      'The file of a small customers table with four pages, and shared buffers in memory. Selecting one customer loads the whole page that holds it, 8 kB. Counting all rows loads all four pages.',
   },
   'pg-tuple-width': {
     title: 'What a row costs besides its data',
@@ -82,7 +82,7 @@ export const registry = {
   'pg-toast': {
     title: 'Where a large value goes',
     description:
-      'A slider sets the size of a description. Under about 2 kB the row stays as it is. Above that the value is compressed, and if the row is still too large it moves to the TOAST table in chunks, leaving an 18-byte pointer. A query without that column never reads the chunks; SELECT * does.',
+      'A slider sets the size of an article body. Under about 2 kB the row stays as it is. Above that the value is compressed, and if the row is still too large it moves to the TOAST table in chunks, leaving an 18-byte pointer. A query without that column never reads the chunks; SELECT * does.',
   },
   'pg-fillfactor': {
     title: 'Free space against table size',
@@ -150,9 +150,9 @@ export const registry = {
       'Two sessions each sell one unit, and you choose whose statement runs next. When the app writes a number it read before, both can write 9 and one sale is lost. With SET qty = qty - 1, or with SELECT FOR UPDATE, the second session waits and then works on the newest version, so qty ends at 8 in every order.',
   },
   'pg-long-transactions': {
-    title: 'One idle session holds back cleanup',
+    title: 'One old snapshot holds back cleanup',
     description:
-      'Two sessions in pg_stat_activity with their backend_xmin. The older one has been idle in transaction since 09:00. Every hour adds 400,000 transactions whose dead versions vacuum must keep. Ending that session moves the horizon to the next oldest snapshot.',
+      'Two sessions in pg_stat_activity with their backend_xmin. The older one has been running an export since 03:00, and the other has been idle in transaction since 08:00. Every hour adds 400,000 transactions whose dead versions vacuum must keep. Ending that session moves the horizon to the next oldest snapshot.',
   },
   'pg-vacuum-horizon': {
     title: 'Dead versions, the xmin horizon and vacuum',
@@ -217,7 +217,7 @@ export const registry = {
   'pg-brin-gin': {
     title: 'BRIN skips ranges, GIN looks up elements',
     description:
-      'BRIN keeps the smallest and largest day for every 128 pages. When rows arrive in time order, a query for one day skips most ranges; in random order it reads nearly all of them. GIN keeps a list of rows for each key and value in jsonb. A query looks up its keys and values and keeps the rows that are in every list.',
+      'BRIN keeps the smallest and largest day of payments for every 128 pages. When rows arrive in time order, a query for one day skips most ranges; in random order it reads nearly all of them. GIN keeps a list of rows for each key and value in jsonb. A query looks up its keys and values and keeps the rows that are in every list.',
   },
   'pg-plan-estimates': {
     title: 'From statistics to a plan, and to the real rows',
@@ -237,7 +237,7 @@ export const registry = {
   'pg-estimate-errors': {
     title: 'Follow a wrong estimate down the plan',
     description:
-      'A plan of two joins above a scan of orders, each off by a factor of 1,000. Checking one node lower at a time ends at the scan, where the wrong estimate comes from pg_stats. ANALYZE on orders corrects the scan and both joins above it.',
+      'A plan of two joins above a scan of payments, each off by a factor of 1,000. Checking one node lower at a time ends at the scan, where the wrong estimate comes from pg_stats. ANALYZE on payments corrects the scan and both joins above it.',
   },
   'pg-join-costs': {
     title: 'Three joins, one input size',

@@ -88,9 +88,12 @@ export type TraceEvent = { type: 'down' } | { type: 'analyze' }
 const REAL = 2_000_000
 /** Each node hands its rows to the one above it. */
 export const TRACE = [
-  { name: 'Nested Loop with payments', own: 'joins what the node below returns' },
-  { name: 'Hash Join with customers', own: 'joins what the node below returns' },
-  { name: "Seq Scan on orders, status = 'refunded'", own: 'reads the statistics of orders.status' },
+  { name: 'Nested Loop with customers', own: 'joins what the node below returns' },
+  { name: 'Hash Join with orders', own: 'joins what the node below returns' },
+  {
+    name: "Seq Scan on payments, status = 'refunded'",
+    own: 'reads the statistics of payments.status',
+  },
 ] as const
 
 export const traceRows = (s: TraceState) => ({

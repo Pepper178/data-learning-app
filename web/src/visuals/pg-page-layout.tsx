@@ -267,14 +267,14 @@ export function PgHeapRead() {
                 </Token>
               ))}
             </Place>
-            <Place name="Disk: file of table orders" kind="store">
+            <Place name="Disk: file of table customers" kind="store">
               {FILE_PAGES.map((n) => (
                 <Token
                   key={n}
                   id={`file-${n}`}
                   {...(read.includes(n) && { state: 'active', word: 'read' })}
                 >
-                  page {n}: about 65 rows
+                  page {n}: about 31 rows
                 </Token>
               ))}
             </Place>
@@ -283,7 +283,7 @@ export function PgHeapRead() {
             sim={sim}
             label="Run"
             actions={[
-              { label: 'SELECT one order', event: { type: 'one' as const } },
+              { label: 'SELECT one customer', event: { type: 'one' as const } },
               { label: 'SELECT count(*)', event: { type: 'count' as const } },
             ]}
           />
@@ -362,7 +362,7 @@ export function PgUpdateHot() {
 }
 
 const TOAST_QUERIES = [
-  { value: 'small', label: 'SELECT id, name, price' },
+  { value: 'small', label: 'SELECT id, title, author' },
   { value: 'all', label: 'SELECT *' },
 ] as const
 
@@ -379,7 +379,7 @@ export function PgToast() {
         <>
           <div className="controls">
             <Slider
-              label="Size of products.description"
+              label="Size of articles.body"
               min={0}
               max={VALUE_BYTES.length - 1}
               value={index}
@@ -393,11 +393,11 @@ export function PgToast() {
           </div>
           <Scene still={reducedMotion}>
             <div className="boxes">
-              <Place name="Table products" kind="store" state="active" word="read">
+              <Place name="Table articles" kind="store" state="active" word="read">
                 <Token id="row">
-                  id, name, price: 100 bytes
+                  id, title, author: 100 bytes
                   <br />
-                  description:{' '}
+                  body:{' '}
                   {t.chunks > 0
                     ? '18-byte pointer'
                     : `${num(t.inline)} bytes${t.compressed ? ', compressed' : ''}`}

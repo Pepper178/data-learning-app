@@ -397,7 +397,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
   'pg-index-variants': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }).first())
     await page.keyboard.press('ArrowRight')
-    await expect(figure.getByText('an@example.com → (40,2)')).toBeVisible()
+    await expect(figure.getByText('blue mug → (40,2)')).toBeVisible()
   },
   'pg-brin-gin': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
