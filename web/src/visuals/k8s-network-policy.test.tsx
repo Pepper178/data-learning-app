@@ -68,6 +68,17 @@ describe('k8s-network-policy model', () => {
       for (const id of IDS) expect(connects({ on, enforced: false }, id)).toBe(true)
   })
 
+  test('the note of a new policy is true for every combination', () => {
+    for (const on of COMBINATIONS)
+      for (const enforced of [true, false])
+        for (const policy of POLICY_IDS) {
+          const before = { s: { on, enforced, shown: null, tried: [] }, question: null }
+          const note = MACHINE.step(before, { type: 'toggle', policy })?.note ?? ''
+          expect(note).not.toMatch(/nobody may enter them now/)
+          expect(note.includes('nothing changes for the pods')).toBe(!enforced)
+        }
+  })
+
   test('Forward ends with airflow in, the notebook out, and one prediction', () => {
     let history = send(MACHINE, [], { type: 'try', connection: 'airflow-postgres' })
     for (let i = 0; i < 30; i++)
@@ -127,6 +138,8 @@ describe('k8s-network-policy visuals', () => {
     expect(place('Connection').getByText('blocked')).toBeInTheDocument()
     expect(place('Connection').getByText('3. Enter postgres', { exact: false })).toBeInTheDocument()
     press('Use one without policies', 'notebook to postgres')
+    expect(place('postgres').getByText('not enforced')).toBeInTheDocument()
+    expect(screen.queryByText('only what they allow')).toBeNull()
     expect(place('Connection').getByText('connected')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
