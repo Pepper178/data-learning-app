@@ -1809,6 +1809,21 @@ export const registry = {
     description:
       'Five symptoms, each with where to look, the likely cause, a first fix and code. Cluster never starts: compute event log; network, quota or an init script; read the termination reason. ImportError after %pip: notebook output; a version conflict; pin a compatible version and restart Python. Driver restarts: driver logs; collect() of a big result; keep the data distributed. One task out of memory: Spark UI stage page; one huge partition from a hot key; salt the key and aggregate in two steps. Large disk spill: Spark UI stage page; partitions too big; set shuffle partitions to auto.',
   },
+  'termination-reason': {
+    title: 'Read why a cluster stopped',
+    description:
+      'Three clusters that did not start, each with the termination reason code from its event log: a failed init script, no capacity left at the cloud provider, and a tunnel to the control plane that could not be set up.',
+  },
+  'library-precedence': {
+    title: 'Which version an import gets',
+    description:
+      'The library requests is built into the runtime and may also be installed on the compute or with %pip in the notebook. The notebook version wins over the compute one, which wins over the runtime one.',
+  },
+  'executor-oom-tasks': {
+    title: 'One partition too big',
+    description:
+      'Four tasks with 4 GB of memory each. A slider grows the rows of one customer: its task first spills and then runs out of memory, while the other tasks and the driver are fine. A simplified example.',
+  },
   'uc-hierarchy': {
     title: 'The Unity Catalog hierarchy and principals',
     description:
