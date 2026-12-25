@@ -57,7 +57,7 @@ export const registry = {
   'pg-wal-checkpoint': {
     title: 'WAL, checkpoints and a crash',
     description:
-      'Shared buffers, WAL buffers, WAL files and data files during two committed updates with a checkpoint between them, then a crash and recovery that replays the WAL after the checkpoint. A toggle sets synchronous_commit to off, and the last commit is then lost in the crash.',
+      'Shared buffers and WAL buffers in memory, data files and WAL files on disk. Session A updates and commits: the page changes in memory, and COMMIT waits only for the WAL flush. Session B leaves a transaction open. A checkpoint writes the dirty pages, WAL first, and moves the redo point. You can crash the server at any moment: memory is lost, and recovery replays the WAL from the last completed checkpoint’s redo point. Flushed commits come back, the open transaction does not, and with synchronous_commit off a commit whose WAL was not flushed is lost.',
   },
   'pg-mvcc-snapshots': {
     title: 'Snapshots under two isolation levels',

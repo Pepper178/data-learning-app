@@ -178,10 +178,11 @@ steps:
           why: Checkpoint timing does not change the commit wait, and checkpoints get busier.
 
   - part: see
-    title: Follow two commits through a crash
+    title: Crash the server and watch recovery
     body: >-
-      Step through two updates, a checkpoint, a crash and recovery. Then turn on
-      `synchronous_commit = off` and step again.
+      Step through two sessions, a checkpoint and a crash. Session B never commits. Predict what
+      queries read after recovery. Then crash at other moments, or turn on
+      `synchronous_commit = off` first.
     visual: pg-wal-checkpoint
 
   - part: check

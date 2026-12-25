@@ -93,15 +93,22 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByText('2 → 4')).toBeVisible()
   },
   'pg-wal-checkpoint': async (page, figure) => {
-    const toggle = figure.getByRole('button', { name: 'synchronous_commit = off' })
-    await focusByTab(page, toggle)
-    await page.keyboard.press('Enter')
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await press('UPDATE product 7')
+    await press('COMMIT A')
+    await press('UPDATE product 9')
+    await press('Crash the server')
+    await focusByTab(page, figure.getByRole('radio').first())
+    await page.keyboard.press('Space')
+    await press('Lock in')
     const forward = figure.getByRole('button', { name: 'Forward' })
     await focusByTab(page, forward)
-    for (let i = 0; i < 6; i++) await page.keyboard.press('Enter')
-    await expect(figure.getByText(/Step 6 of 6/)).toBeVisible()
-    await expect(figure.getByText('committed changes lost')).toBeVisible()
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(forward).toBeFocused()
+    await expect(figure.getByRole('status')).toContainText('product 7 = 9, product 9 = 20')
   },
   'pg-mvcc-snapshots': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
@@ -501,7 +508,13 @@ for (const width of [360, 1024]) {
         const forward = figure.getByRole('button', { name: 'Forward' })
         for (const phase of ['start', 'end']) {
           if (phase === 'end' && (await forward.count())) {
-            while (await forward.isEnabled()) await forward.click()
+            // Forward waits at a prediction; skip it to reach the last step.
+            const skip = figure.getByRole('button', { name: 'Skip', exact: true })
+            for (;;) {
+              if (await forward.isEnabled()) await forward.click()
+              else if (await skip.count()) await skip.click()
+              else break
+            }
           }
           const report = await layoutReport(figure)
           expect(report.overlaps, `${phase}: overlaps`).toEqual([])
