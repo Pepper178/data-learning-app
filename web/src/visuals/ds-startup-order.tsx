@@ -213,7 +213,7 @@ export function DsReadyProbe() {
             )
           })}
           <Token id="fails" rev={s.fails}>
-            {s.fails} of {RETRIES} failures allowed in a row
+            failures in a row: {s.fails}, unhealthy at {RETRIES}
           </Token>
         </Place>
       )}

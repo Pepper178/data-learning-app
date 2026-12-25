@@ -198,3 +198,12 @@ describe('small views for the Learn steps', () => {
     expect(screen.getAllByText('acts as leader')).toHaveLength(1)
   })
 })
+
+test('a former leader that wakes up does not hold the lease', () => {
+  const time = { type: 'time' as const }
+  const pause = { type: 'pause' as const }
+  // B takes over, A learns it, then A freezes and wakes once more.
+  const history = run(LEASE, [pause, time, time, time, pause, time, pause, pause])
+  expect(history.at(-1)?.state).toMatchObject({ holder: 'B', believes: false })
+  expect(history.at(-1)?.note).not.toMatch(/still holds the lease/)
+})
