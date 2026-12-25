@@ -1063,12 +1063,14 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByText('upstream failed').first()).toBeVisible()
   },
   'job-params-timeouts': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('button', { name: 'The query hangs' }))
-    await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
     await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
-    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'The query hangs' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
     await expect(figure.getByText('load failed: Timed Out')).toBeVisible()
   },
   'job-control-flow': async (page, figure) => {

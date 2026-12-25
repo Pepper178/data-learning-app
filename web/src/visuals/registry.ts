@@ -1712,7 +1712,7 @@ export const registry = {
   'job-params-timeouts': {
     title: 'Parameters, a timeout and the on-call inbox',
     description:
-      'One run of a job with the tasks load and report. The job parameter run_date defaults to {{job.start_time.iso_date}}, or is set with Run now. It is filled in when the run starts and pushed down to load, where it wins over a task parameter with the same name. Then time passes: a duration warning at 90 minutes sends an email and lets load go on, a timeout at 4 hours ends it as Timed Out, sends a failure email and leaves report upstream failed. With no limits, a query that hangs is still running 19 hours later and nobody was told.',
+      'One run of a job with the tasks load and report. The job parameter run_date defaults to {{job.start_time.iso_date}}, or is set with Run now. It is filled in when the run starts and pushed down to load, where it wins over a task parameter with the same name. Then time passes: a duration warning at 1 hour sends an email and lets load go on, a timeout at 3 hours ends it as Timed Out, sends a failure email and leaves report upstream failed. With no limits, a query that hangs is still running 14 hours later and nobody was told.',
   },
   'params-push-down': {
     title: 'A job parameter reaches every task',
@@ -1802,7 +1802,7 @@ export const registry = {
   'run-hour-slices': {
     title: 'One row per hour of a run',
     description:
-      'A slider sets how long a run takes. The system table holds one row per hour of it, so the duration is the last end minus the first start.',
+      'A run starts at 02:20 and a slider sets how long it takes. The system table cuts it at each full hour, one row per part, so the duration is the last end minus the first start.',
   },
   'median-or-average': {
     title: 'Median and average with one odd run',

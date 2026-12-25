@@ -318,7 +318,7 @@ questions:
     level: 4
     type: single
     prompt: >-
-      A task has a 30-minute timeout and 2 retries. Each attempt hangs. How long can the
+      A task has a 30-minute timeout and 2 retries, also on timeout. Each attempt hangs. How long can the
       task run in total, not counting the waits between attempts?
     hint: The timeout is per attempt.
     options:
@@ -339,13 +339,13 @@ questions:
     level: 4
     type: single
     prompt: >-
-      A SQL file reads `:run_date`. The task passes `{{job.start_time.iso_dat}}`. The query
+      A SQL file reads `:run_date`. The task passes `{{job.start_time.iso_date}`. The query
       returns no rows and nothing fails. What happened?
-    hint: Look closely at the reference.
+    hint: Count the braces.
     options:
-      - text: The typo was passed on as literal text
+      - text: The broken reference stayed as plain text
         correct: true
-        why: An invalid reference is not an error; it stays as typed.
+        why: A missing brace raises no error; the text is passed on as typed.
       - text: start_time is empty on manual runs
         correct: false
         why: start_time is set on every run.

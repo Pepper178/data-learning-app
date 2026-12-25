@@ -31,6 +31,6 @@ cards:
   - title: Parameters and alerts
     items:
       - 'Job parameters push down; notebooks use `dbutils.widgets.get`'
-      - '`{{job.run_id}}`, `{{job.start_time.iso_date}}` (UTC), `{{task.execution_count}}`; typos stay literal'
+      - '`{{job.run_id}}`, `{{job.start_time.iso_date}}` (UTC), `{{task.execution_count}}`; with a missing brace it stays literal text'
       - '`taskValues.set/get`: JSON up to 48 KiB, `debugValue` outside a job'
       - Timeout stops (none by default); duration warning only notifies
