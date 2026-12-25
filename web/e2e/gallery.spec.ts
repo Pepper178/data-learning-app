@@ -1071,6 +1071,11 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
     await expect(figure.getByText('load failed: Timed Out')).toBeVisible()
   },
+  'job-control-flow': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText('attempt 1')).toBeVisible()
+  },
   'job-trigger-timeline': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'Daily at 06:00', exact: true }))
     await page.keyboard.press('ArrowRight')
