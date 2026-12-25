@@ -525,9 +525,29 @@ export const registry = {
       'A slider sets when the inventory export is ready. A load on cron at 02:00 reads an unfinished file whenever the export is later than that. A load scheduled on the asset starts when the export task has succeeded.',
   },
   'airflow-idempotent-rerun': {
-    title: 'Rerunning an append and an idempotent load',
+    title: 'A crash in the middle of a load, and its retry',
     description:
-      'The payments_daily load of one day, 1,200 rows, run once and then cleared and run again, written three ways. Append ends with 2,400 rows. Delete then insert as separate statements ends right but shows an empty day during the rerun. One transaction always shows 1,200 rows.',
+      'load_payments writes 1,200 payments of one day in three batches of 400 rows, and the worker is killed after two batches. When every batch is committed on its own, 800 rows stay in the table; the retry starts from the beginning and adds all 1,200, so the day ends with 2,000 rows and the task is green. With a delete before the inserts, the retry first removes the 800 rows and the day ends right, but readers see too few rows for a while. With delete and inserts in one transaction, the crash rolls everything back, and readers see either the old day or the new one. You can kill the worker at any statement and clear the task to run it again.',
+  },
+  'airflow-run-twice': {
+    title: 'Run it, then run it again',
+    description:
+      'A task writes the stock of two products. With a plain INSERT every run adds two more rows. With INSERT ON CONFLICT on the key, a second run writes into the same two rows and the table stays the same.',
+  },
+  'airflow-file-swap': {
+    title: 'Replace a file in one step',
+    description:
+      'A task replaces stock.csv, which has 500 lines. If it writes over the old file and crashes halfway, readers get 250 lines. If it writes to a temporary file first, a crash leaves the old file complete, and a swap of the name puts the new one in place at once.',
+  },
+  'airflow-retry-waits': {
+    title: 'Do the retries outlast the outage?',
+    description:
+      'A database is down for 25 minutes. With a fixed delay of 5 minutes, even four retries all start during the outage. With an exponential backoff of 2, the tries start at minute 0, 5, 15 and 35 at the earliest, and the third retry succeeds.',
+  },
+  'airflow-timeout-choice': {
+    title: 'A timeout for slow days and hanging runs',
+    description:
+      'Five nights of a task that usually takes 20 minutes: three normal ones, a healthy slow one of 45 minutes, and one that hangs. An execution timeout of 30 minutes stops the slow night too. With 60 minutes only the hanging run is stopped. With 180 minutes it holds its slot three times as long.',
   },
   'airflow-trigger-rules': {
     title: 'How a failure or a skip spreads',

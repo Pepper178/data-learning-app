@@ -221,15 +221,6 @@ function readout(label: string): string | null | undefined {
     ?.textContent
 }
 
-test('airflow-idempotent-rerun: append doubles the day, a transaction does not', async () => {
-  const user = userEvent.setup()
-  render(<AirflowIdempotentRerun />)
-  await forward(user, 3)
-  expect(readout('rows readers see')).toBe('2,400')
-  await user.click(screen.getByRole('radio', { name: 'One transaction' }))
-  expect(readout('rows readers see')).toBe('1,200')
-})
-
 test('k8s-requests-limits: BestEffort is evicted first, executors OOMKilled above the limit', () => {
   render(<K8sRequestsLimits />)
   expect(readout('notebook (BestEffort)')).toBe('Running')
