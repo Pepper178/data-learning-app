@@ -86,7 +86,7 @@ function Store({ sim, nodes = true, detail }: StoreProps) {
           from={writer(sim, p)}
           {...podState(p)}
         >
-          Pod <strong>{p.name}</strong> · {detail?.(p) ?? p.node ?? 'no node'} ·
+          Pod <strong>{p.name}</strong> · {detail?.(p) ?? p.node ?? 'no node'}
         </Token>
       ))}
       {nodes && (

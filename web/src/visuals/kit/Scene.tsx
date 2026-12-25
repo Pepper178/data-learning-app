@@ -166,7 +166,7 @@ export function Token({
 }: TokenProps) {
   return (
     <div className={`token ${tone} is-${state}`} data-token={id} data-rev={rev} data-from={from}>
-      {children} <StateWord state={state} {...(word !== undefined && { word })} />
+      <span>{children}</span> <StateWord state={state} {...(word !== undefined && { word })} />
     </div>
   )
 }

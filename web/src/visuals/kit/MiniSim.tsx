@@ -1,4 +1,4 @@
-import { SimActions, SimButton, SimCaption } from './SimControls'
+import { SimActions, SimButton, SimCaption, type SimActionsProps } from './SimControls'
 import type { Sim } from './useSim'
 
 interface MiniSimProps<S, E> {
@@ -6,7 +6,7 @@ interface MiniSimProps<S, E> {
   /** Who acts, e.g. "Session A". */
   label: string
   /** The one to three actions this Learn step is about. */
-  actions: readonly { label: string; event: E }[]
+  actions: SimActionsProps<S, E>['actions']
 }
 
 /** Controls for a small scene in a Learn step: its actions, Back and Reset, and the note. */

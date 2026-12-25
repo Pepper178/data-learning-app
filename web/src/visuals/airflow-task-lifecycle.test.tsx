@@ -146,7 +146,11 @@ test('a killed worker leaves the row running until the scheduler times it out', 
   render(<AirflowTaskLifecycle />)
   await click('Forward', 3)
   await click('Kill worker')
-  expect(place('Metadata database').getByText(/no heartbeat/)).toHaveTextContent('running')
+  expect(
+    place('Metadata database')
+      .getByText(/no heartbeat/)
+      .closest('[data-token]'),
+  ).toHaveTextContent('running')
   expect(button('Start worker')).toHaveFocus()
   await click('Skip')
   await click('Forward')
@@ -186,6 +190,15 @@ describe('small views', () => {
     expect(place('Postgres').getByText('got the query 2 ×')).toBeInTheDocument()
     await click('load runs')
     expect(place('Postgres').getByText('got the query 3 ×')).toBeInTheDocument()
+  })
+
+  test('a task that succeeded has no retry to wait for', async () => {
+    render(<AirflowTaskStates />)
+    await click('It succeeds')
+    expect(screen.getByRole('button', { name: 'Retry delay ends' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 
   test('a second error uses up the retry', async () => {
