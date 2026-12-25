@@ -927,7 +927,7 @@ export const registry = {
   'k8s-backoff': {
     title: 'CrashLoopBackOff is a growing wait',
     description:
-      'Each time the container ends, the kubelet waits longer before the next start: 10, 20, 40, 80 and 160 seconds, then never more than 300. After the container has run for 10 minutes without a problem, the wait starts at 10 seconds again.',
+      'The first restart comes at once. After that the kubelet waits longer before each start: 10, 20, 40, 80 and 160 seconds, then never more than 300. After the container has run for 10 minutes without a problem, the next crash counts as the first again.',
   },
   'k8s-exit-codes': {
     title: 'Who ended the process',

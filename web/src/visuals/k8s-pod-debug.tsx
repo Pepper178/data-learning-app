@@ -142,7 +142,7 @@ export function K8sCommandSources() {
               <Place name="etcd, through the API server" kind="store" stack>
                 {token('status', 'pod status: Running, restarts 1')}
                 {token('last-state', 'last container: exit code 2')}
-                {token('events', 'events: Pulled, Started, BackOff')}
+                {token('events', 'events: Pulled, Created, Started')}
               </Place>
               <Place name="Disk of the node" kind="store" stack>
                 {token('old-log', '0.log, of the container that ended')}
@@ -184,7 +184,7 @@ export function K8sBackoff() {
                       style={{ width: `${(wait / MAX_WAIT_S) * 100}%` }}
                     />
                   </span>
-                  <span className="bar-row__value">{wait} s</span>
+                  <span className="bar-row__value">{wait === 0 ? 'at once' : `${wait} s`}</span>
                 </div>
               ))}
             </Place>

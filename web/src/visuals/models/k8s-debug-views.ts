@@ -1,8 +1,9 @@
 // Small views for "Debugging pods that will not run". Checked against Kubernetes 1.38:
 // https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/
 // (--event-ttl, 1 h by default), pkg/kubelet/kubelet_pods.go (which container `logs` reads),
-// https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/ (restart delays of 10 s,
-// doubled up to 300 s, reset after 10 minutes without a problem), .../pods/pod-termination/,
+// https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/ (first restart at once,
+// then delays of 10 s, doubled up to 300 s; after 10 minutes without a problem a crash counts as
+// the first again; doBackOff in pkg/kubelet/kuberuntime/kuberuntime_manager.go), .../pods/pod-termination/,
 // https://kubernetes.io/docs/reference/access-authn-authz/rbac/.
 // Names, times and counts are example values.
 import type { Machine } from '../kit/sim'
@@ -41,7 +42,7 @@ export const READ: Machine<ReadState, ReadEvent> = {
 
 export const MAX_WAIT_S = 300
 /** Seconds the kubelet waits before restart number n, from 1. */
-export const waitBefore = (n: number) => Math.min(MAX_WAIT_S, 10 * 2 ** (n - 1))
+export const waitBefore = (n: number) => (n === 1 ? 0 : Math.min(MAX_WAIT_S, 10 * 2 ** (n - 2)))
 export interface CrashState {
   waits: readonly number[]
 }
@@ -58,16 +59,18 @@ export const CRASH: Machine<CrashState, CrashEvent> = {
         ? null
         : {
             state: { waits: [] },
-            note: 'The container now runs for 10 minutes without a problem. The kubelet forgets the earlier waits: the next crash starts at 10 s again.',
+            note: 'The container now runs for 10 minutes without a problem. The kubelet forgets the earlier waits: the next crash counts as the first one, and its restart comes at once.',
           }
     if (waits.length === 7) return null
     const wait = waitBefore(waits.length + 1)
     return {
       state: { waits: [...waits, wait] },
       note:
-        wait === MAX_WAIT_S
-          ? `Restart ${waits.length + 1} waits ${MAX_WAIT_S} s, and it will not get longer. After a fix, delete the pod or roll out the new template instead of waiting for the next try.`
-          : `The app ended, and restart ${waits.length + 1} waits ${wait} s. During that wait kubectl shows CrashLoopBackOff. Each wait is twice the one before.`,
+        wait === 0
+          ? 'The app ended, and restart 1 comes at once. From the next crash on, the kubelet waits before it starts the container.'
+          : wait === MAX_WAIT_S
+            ? `Restart ${waits.length + 1} waits ${MAX_WAIT_S} s, and it will not get longer. After a fix, delete the pod or roll out the new template instead of waiting for the next try.`
+            : `The app ended, and restart ${waits.length + 1} waits ${wait} s. During that wait kubectl shows CrashLoopBackOff. Each further wait doubles.`,
     }
   },
   next: () => ({ type: 'crash' }),
