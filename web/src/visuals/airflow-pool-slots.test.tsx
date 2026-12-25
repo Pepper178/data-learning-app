@@ -63,6 +63,18 @@ describe('model', () => {
     for (const l of LIMITS) expect(finished(end(l))).toBe(true)
   })
 
+  test('Forward finishes every task after any hang', () => {
+    for (const l of LIMITS) {
+      const machine = slotMachine(l)
+      const ends = new Map<string, boolean>()
+      for (const state of reachable(machine, EVENTS)) {
+        const last = toEnd(machine, state, SKIP).s
+        ends.set(JSON.stringify(last), finished(last))
+      }
+      expect([...ends.values()].every(Boolean)).toBe(true)
+    }
+  })
+
   test('priority brings finance_close to the front', () => {
     expect(financeDone(end({ ...DEFAULTS, weight: 10 }))).toBe(10)
     expect(financeDone(end(DEFAULTS))).toBeGreaterThan(10)
@@ -103,9 +115,9 @@ test('a hanging task keeps its slots until its timeout', async () => {
   render(<AirflowPoolSlots />)
   await click('Skip', 'Forward', 'A task of orders_load hangs', 'Forward')
   expect(place('Running tasks').getByText(/hangs/)).toBeInTheDocument()
-  expect(screen.getByText('run queued')).toBeInTheDocument()
+  expect(screen.getByText('run not created yet')).toBeInTheDocument()
   await click('Its timeout ends it', 'Forward')
-  expect(screen.queryByText('run queued')).not.toBeInTheDocument()
+  expect(screen.queryByText('run not created yet')).not.toBeInTheDocument()
 })
 
 describe('small views', () => {
@@ -142,5 +154,9 @@ describe('small views', () => {
     await click('priority_weight=10 on report')
     expect(screen.getByRole('row', { name: /extract 1 13 ▶ first/ })).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
+    await userEvent.click(screen.getByRole('radio', { name: 'absolute' }))
+    await click('priority_weight=10 on report')
+    expect(screen.queryByText('▶ first')).not.toBeInTheDocument()
+    expect(screen.getAllByText('equal')).toHaveLength(5)
   })
 })

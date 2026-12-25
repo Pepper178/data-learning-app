@@ -5,6 +5,8 @@
 // Checked 2026-12-25 in the scheduler of Airflow 3.4 and the docs:
 // - the order (priority_weight, then logical_date) and the checks:
 //   https://github.com/apache/airflow/blob/main/airflow-core/src/airflow/jobs/scheduler_job_runner.py
+// - at max_active_runs the next scheduled run is not created until an active one ends
+//   (_create_dag_runs, exceeds_max_non_backfill), same file
 // - pools: https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/pools.html
 // - the settings: https://airflow.apache.org/docs/apache-airflow/stable/configurations-ref.html
 // Example values: all limits are smaller than the defaults (32, 16, 16, 128), so they fit on a
@@ -72,6 +74,8 @@ export interface SlotState {
   done: Counts
   /** A run whose task hangs: it keeps its slot until its timeout. */
   hung: RunId | null
+  /** One hang a night: the table has room for the delay of one. */
+  hadHang: boolean
   /** Running tasks in each period so far. */
   history: readonly Counts[]
 }
@@ -143,7 +147,7 @@ function describe(l: Limits, s: SlotState): string {
 function step(l: Limits, s: SlotState, e: SlotEvent): Outcome<SlotState> | null {
   switch (e.type) {
     case 'tick': {
-      if (finished(s) || s.history.length >= PERIODS) return null
+      if (finished(s)) return null
       const running = { ...NONE, ...(s.hung && { [s.hung]: 1 }) }
       const done = { ...s.done }
       for (const r of RUNS) done[r.id] += s.running[r.id] - running[r.id]
@@ -153,16 +157,17 @@ function step(l: Limits, s: SlotState, e: SlotEvent): Outcome<SlotState> | null 
           state: next,
           note: `All ${sum(next.done)} tasks are done. finance_close was ready after ${financeDone(next)} minutes.`,
         }
-      if (s.hung && total(next) === 1 && finishedButHung(next)) return null
+      if (s.history.length >= PERIODS || (s.hung && total(s) === 1 && total(next) === 1))
+        return null
       return {
         state: { ...next, history: [...next.history, next.running] },
         note: `Minute ${s.history.length * 10}. ${describe(l, next)}`,
       }
     }
     case 'hang':
-      if (s.hung || s.running.orders1 === 0) return null
+      if (s.hadHang || s.running.orders1 === 0) return null
       return {
-        state: { ...s, hung: 'orders1' },
+        state: { ...s, hung: 'orders1', hadHang: true },
         note: 'One task of orders_load waits for a database lock and does nothing. It still counts as running, so it keeps its worker slot and its pool slot.',
       }
     case 'timeout':
@@ -174,12 +179,9 @@ function step(l: Limits, s: SlotState, e: SlotEvent): Outcome<SlotState> | null 
   }
 }
 
-/** Only the hanging task is left. */
-const finishedButHung = (s: SlotState) => RUNS.every((r) => waitingOf(s, r.id) === 0)
-
 export function slotMachine(l: Limits) {
   const base: Machine<SlotState, SlotEvent> = {
-    initial: { running: NONE, done: NONE, hung: null, history: [] },
+    initial: { running: NONE, done: NONE, hung: null, hadHang: false, history: [] },
     intro:
       'Four runs have 17 tasks to do. Three of them read the same Postgres database through a pool. Start the scheduler and see which limit is full first.',
     step: (s, e) => step(l, s, e),
