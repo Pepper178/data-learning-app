@@ -141,7 +141,7 @@ function step(s: ReadState, event: ReadEvent) {
           `${plural(n, 'One task opens one connection', `tasks open ${n} connections`)} to the database.` +
           (share(n) < 1
             ? ` That is more than it can serve: every query gets ${Math.round(share(n) * 100)}% of its speed, and so does the app that lives on this database.`
-            : ' It can serve them all, and its own app does not notice.'),
+            : ' It can serve that, and its own app does not notice.'),
       }
     }
     case 'wait': {

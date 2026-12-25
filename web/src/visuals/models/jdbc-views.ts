@@ -23,15 +23,20 @@ export const PULL: Machine<PagesState, PagesEvent> = {
       return s.landed === 0
         ? null
         : {
-            state: { ...s, calls: s.calls + 1 },
-            note: 'The API answers 429, too many requests. raise_for_status stops the task, but the pages that landed are safe in the volume.',
+            state: { ...s, next: 0, calls: s.calls + 1 },
+            note: 'The API answers 429, too many requests, and raise_for_status stops the task. The files stay in the volume, but this loop keeps no place: a rerun starts at the first URL.',
           }
     const last = s.next === PAGES.length - 1
+    const again = s.next < s.landed
     return {
-      state: { landed: s.landed + 1, next: last ? null : s.next + 1, calls: s.calls + 1 },
+      state: {
+        landed: Math.max(s.landed, s.next + 1),
+        next: last ? null : s.next + 1,
+        calls: s.calls + 1,
+      },
       note: last
         ? 'This answer has no next link, so url becomes None and the loop ends. The next task can load the files.'
-        : `Page ${s.next} is written to the volume as it came. Its next link gives the URL of page ${s.next + 1}.`,
+        : `Page ${s.next} is written to the volume as it came${again ? ', over the file of the first try' : ''}. Its next link gives the URL of page ${s.next + 1}.`,
     }
   },
   next: () => null,

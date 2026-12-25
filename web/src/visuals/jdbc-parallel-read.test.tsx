@@ -125,10 +125,15 @@ describe('small views of the Learn steps', () => {
     await user.click(button('Get the next page'))
     await user.click(button('The API says: too many requests'))
     expect(screen.getByText('page-0000.json')).toBeInTheDocument()
+    // The loop keeps no place: a rerun starts at the first URL and writes page-0000 again.
+    expect(screen.getByText('url = .../tickets, page 0')).toBeInTheDocument()
+    await user.click(button('Get the next page'))
+    expect(screen.queryByText('page-0001.json')).not.toBeInTheDocument()
+    expect(screen.getByText(/over the file of the first try/)).toBeInTheDocument()
     await user.click(button('Get the next page'))
     await user.click(button('Get the next page'))
     expect(screen.getByText('url = None')).toBeInTheDocument()
-    expect(screen.getByText('API calls so far: 4')).toBeInTheDocument()
+    expect(screen.getByText('API calls so far: 5')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 
