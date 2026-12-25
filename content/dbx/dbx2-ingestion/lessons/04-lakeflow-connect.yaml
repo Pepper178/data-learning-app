@@ -57,7 +57,8 @@ steps:
       - **staging storage**, a Unity Catalog volume where the gateway puts changes until
         the pipeline applies them; data there is purged after 30 days.
 
-      For SQL Server, the source must have **change tracking** or **CDC** turned on.
+      For SQL Server, the source must have **change tracking** or **CDC** turned on. A newer
+      setup, **integrated CDC**, has one pipeline and no gateway.
     diagram: connector-cdc-path
     check:
       level: 2
