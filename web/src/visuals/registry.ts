@@ -1425,9 +1425,34 @@ export const registry = {
       'Build the dev or prod overlay of orders-api from a shared base, with the config as a configMapGenerator or a plain ConfigMap. Step through the base, the replicas patch, the image tag override and the config, then change LOG_LEVEL: a generated ConfigMap gets a new hashed name, so the Deployment changes and its pods roll; a plain ConfigMap changes in place and running pods keep the old value. The overlay line for each step is marked.',
   },
   'argocd-sync-waves': {
-    title: 'An app of apps, wave by wave',
+    title: 'A root app syncs a platform, wave by wave',
     description:
-      'A root Application syncs six waves of child Applications, from namespaces at wave -10 through Vault at 5, External Secrets at 10 and Postgres at 20 to Airflow at 60, whose PreSync hook migrates the database. Choose whether Argo CD has a health check for child Applications and whether Vault is unsealed. Step through the waves: with the health check each wave waits for the one before it, and a sealed Vault stops everything after it; without it the waves are applied back to back, so Airflow migrates before Postgres is ready, or never starts if Vault is sealed. The wave annotation for each step is marked.',
+      'A simulation of a root Application with six child apps in waves from -10 to 60: namespaces, traefik, vault, external-secrets, platform-pg and airflow. With a health check for Applications, the root creates one wave, waits until it is Healthy and goes on. While Vault is sealed, wave 5 stays Progressing and nothing after it is created, until a person unseals it. Without the check, the root creates all waves at once, the migration of Airflow fails because its database is not ready, and a retry repairs it later. The learner predicts how far the root gets.',
+  },
+  'argocd-root-app': {
+    title: 'The root makes apps, the apps make pods',
+    description:
+      'The folder apps/dev holds traefik.yaml and redis.yaml. When redis.yaml is deleted, the root app deletes the Application redis, and its finalizer first removes the pods and the Service. When the file is added again, the root creates the Application, and the child app creates its objects.',
+  },
+  'argocd-wave-order': {
+    title: 'How one sync is ordered',
+    description:
+      'A slider sets the sync-wave of the Deployment trino-worker. The PreSync hook always runs first. In the same wave the order is ConfigMap, Service, Deployment, then by name. With a lower wave the workers go before all of them, with a higher wave after all of them.',
+  },
+  'argocd-child-health': {
+    title: 'What the root sees of a child app',
+    description:
+      'Without a health check in argocd-cm, the root sees no health of the child app loki and starts the next wave at once. With the check it copies the status of the child: Healthy starts the next wave, Progressing makes it wait, and Degraded fails the sync.',
+  },
+  'argocd-hook-phases': {
+    title: 'Which syncs run hooks',
+    description:
+      'The app dq-api has a PreSync migration Job and a PostSync test Job. A new commit runs both. A self-heal applies only the resource that differs and skips both. When the PreSync Job fails, the Deployment is not touched and the PostSync Job does not start.',
+  },
+  'argocd-retry-backoff': {
+    title: 'Retries that wait longer each time',
+    description:
+      'A sync that depends on a database is tried again after 30 seconds, then after 1, 2, 4 and 5 minutes, at most 10 times. A slider sets when the database is ready, and the view shows which try works. After 37.5 minutes the retries are used up.',
   },
   'gitops-rollback': {
     title: 'Three ways to undo a release',

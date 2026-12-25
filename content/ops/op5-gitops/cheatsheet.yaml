@@ -36,7 +36,7 @@ cards:
       - 'Root app syncs a folder of Application files'
       - 'Order: phase, wave, kind, name; next wave waits for health'
       - 'Child Applications need a health check in argocd-cm'
-      - 'PreSync migrations, PostSync checks; hooks run on every sync'
+      - 'PreSync migrations, PostSync checks; hooks run on every full sync, not on self-heal'
       - 'An app with only hooks never syncs'
   - title: Secrets, images, rollback
     items:

@@ -193,11 +193,11 @@ questions:
     level: 3
     type: single
     prompt: >-
-      A PostSync hook posts "deployed" to the team chat. Since self-heal was turned on, the
-      channel gets the message dozens of times a day. Why?
+      A PostSync hook posts "deployed" to the team chat. Since every small config change is a
+      commit to the app, the channel gets the message dozens of times a day. Why?
     hint: When do hooks run?
     options:
-      - text: Hooks run on every sync, and each self-heal is a sync
+      - text: Hooks run on every full sync, and each commit starts one
         correct: true
         why: Use notifications on real deploys, or make the hook check first.
       - text: PostSync hooks run once per pod, and pods restart often
