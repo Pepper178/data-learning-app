@@ -23,6 +23,7 @@ steps:
       - a cluster policy or permission does not allow what was asked for.
 
       Serverless compute removes most of these, because Databricks manages the machines.
+    diagram: termination-reason
     check:
       level: 1
       type: single
@@ -60,6 +61,7 @@ steps:
       depends on. Pin versions that work together, and prefer compute-scoped or job
       environment libraries over init scripts, which Databricks does not recommend for
       installing libraries.
+    diagram: library-precedence
     check:
       level: 2
       type: single
@@ -96,6 +98,7 @@ steps:
 
       AQE splits skewed partitions in **joins** (sort-merge and shuffle hash), not in a
       groupBy and never in a broadcast join.
+    diagram: executor-oom-tasks
     check:
       level: 2
       type: single
