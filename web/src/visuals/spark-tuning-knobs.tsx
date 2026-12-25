@@ -147,13 +147,11 @@ export default function SparkTuningKnobs() {
             />
             {s.runs.length > 0 && (
               <Rows
-                head={['Run', 'Changed', 'Shuffled', 'Largest', 'Result']}
+                head={['Run', 'Changed', 'Measured']}
                 rows={s.runs.map((r, i) => [
                   String(i + 1),
                   r.changed.join(', ') || '—',
-                  `${r.shuffledGb} GB`,
-                  `${r.largestMb} MB`,
-                  r.verdict,
+                  `${r.shuffledGb} GB shuffled, largest ${r.largestMb} MB: ${r.verdict}`,
                 ])}
               />
             )}
