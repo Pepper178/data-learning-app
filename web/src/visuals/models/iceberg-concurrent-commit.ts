@@ -60,6 +60,8 @@ export const JOBS: Record<JobId, string> = {
 }
 export const WRITERS: readonly Writer[] = ['A', 'B']
 
+const inSentence = (job: JobId) => JOBS[job].charAt(0).toLowerCase() + JOBS[job].slice(1)
+
 const START: readonly TableFile[] = [
   { name: 'dec1-1', day: 1 },
   { name: 'dec5-1', day: 5 },
@@ -233,7 +235,7 @@ export const raceOf = (a: JobId, b: JobId) =>
       const other = WRITERS.find((name) => name !== writer) ?? 'A'
       const passes = checked.writers[writer].phase === 'checked'
       return {
-        text: `job ${writer} (${JOBS[s.writers[writer].job].toLowerCase()}) was refused, because job ${other} (${JOBS[s.writers[other].job].toLowerCase()}) came first. Can ${writer} still commit what it wrote?`,
+        text: `job ${writer} (${inSentence(s.writers[writer].job)}) was refused, because job ${other} (${inSentence(s.writers[other].job)}) came first. Can ${writer} still commit what it wrote?`,
         options: [PASSES, FAILS],
         answer: passes ? PASSES : FAILS,
         why: passes
