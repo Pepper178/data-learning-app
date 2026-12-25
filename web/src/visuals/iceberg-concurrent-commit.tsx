@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { CodePanel } from './kit/CodePanel'
-import { Choice } from './kit/controls'
+import { Choice, Toggle } from './kit/controls'
 import { Inspector, type Fact } from './kit/Inspector'
 import { MiniSim } from './kit/MiniSim'
 import { Place, Scene, Token, type PartState } from './kit/Scene'
@@ -11,15 +11,19 @@ import { useSim } from './kit/useSim'
 import { VisualFrame } from './kit/VisualFrame'
 
 import {
+  blockers,
   byId,
   byName,
   CATALOGS,
-  ENGINES,
   OLD_FILE,
+  READERS,
+  rowsOf,
   SCHEMA,
-  TWO_APPENDS,
+  TWO_COMMITS,
+  VERSIONS,
   type CatalogEvent,
   type CatalogState,
+  type Reader,
   type SchemaEvent,
   type SchemaState,
 } from './models/iceberg-catalog-views'
@@ -205,59 +209,64 @@ export default function IcebergConcurrentCommit() {
   )
 }
 
-/** Learn step 1: a second catalog has its own pointer, and nobody moves it. */
+/** Learn step 1: two engines commit through two catalogs, and the table splits in two. */
 export function TwoCatalogs() {
   const sim = useSim(CATALOGS)
-  const { rest, jdbc, trino, read } = sim.state
+  const { hive, rest, flink } = sim.state
+  const written = rowsOf({ ...rest, flink: hive.flink + rest.flink })
+  const catalogs = [
+    { id: 'hive', name: 'Hive Metastore', pointer: hive, used: flink === 'hive' },
+    { id: 'rest', name: 'REST catalog', pointer: rest, used: true },
+  ]
   return (
     <VisualFrame id="iceberg-two-catalogs">
       {({ reducedMotion }) => (
         <>
           <Scene still={reducedMotion}>
             <div className="boxes">
-              <Place name="REST catalog" kind="store">
-                <Token id="rest" rev={rest} from="spark">
-                  orders → snapshot {rest}
+              <Place name="Flink" kind="process">
+                <Token id="flink" rev={flink}>
+                  commits through {flink === 'hive' ? 'Hive Metastore' : 'REST'}
                 </Token>
               </Place>
-              <Place
-                name="JDBC catalog"
-                kind="store"
-                {...(trino === 'rest' && { state: 'stale' as const, word: 'not used' })}
-              >
-                <Token id="jdbc">orders → snapshot {jdbc}</Token>
+              <Place name="Spark" kind="process">
+                <Token id="spark">commits through REST</Token>
               </Place>
             </div>
             <div className="boxes">
-              <Place name="Spark" kind="process">
-                <Token id="spark">writes through REST</Token>
-              </Place>
-              <Place name="Trino" kind="process" stack>
-                <Token id="trino" rev={trino}>
-                  asks the {trino === 'rest' ? 'REST' : 'JDBC'} catalog
-                </Token>
-                {read !== null && (
+              {catalogs.map(({ id, name, pointer, used }) => (
+                <Place
+                  key={id}
+                  name={name}
+                  kind="store"
+                  stack
+                  {...(!used && { state: 'stale' as const, word: 'not used' })}
+                >
                   <Token
-                    id="read"
-                    rev={read}
-                    from={trino}
-                    {...(read < rest
-                      ? { state: 'failed', word: 'old data' }
-                      : { state: 'new', word: 'newest data' })}
+                    id={id}
+                    rev={pointer.snapshot}
+                    from={
+                      id === 'hive' || (flink === 'rest' && pointer.flink > 0) ? 'flink' : 'spark'
+                    }
                   >
-                    read snapshot {read}
+                    payments → snapshot {pointer.snapshot}
                   </Token>
-                )}
-              </Place>
+                  <Token id={`${id}-rows`}>{rowsOf(pointer).toLocaleString('en-US')} rows</Token>
+                </Place>
+              ))}
             </div>
           </Scene>
+          <p className="viz__note">
+            With the loads of both engines, the table should have{' '}
+            <strong>{written.toLocaleString('en-US')} rows</strong>.
+          </p>
           <MiniSim<CatalogState, CatalogEvent>
             sim={sim}
             label="Act"
             actions={[
-              { label: 'Spark appends', event: { type: 'append' } },
-              { label: 'Trino queries', event: { type: 'query' } },
-              { label: 'Connect Trino to REST', event: { type: 'connect' } },
+              { label: 'Flink adds 100 rows', event: { type: 'flink' } },
+              { label: 'Spark adds 100 rows', event: { type: 'spark' } },
+              { label: 'Move Flink to REST', event: { type: 'move' } },
             ]}
           />
         </>
@@ -266,9 +275,9 @@ export function TwoCatalogs() {
   )
 }
 
-/** Learn step 2: the lesson's race with two appends, at the moment both want to commit. */
-export function TwoAppends() {
-  const sim = useSim(TWO_APPENDS)
+/** Learn step 2: a compaction and a delete on different files, when both want to commit. */
+export function TwoCommits() {
+  const sim = useSim(TWO_COMMITS)
   const { s } = sim.state
   return (
     <VisualFrame id="iceberg-two-appends">
@@ -286,54 +295,48 @@ export function TwoAppends() {
   )
 }
 
-const VERSIONS = [
-  { value: '2', label: 'Format v2' },
-  { value: '3', label: 'Format v3' },
-] as const
-
-/** Learn step 3: each reader checks the format version before anything else. */
+/** Learn step 3: choose who reads the table, and see which format versions are left. */
 export function FormatVersions() {
-  const [version, setVersion] = useState<'2' | '3'>('2')
+  const [used, setUsed] = useState<readonly Reader[]>(READERS.map((r) => r.name))
+  const newest = VERSIONS.filter((v) => blockers(v.version, used).length === 0).at(-1)
   return (
     <VisualFrame id="iceberg-format-versions">
       {({ reducedMotion }) => (
         <>
-          <Choice
-            label="The orders table uses"
-            options={VERSIONS}
-            value={version}
-            onChange={setVersion}
-          />
-          <CodePanel
-            label="ALTER TABLE and the start of metadata.json"
-            lines={[
-              'ALTER TABLE orders',
-              'SET TBLPROPERTIES (',
-              `  'format-version' = '${version}');`,
-              '',
-              `{ "format-version": ${version}, …`,
-            ]}
-            current={4}
-          />
+          <div className="controls" role="group" aria-label="Who reads the shipments table">
+            <span className="ctl__label">Who reads the shipments table?</span>
+            {READERS.map(({ name, reads }) => (
+              <Toggle
+                key={name}
+                label={`${name}, up to v${reads}`}
+                pressed={used.includes(name)}
+                onChange={(on) => setUsed(on ? [...used, name] : used.filter((n) => n !== name))}
+              />
+            ))}
+          </div>
           <Scene still={reducedMotion}>
-            <Place name="Engines that open the table" stack>
-              {ENGINES.map(({ name, reads }) => (
-                <Token
-                  key={name}
-                  id={name}
-                  {...(reads >= Number(version)
-                    ? { word: 'reads it' }
-                    : { state: 'failed', word: `unsupported version ${version}` })}
-                >
-                  {name}: up to v{reads}
-                </Token>
-              ))}
+            <Place name="Format versions for shipments" stack>
+              {VERSIONS.map(({ version, brings }) => {
+                const by = blockers(version, used)
+                return (
+                  <Token
+                    key={version}
+                    id={`v${version}`}
+                    {...(by.length > 0
+                      ? { state: 'failed', word: `not for ${by.join(', ')}` }
+                      : { word: 'possible' })}
+                  >
+                    v{version}: {brings}
+                  </Token>
+                )
+              })}
             </Place>
           </Scene>
           <p className="viz__note" aria-live="polite">
-            {version === '2'
-              ? 'Every engine here knows v2. New features such as deletion vectors are not available.'
-              : 'The old library stops at the first line of the metadata, although most data files have not changed. There is no way back to v2.'}
+            {used.length === 0
+              ? 'Nobody reads the table, so nothing limits the version.'
+              : `With these readers, shipments can go up to v${newest?.version}. An upgrade cannot be undone, so check the list first.`}{' '}
+            Example versions: look up what your own engines support.
           </p>
         </>
       )}
@@ -386,9 +389,9 @@ export function ColumnIds() {
           </div>
           <MiniSim<SchemaState, SchemaEvent>
             sim={sim}
-            label="ALTER TABLE orders"
+            label="ALTER TABLE customers"
             actions={[
-              { label: 'Rename amount to total', event: { type: 'rename' } },
+              { label: 'Swap the two names', event: { type: 'swap' } },
               has('segment')
                 ? { label: 'Drop segment', event: { type: 'drop' } }
                 : { label: 'Add segment', event: { type: 'add' } },

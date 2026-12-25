@@ -46,66 +46,68 @@ export const DELETE_KINDS: Record<
   },
 }
 
-// ---------- MERGE with a duplicate key ----------
+// ---------- MERGE with a condition that is not unique ----------
 
-export interface Change {
-  id: number
-  city: string
-  at: string
+export interface Stock {
+  warehouse: 'North' | 'South'
+  sku: string
+  pieces: number
 }
 export interface MergeState {
-  source: readonly Change[]
-  target: readonly { id: number; city: string }[]
-  result: { updated: readonly number[]; inserted: readonly number[] } | { failed: number } | null
+  source: readonly Stock[]
+  target: readonly Stock[]
+  /** What the ON clause compares. */
+  on: 'sku' | 'both'
+  result: { updated: readonly string[]; inserted: readonly string[] } | { failed: string } | null
 }
-export type MergeEvent = { type: 'dedupe' } | { type: 'merge' }
+export type MergeEvent = { type: 'on' } | { type: 'merge' }
+export const keyOf = (r: Stock) => `${r.warehouse} ${r.sku}`
 
 export const MERGE: Machine<MergeState, MergeEvent> = {
   initial: {
     source: [
-      { id: 7, city: 'Hue', at: '09:10' },
-      { id: 7, city: 'Hanoi', at: '09:40' },
-      { id: 9, city: 'Da Nang', at: '09:25' },
+      { warehouse: 'North', sku: 'pen', pieces: 40 },
+      { warehouse: 'South', sku: 'pen', pieces: 15 },
+      { warehouse: 'South', sku: 'ink', pieces: 8 },
     ],
     target: [
-      { id: 7, city: 'Can Tho' },
-      { id: 8, city: 'Vinh' },
+      { warehouse: 'North', sku: 'pen', pieces: 52 },
+      { warehouse: 'South', sku: 'pen', pieces: 20 },
     ],
+    on: 'sku',
     result: null,
   },
-  intro: 'One hour of CDC events: customer 7 moved twice, customer 9 is new. Run the MERGE.',
+  intro:
+    'Tonight’s stock count: one row per warehouse and product. The MERGE compares only the product. Run it.',
   step: (s, event) => {
-    if (event.type === 'dedupe') {
-      const source = s.source.filter((r) => !s.source.some((o) => o.id === r.id && o.at > r.at))
-      if (source.length === s.source.length) return null
+    if (event.type === 'on') {
+      if (s.on === 'both') return null
       return {
-        state: { ...s, source, result: null },
-        note: 'ROW_NUMBER() per customer_id, newest first, keeps one event per key. For customer 7 that is Hanoi.',
+        state: { ...s, on: 'both', result: null },
+        note: 'The ON clause now compares warehouse and product, which together name one row.',
       }
     }
     if (s.result) return null
-    const twice = s.target.find((t) => s.source.filter((r) => r.id === t.id).length > 1)
+    const matches = (t: Stock) =>
+      s.source.filter((r) => r.sku === t.sku && (s.on === 'sku' || r.warehouse === t.warehouse))
+    const twice = s.target.find((t) => matches(t).length > 1)
     if (twice)
       return {
-        state: { ...s, result: { failed: twice.id } },
-        note: `Customer ${twice.id} matches two source rows, and MERGE cannot know which one is right. The statement fails and commits nothing.`,
+        state: { ...s, result: { failed: twice.sku } },
+        note: `The row ${keyOf(twice)} matches the counts of both warehouses, and MERGE cannot choose one. The statement fails and commits nothing.`,
       }
-    const known = new Set(s.target.map((t) => t.id))
-    const updated = s.source.filter((r) => known.has(r.id))
-    const inserted = s.source.filter((r) => !known.has(r.id))
+    const known = new Set(s.target.map(keyOf))
+    const inserted = s.source.filter((r) => !known.has(keyOf(r)))
     return {
       state: {
         ...s,
-        target: [
-          ...s.target.map((t) => ({
-            id: t.id,
-            city: updated.find((u) => u.id === t.id)?.city ?? t.city,
-          })),
-          ...inserted.map(({ id, city }) => ({ id, city })),
-        ],
-        result: { updated: updated.map((r) => r.id), inserted: inserted.map((r) => r.id) },
+        target: [...s.target.map((t) => matches(t)[0] ?? t), ...inserted],
+        result: {
+          updated: s.source.filter((r) => known.has(keyOf(r))).map(keyOf),
+          inserted: inserted.map(keyOf),
+        },
       },
-      note: 'Customer 7 matches one row and is updated. Customer 9 matches none and is inserted. Both changes are in one commit.',
+      note: 'Each pen row matches one count and is updated. South ink matches nothing and is inserted. All changes are in one commit.',
     }
   },
   next: () => null,

@@ -26,46 +26,54 @@ export function retain(nights: number, expire: boolean) {
 }
 export const formatGb = (gb: number) => (gb >= 1_000 ? `${(gb / 1_000).toFixed(1)} TB` : `${gb} GB`)
 
-// ---------- Orphan cleanup while a load is running ----------
+// ---------- Orphan cleanup while a slow backfill is running ----------
+
+/** Files the running backfill has written, and their age in days. */
+export const BACKFILL = [
+  { name: 'fill-1', days: 5 },
+  { name: 'fill-2', days: 4 },
+  { name: 'fill-3', days: 1 },
+] as const
+export const ORPHAN_DAYS = 10
 
 export interface CleanupState {
-  /** Files the running load has written, with their age in minutes. */
-  written: number
-  deleted: readonly number[]
+  deleted: readonly string[]
   oldOrphan: boolean
   committed: boolean
   read: 'ok' | 'failed' | null
 }
-export type CleanupEvent = { type: 'clean-minute' } | { type: 'clean-days' } | { type: 'commit' }
+export type CleanupEvent = { type: 'clean'; days: 3 | 7 } | { type: 'commit' }
 
 export const CLEANUP: Machine<CleanupState, CleanupEvent> = {
-  initial: { written: 3, deleted: [], oldOrphan: true, committed: false, read: null },
+  initial: { deleted: [], oldOrphan: true, committed: false, read: null },
   intro:
-    'A 2-hour load has written 3 files and will commit them at the end. lost-1 is left from a load that crashed a week ago.',
+    'A backfill of payments started 5 days ago and commits once, at the end. lost-1 is left from a load that crashed 10 days ago.',
   step: (s, event) => {
-    switch (event.type) {
-      case 'clean-days':
-        if (!s.oldOrphan) return null
-        return {
-          state: { ...s, oldOrphan: false },
-          note: 'Only files older than 3 days are checked. lost-1 is one and no metadata lists it, so it goes. The new files are too young to be touched.',
-        }
-      case 'clean-minute':
-        if (s.committed || s.deleted.length > 0) return null
-        return {
-          state: { ...s, oldOrphan: false, deleted: [1, 2, 3] },
-          note: 'No metadata lists the files of the running load yet, and all are older than 1 minute. The cleanup deletes them. The load does not notice.',
-        }
-      case 'commit': {
-        if (s.committed) return null
-        const broken = s.deleted.length > 0
-        return {
-          state: { ...s, committed: true, read: broken ? 'failed' : 'ok' },
-          note: broken
-            ? 'The commit writes only metadata, so it succeeds. Now the current snapshot lists 3 files that do not exist, and every query that needs them fails.'
+    if (event.type === 'commit') {
+      if (s.committed) return null
+      const missing = s.deleted.length
+      return {
+        state: { ...s, committed: true, read: missing > 0 ? 'failed' : 'ok' },
+        note:
+          missing > 0
+            ? `The commit writes only metadata, so it succeeds. Now the current snapshot lists ${missing} files that do not exist, and every query that needs them fails.`
             : 'The commit lists the 3 files in a new snapshot. From now on no orphan cleanup touches them.',
-        }
       }
+    }
+    const listed = s.committed
+    const gone = listed
+      ? []
+      : BACKFILL.filter((f) => f.days > event.days && !s.deleted.includes(f.name)).map(
+          (f) => f.name,
+        )
+    if (!s.oldOrphan && gone.length === 0) return null
+    return {
+      state: { ...s, oldOrphan: false, deleted: [...s.deleted, ...gone] },
+      note:
+        `The cleanup checks files older than ${event.days} days. ` +
+        (gone.length > 0
+          ? `No metadata lists ${gone.join(' or ')} yet, so ${s.oldOrphan ? 'they go together with lost-1' : 'they go'}. The backfill does not notice.`
+          : `Of these, only lost-1 is in no metadata, so it goes. ${listed ? 'The files of the backfill are in the table now.' : 'The files of the backfill are younger and stay.'}`),
     }
   },
   next: () => null,

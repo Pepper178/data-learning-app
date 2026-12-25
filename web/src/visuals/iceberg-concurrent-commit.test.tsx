@@ -6,7 +6,7 @@ import { seriousViolations } from '../test/axe'
 import IcebergConcurrentCommit, {
   ColumnIds,
   FormatVersions,
-  TwoAppends,
+  TwoCommits,
   TwoCatalogs,
 } from './iceberg-concurrent-commit'
 import { run, send, stateOf } from './kit/sim'
@@ -159,52 +159,63 @@ test('answering the question keeps the refused request on screen', async () => {
 })
 
 describe('small views of the Learn steps', () => {
-  test('a second catalog returns old data without an error', async () => {
+  test('two catalogs split the table, and moving over loses the old commits', async () => {
     const user = userEvent.setup()
     const { container } = render(<TwoCatalogs />)
-    await user.click(button('Spark appends'))
-    await user.click(button('Trino queries'))
-    expect(place('Trino').getByText('old data')).toBeInTheDocument()
-    await user.click(button('Connect Trino to REST'))
-    await user.click(button('Trino queries'))
-    expect(place('Trino').getByText('newest data')).toBeInTheDocument()
+    await user.click(button('Flink adds 100 rows'))
+    await user.click(button('Spark adds 100 rows'))
+    expect(place('Hive Metastore').getByText('1,100 rows')).toBeInTheDocument()
+    expect(place('REST catalog').getByText('1,100 rows')).toBeInTheDocument()
+    expect(screen.getByText('1,200 rows')).toBeInTheDocument()
+    await user.click(button('Move Flink to REST'))
+    await user.click(button('Flink adds 100 rows'))
+    expect(place('Hive Metastore').getByText('1,100 rows')).toBeInTheDocument()
+    expect(place('REST catalog').getByText('1,200 rows')).toBeInTheDocument()
+    expect(screen.getByText('1,300 rows')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 
-  test('both appends end up in the table', async () => {
+  test.each([
+    ['A', 'B'],
+    ['B', 'A'],
+  ])('jobs on different files both commit when %s is first', async (first, second) => {
     const user = userEvent.setup()
-    const { container } = render(<TwoAppends />)
-    await user.click(button('A: Ask to commit'))
-    await user.click(button('B: Ask to commit'))
+    const { container } = render(<TwoCommits />)
+    await user.click(button(`${first}: Ask to commit`))
+    await user.click(button(`${second}: Ask to commit`))
     expect(place('REST catalog').getByText('409, refused')).toBeInTheDocument()
-    await user.click(button('B: Retry: refresh, check'))
-    await user.click(button('B: Ask to commit'))
+    await user.click(button(`${second}: Retry: refresh, check`))
+    await user.click(button(`${second}: Ask to commit`))
     const files = place('Data files of the current snapshot')
-    expect(files.getByText(/a-late/)).toBeInTheDocument()
-    expect(files.getByText(/b-late/)).toBeInTheDocument()
+    expect(files.getByText(/a-big/)).toBeInTheDocument()
+    expect(files.getByText(/b-rest/)).toBeInTheDocument()
+    expect(files.queryByText(/dec/)).toBeNull()
     expect(await seriousViolations(container)).toEqual([])
   })
 
-  test('v3 locks out the old library', async () => {
+  test('the oldest reader in use limits the format version', async () => {
     const user = userEvent.setup()
     const { container } = render(<FormatVersions />)
-    expect(screen.getAllByText('reads it')).toHaveLength(3)
-    await user.click(screen.getByRole('radio', { name: 'Format v3' }))
-    expect(screen.getByText('unsupported version 3')).toBeInTheDocument()
+    expect(screen.getAllByText('possible')).toHaveLength(1)
+    expect(screen.getByText('not for Flink, Export script')).toBeInTheDocument()
+    await user.click(button('Export script, up to v1'))
+    expect(screen.getByText(/can go up to v2/)).toBeInTheDocument()
+    await user.click(button('Flink, up to v2'))
+    expect(screen.getAllByText('possible')).toHaveLength(3)
     expect(await seriousViolations(container)).toEqual([])
   })
 
-  test('ids keep renamed data and never revive dropped data', async () => {
+  test('ids keep their values and never revive dropped data', async () => {
     const user = userEvent.setup()
     const { container } = render(<ColumnIds />)
-    await user.click(button('Rename amount to total'))
+    await user.click(button('Swap the two names'))
     expect(
-      screen.getByRole('row', { name: /^total \(id 2\) 19.90 null ?✕ wrong$/ }),
+      screen.getByRole('row', { name: /^first_name \(id 3\) Ana Silva ?✕ wrong$/ }),
     ).toBeInTheDocument()
     await user.click(button('Drop segment'))
     await user.click(button('Add segment'))
     expect(
-      screen.getByRole('row', { name: /^segment \(id 4\) null b2b ?✕ wrong$/ }),
+      screen.getByRole('row', { name: /^segment \(id 5\) null b2b ?✕ wrong$/ }),
     ).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })

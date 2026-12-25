@@ -282,9 +282,9 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByText('-- 200 OK')).toBeVisible()
   },
   'iceberg-format-versions': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: 'Format v2' }))
-    await page.keyboard.press('ArrowRight')
-    await expect(figure.getByText('unsupported version 3')).toBeVisible()
+    await focusByTab(page, figure.getByRole('button', { name: 'Export script, up to v1' }))
+    await page.keyboard.press('Space')
+    await expect(figure.getByText('can go up to v2', { exact: false })).toBeVisible()
   },
   'lakehouse-maintenance': async (page, figure) => {
     const press = async (name: string) => {

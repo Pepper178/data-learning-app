@@ -164,15 +164,16 @@ describe('small views of the Learn steps', () => {
     expect(await seriousViolations(container)).toEqual([])
   })
 
-  test('gold is right only after the fix, silver and gold', async () => {
+  test('gold is right only after its job is fixed and run; silver does not matter', async () => {
     const user = userEvent.setup()
     const { container } = render(<MedallionRebuild />)
-    expect(button('Rebuild silver')).toHaveAttribute('aria-disabled', 'true')
-    await user.click(button('Fix the silver job'))
-    await user.click(button('Rebuild silver'))
-    expect(place('Gold: revenue').getByText('wrong')).toBeInTheDocument()
     await user.click(button('Rebuild gold'))
-    expect(place('Gold: revenue').getByText('85')).toBeInTheDocument()
+    await user.click(button('Fix the gold job'))
+    await user.click(button('Rebuild silver'))
+    expect(place('Gold: revenue').getByText('70')).toBeInTheDocument()
+    await user.click(button('Rebuild gold'))
+    expect(place('Gold: revenue').getByText('20')).toBeInTheDocument()
+    expect(place('Gold: revenue').getByText('right')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 

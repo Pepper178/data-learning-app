@@ -20,6 +20,7 @@ import {
 } from './models/lakehouse-maintenance'
 import {
   BRONZE,
+  SILVER,
   COMMIT_SECONDS,
   commitLoad,
   LAYER_WALK,
@@ -131,7 +132,8 @@ export default function LakehouseMaintenance() {
               </div>
               <p className="viz__note">
                 Drawn small: 3 commits a day instead of 1,440. Expiry keeps 1 day here; the default
-                is 5 days.
+                is 5 days. By default, rewrite_data_files skips a group with fewer than 5 small
+                files (min-input-files). The groups here are smaller only to fit the picture.
               </p>
             </>
           }
@@ -214,10 +216,10 @@ export function LakeLayers() {
   )
 }
 
-/** Learn step 2: a bug in silver is repaired from bronze, then gold follows. */
+/** Learn step 2: a bug in the gold job is repaired from silver; the layers below stay. */
 export function MedallionRebuild() {
   const sim = useSim(MEDALLION)
-  const { fixed, silver, gold } = sim.state
+  const { fixed, silverRuns, goldRuns, gold } = sim.state
   return (
     <VisualFrame id="lakehouse-medallion-rebuild">
       {({ reducedMotion }) => (
@@ -227,21 +229,21 @@ export function MedallionRebuild() {
               <Place name="Bronze: raw events" kind="store" stack>
                 {BRONZE.map((e) => (
                   <Token key={e.at} id={e.at}>
-                    {e.at} order {e.order}: {e.amount}
+                    {e.at} payment {e.id}: {e.status}, {e.amount}
                   </Token>
                 ))}
               </Place>
-              <Place name="Silver: one row per order" kind="store" stack>
-                {silver.map((e) => (
-                  <Token key={e.order} id={`silver-${e.order}`} rev={e.at} from={e.at}>
-                    order {e.order}: {e.amount}
+              <Place name="Silver: one row per payment" kind="store" stack>
+                {SILVER.map((p) => (
+                  <Token key={p.id} id={`silver-${p.id}`} rev={silverRuns}>
+                    payment {p.id}: {p.status}, {p.amount}
                   </Token>
                 ))}
               </Place>
               <Place name="Gold: revenue" kind="store" stack>
                 <Token
                   id="gold"
-                  rev={gold}
+                  rev={goldRuns}
                   from="silver-1"
                   {...(gold === RIGHT
                     ? { state: 'new', word: 'right' }
@@ -253,14 +255,13 @@ export function MedallionRebuild() {
             </Scene>
           </div>
           <p className="viz__note">
-            The silver job keeps the <strong>{fixed ? 'last' : 'first'}</strong> event of each
-            order.
+            The gold job adds up <strong>{fixed ? 'only paid' : 'all'}</strong> payments.
           </p>
           <MiniSim<MedallionState, MedallionEvent>
             sim={sim}
             label="Act"
             actions={[
-              { label: 'Fix the silver job', event: { type: 'fix' } },
+              { label: 'Fix the gold job', event: { type: 'fix' } },
               { label: 'Rebuild silver', event: { type: 'silver' } },
               { label: 'Rebuild gold', event: { type: 'gold' } },
             ]}

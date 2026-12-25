@@ -21,6 +21,7 @@ import {
   type TableState,
 } from './models/iceberg-cow-mor'
 import {
+  keyOf,
   COMPACT,
   DELETE_KINDS,
   MERGE,
@@ -257,41 +258,49 @@ export function DeleteFileKinds() {
 /** Learn step 3: a duplicate key in the source stops the whole MERGE. */
 export function MergeUpsert() {
   const sim = useSim(MERGE)
-  const { source, target, result } = sim.state
+  const { source, target, on, result } = sim.state
   const failed = result && 'failed' in result ? result.failed : null
   const done = result && 'updated' in result ? result : null
   return (
     <VisualFrame id="iceberg-merge-upsert">
       {({ reducedMotion }) => (
         <>
+          <CodePanel
+            label="Spark SQL (shortened)"
+            lines={[
+              'MERGE INTO stock t USING counts c',
+              'ON t.sku = c.sku',
+              ...(on === 'both' ? ['  AND t.warehouse = c.warehouse'] : []),
+            ]}
+          />
           <div className="scene-small">
             <Scene still={reducedMotion}>
-              <Place name="Source: updates" stack>
+              <Place name="Source: counts" stack>
                 {source.map((r) => (
                   <Token
-                    key={r.at}
-                    id={r.at}
-                    {...(failed === r.id && { state: 'failed', word: 'same key twice' })}
+                    key={keyOf(r)}
+                    id={`source-${keyOf(r)}`}
+                    {...(failed === r.sku && { state: 'failed', word: 'two for one row' })}
                   >
-                    {r.at} customer {r.id}: {r.city}
+                    {keyOf(r)}: {r.pieces}
                   </Token>
                 ))}
               </Place>
               <Place
-                name="Target: customers"
+                name="Target: stock"
                 kind="store"
                 stack
                 {...(failed !== null && { word: 'unchanged' })}
               >
                 {target.map((t) => (
                   <Token
-                    key={t.id}
-                    id={`target-${t.id}`}
-                    rev={t.city}
-                    {...(done?.updated.includes(t.id) && { state: 'new', word: 'updated' })}
-                    {...(done?.inserted.includes(t.id) && { state: 'new', word: 'inserted' })}
+                    key={keyOf(t)}
+                    id={`target-${keyOf(t)}`}
+                    rev={t.pieces}
+                    {...(done?.updated.includes(keyOf(t)) && { state: 'new', word: 'updated' })}
+                    {...(done?.inserted.includes(keyOf(t)) && { state: 'new', word: 'inserted' })}
                   >
-                    customer {t.id}: {t.city}
+                    {keyOf(t)}: {t.pieces}
                   </Token>
                 ))}
               </Place>
@@ -302,7 +311,7 @@ export function MergeUpsert() {
             label="Run"
             actions={[
               { label: 'MERGE', event: { type: 'merge' } },
-              { label: 'Keep the latest event per key', event: { type: 'dedupe' } },
+              { label: 'Compare the warehouse too', event: { type: 'on' } },
             ]}
           />
         </>
