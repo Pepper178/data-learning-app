@@ -29,6 +29,7 @@ steps:
 
       `kubectl kustomize overlays/prod` prints the result. Argo CD builds a folder the same way
       whenever it finds a `kustomization.yaml` in it.
+    diagram: kustomize-shared-base
     check:
       level: 1
       type: single
@@ -70,6 +71,7 @@ steps:
 
       A strategic merge patch is a partial object instead: the same `kind` and `name`, plus only
       the fields to change.
+    diagram: kustomize-patch-target
     check:
       level: 1
       type: single
@@ -104,6 +106,7 @@ steps:
 
       `name` must match the image name in the base. Release tooling then edits this one line,
       for example with `kustomize edit set image ghcr.io/acme/orders-api:9f3c2e1`.
+    diagram: kustomize-image-swap
     check:
       level: 2
       type: single
@@ -142,6 +145,7 @@ steps:
 
       With `LOG_LEVEL=error` the same build gives `orders-config-68d5cgcdf4`. Helm charts get the
       same effect with a checksum annotation on the pod template.
+    diagram: kustomize-config-hash
     check:
       level: 2
       type: single
@@ -179,6 +183,7 @@ steps:
       Branches per environment drift apart: fixes need cherry-picks, and comparing environments
       means comparing branches. With folders, `diff overlays/staging overlays/prod` shows the
       difference.
+    diagram: kustomize-promotion
     check:
       level: 2
       type: single

@@ -1449,6 +1449,31 @@ export const registry = {
     description:
       'Build the dev or prod overlay of orders-api from a shared base, with the config as a configMapGenerator or a plain ConfigMap. Step through the base, the replicas patch, the image tag override and the config, then change LOG_LEVEL: a generated ConfigMap gets a new hashed name, so the Deployment changes and its pods roll; a plain ConfigMap changes in place and running pods keep the old value. The overlay line for each step is marked.',
   },
+  'kustomize-shared-base': {
+    title: 'One edit of the base, two results',
+    description:
+      'A switch adds a memory limit to the base of geo-api, and the builds for staging and prod both get it. A slider changes the replicas in the staging overlay, and only the staging build changes.',
+  },
+  'kustomize-patch-target': {
+    title: 'Which objects a target selects',
+    description:
+      'The base holds two Deployments, geo-api and geo-worker, and a Service geo-api. A target with only a kind selects both Deployments, a target with kind and name selects one, and a target with only the name geo-api selects a Deployment and the Service.',
+  },
+  'kustomize-image-swap': {
+    title: 'One line, every place',
+    description:
+      'A Deployment uses the image geo-api in an init container and in a container, and log-shipper in another container. An entry for geo-api with a new tag or a digest changes both places. An entry for log-shipper changes only its own container.',
+  },
+  'kustomize-config-hash': {
+    title: 'A name made from the data',
+    description:
+      'A generated ConfigMap has a hash of its data in its name. Each value of CACHE_MIN gives another suffix, the Deployment points at the new name, and the pods are replaced. The same value always gives the same name.',
+  },
+  'kustomize-promotion': {
+    title: 'A tag moves from folder to folder',
+    description:
+      'The overlays dev, staging and prod each hold one image tag. CI puts a new build in dev. A pull request copies the tag from dev to staging, and another one from staging to prod. Each time one line changes.',
+  },
   'argocd-sync-waves': {
     title: 'A root app syncs a platform, wave by wave',
     description:

@@ -46,7 +46,10 @@ export function code(s: Settings, changed: boolean): string[] {
     'namespace: orders',
     'patches:',
     '  - target: {kind: Deployment, name: orders-api}',
-    `    patch: '[{op: replace, path: /spec/replicas, value: ${e.replicas}}]'`,
+    '    patch: |',
+    '      - op: replace',
+    '        path: /spec/replicas',
+    `        value: ${e.replicas}`,
     'images:',
     `  - {name: ghcr.io/acme/orders-api, newTag: ${e.tag}}`,
   ]
@@ -75,7 +78,7 @@ export function builds(s: Settings): Build[] {
   const patched = { ...base, replicas: e.replicas }
   const imaged = { ...patched, image: `orders-api:${e.tag}` }
   const configured = { ...imaged, config: cfg(e.hash, e.level) }
-  const last = s.generator ? 10 : 8
+  const last = s.generator ? 13 : 11
   return [
     {
       name: 'base',
@@ -87,13 +90,13 @@ export function builds(s: Settings): Build[] {
       name: 'patch',
       ...patched,
       why: `The ${s.env} patch sets replicas to ${e.replicas}; everything else comes from the base`,
-      line: 4,
+      line: 7,
     },
     {
       name: 'images',
       ...imaged,
       why: `images swaps the tag to ${e.tag} without touching the YAML of the base`,
-      line: 6,
+      line: 9,
     },
     {
       name: 'config',
