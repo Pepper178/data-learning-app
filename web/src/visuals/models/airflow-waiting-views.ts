@@ -69,7 +69,9 @@ export const parkMachine = (mode: ParkMode): Machine<ParkState, ParkEvent> => ({
             state: { ...s, landed: true },
             note: reschedule
               ? 'The file is there. Nobody looks until the next check is due.'
-              : 'The file is there. The trigger checks from inside the triggerer and will see it.',
+              : s.where === 'worker'
+                ? 'The file is there, but the task has already checked. The task still has to hand over its wait.'
+                : 'The file is there. The trigger checks from inside the triggerer and will see it.',
           }
     if (s.where !== 'parked' || (!reschedule && !s.landed)) return null
     const starts = s.starts + 1
