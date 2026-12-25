@@ -20,6 +20,7 @@ steps:
       ```
 
       Access is always: a person's groups, then the rule for that group in the service.
+    diagram: ds-group-rights
     check:
       level: 1
       type: single
@@ -59,6 +60,7 @@ steps:
 
       SQL clients and Metabase's free edition cannot do a browser sign-in, so StarRocks and
       Metabase check the password against LDAP themselves. It is still one password.
+    diagram: ds-token-checks
     check:
       level: 2
       type: single
@@ -98,6 +100,7 @@ steps:
 
       A pull request is the change request and the audit trail. A sync job applies policies by
       name and deletes any that are not in Git, so edits in the UI do not last.
+    diagram: ds-policy-match
     check:
       level: 2
       type: single
@@ -139,6 +142,7 @@ steps:
       Each namespace has its own Vault role and policy, so a compromised pod in `airflow` cannot
       read StarRocks' passwords. In the Compose edition, secrets live in a generated `.env`
       with mode 0600, never committed.
+    diagram: ds-secret-roles
     check:
       level: 2
       type: single
@@ -177,6 +181,7 @@ steps:
       ```
 
       An attacker must break several layers, not one.
+    diagram: ds-pg-hba
     check:
       level: 2
       type: single
@@ -201,8 +206,8 @@ steps:
   - part: see
     title: Run a query as five people
     body: >-
-      Pick who connects and what they run. Step through the network, the login and the Ranger
-      policies, and see which line allows or denies it.
+      Send a statement and predict which of the three checks stops it, if any.
+      Then change the rules in LDAP, in Ranger or in Git, and send it again.
     visual: ds-access-path
 
   - part: check
