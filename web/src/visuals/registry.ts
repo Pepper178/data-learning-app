@@ -1644,6 +1644,36 @@ export const registry = {
     description:
       'Five tasks drawn as a graph: ingest (pipeline), clean (notebook), checks (Python script), daily_kpis (SQL) and refresh_dash (dashboard). Step through the run: a task starts only when every task it depends on has succeeded, and daily_kpis and checks run side by side because no path joins them. Make daily_kpis depend on checks and the run gets longer. Choose serverless, one shared job cluster or a cluster per task, and the start-up time changes. Make a running task fail and only the tasks that need it become Upstream failed.',
   },
+  'job-control-flow': {
+    title: 'Retries, a condition, a loop and a last task',
+    description:
+      'Four tasks, one cause at a time. load makes attempts until one succeeds or its retries are used up. has_rows compares the task value n with 0; on false, per_region is Excluded. per_region runs four regions, as many at once as its concurrency allows. wrap_up looks at load and per_region through its Run if condition and runs, is Upstream failed or is Excluded. If load fails for good, has_rows and per_region are Upstream failed. You can make the running attempt fail.',
+  },
+  'retry-attempts': {
+    title: 'Attempts under max_retries',
+    description:
+      'A partner server is down for two calls. A slider sets max_retries from 0 to 4: under 2 the task ends failed, from 2 on the third attempt succeeds and no more are made.',
+  },
+  'run-if-evaluator': {
+    title: 'One Run if over two upstream tasks',
+    description:
+      'load_a succeeds and load_b succeeds or fails. Choose the Run if of publish and see whether it runs, is Upstream failed or is Excluded.',
+  },
+  'if-else-branch': {
+    title: 'The value picks the branch',
+    description:
+      'A slider sets the number of bad rows. The If/else task compares it with 5: true runs quarantine and excludes publish, false the other way round.',
+  },
+  'for-each-inputs': {
+    title: 'What each iteration receives',
+    description:
+      'A For each over three objects. Pick an iteration to see the values that replace {{input.table}} and {{input.key}} in the one nested task.',
+  },
+  'repair-rerun-set': {
+    title: 'What a repair runs again',
+    description:
+      'A chain of extract, load, model and report. Pick the failed task: the repair runs it and everything that depends on it, and keeps the earlier results.',
+  },
   'job-task-types': {
     title: 'The work picks the task type',
     description:

@@ -25,6 +25,7 @@ steps:
 
       A retry runs the task again from the start, so the task must be safe to run twice:
       write with `MERGE` or overwrite a partition rather than a blind append.
+    diagram: retry-attempts
     check:
       level: 1
       type: single
@@ -55,6 +56,7 @@ steps:
       for the first three conditions and **Excluded** for the two failure conditions. An
       excluded upstream task counts as a success. A cleanup or alert task often uses
       `run_if: AT_LEAST_ONE_FAILED` or `ALL_DONE`.
+    diagram: run-if-evaluator
     check:
       level: 2
       type: single
@@ -100,6 +102,7 @@ steps:
       `==` and `!=` compare **strings**, so `12.0 == 12` is false. `>`, `>=`, `<` and `<=`
       compare numbers. Tasks on the branch not taken are **excluded**, which is not a
       failure.
+    diagram: if-else-branch
     check:
       level: 2
       type: single
@@ -139,6 +142,7 @@ steps:
 
       **Concurrency** defaults to 1, so iterations run one at a time unless you raise it.
       There is exactly one nested task, and it cannot be another For each.
+    diagram: for-each-inputs
     check:
       level: 2
       type: single
@@ -167,6 +171,7 @@ steps:
 
       A repair starts each chosen task from the beginning, so non-idempotent tasks can write
       twice. A single-task job has nothing to repair around: use Run now instead.
+    diagram: repair-rerun-set
     check:
       level: 2
       type: single
@@ -186,11 +191,11 @@ steps:
           why: That repeats the seven tasks that already succeeded.
 
   - part: see
-    title: Retries, branches and repair in one job
+    title: Retries, a branch and a loop in one run
     body: >-
-      Turn the retry on and off and try each scenario. Watch which tasks run, which are
-      excluded, and what a repair would re-run.
-    visual: lakeflow-job-dag
+      Step through one run. Change the retries, the row count, the concurrency and the Run if
+      of the last task, and make an attempt fail.
+    visual: job-control-flow
 
   - part: check
     questions:
