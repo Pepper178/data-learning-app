@@ -126,12 +126,15 @@ steps:
 
       ```sql
       DELETE FROM main.bronze.payments WHERE _source_file = 'a.csv';
-      COPY INTO main.bronze.payments FROM '/Volumes/main/raw/payments/'
+      COPY INTO main.bronze.payments
+      FROM (SELECT *, _metadata.file_name AS _source_file
+            FROM '/Volumes/main/raw/payments/')
       FILEFORMAT = CSV FILES = ('a.csv')
       FORMAT_OPTIONS ('header' = 'true') COPY_OPTIONS ('force' = 'true');
       ```
 
-      This example assumes the table keeps a `_source_file` column filled at load time.
+      The `SELECT` writes the file name into a `_source_file` column. Every load has to fill it,
+      or the `DELETE` finds no rows.
     diagram: copy-into-repair
     check:
       level: 2
@@ -169,10 +172,10 @@ steps:
         options:
           - text: Only the files the failed run did not load
             correct: true
-            why: Loaded files are recorded and skipped; the rest load now.
+            why: COPY INTO commits all or nothing, so the failed run loaded none; all 40 are new.
           - text: All 40 files, so some rows appear twice
             correct: false
-            why: Idempotency stops recorded files from loading again.
+            why: All 40 do load, but only once. The failed run left no rows in the table.
           - text: Nothing, since the job is marked as failed
             correct: false
             why: A failed run leaves the unloaded files new for the next run.
