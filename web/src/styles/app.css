@@ -2964,3 +2964,8 @@ ol.box__chips {
   border-color: var(--em-ink);
   background: var(--cat-1);
 }
+[data-visual='uc-grant-inheritance'] .sim-actions + .sim-columns,
+[data-visual='bundle-targets'] .sim-actions + .sim-columns,
+[data-visual='bundle-ci-pipeline'] .sim-actions + .sim-columns {
+  margin-top: var(--s4);
+}
