@@ -752,9 +752,18 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'works, not ideal' })).toBeVisible()
   },
   'jdbc-parallel-read': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('button', { name: 'Partition on order_id' }))
-    await page.keyboard.press('Space')
-    await expect(figure.locator('.readout__value', { hasText: '25%' })).toBeVisible()
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await focusByTab(page, figure.getByRole('radio', { name: '1,000,000' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: '100,000' })).toBeChecked()
+    for (let i = 0; i < 2; i++) await press('Forward')
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.locator('.readout__value', { hasText: '93%' })).toBeVisible()
+    await expect(figure.getByText('1 of 16 cores busy')).toBeVisible()
   },
   'dbx-nested-json': async (page, figure) => {
     const press = async (name: string) => {

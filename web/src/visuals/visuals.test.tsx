@@ -658,18 +658,6 @@ test('dbx-connector-chooser: managed connector for SQL Server, Auto Loader for m
   expect(screen.getByText('good fit', { selector: '.readout__value' })).toBeInTheDocument()
 })
 
-test('jdbc-parallel-read: bounds set the ranges but never drop rows', async () => {
-  const user = userEvent.setup()
-  render(<JdbcParallelRead />)
-  expect(screen.getByText('1', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Partition on order_id' }))
-  expect(screen.getByText('4', { selector: '.readout__value' })).toBeInTheDocument()
-  expect(screen.getByText('25%', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'upperBound 100,000' }))
-  expect(screen.getByText('100%', { selector: '.readout__value' })).toBeInTheDocument()
-  expect(screen.getByText('93%', { selector: '.readout__value' })).toBeInTheDocument()
-})
-
 test('medallion-cleaning: drop leaves 3 clean rows; keep leaves 5 with 2 NULL amounts', async () => {
   const user = userEvent.setup()
   render(<MedallionCleaning />)

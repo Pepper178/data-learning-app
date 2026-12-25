@@ -29,6 +29,7 @@ steps:
       Run like this, Spark sends **one query over one connection**, and a single task reads
       the whole table. Databricks recommends Lakehouse Federation instead when it supports
       the source database.
+    diagram: jdbc-one-connection
     check:
       level: 1
       type: single
@@ -67,6 +68,7 @@ steps:
       `numPartitions` is also the most connections Spark opens to the database, so keep it
       at a level the database can take. `fetchsize` sets rows per round trip; some drivers
       default to very few.
+    diagram: jdbc-stride
     check:
       level: 2
       type: single
@@ -107,6 +109,7 @@ steps:
       ```
 
       Schedule it as a **Lakeflow Jobs** task, with the load as the next task.
+    diagram: rest-page-loop
     check:
       level: 2
       type: single
@@ -136,6 +139,7 @@ steps:
 
       Keep the two apart: "connect a BI tool to Databricks" means the Databricks driver;
       "read a table from Oracle into Databricks" means a connector, federation or Spark JDBC.
+    diagram: jdbc-driver-direction
     check:
       level: 1
       type: single
@@ -156,8 +160,8 @@ steps:
   - part: see
     title: Split a JDBC read
     body: >-
-      Turn on partitioning, choose how many partitions and where the upper bound is, and see
-      the queries Spark sends and how many rows each one reads.
+      Choose how many partitions the read has and where the upper bound is. Follow the tasks
+      until the last one is done, and watch what the connections do to the source database.
     visual: jdbc-parallel-read
 
   - part: check
