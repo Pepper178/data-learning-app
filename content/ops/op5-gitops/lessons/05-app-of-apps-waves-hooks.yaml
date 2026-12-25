@@ -25,6 +25,7 @@ steps:
       ```
 
       Adding a service is a pull request that adds `apps/dev/<service>.yaml`.
+    diagram: argocd-root-app
     check:
       level: 1
       type: single
@@ -61,6 +62,7 @@ steps:
 
       Argo CD applies one wave, waits until everything in it is **healthy**, pauses 2 s, then
       starts the next. A wave that never turns healthy stops all the waves after it.
+    diagram: argocd-wave-order
     check:
       level: 1
       type: single
@@ -100,6 +102,7 @@ steps:
 
       The public platform-infra repository sets exactly this, so its waves wait for the
       services inside each child app.
+    diagram: argocd-child-health
     check:
       level: 2
       type: single
@@ -137,17 +140,19 @@ steps:
           argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
       ```
 
-      Hooks run on **every** sync, including self-heal syncs. A migration hook must be safe to
-      run twice. The default delete policy is `BeforeHookCreation`.
+      Hooks run on every **full** sync: for each new commit to the app, even an unrelated one,
+      and for a sync by hand. Self-heal applies only what differs and runs no hooks. A migration
+      hook must be safe to run twice. The default delete policy is `BeforeHookCreation`.
+    diagram: argocd-hook-phases
     check:
       level: 2
       type: single
       prompt: >-
-        A PreSync Job inserts the default `payment_methods` rows. After a week the table has 40
-        copies of each row. The app has self-heal on. Why?
+        A PreSync Job inserts the default `payment_methods` rows. After a week with 40 small
+        commits to the app, the table has 40 copies of each row. Why?
       hint: When do hooks run?
       options:
-        - text: The hook runs on every sync, self-heal ones too, and is not idempotent
+        - text: The hook runs with the sync of each commit, not only once
           correct: true
           why: Make it an upsert, or check before inserting.
         - text: The Job's delete policy keeps old Jobs, and each one reruns daily
@@ -175,6 +180,7 @@ steps:
       Give apps that depend on others a `retry` with backoff. And an app that contains **only
       hooks** is always `Synced`, so auto-sync never runs them: give it at least one normal
       resource.
+    diagram: argocd-retry-backoff
     check:
       level: 2
       type: single
@@ -199,8 +205,8 @@ steps:
   - part: see
     title: Sync a platform wave by wave
     body: >-
-      Turn the health check for child apps on or off, and seal or unseal Vault. Step through the
-      waves of a platform from namespaces to Airflow and see which wait, which fail and why.
+      Turn the health check for child apps on or off, and unseal Vault when you like. Step through
+      the waves of a platform from namespaces to Airflow and see which wait, which fail and why.
     visual: argocd-sync-waves
 
   - part: check
@@ -322,7 +328,7 @@ steps:
       - title: Hooks
         items:
           - PreSync for migrations, PostSync for checks and imports
-          - Run on every sync; make them idempotent
+          - Run on every full sync, not on self-heal; make them idempotent
           - An app with only hooks never syncs
       - title: Limits
         items:

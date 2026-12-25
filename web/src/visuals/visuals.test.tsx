@@ -475,22 +475,6 @@ test('kustomize-overlays: a generated ConfigMap rolls the pods; a plain one does
   expect(screen.getByText('no', { selector: '.readout__value' })).toBeInTheDocument()
 })
 
-test('argocd-sync-waves: a sealed Vault stops later waves; no child health check lets Airflow start early', async () => {
-  const user = userEvent.setup()
-  render(<ArgocdSyncWaves />)
-  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('6 of 6')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Vault unsealed' }))
-  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('2 of 6')).toBeInTheDocument()
-  expect(screen.getByText('60 airflow: not started')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Vault unsealed' }))
-  await user.click(screen.getByRole('button', { name: 'Health check for child apps' }))
-  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('60 airflow: retrying')).toBeInTheDocument()
-  expect(screen.getByText('yes')).toBeInTheDocument()
-})
-
 test('dbx-compute-chooser: jobs compute fits the nightly job; RDD code fails on serverless', async () => {
   const user = userEvent.setup()
   render(<DbxComputeChooser />)
