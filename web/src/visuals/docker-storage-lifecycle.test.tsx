@@ -56,6 +56,25 @@ describe('docker-storage-lifecycle model', () => {
     expect(lost(run('anonymous', 'upload', 'down-v'))).toBe(1)
   })
 
+  test('down -v names the uploads that went with the container', () => {
+    for (const k of ['layer', 'tmpfs'] as const) {
+      const m = storageMachine(k)
+      const one = m.step(m.initial, { type: 'upload' })?.state ?? m.initial
+      expect(m.step(one, { type: 'down-v' })?.note).toContain('1 upload went with it')
+      expect(m.step(m.initial, { type: 'down-v' })?.note).not.toContain('went with it')
+    }
+  })
+
+  test('every volume without a name has a name of its own that looks like one', () => {
+    const cycles = Array.from({ length: 8 }, () => ['down', 'up'] as const).flat()
+    const names = run('anonymous', ...cycles).anonymous.map((v) => v.name)
+    expect(new Set(names).size).toBe(9)
+    for (const name of names) expect(name).toMatch(/^[0-9a-f]{8}…$/)
+    // Docker never gives the name of a deleted volume to a new one.
+    const first = run('anonymous').anonymous[0]?.name
+    expect(run('anonymous', 'down-v', 'up').anonymous[0]?.name).not.toBe(first)
+  })
+
   test('a changed file of the image never outlives its container', () => {
     for (const k of KINDS) {
       expect(run(k, 'edit', 'restart').container?.edited).toBe(true)
