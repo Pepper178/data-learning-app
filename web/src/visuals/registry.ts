@@ -1094,6 +1094,26 @@ export const registry = {
     description:
       'Choose a source (Salesforce, a SQL Server database, or millions of JSON files in cloud storage) and a method (a Lakeflow Connect managed connector, Auto Loader, COPY INTO or a Spark JDBC read). Step through three checks: does it read this source, does it pick up only changes, does it fit the volume and upkeep. Managed connectors fit Salesforce and SQL Server, Auto Loader fits millions of files, COPY INTO works but suits thousands of files, and a JDBC read works on the database but rereads the table and leaves the upkeep to you. The verdict is good fit, works but not ideal, or does not fit.',
   },
+  'connector-who-does': {
+    title: 'Which chores stay with you',
+    description:
+      'Five chores of loading data. With a managed connector you only choose the source and the target. With Auto Loader, access to the files and retries are yours too. With Python that calls an API, all five are yours.',
+  },
+  'connector-cdc-path': {
+    title: 'A change on its way to the table',
+    description:
+      'Order 7 changes in SQL Server. The gateway, which is always on, reads the change log and puts the change in a staging volume. The streaming table is behind until the pipeline runs. When the gateway is stopped, changes stay in the log of the database and the pipeline finds nothing.',
+  },
+  'connector-scd-history': {
+    title: 'One row, or every version',
+    description:
+      'Customer 42 moves from Hanoi to Hue and Da Nang. Without history tracking the row is overwritten, and a delete removes it. With it, each move closes the old version and adds a new one with no end date, and a delete closes the last version.',
+  },
+  'federation-pushdown': {
+    title: 'What the source database does',
+    description:
+      'Three queries on a foreign catalog over a PostgreSQL table of 2,000,000 rows. A filter is pushed down and 4,000 rows travel. A count per country is pushed down and 40 rows travel. A rank with a window function is not, so every row travels.',
+  },
   'jdbc-parallel-read': {
     title: 'A JDBC read, its connections and the source',
     description:
