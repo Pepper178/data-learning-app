@@ -247,14 +247,6 @@ test('spark-memory-spill: caching takes memory from the sorts', async () => {
   expect(readout('execution memory per task')).toBe('0.6 GB')
 })
 
-test('spark-small-files: repartition by date turns 12,000 files into 30', async () => {
-  const user = userEvent.setup()
-  render(<SparkSmallFiles />)
-  expect(readout('files written')).toBe('12,000')
-  await user.click(screen.getByRole('radio', { name: 'Repartition by date' }))
-  expect(readout('files written')).toBe('30')
-})
-
 test('spark-watermark: a late event is dropped only with a watermark', async () => {
   const user = userEvent.setup()
   render(<SparkWatermark />)

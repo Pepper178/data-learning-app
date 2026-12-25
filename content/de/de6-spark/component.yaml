@@ -70,7 +70,7 @@ outline:
       - Fix small files with repartition by the partition column
       - Avoid wiping a table with static partition overwrite
       - Pick partition columns that reads can prune
-    visuals: [spark-small-files]
+    visuals: [spark-file-grid, spark-overwrite-mode, spark-small-files]
   - id: de6-spark/08-structured-streaming
     title: Structured Streaming, state and watermarks
     goals:

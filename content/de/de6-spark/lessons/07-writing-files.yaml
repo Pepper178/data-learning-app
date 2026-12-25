@@ -17,6 +17,7 @@ steps:
 
       `spark.sql.files.maxRecordsPerFile` (or the `maxRecordsPerFile` write option) caps rows per
       file; it can only add files, never merge them.
+    diagram: spark-file-grid
     check:
       level: 1
       type: single
@@ -51,6 +52,7 @@ steps:
 
       Aim for files of roughly 128 MB to 1 GB. Fix it at write time; it is much cheaper than
       compacting later.
+    diagram: spark-small-file-cost
     check:
       level: 2
       type: single
@@ -85,6 +87,7 @@ steps:
       - Without `partitionBy`, `coalesce(n)` at the end reduces files cheaply.
 
       AQE can coalesce the partitions of the final shuffle, which also reduces small files.
+    diagram: spark-shape-write
     check:
       level: 2
       type: single
@@ -128,6 +131,7 @@ steps:
 
       Table formats such as Iceberg and Delta replace partitions with an atomic commit instead
       (lesson DE8).
+    diagram: spark-overwrite-mode
     check:
       level: 2
       type: single
@@ -162,6 +166,7 @@ steps:
 
       For high-cardinality filters, sort the data within each partition by that column
       instead; Parquet's min/max statistics then skip row groups.
+    diagram: spark-partition-columns
     check:
       level: 2
       type: single
@@ -186,8 +191,8 @@ steps:
   - part: see
     title: Count the files a write makes
     body: >-
-      Write 30 days of `clickstream` three ways and compare the number of files and their
-      average size.
+      Overwrite a partitioned `clickstream` table. Change how the rows are arranged and the overwrite
+      mode, follow the files from the tasks to the table, and let the job fail halfway.
     visual: spark-small-files
 
   - part: check
