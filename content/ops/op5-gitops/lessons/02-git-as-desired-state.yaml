@@ -25,6 +25,7 @@ steps:
 
       A pipeline that runs `kubectl apply` from Git once is declarative and versioned, but it
       neither pulls nor reconciles.
+    diagram: gitops-agent-loop
     check:
       level: 1
       type: single
@@ -70,6 +71,7 @@ steps:
 
       For a chart, Argo CD runs `helm template` and applies the output: there is no Helm
       release in the cluster.
+    diagram: gitops-app-render
     check:
       level: 1
       type: single
@@ -107,6 +109,7 @@ steps:
 
       That pair came from a commit with a mistyped image tag. The cluster matches Git exactly;
       Git is wrong. The old pods keep serving while the new one fails to pull.
+    diagram: gitops-two-statuses
     check:
       level: 2
       type: single
@@ -145,6 +148,7 @@ steps:
       Without `prune`, an object deleted from Git stays in the cluster, marked as needing
       pruning. To protect one object from pruning, annotate it
       `argocd.argoproj.io/sync-options: Prune=false`.
+    diagram: gitops-sync-switches
     check:
       level: 2
       type: single
@@ -181,6 +185,7 @@ steps:
       If an automated sync fails, it retries a few times by default (5 retries over about 2.5
       minutes), then stops trying that commit. Set `syncPolicy.retry` for more. Push a fix, or
       sync by hand.
+    diagram: gitops-poll-clock
     check:
       level: 2
       type: single

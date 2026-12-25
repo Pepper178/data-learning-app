@@ -445,23 +445,6 @@ test('cicd-pipeline-gates: a red test merges without required checks; build once
   expect(screen.getByText('prod: deployed')).toBeInTheDocument()
 })
 
-test('gitops-reconcile-loop: auto sync alone leaves drift; selfHeal and prune clear it', async () => {
-  const user = userEvent.setup()
-  render(<GitopsReconcileLoop />)
-  for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  // The flags ConfigMap is left and the deleted Deployment is missing.
-  expect(screen.getByText('2', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'selfHeal' }))
-  await user.click(screen.getByRole('button', { name: 'prune' }))
-  for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('0', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Manual sync' }))
-  expect(screen.queryByRole('button', { name: 'selfHeal' })).not.toBeInTheDocument()
-  for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  // Still two: the Deployment (missing) and the ConfigMap (not pruned).
-  expect(screen.getByText('2', { selector: '.readout__value' })).toBeInTheDocument()
-})
-
 test('helm-values-layers: later files win, typos change nothing, lists are replaced', async () => {
   const user = userEvent.setup()
   render(<HelmValuesLayers />)

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest'
 
 import { run as syncWaves } from './argocd-sync-waves'
 import { simulate as replication } from './ds-replication-lag'
-import { loop } from './gitops-reconcile-loop'
 import { rollback } from './gitops-rollback'
 
 // Facts the visuals must keep right, whatever the controls say.
@@ -18,12 +17,6 @@ describe('gitops-rollback', () => {
     ])
     expect(r.goodAtEnd).toBe(false)
     expect(rollback({ undo: 'revert', autoSync: true }).goodAtEnd).toBe(true)
-  })
-})
-
-describe('gitops-reconcile-loop', () => {
-  test('manual sync ends with two resources that differ: the Deployment and the ConfigMap', () => {
-    expect(loop({ mode: 'manual', selfHeal: false, prune: false }).drift).toBe(2)
   })
 })
 

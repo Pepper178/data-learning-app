@@ -1385,9 +1385,34 @@ export const registry = {
       'Choose which check fails (none, lint, test or scan), whether main requires the checks, and whether each environment deploys the image CI built or rebuilds it. Step through lint, test, build, scan, the merge, staging and production: jobs after a failure are skipped, a failure blocks the merge only when checks are required, a rebuilt image is not the one that was tested, and with build once a skipped build leaves no image to deploy. The matching workflow line is marked.',
   },
   'gitops-reconcile-loop': {
-    title: 'What Argo CD does with commits and drift',
+    title: 'Git, Argo CD and the cluster',
     description:
-      'Choose manual or automated sync, and with automated sync whether selfHeal and prune are on. Step through four events on the orders-api Application: a commit that changes replicas, a kubectl scale by hand, a commit that deletes a ConfigMap, and a kubectl delete of the Deployment. Each shows the sync status, what the cluster now runs and why; a new commit re-syncs the whole app, so it also undoes earlier drift. The syncPolicy line that decides it is marked.',
+      'A simulation of the orders-api Application with two resources: a Deployment and the ConfigMap orders-flags. Argo CD compares the last commit it fetched with the live objects, resource by resource. The learner commits a replica count, deletes the ConfigMap from Git, scales or deletes the Deployment by hand, and predicts the result. Manual sync only reports the differences. Automated sync applies each new commit whole. A live change is undone at once only with selfHeal, otherwise by the next new commit. An object removed from Git is deleted only with prune, otherwise it is reported as needing pruning.',
+  },
+  'gitops-agent-loop': {
+    title: 'An agent that keeps looking',
+    description:
+      'Git keeps every commit with the wanted log level of dq-api. An agent in the cluster pulls the newest commit and corrects the live level when it differs, both after a merge and after an edit by hand.',
+  },
+  'gitops-app-render': {
+    title: 'From a folder to live objects',
+    description:
+      'A choice sets what the folder of the Application geo-api holds. Plain YAML files are used as they are, a kustomization.yaml is built with Kustomize, and a Chart.yaml is rendered with helm template. Each time Argo CD applies plain objects, marked with a tracking-id annotation that names the Application.',
+  },
+  'gitops-two-statuses': {
+    title: 'What each status looks at',
+    description:
+      'Sync compares the replicas in Git with the live Deployment. Health looks at the pods. Scaled by hand to 5: OutOfSync and Healthy. Pods that lose their database: Synced and Progressing. Deployment deleted: OutOfSync and Missing.',
+  },
+  'gitops-sync-switches': {
+    title: 'What selfHeal and prune undo',
+    description:
+      'Automated sync always applies a new commit. selfHeal also undoes a live edit within seconds. prune deletes a Service that was removed from Git. A volume claim with the option Prune=false stays in every case.',
+  },
+  'gitops-poll-clock': {
+    title: 'How long a commit waits',
+    description:
+      'Argo CD looked at Git at 09:00:00 and looks again after 120 to 180 seconds. A slider sets when a commit is merged, and the view shows how long it waits. With a webhook, Argo CD sees the commit at once.',
   },
   'helm-values-layers': {
     title: 'Which values file wins',
