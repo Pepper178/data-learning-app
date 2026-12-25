@@ -442,7 +442,7 @@ export const registry = {
   'gitops-rollback': {
     title: 'Three ways to undo a bad release',
     description:
-      'A release with a broken image tag is live: Git and the cluster both say 9f3c2e1, the good tag is 8a1b0c2. Choose git revert, kubectl rollout undo or argocd app rollback, with or without auto-sync and self-heal. Step through the undo, a minute later and the next commit, and see which tag runs, what Git says and whether the app is in sync. Only the revert fixes Git; kubectl is undone by self-heal or the next sync, and argocd app rollback is refused while automated sync is on. The line behind each moment is marked.',
+      'A release with a broken image tag is live: Git and the cluster both say 9f3c2e1, the good tag is 8a1b0c2. Choose git revert, kubectl rollout undo or argocd app rollback, with or without auto-sync and self-heal. Step through the undo, a minute later and the next commit, and see which tag runs, what Git says and whether the app is in sync. Only the revert fixes Git, and without auto-sync it still needs a manual sync to reach the cluster; kubectl is undone by self-heal or the next sync, and argocd app rollback is refused while automated sync is on. The line behind each moment is marked.',
   },
 } satisfies Record<string, VisualEntry>
 

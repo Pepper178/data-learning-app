@@ -43,5 +43,5 @@ cards:
       - 'base64 is not encryption: Sealed Secrets, SOPS or External Secrets'
       - 'Rotated values arrive on refreshInterval; env needs a pod restart'
       - 'Image Updater: git write-back, not argocd write-back'
-      - 'Roll back with `git revert` + refresh; kubectl undo gets healed away'
+      - 'Roll back with `git revert` + refresh (+ sync if auto-sync is off); kubectl undo gets healed away'
       - '`argocd app rollback` needs auto-sync off; deny sync windows pause deploys'

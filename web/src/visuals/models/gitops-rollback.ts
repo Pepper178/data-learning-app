@@ -1,6 +1,7 @@
 // A release with a broken image tag is live. Three ways to undo it, under two sync policies.
 // git revert and self-heal were checked on Argo CD 3.6.6; the docs state that rollback cannot
-// be performed against an application with automated sync enabled.
+// be performed against an application with automated sync enabled, and that without automated
+// sync each new commit needs a manual sync.
 export type Undo = 'revert' | 'kubectl' | 'argocd'
 
 export interface Settings {
@@ -57,7 +58,29 @@ export function rollback(s: Settings): Result {
   const add = (m: Omit<Moment, 'status'>) =>
     moments.push({ ...m, status: m.running === m.git ? 'Synced' : 'OutOfSync' })
 
-  if (s.undo === 'revert') {
+  if (s.undo === 'revert' && !s.autoSync) {
+    add({
+      when: 'Undo',
+      running: BAD,
+      git: GOOD,
+      why: 'The revert commit fixes Git, but with no automated sync Argo CD only reports the difference',
+      line: 4,
+    })
+    add({
+      when: 'A minute later',
+      running: BAD,
+      git: GOOD,
+      why: 'Nothing changes until someone runs argocd app sync, which would bring the good tag',
+      line: 2,
+    })
+    add({
+      when: 'Next commit',
+      running: BAD,
+      git: GOOD,
+      why: 'New commits wait for a manual sync too; Git holds the good tag, ready to be synced',
+      line: 6,
+    })
+  } else if (s.undo === 'revert') {
     add({
       when: 'Undo',
       running: GOOD,
