@@ -521,10 +521,15 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.stepper__caption')).toContainText('now has 3 days')
   },
   'spark-watermark': async (page, figure) => {
-    const forward = figure.getByRole('button', { name: 'Forward' })
-    await focusByTab(page, forward)
-    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+    const press = async (name: string | RegExp, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 6)
+    await press(/35 min late/)
+    await press('Run the batch now')
     await expect(figure.locator('.readout__value', { hasText: '12:11' })).toBeVisible()
+    await expect(figure.getByText('dropped', { exact: false }).first()).toBeVisible()
   },
   'k8s-reconcile': async (page, figure) => {
     const press = async (name: string, times = 1) => {

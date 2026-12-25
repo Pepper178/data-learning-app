@@ -1,115 +1,333 @@
-// Count clickstream events per 10-minute window of event time, with
-// withWatermark("event_time", "10 minutes"), one micro-batch per step. The watermark used
-// in a batch is the max event time seen before it, minus 10 minutes. Since Spark 3.4 rows are
-// filtered as late with the watermark of the batch before, while windows close with the current
-// one. Batches, counts, drops and output checked by running this query on Spark 4.3.0.
-export interface Event {
-  time: string
-  late: boolean
-}
+// Clicks counted per 10-minute window of event time, with withWatermark on event_time. Clicks
+// wait in Kafka; each micro-batch takes all of them. The watermark a batch uses is the latest
+// event time seen before it, minus the delay. Since Spark 3.4 rows are judged late with the
+// watermark of the batch before, while windows close with the current one. Batches, counts,
+// drops and output were checked by running this query on Spark 4.3.0 (see the tests).
+// https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html
+import type { Machine } from '../kit/sim'
 
-export interface BatchState {
-  batch: number
-  events: Event[]
-  watermark: string | null
-  /** The watermark of the batch before, which decides what is too late. */
-  lateWatermark: string | null
-  state: { window: string; count: number }[]
-  emitted: { window: string; count: number }[]
-  dropped: number
-}
+import { list, plural } from './spark-cluster'
 
-const BATCHES: string[][] = [
+/** Minutes of delay; null: no watermark. */
+export type Delay = 10 | 20 | null
+
+const ARRIVALS: readonly (readonly string[])[] = [
   ['12:01', '12:04'],
   ['12:13', '12:08'],
   ['12:21', '11:58'],
   ['12:25', '11:57'],
   ['12:32', '12:27'],
-  [],
 ]
-export const STEPS = BATCHES.length
-const DELAY = 10
+const START = '12:00'
 
-function toMin(t: string): number {
+export function toMin(t: string): number {
   const [h, m] = t.split(':').map(Number)
   return (h ?? 0) * 60 + (m ?? 0)
 }
-function toTime(min: number): string {
+export function toTime(min: number): string {
   return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
 }
-function windowOf(min: number): number {
-  return Math.floor(min / 10) * 10
+const windowOf = (min: number) => Math.floor(min / 10) * 10
+export const label = (start: number) => `${toTime(start)}–${toTime(start + 10)}`
+
+export interface Count {
+  start: number
+  count: number
 }
-function label(start: number): string {
-  return `${toTime(start)}–${toTime(start + 10)}`
+export interface StreamState {
+  /** Batches done. */
+  batches: number
+  /** How many of the prepared arrivals were sent. */
+  sent: number
+  waiting: readonly string[]
+  /** The rows of the last batch. */
+  read: readonly { time: string; late: boolean }[]
+  open: readonly Count[]
+  sink: readonly (Count & { batch: number })[]
+  latest: number | null
+  /** The watermark the last batch ran with, and the one of the batch before it. */
+  watermark: number | null
+  lateLine: number | null
+  dropped: number
+  prediction?: string | null
+}
+export type StreamEvent =
+  | { type: 'send'; times: readonly string[]; prepared?: boolean }
+  | { type: 'batch' }
+  | { type: 'predict'; value: string | null }
+
+const ended = (start: number, line: number | null) => line !== null && start + 10 <= line
+const nextWatermark = (s: StreamState, delay: Delay) =>
+  delay === null || s.latest === null ? null : s.latest - delay
+
+/** A batch runs for new rows, or for a watermark that moved. */
+const hasWork = (s: StreamState, delay: Delay) =>
+  s.waiting.length > 0 || nextWatermark(s, delay) !== s.watermark
+
+function batch(s: StreamState, delay: Delay): StreamState {
+  const watermark = nextWatermark(s, delay)
+  const lateLine = s.watermark
+  const read = s.waiting.map((time) => ({ time, late: ended(windowOf(toMin(time)), lateLine) }))
+  const counts = new Map(s.open.map((w) => [w.start, w.count]))
+  const changed = new Set<number>()
+  for (const r of read) {
+    if (r.late) continue
+    const start = windowOf(toMin(r.time))
+    counts.set(start, (counts.get(start) ?? 0) + 1)
+    changed.add(start)
+  }
+  const all = [...counts]
+    .map(([start, count]) => ({ start, count }))
+    .toSorted((a, b) => a.start - b.start)
+  const batchNo = s.batches
+  const closed = all.filter((w) => ended(w.start, watermark))
+  return {
+    ...s,
+    batches: s.batches + 1,
+    waiting: [],
+    read,
+    open: all.filter((w) => !closed.includes(w)),
+    sink:
+      delay === null
+        ? all.map((w) =>
+            changed.has(w.start)
+              ? { ...w, batch: batchNo }
+              : { ...w, batch: s.sink.find((x) => x.start === w.start)?.batch ?? batchNo },
+          )
+        : [...s.sink, ...closed.map((w) => ({ ...w, batch: batchNo }))],
+    latest: read.reduce<number | null>((m, r) => Math.max(m ?? 0, toMin(r.time)), s.latest),
+    watermark,
+    lateLine,
+    dropped: s.dropped + read.filter((r) => r.late).length,
+  }
 }
 
-/**
- * State after batch `step`. Each batch runs with the watermark from the end of the batch
- * before (max event time seen − 10 min): it writes out, then forgets, windows that end at or
- * before it. A row is dropped as late only if its window ended by the watermark of the batch
- * before that. The last step is a no-data batch that Spark runs only because the watermark moved.
- */
-export function run(step: number, useWatermark: boolean): BatchState {
-  const counts = new Map<number, number>()
-  let emitted: { window: string; count: number }[] = []
-  let maxSeen = -Infinity
-  let dropped = 0
-  let events: Event[] = []
-  let inEffect = -Infinity
-  let lateLine = -Infinity
-  for (let b = 0; b <= step; b++) {
-    lateLine = inEffect
-    inEffect = useWatermark && maxSeen > -Infinity ? maxSeen - DELAY : -Infinity
-    emitted = []
-    events = (BATCHES[b] ?? []).map((t) => ({ time: t, late: windowOf(toMin(t)) + 10 <= lateLine }))
-    for (const e of events) {
-      const m = toMin(e.time)
-      if (e.late) {
-        dropped++
-        continue
-      }
-      counts.set(windowOf(m), (counts.get(windowOf(m)) ?? 0) + 1)
-    }
-    if (useWatermark) {
-      for (const [start, count] of [...counts].sort((x, y) => x[0] - y[0])) {
-        if (start + 10 <= inEffect) {
-          emitted.push({ window: label(start), count })
-          counts.delete(start)
+function batchNote(s: StreamState, before: StreamState, delay: Delay): string {
+  const n = before.batches
+  const late = s.read.filter((r) => r.late).map((r) => r.time)
+  if (delay === null)
+    return `Batch ${n} counts every click and updates its windows in the sink. No window is ever final, so all ${s.open.length} stay in state.`
+  const closed = s.sink.slice(before.sink.length).map((w) => label(w.start))
+  // Below the watermark in use, but saved by the one before.
+  const saved = s.read
+    .filter((r) => !r.late && ended(windowOf(toMin(r.time)), s.watermark))
+    .map((r) => r.time)
+  return [
+    s.watermark === null
+      ? `Batch ${n} runs without a watermark: no event time was seen before it.`
+      : `Batch ${n} runs with watermark ${toTime(s.watermark)}${s.read.length === 0 ? ' and no new clicks, only because the watermark moved' : ''}.`,
+    late.length > 0
+      ? `${list(late)} ${late.length === 1 ? 'is' : 'are'} dropped: the window ended before ${toTime(s.lateLine ?? 0)}, the watermark of the batch before.`
+      : '',
+    saved.length > 0
+      ? `${list(saved)} still ${saved.length === 1 ? 'counts' : 'count'}: late rows are judged by the watermark of the batch before${s.lateLine === null ? ', and there was none' : `, ${toTime(s.lateLine)}`}.`
+      : '',
+    closed.length > 0
+      ? `${plural(closed.length, 'window')} ended: ${list(closed)}. Spark writes ${closed.length === 1 ? 'it' : 'them'} to the sink and forgets the state.`
+      : 'No open window has ended, so nothing is written.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** The learner's own clicks, relative to the latest one so far. */
+export function ownClicks(s: StreamState): { onTime: string; late: string; veryLate: string } {
+  const latest = [...s.waiting.map(toMin), s.latest ?? toMin(START)].reduce((a, b) =>
+    Math.max(a, b),
+  )
+  return { onTime: toTime(latest + 4), late: toTime(latest - 8), veryLate: toTime(latest - 35) }
+}
+
+const MAX_WAITING = 6
+export const asking = (s: StreamState) => s.sent === 4 && s.waiting.includes('11:57')
+
+export function streamMachine(delay: Delay): Machine<StreamState, StreamEvent> {
+  return {
+    initial: {
+      batches: 0,
+      sent: 0,
+      waiting: [],
+      read: [],
+      open: [],
+      sink: [],
+      latest: null,
+      watermark: null,
+      lateLine: null,
+      dropped: 0,
+    },
+    intro:
+      'Clicks arrive in Kafka with the time they happened. Press Forward, or send clicks of your own at any moment.',
+    step(s, e) {
+      switch (e.type) {
+        case 'predict':
+          if (!asking(s) || s.prediction !== undefined) return null
+          return { state: { ...s, prediction: e.value }, note: 'Step forward: the batch runs now.' }
+        case 'send':
+          if (s.waiting.length + e.times.length > MAX_WAITING) return null
+          return {
+            state: {
+              ...s,
+              waiting: [...s.waiting, ...e.times],
+              sent: s.sent + (e.prepared ? 1 : 0),
+            },
+            note: `${e.times.length === 1 ? 'A click' : 'Clicks'} from ${list(e.times)} ${e.times.length === 1 ? 'waits' : 'wait'} in Kafka. Nothing is judged late before a batch reads it.`,
+          }
+        case 'batch': {
+          if (!hasWork(s, delay) || (asking(s) && s.prediction === undefined)) return null
+          const state = batch(s, delay)
+          return { state, note: batchNote(state, s, delay) }
         }
       }
-    }
-    for (const e of events) maxSeen = Math.max(maxSeen, toMin(e.time))
-  }
-  return {
-    batch: step,
-    events,
-    watermark: useWatermark && inEffect > -Infinity ? toTime(inEffect) : null,
-    lateWatermark: useWatermark && lateLine > -Infinity ? toTime(lateLine) : null,
-    state: [...counts]
-      .sort((x, y) => x[0] - y[0])
-      .map(([st, c]) => ({ window: label(st), count: c })),
-    emitted,
-    dropped,
+    },
+    next(s) {
+      if (asking(s) && s.prediction === undefined) return null
+      const times = ARRIVALS[s.sent]
+      if (s.waiting.length === 0 && times) return { type: 'send', times, prepared: true }
+      return hasWork(s, delay) ? { type: 'batch' } : null
+    },
   }
 }
 
-export function captions(useWatermark: boolean): string[] {
-  return useWatermark
-    ? [
-        'Batch 0: two events in the 12:00 window. No watermark yet; after this batch it becomes 12:04 − 10 min = 11:54.',
-        'Batch 1 runs with watermark 11:54. 12:08 is out of order, but its window is open, so it counts.',
-        'Batch 2 runs with watermark 12:03. 11:58 is below it but still counts: late rows are judged by the watermark of the batch before, 11:54. Its window, 11:50–12:00, has now ended, so Spark writes it out with 1 event.',
-        'Batch 3 runs with watermark 12:11, which closes the 12:00 window: Spark writes it out and removes its state. 11:57 is dropped: its window ended before 12:03, the watermark of the batch before.',
-        'Batch 4 runs with watermark 12:15. No window closes yet; after the batch, the watermark moves to 12:22.',
-        'No new events, but the watermark moved, so Spark runs a no-data batch: it closes the 12:10 window and writes it out.',
-      ]
-    : [
-        'Batch 0: two events in the 12:00 window.',
-        'Batch 1: 12:08 is out of order and still counts.',
-        'Batch 2: 11:58 arrives 23 minutes late. Without a watermark, Spark keeps every window forever, so it still counts.',
-        'Batch 3: 11:57 changes the 11:50 window again. No window is ever final, so append mode is not allowed.',
-        'Batch 4: state holds every window ever seen, and it keeps growing for as long as the query runs.',
-        'No new events and no watermark, so there is nothing to close and nothing to write.',
-      ]
+const OPTIONS = {
+  dropped: 'It is dropped',
+  counted: 'It counts in 11:50–12:00',
+  moved: 'It counts in 12:20–12:30',
+} as const
+
+/** While the click waits, the coming batch judges it by the watermark of the last batch. */
+export function prediction(s: StreamState, delay: Delay) {
+  const line = asking(s) ? s.watermark : s.lateLine
+  const late = ended(windowOf(toMin('11:57')), line)
+  return {
+    question: 'what will the next batch do with the click of 11:57?',
+    options: Object.values(OPTIONS),
+    answer: late ? OPTIONS.dropped : OPTIONS.counted,
+    why: late
+      ? 'Its window ended before the watermark. Look at numRowsDroppedByWatermark in the query progress to see how many rows you lose.'
+      : delay === null
+        ? 'Without a watermark no row is ever too late. The price is state that never shrinks.'
+        : 'The longer delay kept its window open. The price is more state and later results.',
+  }
 }
+
+export function code(delay: Delay): string[] {
+  return [
+    '(clicks',
+    ...(delay === null ? [] : ['  .withWatermark(', `    "event_time", "${delay} minutes")`]),
+    '  .groupBy(window("event_time",',
+    '    "10 minutes"))',
+    '  .count()',
+    '  .writeStream',
+    `  .outputMode("${delay === null ? 'update' : 'append'}")`,
+    '  .option("checkpointLocation",',
+    '    checkpoint)',
+    '  .toTable("clicks_10min"))',
+  ]
+}
+
+// Learn step 1: when batches start.
+
+export type TriggerKind = 'default' | 'minute' | 'available'
+export const TRIGGERS: Record<
+  TriggerKind,
+  { label: string; starts: readonly string[]; then: string; note: string }
+> = {
+  default: {
+    label: 'No trigger',
+    starts: ['10:00:00', '10:00:20', '10:00:40'],
+    then: 'waits for new rows, then starts at once',
+    note: 'The next batch starts as soon as the last one ends. Lowest delay, and the cluster is always on.',
+  },
+  minute: {
+    label: 'processingTime 1 minute',
+    starts: ['10:00:00', '10:01:00', '10:02:00'],
+    then: 'next batch at 10:03:00',
+    note: 'One batch per minute, even if the last one took only 20 seconds. The cluster is always on.',
+  },
+  available: {
+    label: 'availableNow',
+    starts: ['10:00:00', '10:00:20', '10:00:40'],
+    then: 'the query ends at 10:01:00',
+    note: 'It works through all that was there at the start, then stops. The cluster can stop too.',
+  },
+}
+
+// Learn step 2: offsets first, commit last.
+
+export interface CheckpointState {
+  up: boolean
+  offsets: boolean
+  written: number
+  /** This attempt of the batch has written its result. */
+  wrote: boolean
+  committed: boolean
+}
+export type CheckpointEvent = 'go' | 'crash'
+export const checkpointMachine: Machine<CheckpointState, CheckpointEvent> = {
+  initial: { up: true, offsets: false, written: 0, wrote: false, committed: false },
+  intro:
+    'Batch 811 is committed. Kafka has new rows up to offset 900. Crash the query whenever you like.',
+  step(s, e) {
+    if (e === 'crash') {
+      if (!s.up || s.committed) return null
+      return {
+        state: { ...s, up: false, wrote: false },
+        note: s.offsets
+          ? 'The query is gone. The checkpoint has the offsets of batch 812 and no commit for it.'
+          : 'The query is gone. The checkpoint knows only batch 811, which is committed.',
+      }
+    }
+    if (!s.up)
+      return {
+        state: { ...s, up: true },
+        note: s.offsets
+          ? 'Spark finds batch 812 without a commit, so it runs that batch again with the same offsets, even if Kafka has more rows now.'
+          : 'Spark finds nothing open and plans batch 812 as usual.',
+      }
+    if (!s.offsets)
+      return {
+        state: { ...s, offsets: true },
+        note: 'First the driver writes which offsets batch 812 will read. Only then may the batch run.',
+      }
+    if (s.committed) return null
+    if (!s.wrote)
+      return {
+        state: { ...s, written: s.written + 1, wrote: true },
+        note:
+          s.written === 0
+            ? 'The batch reads 801 to 900 and writes its result to the sink.'
+            : 'The same rows are written again. An Iceberg table sees that batch 812 is there already; a Kafka topic now has them more than once.',
+      }
+    return {
+      state: { ...s, committed: true },
+      note: 'The commit is written last. From now on batch 812 is never run again.',
+    }
+  },
+  next: () => null,
+}
+
+// Learn step 3: state of a deduplication.
+
+export const GB_PER_DAY = 50
+export const stateGb = (days: number) => ({
+  forever: days * GB_PER_DAY,
+  bounded: Math.min(days, 1) * GB_PER_DAY,
+})
+
+// Learn step 4: one watermark, four windows.
+
+export const WINDOWS = [710, 720, 730, 740] as const
+export const DELAY = 10
+export const closedBy = (latest: number) => WINDOWS.filter((w) => ended(w, latest - DELAY))
+
+// Learn step 5: what one batch writes.
+
+export type OutputMode = 'append' | 'update' | 'complete'
+/** The batch adds a click to 12:10, opens 12:20, and its watermark closes 12:00. */
+export const RESULT = [
+  { start: 720, count: 3, change: 'closed now' },
+  { start: 730, count: 2, change: 'count changed' },
+  { start: 740, count: 1, change: 'new' },
+] as const
+export const writes = (mode: OutputMode) =>
+  RESULT.filter((r) => mode === 'complete' || (mode === 'append') === (r.change === 'closed now'))
