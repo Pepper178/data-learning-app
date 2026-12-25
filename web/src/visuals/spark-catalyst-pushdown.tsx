@@ -249,7 +249,7 @@ export function SparkReadExplain() {
             onChange={setQuestion}
           />
           <CodePanel
-            label='explain("formatted") of a count per country, shortened'
+            label='explain("formatted"): the final plan of a count per country, shortened'
             lines={EXPLAIN}
             current={answer.lines}
           />

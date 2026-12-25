@@ -79,8 +79,9 @@ steps:
     body: |
       PostgreSQL never changes a row in place. An `UPDATE` marks the old tuple with its
       transaction id in `xmax` and writes a **new tuple** with the new values, at a new ctid. A
-      `DELETE` only sets `xmax`. The old versions stay on the page until vacuum removes them
-      (lesson 4), because other transactions may still need to see them (lesson 3).
+      `DELETE` only sets `xmax`. The old versions stay on the page for a while, because other
+      transactions may still need to see them (lesson 3). Vacuum removes them later (lesson 4),
+      or a quick cleanup of the page when it fills up.
 
       Two things follow:
 
