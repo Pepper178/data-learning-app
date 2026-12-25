@@ -19,10 +19,11 @@ steps:
       - **Timed out**: the run hit its timeout;
       - **Canceled**: someone or something stopped it;
       - **Skipped**: the run never started because the job was already at its **max
-        concurrent runs**.
+        concurrent runs** and queueing was off.
 
       A skipped run is not a failure of the code. It says runs overlap: the previous run is
       still going when the next trigger fires.
+    diagram: run-result
     check:
       level: 1
       type: single
@@ -54,6 +55,7 @@ steps:
 
       A task that waits a long time before running often waits for compute to start or for a
       retry. That shows as time in the matrix but no work in the task's own logs.
+    diagram: task-wait-time
     check:
       level: 2
       type: single
@@ -85,6 +87,7 @@ steps:
       The matrix view shows these at a glance: a column of red cells in one row marks a task
       that fails again and again. The system table `job_task_run_timeline` gives the same
       per task for counting.
+    diagram: job-health-matrix
     check:
       level: 2
       type: single
@@ -106,9 +109,9 @@ steps:
   - part: see
     title: Find the blocker in a run
     body: >-
-      Pick what happens and read each task's status. Find the task that caused the others
-      not to run, and see what a repair would re-run.
-    visual: lakeflow-job-dag
+      Choose where the problem is and run the job. Follow the arrows back to the task that
+      stopped the others, fix it, and see what a repair runs again.
+    visual: job-repair-run
 
   - part: check
     questions:
@@ -195,7 +198,7 @@ steps:
       - title: Run statuses
         items:
           - Succeeded, Succeeded with failures, Failed, Timed out, Canceled
-          - Skipped means the job was at its max concurrent runs
+          - Skipped means the job was at its max concurrent runs, queueing off
       - title: Find the blocker
         items:
           - The first failed task on the path is the cause

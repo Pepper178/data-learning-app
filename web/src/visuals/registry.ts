@@ -1644,6 +1644,26 @@ export const registry = {
     description:
       'Five tasks drawn as a graph: ingest (pipeline), clean (notebook), checks (Python script), daily_kpis (SQL) and refresh_dash (dashboard). Step through the run: a task starts only when every task it depends on has succeeded, and daily_kpis and checks run side by side because no path joins them. Make daily_kpis depend on checks and the run gets longer. Choose serverless, one shared job cluster or a cluster per task, and the start-up time changes. Make a running task fail and only the tasks that need it become Upstream failed.',
   },
+  'job-repair-run': {
+    title: 'Trace a failed run and repair it',
+    description:
+      'Five tasks drawn as a graph: load_orders and load_fx feed convert, load_fx also feeds fx_audit, and report follows convert. Choose which task has a problem and run the job. The tasks that need it are Upstream failed and never start. Open tasks, or step forward, to follow the arrows back to the failed one. Fix the cause and repair the run: only the unsuccessful tasks and those that depend on them start again. Run now starts everything again.',
+  },
+  'run-result': {
+    title: 'The run result comes from the tasks',
+    description:
+      'fetch_fx feeds publish, which has Run if All done. If only fetch_fx fails, the run is Succeeded with failures; if publish fails, it is Failed.',
+  },
+  'task-wait-time': {
+    title: 'Why a task started late',
+    description:
+      'One task that works from minute 6 to 8, on a time axis, after waiting for compute, for a retry, or for a long upstream task.',
+  },
+  'job-health-matrix': {
+    title: 'Patterns in the run matrix',
+    description:
+      'Three tasks over six runs. A red row is one task failing again and again, a red column is one bad run, and every other run skipped means runs overlap.',
+  },
   'job-control-flow': {
     title: 'Retries, a condition, a loop and a last task',
     description:
