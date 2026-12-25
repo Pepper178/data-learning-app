@@ -48,6 +48,8 @@ export const RETRY: Machine<RetryState, RetryEvent> = {
 
 export const COMPLETIONS = 6
 export const PARALLEL = 2
+/** The default backoffLimit; the Job of this view does not set another one. */
+const CRASHES = 6
 export interface IndexState {
   /** Per index: how many pods it has had, and whether one succeeded. */
   slices: readonly { tries: number; done: boolean }[]
@@ -68,13 +70,16 @@ export const INDEXED: Machine<IndexState, IndexEvent> = {
   step(s, e) {
     const i = runningIndexes(s)[0]
     if (i === undefined) return null
-    if (e.type === 'crash')
+    if (e.type === 'crash') {
+      const crashes = s.slices.reduce((sum, x) => sum + Math.max(0, x.tries - 1), 0) + 1
+      if (crashes > CRASHES) return null
       return {
         state: {
           slices: s.slices.map((x, n) => (n === i ? { ...x, tries: x.tries + 1 } : x)),
         },
-        note: `The pod of index ${i} crashed. After a short wait a new pod gets the same index ${i}, and starts region ${i} from the beginning. It must replace what the first pod wrote.`,
+        note: `The pod of index ${i} crashed. After a short wait a new pod gets the same index ${i}, and starts region ${i} from the beginning. It must replace what the first pod wrote.${crashes === CRASHES ? ` That was crash ${CRASHES}, the default backoffLimit: one more would fail the whole Job.` : ''}`,
       }
+    }
     const state = fill(s.slices.map((x, n) => (n === i ? { ...x, done: true } : x)))
     const left = state.slices.filter((x) => !x.done).length
     return {

@@ -43,7 +43,9 @@ import {
 } from './models/k8s-job-views'
 import { PredictOnce } from './predict-once'
 
-const percent = (min: number) => `${((min - FROM) / (TO - FROM)) * 100}%`
+/** After many outages the night can last a few minutes longer than the axis. */
+const onAxis = (min: number) => Math.min(min, TO)
+const percent = (min: number) => `${((onAxis(min) - FROM) / (TO - FROM)) * 100}%`
 
 /** One line of the time axis: the schedule, what became of it, and its run as a bar. */
 function Row({ s, schedule }: { s: State; schedule: number }) {
@@ -75,7 +77,7 @@ function Row({ s, schedule }: { s: State; schedule: number }) {
             className="k8s-tl__bar"
             style={{
               left: percent(run.start),
-              width: `${((end - run.start) / (TO - FROM)) * 100}%`,
+              width: `${((onAxis(end) - run.start) / (TO - FROM)) * 100}%`,
             }}
           />
         )}
@@ -331,7 +333,7 @@ export function K8sStartingDeadline() {
             {r.starts
               ? `${late} minutes late is within the ${LATE_MIN} minutes that are allowed.`
               : `${late} minutes late is more than ${LATE_MIN}. The run is skipped, and the next one is due tomorrow at 02:00.`}{' '}
-            Without startingDeadlineSeconds it would start however late it is.
+            Without startingDeadlineSeconds it would start even hours late.
           </p>
         </>
       )}

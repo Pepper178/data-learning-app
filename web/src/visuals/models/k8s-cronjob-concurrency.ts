@@ -140,6 +140,8 @@ function tick(s: State): Outcome<State> | null {
 function step(s: State, e: Event): Outcome<State> | null {
   if (e.type === 'tick') return tick(s)
   if (e.on === !s.down) return null
+  // At the end of the axis nothing is left that an outage could change.
+  if (!e.on && nextMoment(s) === null) return null
   if (!e.on)
     return {
       state: { ...s, down: true },

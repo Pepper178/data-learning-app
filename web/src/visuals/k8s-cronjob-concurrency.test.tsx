@@ -18,6 +18,7 @@ import {
   mostAtOnce,
   SCHEDULES,
   slot,
+  TO,
   type Event,
   type Policy,
   type Setup,
@@ -96,6 +97,16 @@ describe('k8s-cronjob-concurrency model', () => {
     expect(started(setup('Allow', 160, true), down)).toEqual(['04:00@04:00', '05:00@05:00'])
   })
 
+  test('the time never runs past the axis, however often the controller stops', () => {
+    const machine = cronjob(setup('Allow'))
+    let history = run(machine, [])
+    for (let i = 0; i < 40; i++) {
+      history = send(machine, history, { type: 'controller', on: i % 4 === 1 })
+      history = send(machine, history, machine.next(stateOf(machine, history)) ?? SKIP)
+      expect(stateOf(machine, history).s.now).toBeLessThanOrEqual(TO)
+    }
+  })
+
   test('holds for every policy, duration and outage', () => {
     for (const policy of ['Allow', 'Forbid', 'Replace'] as const)
       for (let slow = 20; slow <= 220; slow += 20)
@@ -141,6 +152,13 @@ describe('small models', () => {
       expect(runningIndexes(stateOf(INDEXED, history)).length).toBeLessThanOrEqual(2)
     }
     expect(stateOf(INDEXED, history).slices.every((x) => x.done)).toBe(true)
+  })
+
+  test('an Indexed Job survives 6 crashes, the default backoffLimit, and the note says so', () => {
+    let history = run(INDEXED, [])
+    for (let i = 0; i < 9; i++) history = send(INDEXED, history, { type: 'crash' })
+    expect(history).toHaveLength(6)
+    expect(history.at(-1)?.note).toContain('backoffLimit')
   })
 
   test('Ho Chi Minh City is 7 hours ahead of UTC, and the deadline is inclusive', () => {

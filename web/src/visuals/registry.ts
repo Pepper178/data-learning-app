@@ -877,7 +877,7 @@ export const registry = {
   'k8s-indexed-job': {
     title: 'The index stays with its slice',
     description:
-      'An Indexed Job with 6 completions and a parallelism of 2. When an index finishes, the next one starts, and never more than two run. When a pod crashes, a new pod gets the same index and starts that slice again.',
+      'An Indexed Job with 6 completions and a parallelism of 2. When an index finishes, the next one starts, and never more than two run. When a pod crashes, a new pod gets the same index and starts that slice again. After 6 crashes, the default backoffLimit, one more would fail the Job.',
   },
   'k8s-starting-deadline': {
     title: 'Late, or not at all',
