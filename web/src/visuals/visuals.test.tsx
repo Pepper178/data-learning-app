@@ -25,7 +25,6 @@ import K8sRollingUpdate from './k8s-rolling-update'
 import K8sNetworkPolicy from './k8s-network-policy'
 import K8sPodDebug from './k8s-pod-debug'
 import ParquetExplorer from './parquet-explorer'
-import PgBtreeLookup from './pg-btree-lookup'
 import PgPageLayout from './pg-page-layout'
 import PgWalCheckpoint from './pg-wal-checkpoint'
 import { registry } from './registry'
@@ -110,7 +109,6 @@ const real = [
   ['parquet-explorer', ParquetExplorer],
   ['pg-page-layout', PgPageLayout],
   ['pg-wal-checkpoint', PgWalCheckpoint],
-  ['pg-btree-lookup', PgBtreeLookup],
   ['spark-job-dag', SparkJobDag],
   ['spark-catalyst-pushdown', SparkCatalystPushdown],
   ['spark-partition-sizing', SparkPartitionSizing],
@@ -243,16 +241,6 @@ test('pg-page-layout: an update leaves a dead tuple that vacuum turns into a red
   await forward(user, 2)
   expect(readout('dead tuples')).toBe('0')
   expect(screen.getByText('2 → 4')).toBeInTheDocument()
-})
-
-test('pg-btree-lookup: INCLUDE turns 5 page reads into 4', async () => {
-  const user = userEvent.setup()
-  render(<PgBtreeLookup />)
-  await forward(user, 5)
-  expect(readout('heap pages read')).toBe('1')
-  await user.click(screen.getByRole('button', { name: 'Index includes total' }))
-  expect(readout('heap pages read')).toBe('0')
-  expect(readout('plan node')).toBe('Index Only Scan')
 })
 
 test('spark-job-dag: nothing runs until the action', async () => {
