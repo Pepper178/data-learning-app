@@ -60,6 +60,29 @@ describe('delta-log-versions model', () => {
     expect(names(4)).toEqual(names(1))
   })
 
+  test('a RESTORE before the DELETE does not claim one, and the DELETE can still follow', () => {
+    const early: DeltaEvent[] = [write, write, write, { type: 'restore' }]
+    expect(run(MACHINE, early).at(-1)?.note).not.toMatch(/DELETE/)
+    const { s, question } = stateOf(MACHINE, run(MACHINE, [...early, { type: 'checkpoint' }]))
+    expect(question).toBeNull()
+    expect(latest(s)).toBe(3)
+    const deleted = after(...early, write)
+    expect(deleted.log.at(-1)?.op).toBe('DELETE')
+    expect(code({ type: 'write' }, deleted).current).toEqual([4, 5])
+    expect(rowsIn(liveFiles(deleted.log, 4))).toBe(2500)
+  })
+
+  test('RESTORE is possible only when it changes the live files', () => {
+    const history = run(MACHINE, [...four, { type: 'restore' }])
+    expect(send(MACHINE, history, { type: 'restore' })).toBe(history)
+    const early = run(MACHINE, [write, write, write, { type: 'restore' }])
+    expect(send(MACHINE, early, { type: 'restore' })).toBe(early)
+  })
+
+  test('VACUUM keeps the commits, but its note does not say that it leaves the log alone', () => {
+    expect(run(MACHINE, [...four, { type: 'vacuum' }]).at(-1)?.note).not.toMatch(/not touched/)
+  })
+
   test('a file without a commit changes no version, and VACUUM removes it', () => {
     const s = after(write, { type: 'crash' })
     expect(rowsIn(liveFiles(s.log, 0))).toBe(3000)
@@ -76,6 +99,9 @@ describe('delta-log-versions model', () => {
       const key = JSON.stringify(s)
       if (seen.has(key)) return
       seen.add(key)
+      const { question } = stateOf(MACHINE, history)
+      if (question) expect(new Set(question.options).size).toBe(question.options.length)
+      if (events.length < 6) playThrough(MACHINE, history)
       if (s.log.length > 0) expect(missing(s, latest(s))).toEqual([])
       if (s.read?.rows != null) {
         expect(missing(s, s.read.version)).toEqual([])

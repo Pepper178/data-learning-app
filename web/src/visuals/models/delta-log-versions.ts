@@ -6,7 +6,8 @@
 // https://docs.databricks.com/aws/en/delta/vacuum.
 //
 // Simplified: a table without deletion vectors, 1,000 orders in a full file, short file names,
-// and all commits on day 1. Databricks chooses when to write a checkpoint; here you do.
+// and all commits on day 1. VACUUM's own entries in the history (VACUUM START and END) are left
+// out. Databricks chooses when to write a checkpoint; here you do.
 import { predictOnce } from './predict-once'
 
 export interface DataFile {
@@ -54,6 +55,8 @@ export const latest = (s: DeltaState) => s.log.length - 1
 export const rowsIn = (files: readonly DataFile[]) =>
   files.reduce((n, f) => n + f.to - f.from + 1, 0)
 const has = (files: readonly DataFile[], f: DataFile) => files.some((x) => x.name === f.name)
+const sameFiles = (a: readonly DataFile[], b: readonly DataFile[]) =>
+  a.length === b.length && a.every((f) => has(b, f))
 const names = (files: readonly DataFile[]) => files.map((f) => f.name).join(', ')
 export const number = (n: number) => n.toLocaleString('en-US')
 
@@ -75,10 +78,12 @@ export function statusOf(s: DeltaState, f: DataFile): Use {
 const lastOrder = (s: DeltaState) => Math.max(0, ...s.log.flatMap((c) => c.adds.map((f) => f.to)))
 
 const WRITES = ['CREATE', 'INSERT', 'UPDATE', 'DELETE'] as const
+/** How many of them are done; a RESTORE between them is not one. */
+const written = (s: DeltaState) => s.log.filter((c) => c.op !== 'RESTORE').length
 
 /** The data files the next write makes, and the ones it takes out of the table. */
 function nextWrite(s: DeltaState): Commit {
-  const op = WRITES[s.log.length] ?? 'INSERT'
+  const op = WRITES[written(s)] ?? 'INSERT'
   const live = liveFiles(s.log, latest(s))
   let id = s.nextFile
   const file = (from: number, to: number): DataFile => ({ name: `f${id++}`, from, to })
@@ -129,7 +134,7 @@ export const missing = (s: DeltaState, version: number) =>
 const tooOld = (s: DeltaState, version: number) =>
   version < latest(s) && s.day - (s.log[version]?.day ?? 0) > RETENTION_DAYS
 
-const listed = (xs: readonly number[]) => xs.map((v) => `0000${v}.json`).join(' and ')
+const listed = (xs: readonly number[]) => xs.map((v) => `0000${v}.json`).join(', ')
 
 function readVersion(s: DeltaState, version: number, restore: boolean) {
   const { checkpoint, replayed } = plan(s, version)
@@ -148,7 +153,7 @@ function readVersion(s: DeltaState, version: number, restore: boolean) {
     }
   const path =
     (checkpoint === null ? '' : `the checkpoint of version ${checkpoint}`) +
-    (checkpoint !== null && replayed.length > 0 ? ' and ' : '') +
+    (checkpoint !== null && replayed.length > 0 ? ' and then ' : '') +
     listed(replayed)
   const newer =
     s.checkpoint !== null && s.checkpoint > version
@@ -168,14 +173,14 @@ function readVersion(s: DeltaState, version: number, restore: boolean) {
   }
   return {
     state: { ...s, log: [...s.log, commit], read },
-    note: `RESTORE writes a new commit, version ${s.log.length}, that lists the files of version ${version} again. No data is copied, and the bad DELETE stays in the history.`,
+    note: `RESTORE writes a new commit, version ${s.log.length}, that lists the files of version ${version} again. No data is copied, and ${s.log.at(-1)?.op === 'DELETE' ? 'the bad DELETE' : 'every older commit'} stays in the history.`,
   }
 }
 
 function step(s: DeltaState, event: DeltaEvent) {
   switch (event.type) {
     case 'write': {
-      if (s.log.length >= WRITES.length) return null
+      if (written(s) >= WRITES.length) return null
       const commit = nextWrite(s)
       return {
         state: {
@@ -202,7 +207,7 @@ function step(s: DeltaState, event: DeltaEvent) {
       if (s.log.length === 0 || s.checkpoint === latest(s)) return null
       return {
         state: { ...s, checkpoint: latest(s), read: null },
-        note: `A checkpoint sums up versions 0 to ${latest(s)} in one Parquet file. Readers can start there instead of opening every JSON file. The commits stay.`,
+        note: `A checkpoint sums up ${latest(s) === 0 ? 'version 0' : `versions 0 to ${latest(s)}`} in one Parquet file. Readers can start there instead of opening every JSON file. The commits stay.`,
       }
     case 'read': {
       const version = event.version === 'latest' ? latest(s) : event.version
@@ -211,8 +216,11 @@ function step(s: DeltaState, event: DeltaEvent) {
     }
     case 'restore': {
       if (latest(s) < 2) return null
-      const same = names(liveFiles(s.log, 1)) === names(liveFiles(s.log, latest(s)))
-      return same ? null : readVersion(s, 1, true)
+      if (sameFiles(liveFiles(s.log, 1), liveFiles(s.log, latest(s)))) return null
+      // The docs block time travel to a version past the retention. They do not say what RESTORE
+      // does while its files still exist, so that case is not offered.
+      if (tooOld(s, 1) && missing(s, 1).length === 0) return null
+      return readVersion(s, 1, true)
     }
     case 'vacuum': {
       if (s.log.length === 0 || s.day > RETENTION_DAYS) return null
@@ -223,7 +231,7 @@ function step(s: DeltaState, event: DeltaEvent) {
         note:
           deleted.length === 0
             ? '8 days later, VACUUM finds no file outside the latest version, so it deletes nothing.'
-            : `8 days later, VACUUM deletes ${names(deleted)}: not in the latest version, and past the 7-day retention. The log is not touched.`,
+            : `8 days later, VACUUM deletes ${names(deleted)}: not in the latest version, and past the 7-day retention. Every commit stays in the log.`,
       }
     }
   }
@@ -236,9 +244,9 @@ export const MACHINE = predictOnce<DeltaState, DeltaEvent>(
       'An empty folder. Each write puts Parquet files on storage, then adds one JSON file to _delta_log. Step forward and watch both.',
     step,
     next: (s): DeltaEvent | null => {
-      if (s.log.length === 3 && s.checkpoint === null && s.day === 1) return { type: 'checkpoint' }
-      if (s.log.length < WRITES.length) return { type: 'write' }
-      const restored = s.log.some((c) => c.op === 'RESTORE')
+      if (written(s) === 3 && s.checkpoint === null && s.day === 1) return { type: 'checkpoint' }
+      if (written(s) < WRITES.length) return { type: 'write' }
+      const restored = s.log.at(-1)?.op === 'RESTORE'
       if (s.day === 1 && !restored) {
         if (s.read === null) return { type: 'read', version: 1 }
         return s.read.version === 1 ? { type: 'read', version: 'latest' } : { type: 'restore' }
@@ -249,7 +257,7 @@ export const MACHINE = predictOnce<DeltaState, DeltaEvent>(
   },
   {
     ask: (s, after) => {
-      if (s.log.length !== WRITES.length || s.read !== null) return null
+      if (s.log.at(-1)?.op !== 'DELETE' || s.read !== null) return null
       const read = after({ type: 'read', version: 1 })?.read
       if (!read) return null
       const say = (n: number | null) => (n === null ? 'It fails' : `${number(n)} orders`)
@@ -283,10 +291,15 @@ export function code(event: { type: string } | null, s: DeltaState) {
     '  TO VERSION AS OF 1;',
     'VACUUM orders;  -- 8 days later',
   ]
-  const writes = [[0], [1], [2, 3], [4, 5]]
+  const writes: Record<string, number[]> = {
+    CREATE: [0],
+    INSERT: [1],
+    UPDATE: [2, 3],
+    DELETE: [4, 5],
+  }
   const current =
     event?.type === 'write'
-      ? (writes[latest(s)] ?? [])
+      ? (writes[s.log.at(-1)?.op ?? ''] ?? [])
       : event?.type === 'crash'
         ? [1]
         : event?.type === 'read'
