@@ -79,13 +79,11 @@ import JobRunHistory from './job-run-history'
 import LiquidClustering from './liquid-clustering'
 import DbxFailureTriage from './dbx-failure-triage'
 import UcHierarchy from './uc-hierarchy'
-import ManagedVsExternal from './managed-vs-external'
 import UcGrantInheritance from './uc-grant-inheritance'
 import RowFilterMask from './row-filter-mask'
 import { CODE as runHistoryCode } from './models/job-run-history'
 import { TRIAGE } from './models/dbx-failure-triage'
 import { LEVELS as UC_LEVELS } from './models/uc-hierarchy'
-import { outcome as tableOutcome } from './models/managed-vs-external'
 import { access as grantAccess } from './models/uc-grant-inheritance'
 import { code as policyCode } from './models/row-filter-mask'
 import DbxPlatformPlanes from './dbx-platform-planes'
@@ -171,7 +169,6 @@ const real = [
   ['liquid-clustering', LiquidClustering],
   ['dbx-failure-triage', DbxFailureTriage],
   ['uc-hierarchy', UcHierarchy],
-  ['managed-vs-external', ManagedVsExternal],
   ['uc-grant-inheritance', UcGrantInheritance],
   ['row-filter-mask', RowFilterMask],
 ] as const
@@ -559,17 +556,6 @@ test('uc-hierarchy: full names and principals', async () => {
   expect(readoutOf('use it for')).toBe('jobs and CI, not a person')
 })
 
-test('managed-vs-external: DROP deletes managed files, keeps external ones', async () => {
-  const user = userEvent.setup()
-  render(<ManagedVsExternal />)
-  expect(readoutOf('data files')).toBe('deleted after 7 days')
-  await user.click(screen.getByRole('radio', { name: 'External' }))
-  expect(readoutOf('data files')).toBe('kept in your bucket')
-  await user.click(screen.getByRole('radio', { name: 'SET MANAGED' }))
-  expect(readoutOf('table in Unity Catalog')).toBe('now managed')
-  expect(readoutOf('data files')).toBe('moved to managed storage')
-})
-
 test('uc-grant-inheritance: USE privileges, inheritance and REVOKE', async () => {
   const user = userEvent.setup()
   render(<UcGrantInheritance />)
@@ -603,9 +589,6 @@ test('DBX6 and DBX7 code samples fit a 360 px code panel (34 columns)', () => {
     runHistoryCode,
     ...Object.values(TRIAGE).map((t) => t.code),
     ...Object.values(UC_LEVELS).map((l) => l.sql),
-    ...(['managed', 'external'] as const).flatMap((k) =>
-      (['drop', 'undrop', 'convert'] as const).map((a) => tableOutcome(k, a).code),
-    ),
     ...grants.flatMap((g) => [grantAccess(g, false).code, grantAccess(g, true).code]),
     policyCode('table'),
     policyCode('abac'),
