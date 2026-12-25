@@ -1192,20 +1192,6 @@ button {
   font-size: var(--t-dense);
 }
 
-.bar-row--after-gap {
-  margin-top: var(--s3);
-  position: relative;
-}
-
-.bar-row--after-gap::before {
-  content: '⋮';
-  position: absolute;
-  top: -16px;
-  left: 2ch;
-  color: var(--soft);
-  line-height: 1;
-}
-
 .bar-row__name {
   font-weight: 600;
   white-space: nowrap;
@@ -1381,20 +1367,6 @@ button {
     grid-template-columns: 6ch 1fr 9ch;
     font-size: var(--t-meta);
   }
-}
-
-/* ---------- Visual placeholder (diagrams not built yet) ---------- */
-.visual-placeholder {
-  margin: var(--s4) 0;
-  padding: var(--s4);
-  border: 1.5px dashed var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--raised);
-}
-
-.visual-placeholder p {
-  margin-top: var(--s2);
-  color: var(--soft);
 }
 
 /* ---------- Prose (Markdown bodies) ---------- */
@@ -2615,4 +2587,8 @@ ol.box__chips {
   border-color: var(--em-ink);
   background: var(--st-active);
   font-weight: 700;
+}
+
+.box .bar-row {
+  grid-template-columns: 12ch 1fr 10ch;
 }

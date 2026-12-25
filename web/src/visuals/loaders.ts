@@ -6,11 +6,19 @@ import type { VisualId } from './registry'
 export const loaders = {
   'spark-shuffle': () => import('./spark-shuffle.tsx'),
   'spark-skew-sim': () => import('./spark-skew-sim.tsx'),
+  'spark-partitions-tasks': () =>
+    import('./spark-skew-sim.tsx').then((m) => ({ default: m.SparkPartitionsTasks })),
+  'spark-stage-shuffle': () =>
+    import('./spark-skew-sim.tsx').then((m) => ({ default: m.SparkStageShuffle })),
+  'spark-skew-task-bars': () =>
+    import('./spark-skew-sim.tsx').then((m) => ({ default: m.SparkSkewTaskBars })),
+  'spark-hot-key': () => import('./spark-skew-sim.tsx').then((m) => ({ default: m.SparkHotKey })),
+  'spark-task-summary': () =>
+    import('./spark-skew-sim.tsx').then((m) => ({ default: m.SparkTaskSummary })),
+  'spark-skew-fixes': () =>
+    import('./spark-skew-sim.tsx').then((m) => ({ default: m.SparkSkewFixes })),
+  'spark-salting': () => import('./spark-skew-sim.tsx').then((m) => ({ default: m.SparkSalting })),
   'parquet-explorer': () => import('./parquet-explorer.tsx'),
-  'spark-partitions-tasks': () => import('./spark-partitions-tasks.tsx'),
-  'spark-stage-shuffle': () => import('./spark-stage-shuffle.tsx'),
-  'spark-skew-task-bars': () => import('./spark-skew-task-bars.tsx'),
-  'spark-salting': () => import('./spark-salting.tsx'),
   'pg-page-layout': () => import('./pg-page-layout.tsx'),
   'pg-heap-read': () => import('./pg-page-layout.tsx').then((m) => ({ default: m.PgHeapRead })),
   'pg-tuple-width': () => import('./pg-page-layout.tsx').then((m) => ({ default: m.PgTupleWidth })),

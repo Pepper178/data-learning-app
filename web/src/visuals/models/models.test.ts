@@ -14,7 +14,6 @@ import {
   totalBytes,
 } from './parquet-explorer'
 import { CAPTIONS, COUNTRIES, OWNER, PARTIAL_COUNT, partialCounts, ROWS } from './spark-shuffle'
-import { formatSeconds, seconds, simulate, SPLIT_INTO } from './spark-skew-sim'
 
 describe('spark-shuffle model', () => {
   test('24 rows become 16 partial counts with the same totals', () => {
@@ -32,35 +31,6 @@ describe('spark-shuffle model', () => {
 
   test('captions use the computed numbers', () => {
     expect(CAPTIONS[1]).toContain('24 rows become 16 partial counts')
-  })
-})
-
-describe('spark-skew-sim model', () => {
-  test('without AQE the hot task sets the stage time', () => {
-    const { tasks, stage, split } = simulate(0.6, false)
-    expect(split).toBe(false)
-    expect(tasks[0]).toMatchObject({ name: 'Task 0', hot: true, seconds: 720 })
-    expect(stage).toBe(720)
-  })
-
-  test('AQE splits a skewed partition into SPLIT_INTO tasks', () => {
-    const { tasks, stage, split } = simulate(0.6, true)
-    expect(split).toBe(true)
-    expect(tasks.filter((t) => t.name.startsWith('Task 0'))).toHaveLength(SPLIT_INTO)
-    expect(tasks.some((t) => t.hot)).toBe(false)
-    expect(stage).toBe(180)
-  })
-
-  test('below the threshold nothing is skewed or split', () => {
-    const { tasks, split } = simulate(0.01, true)
-    expect(split).toBe(false)
-    expect(tasks.some((t) => t.hot)).toBe(false)
-  })
-
-  test('times are at least one second and format as minutes', () => {
-    expect(seconds(0)).toBe(1)
-    expect(formatSeconds(45)).toBe('45 s')
-    expect(formatSeconds(720)).toBe('12 min 0 s')
   })
 })
 

@@ -54,14 +54,19 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     const slider = figure.getByRole('slider')
     await focusByTab(page, slider)
     await page.keyboard.press('ArrowRight')
-    await expect(slider).toHaveAttribute('aria-valuetext', '61%')
-    await focusByTab(page, figure.getByRole('button', { name: 'AQE skew join' }))
-    await page.keyboard.press('Space')
-    await expect(figure.getByRole('button', { name: 'AQE skew join' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    await expect(figure.getByText('Task 0d')).toBeVisible()
+    await expect(slider).toHaveAttribute('aria-valuetext', '41%')
+    await focusByTab(page, figure.getByRole('radio', { name: 'No fix' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'AQE skew join' })).toBeChecked()
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText('p107 part 1')).toBeVisible()
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, forward)
+    await page.keyboard.press('Enter')
+    await expect(figure.getByText(/The stage is done after/).first()).toBeVisible()
   },
   'parquet-explorer': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
