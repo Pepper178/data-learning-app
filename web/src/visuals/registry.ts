@@ -1777,7 +1777,7 @@ export const registry = {
   'continuous-restarts': {
     title: 'One run, always',
     description:
-      'A continuous job: when the active run ends the next one starts. A failing task is retried, with a longer wait after each failure in a row.',
+      'A continuous job: when the active run ends the next one starts. A failed run is replaced by a new one, with a longer wait after each failure in a row.',
   },
   'git-folder-flow': {
     title: 'A change through a Git folder',

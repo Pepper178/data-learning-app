@@ -2,7 +2,7 @@
 // Quartz cron fields and schedules: https://docs.databricks.com/aws/en/jobs/scheduled
 // Minimum time between triggers: https://docs.databricks.com/aws/en/jobs/file-arrival-triggers
 // Grants a table update trigger needs: https://docs.databricks.com/aws/en/jobs/trigger-table-update
-// Continuous jobs restart, and back off after failures:
+// Continuous jobs restart; by default the whole job is retried, with exponential backoff:
 // https://docs.databricks.com/aws/en/jobs/continuous
 import type { Machine } from '../kit/sim'
 
@@ -71,8 +71,8 @@ export const CONTINUOUS: Machine<Loop, LoopEvent> = {
       state: { run: s.run + 1, failures: s.failures + 1 },
       note:
         s.failures === 0
-          ? 'A task fails. It is tried again after a short wait.'
-          : 'It fails again. The wait before the next try is longer: exponential backoff.',
+          ? 'The run fails. The job starts a new run after a short wait.'
+          : 'It fails again. The wait before the next run is longer: exponential backoff.',
     }
   },
   next: () => null,
