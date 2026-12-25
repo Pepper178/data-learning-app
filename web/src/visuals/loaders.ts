@@ -346,6 +346,15 @@ export const loaders = {
   'ds-git-sync-lag': () =>
     import('./ds-replication-lag.tsx').then((m) => ({ default: m.DsGitSyncLag })),
   'ds-startup-order': () => import('./ds-startup-order.tsx'),
+  'ds-ready-probe': () =>
+    import('./ds-startup-order.tsx').then((m) => ({ default: m.DsReadyProbe })),
+  'ds-wave-backoff': () =>
+    import('./ds-startup-order.tsx').then((m) => ({ default: m.DsWaveBackoff })),
+  'ds-idempotent-job': () =>
+    import('./ds-startup-order.tsx').then((m) => ({ default: m.DsIdempotentJob })),
+  'ds-retry-herd': () => import('./ds-startup-order.tsx').then((m) => ({ default: m.DsRetryHerd })),
+  'ds-leader-lease': () =>
+    import('./ds-startup-order.tsx').then((m) => ({ default: m.DsLeaderLease })),
   'ds-rpo-timeline': () => import('./ds-rpo-timeline.tsx'),
   'ds-timeout-unknown': () =>
     import('./ds-rpo-timeline.tsx').then((m) => ({ default: m.DsTimeoutUnknown })),

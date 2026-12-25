@@ -21,6 +21,7 @@ steps:
 
       `service_completed_successfully` waits for a one-shot job to exit 0, for example an init
       that creates the catalog.
+    diagram: ds-ready-probe
     check:
       level: 1
       type: single
@@ -59,6 +60,7 @@ steps:
 
       The platform uses waves −10 to 65: namespaces, then Vault and secrets, then Postgres,
       then the apps. The waves set the order; the retries absorb what is still slow.
+    diagram: ds-wave-backoff
     check:
       level: 2
       type: single
@@ -99,6 +101,7 @@ steps:
 
       Check first, then create. Re-apply settings that may have drifted, such as passwords
       from `.env` or Vault.
+    diagram: ds-idempotent-job
     check:
       level: 2
       type: single
@@ -133,6 +136,7 @@ steps:
       ```
 
       Retry only calls that are safe to repeat, and set a timeout on each try.
+    diagram: ds-retry-herd
     check:
       level: 2
       type: single
@@ -171,6 +175,7 @@ steps:
       ```
 
       Without this, two deploys can force-push the branch in the wrong order.
+    diagram: ds-leader-lease
     check:
       level: 2
       type: single
@@ -195,8 +200,8 @@ steps:
   - part: see
     title: Start the platform
     body: >-
-      Choose what `polaris-init` waits for, whether its catalog step is idempotent, and run
-      `make up` once or twice.
+      Choose what `polaris-init` waits for and whether it checks before it creates. Run `make up`, run it
+      again, and let Polaris crash at a bad moment.
     visual: ds-startup-order
 
   - part: check

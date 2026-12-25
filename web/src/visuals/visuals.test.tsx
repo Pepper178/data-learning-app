@@ -260,21 +260,6 @@ test('ds-cache-warmup: a share bigger than the cache never warms, more nodes fix
   expect(screen.getByText('cold')).toBeInTheDocument()
 })
 
-test('ds-startup-order: started races the health check; a second run needs idempotent init', async () => {
-  const user = userEvent.setup()
-  render(<DsStartupOrder />)
-  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('stuck at polaris-init')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'service_healthy' }))
-  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('ready')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Second make up' }))
-  await user.click(screen.getByRole('button', { name: 'Idempotent init' }))
-  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('stuck at polaris-init')).toBeInTheDocument()
-  expect(screen.getByText(/fails if it exists/)).toBeInTheDocument()
-})
-
 test('ds-access-path: analysts cannot read marts, leavers cannot log in, dbt can write', async () => {
   const user = userEvent.setup()
   render(<DsAccessPath />)

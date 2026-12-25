@@ -74,7 +74,7 @@ function Servers({ s, still }: { s: ReplicationState; still: boolean }) {
               ? { state: 'failed' as const, word: 'error' }
               : s.read.stale
                 ? { state: 'waiting' as const, word: 'too old' }
-                : { word: 'current' })}
+                : {})}
           >
             last read, from the {s.read.from}:{' '}
             <strong>{s.read.value === 'error' ? 'no answer' : STATUS[s.read.value]}</strong>
@@ -116,7 +116,7 @@ function Servers({ s, still }: { s: ReplicationState; still: boolean }) {
           name="WAL of the primary"
           kind="store"
           stack
-          empty="no new records"
+          empty={dead ? 'gone with the disk' : 'no new records'}
           {...(dead && { state: 'failed' as const, word: 'lost' })}
         >
           {!dead &&
@@ -170,7 +170,7 @@ function Cluster({ mode, still }: { mode: Mode; still: boolean }) {
       side={
         <>
           <CodePanel
-            label="Postgres cluster and the app’s write"
+            label="Postgres cluster and the app’s first update"
             lines={code(mode)}
             current={currentLines(mode, s)}
           />
