@@ -335,6 +335,15 @@ export const loaders = {
   'ds-request-path': () => import('./ds-request-path.tsx'),
   'ds-name-resolution': () => import('./ds-name-resolution.tsx'),
   'ds-cache-warmup': () => import('./ds-cache-warmup.tsx'),
+  'ds-shared-nothing': () =>
+    import('./ds-cache-warmup.tsx').then((m) => ({ default: m.DsSharedNothing })),
+  'ds-object-requests': () =>
+    import('./ds-cache-warmup.tsx').then((m) => ({ default: m.DsObjectRequests })),
+  'ds-catalog-pointer': () =>
+    import('./ds-cache-warmup.tsx').then((m) => ({ default: m.DsCatalogPointer })),
+  'ds-hit-rate': () => import('./ds-cache-warmup.tsx').then((m) => ({ default: m.DsHitRate })),
+  'ds-scale-compute': () =>
+    import('./ds-cache-warmup.tsx').then((m) => ({ default: m.DsScaleCompute })),
   'ds-replication-lag': () => import('./ds-replication-lag.tsx'),
   'ds-one-or-three': () =>
     import('./ds-replication-lag.tsx').then((m) => ({ default: m.DsOneOrThree })),
