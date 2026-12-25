@@ -201,13 +201,15 @@ function replication(mode: Mode): Machine<ReplicationState, ReplicationEvent> {
             return {
               state: { ...s, replica: 'down', received: s.flushed },
               note:
-                s.waiting !== null
-                  ? 'The replica’s node stops. The open COMMIT keeps waiting, and no other write can finish either.'
-                  : `The replica’s node stops. What it had flushed, up to ${lsn(s.flushed)}, is safe on its disk. ${
-                      mode === 'async'
-                        ? 'Async commits do not notice.'
-                        : 'The next COMMIT will wait for it.'
-                    }`,
+                s.primary === 'dead'
+                  ? `The replica’s node stops too. No server is left to answer. What it had flushed, up to ${lsn(s.flushed)}, is safe on its disk.`
+                  : s.waiting !== null
+                    ? 'The replica’s node stops. The open COMMIT keeps waiting, and no other write can finish either.'
+                    : `The replica’s node stops. What it had flushed, up to ${lsn(s.flushed)}, is safe on its disk. ${
+                        mode === 'async'
+                          ? 'Async commits do not notice.'
+                          : 'The next COMMIT will wait for it.'
+                      }`,
             }
           const back = { ...s, replica: 'up' as const, replayed: s.flushed }
           const done = s.primary === 'up' ? settle(back) : { s: back, returned: false }

@@ -187,3 +187,23 @@ describe('small views for the Learn steps', () => {
     expect(screen.getByText(/The pull fails/)).toBeInTheDocument()
   })
 })
+
+describe('ds-replication-lag: with a dead primary', () => {
+  const noteOf = (mode: Mode, ...events: Event[]) => run(machine(mode), events).at(-1)?.note
+
+  test('stopping the replica does not promise more commits', () => {
+    for (const mode of MODES)
+      for (const events of [
+        [CRASH, REPLICA],
+        [WRITE, CRASH, REPLICA],
+      ])
+        expect(noteOf(mode, ...events)).toMatch(/No server is left/)
+  })
+
+  test('pg_stat_replication gives no answer', () => {
+    render(<DsReplicationLag />)
+    click('Primary dies')
+    expect(screen.queryByText('no replica connected')).toBeNull()
+    expect(screen.getAllByText('no answer').length).toBeGreaterThanOrEqual(4)
+  })
+})
