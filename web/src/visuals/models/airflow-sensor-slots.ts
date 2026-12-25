@@ -79,6 +79,8 @@ function hour(mode: Mode, s: NightState): Outcome<NightState> | null {
       found.push(n)
     } else if (t >= TIMEOUT) {
       sensors[n] = 'failed'
+      // The scheduler puts a deferred task back on a worker to raise the timeout there.
+      if (mode === 'deferrable') starts++
       gaveUp.push(n)
     } else {
       sensors[n] = PARKED[mode]
@@ -119,7 +121,9 @@ function hour(mode: Mode, s: NightState): Outcome<NightState> | null {
     else if (s.triggerer && missed.length === 0)
       parts.push(`The triggerer watches ${plural(still.length, 'wait')} in one process.`)
   }
-  parts.push(jobs > 0 ? `${plural(jobs, 'job')} ran in the other slots.` : 'No job is left to run.')
+  const where =
+    holders.length === 0 ? '' : ` in the other slot${SLOTS - holders.length === 1 ? '' : 's'}`
+  parts.push(jobs > 0 ? `${plural(jobs, 'job')} ran${where}.` : 'No job is left to run.')
   return {
     state: {
       ...s,

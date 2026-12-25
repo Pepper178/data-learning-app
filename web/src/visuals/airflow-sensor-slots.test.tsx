@@ -61,7 +61,18 @@ describe('model', () => {
     const machine = nightMachine('deferrable')
     let state = machine.step(machine.initial, { type: 'hour' })?.state ?? machine.initial
     state = machine.step(state, { type: 'stopTriggerer' })?.state ?? state
-    expect(Object.values(toEnd(machine, state).s.sensors)).toEqual(['failed', 'failed', 'failed'])
+    const { s } = toEnd(machine, state)
+    expect(Object.values(s.sensors)).toEqual(['failed', 'failed', 'failed'])
+    // Each one started to defer, and once more on a worker to fail.
+    expect(s.starts).toBe(6)
+  })
+
+  test('jobs ran in the other slots only when sensors held some', () => {
+    for (const mode of MODES) {
+      const machine = nightMachine(mode)
+      const note = machine.step(machine.initial, { type: 'hour' })?.note
+      expect(note).toContain(mode === 'poke' ? '1 job ran in the other slot.' : '4 jobs ran.')
+    }
   })
 
   test('code fits 34 columns', () => {
@@ -113,7 +124,9 @@ describe('small views', () => {
     await click('Give the slot back', '5 minutes are over')
     expect(place('Metadata database').getByText('running')).toBeInTheDocument()
     await pick('deferrable=True')
-    await click('Defer the task')
+    await click('The file lands')
+    expect(screen.getByText(/The task still has to hand over its wait/)).toBeInTheDocument()
+    await click('Reset', 'Defer the task')
     expect(screen.getByRole('button', { name: 'The trigger fires' })).toHaveAttribute(
       'aria-disabled',
       'true',
