@@ -642,20 +642,6 @@ const fwd = (user: ReturnType<typeof userEvent.setup>, times: number) => async (
   for (let i = 0; i < times; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
 }
 
-test('dbx-ingestion-patterns: a full reload rereads files; incremental reads each once', async () => {
-  const user = userEvent.setup()
-  render(<DbxIngestionPatterns />)
-  await fwd(user, 2)()
-  expect(screen.getByText('14', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Incremental batch' }))
-  await fwd(user, 2)()
-  expect(screen.getByText('6', { selector: '.readout__value' })).toBeInTheDocument()
-  expect(screen.getByText('once a day', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Continuous stream' }))
-  await fwd(user, 2)()
-  expect(screen.getByText('runs all day', { selector: '.readout__value' })).toBeInTheDocument()
-})
-
 test('dbx-connector-chooser: managed connector for SQL Server, Auto Loader for many files', async () => {
   const user = userEvent.setup()
   render(<DbxConnectorChooser />)

@@ -707,12 +707,17 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'works, not ideal' })).toBeVisible()
   },
   'dbx-ingestion-patterns': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
     await focusByTab(page, figure.getByRole('radio', { name: 'Full batch reload' }))
     await page.keyboard.press('ArrowRight')
     await expect(figure.getByRole('radio', { name: 'Incremental batch' })).toBeChecked()
-    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
-    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
-    await expect(figure.locator('.readout__value', { hasText: 'once a day' })).toBeVisible()
+    for (let i = 0; i < 2; i++) await press('Forward')
+    await press('Delete the checkpoint')
+    await press('Run the job')
+    await expect(figure.getByText('2 times')).toHaveCount(3)
   },
   'copy-into-ledger': async (page, figure) => {
     const press = async (name: string) => {

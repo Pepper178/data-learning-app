@@ -22,6 +22,7 @@ steps:
 
       Incremental batch and streaming both remember what they have loaded, so each file is
       read once. They differ in **when** data shows up and **how long compute runs**.
+    diagram: ingest-work-growth
     check:
       level: 1
       type: single
@@ -62,6 +63,7 @@ steps:
 
       A new, empty checkpoint means a new stream, and a new stream loads the files already
       in the folder by default. Delete the checkpoint, and every file looks new again.
+    diagram: ingest-two-memories
     check:
       level: 2
       type: single
@@ -93,6 +95,7 @@ steps:
       Pick **streaming** when people need the data within minutes. Pick **incremental batch**
       when once an hour or once a day is enough. Compute then runs only while the job runs,
       which costs much less than a cluster waiting all day.
+    diagram: ingest-trigger-cost
     check:
       level: 2
       type: single
@@ -130,6 +133,7 @@ steps:
       ```
 
       Uploading needs `WRITE VOLUME` on the volume, plus `USE SCHEMA` and `USE CATALOG`.
+    diagram: volume-path
     check:
       level: 2
       type: single
@@ -151,8 +155,8 @@ steps:
   - part: see
     title: Three patterns, three days
     body: >-
-      Files arrive over three days. Choose a pattern and step through the days to see how many
-      files each one reads and how long its compute runs.
+      Files arrive over three days. Choose a pattern and step through the days: what does it
+      keep between runs, and how many files does it read? Then delete the checkpoint.
     visual: dbx-ingestion-patterns
 
   - part: check
