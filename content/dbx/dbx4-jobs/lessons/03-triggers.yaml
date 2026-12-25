@@ -27,6 +27,7 @@ steps:
       with daylight saving, an hourly job can be skipped or delayed around the change, so
       choose UTC when exact hours matter. Scheduled runs can start a few minutes late, so
       they do not suit low-latency work.
+    diagram: quartz-fields
     check:
       level: 1
       type: single
@@ -65,6 +66,7 @@ steps:
       the trigger needs `READ` on the location. Without file events, a location is
       watched up to 10,000 files, and overwriting a file with the same name does not count
       as new.
+    diagram: min-time-between
     check:
       level: 2
       type: single
@@ -103,6 +105,7 @@ steps:
       The run-as identity needs `SELECT` on each table, plus `USE CATALOG` and `USE SCHEMA`;
       without them the trigger cannot evaluate and the job does not run. The same wait and
       minimum-time options exist.
+    diagram: table-trigger-grants
     check:
       level: 2
       type: single
@@ -135,6 +138,7 @@ steps:
       **Max concurrent runs** defaults to 1. If a trigger fires while a run is active, the
       new run is **queued** when queueing is on (the default for jobs made in the UI) and
       **skipped** when it is off.
+    diagram: continuous-restarts
     check:
       level: 2
       type: single
@@ -154,11 +158,11 @@ steps:
           why: Runs do not pause; they go on to the end.
 
   - part: see
-    title: One day of runs under each trigger
+    title: One hour of runs under each trigger
     body: >-
-      A daily batch lands as files or as a table commit, sometimes late. Pick a trigger and
-      see when runs start, how many find nothing, and how long the batch waits.
-    visual: job-trigger-timeline
+      Pick a trigger and watch data land and runs start. Make runs longer than the gap
+      between starts, turn queueing off, and pause the trigger while a run is active.
+    visual: job-trigger-runs
 
   - part: check
     questions:
