@@ -50,3 +50,15 @@ export function run<S, E>(machine: Machine<S, E>, events: readonly E[]): History
     return after
   }, [])
 }
+
+/**
+ * The same mechanism from a later moment, for a small scene in a Learn step: `events` have
+ * already happened, and Reset returns there.
+ */
+export function startAt<S, E>(
+  machine: Machine<S, E>,
+  events: readonly E[],
+  intro: string,
+): Machine<S, E> {
+  return { ...machine, initial: stateOf(machine, run(machine, events)), intro }
+}

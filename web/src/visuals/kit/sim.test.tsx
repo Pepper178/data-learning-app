@@ -4,9 +4,10 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { seriousViolations } from '../../test/axe'
 import { Inspector } from './Inspector'
+import { MiniSim } from './MiniSim'
 import { Predict } from './Predict'
 import { Place, Scene, Token } from './Scene'
-import { run, send, stateOf, type Machine } from './sim'
+import { run, send, startAt, stateOf, type Machine } from './sim'
 import { SimActions, SimPlayer } from './SimControls'
 import { useSim } from './useSim'
 
@@ -105,6 +106,37 @@ test('a state is said in words on places and tokens, and idle adds nothing', () 
   expect(screen.getByRole('heading')).toHaveTextContent('worker ✕ killed')
   expect(screen.getByText('load')).toHaveTextContent('load … waiting')
   expect(screen.getByText('report').textContent?.trim()).toBe('report')
+})
+
+const late = startAt(machine, [{ type: 'write' }], 'Already on disk.')
+
+function Mini() {
+  const sim = useSim(late)
+  return (
+    <>
+      <p>at {sim.state.at}</p>
+      <MiniSim
+        sim={sim}
+        label="You"
+        actions={[
+          { label: 'Write', event: { type: 'write' } },
+          { label: 'Guess', event: { type: 'guess', value: null } },
+        ]}
+      />
+    </>
+  )
+}
+
+test('a view starts at its moment, offers only its actions, and Reset returns there', () => {
+  render(<Mini />)
+  expect(screen.getByText('at disk')).toBeInTheDocument()
+  expect(screen.getByText('Already on disk.')).toBeInTheDocument()
+  expect(button('Write')).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(button('Guess'))
+  expect(screen.getByText('Guessed.')).toBeInTheDocument()
+  fireEvent.click(button('Reset'))
+  expect(screen.getByText('Already on disk.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Forward' })).toBeNull()
 })
 
 describe('sim in a visual', () => {
