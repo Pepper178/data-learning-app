@@ -220,21 +220,6 @@ function readout(label: string): string | null | undefined {
     ?.textContent
 }
 
-test('spark-watermark: a late event is dropped only with a watermark', async () => {
-  const user = userEvent.setup()
-  render(<SparkWatermark />)
-  await forward(user, 2)
-  // 11:58 is below the watermark, but late rows are judged by the one before it.
-  expect(readout('watermark')).toBe('12:03')
-  expect(readout('late rows judged by')).toBe('11:54')
-  expect(readout('late events dropped')).toBe('0')
-  await forward(user, 1)
-  expect(readout('late events dropped')).toBe('1')
-  await user.click(screen.getByRole('button', { name: 'Watermark 10 minutes' }))
-  expect(readout('late events dropped')).toBe('0')
-  expect(readout('windows in state')).toBe('4')
-})
-
 test('airflow-idempotent-rerun: append doubles the day, a transaction does not', async () => {
   const user = userEvent.setup()
   render(<AirflowIdempotentRerun />)

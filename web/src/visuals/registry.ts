@@ -435,9 +435,34 @@ export const registry = {
       'Partitioning 2 TB of orders by order_date gives 730 even folders of about 2.8 GB. customer_id gives 12 million folders of a few hundred KB. country gives 40 folders from 40 MB to 900 GB.',
   },
   'spark-watermark': {
-    title: 'Watermarks bound streaming state',
+    title: 'A watermark closes windows',
     description:
-      'Clickstream events counted per 10-minute window of event time, one micro-batch per step. Each batch runs with the watermark set at the end of the batch before: the latest event time minus 10 minutes. Windows that end before it are written out and removed from state. An event is dropped as too late only when its window ended before the watermark of the batch before, so one event just below the current watermark still counts and an older one is dropped. The last step is a no-data batch that closes a window. Without a watermark nothing is ever dropped or final, and state keeps every window.',
+      'Clicks wait in Kafka, and micro-batches count them per 10-minute window of event time. The learner can send a click on time, 8 minutes late or 35 minutes late, and run a batch at any moment. A batch uses the latest event time seen before it, minus the delay, as its watermark: windows that ended by then are written to the sink and leave the state. Rows are dropped as late by the watermark of the batch before. The delay can be 10 or 20 minutes, or there is no watermark: then no click is dropped, and every window stays in state.',
+  },
+  'spark-micro-batches': {
+    title: 'When does the next batch start?',
+    description:
+      'Three triggers for the same three micro-batches of 20 seconds. Without a trigger they run back to back and the query waits for more. With processingTime they start once a minute. With availableNow they run back to back and the query ends.',
+  },
+  'spark-checkpoint': {
+    title: 'Crash and restart a batch',
+    description:
+      'Batch 812 writes its offsets to the checkpoint, writes rows to the sink, then commits. The learner can crash the query at any moment. After a restart without a commit, the same offsets run again, so the sink may get the rows a second time.',
+  },
+  'spark-state-growth': {
+    title: 'State with and without a limit',
+    description:
+      'A slider runs a deduplication for 1 to 14 days. Without a limit the state grows by 50 GB of ids a day. With a limit of one day it stays at 50 GB.',
+  },
+  'spark-watermark-line': {
+    title: 'The watermark follows the latest event',
+    description:
+      'A slider moves the latest event time from 12:05 to 12:35. The watermark is 10 minutes behind it. Of four windows, those that ended by the watermark are closed and written, the others are open. A click from 11:58 counts while its window is open and is dropped after that.',
+  },
+  'spark-output-modes': {
+    title: 'One batch, three output modes',
+    description:
+      'After one batch three windows have counts: one is closed now, one changed and one is new. Append writes only the closed one, update writes the changed and the new one, and complete writes all three.',
   },
   'airflow-task-lifecycle': {
     title: 'Who moves a task from none to success',
