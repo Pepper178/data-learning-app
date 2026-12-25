@@ -23,6 +23,16 @@ export const loaders = {
   'pg-wal-async': () => import('./pg-wal-checkpoint.tsx').then((m) => ({ default: m.PgWalAsync })),
   'pg-mvcc-snapshots': () => import('./pg-mvcc-snapshots.tsx'),
   'pg-vacuum-horizon': () => import('./pg-vacuum-horizon.tsx'),
+  'pg-vacuum-reuse': () =>
+    import('./pg-vacuum-horizon.tsx').then((m) => ({ default: m.PgVacuumReuse })),
+  'pg-vacuum-blockers': () =>
+    import('./pg-vacuum-horizon.tsx').then((m) => ({ default: m.PgVacuumBlockers })),
+  'pg-autovacuum-trigger': () =>
+    import('./pg-vacuum-horizon.tsx').then((m) => ({ default: m.PgAutovacuumTrigger })),
+  'pg-vacuum-cost': () =>
+    import('./pg-vacuum-horizon.tsx').then((m) => ({ default: m.PgVacuumCost })),
+  'pg-xid-wraparound': () =>
+    import('./pg-vacuum-horizon.tsx').then((m) => ({ default: m.PgXidWraparound })),
   'pg-btree-lookup': () => import('./pg-btree-lookup.tsx'),
   'pg-plan-estimates': () => import('./pg-plan-estimates.tsx'),
   'spark-job-dag': () => import('./spark-job-dag.tsx'),

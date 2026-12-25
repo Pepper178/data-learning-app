@@ -18,6 +18,7 @@ steps:
       To return space to the disk, `VACUUM FULL` rewrites the table, but it holds an `ACCESS
       EXCLUSIVE` lock: no reads or writes until it ends. The `pg_repack` extension rewrites
       online instead.
+    diagram: pg-vacuum-reuse
     check:
       level: 1
       type: single
@@ -54,6 +55,7 @@ steps:
 
       `VACUUM (VERBOSE)` reports how old the cutoff was: `removable cutoff: ..., which was
       N XIDs old`. A large N means something is holding it.
+    diagram: pg-vacuum-blockers
     check:
       level: 2
       type: single
@@ -95,6 +97,7 @@ steps:
       the table since 18), which
       keeps the visibility map current for append-only tables. Check `n_dead_tup`,
       `last_autovacuum` and `autovacuum_count` in `pg_stat_user_tables`.
+    diagram: pg-autovacuum-trigger
     check:
       level: 2
       type: single
@@ -131,6 +134,7 @@ steps:
 
       Since PostgreSQL 17, vacuum stores dead tuple ids far more compactly, so a large table
       rarely needs several index passes.
+    diagram: pg-vacuum-cost
     check:
       level: 2
       type: single
@@ -166,6 +170,7 @@ steps:
 
       If that vacuum cannot finish, PostgreSQL warns at 40 million xids left and stops assigning
       new xids at 3 million left. Monitor `age(datfrozenxid)` in `pg_database`.
+    diagram: pg-xid-wraparound
     check:
       level: 2
       type: single
@@ -190,8 +195,8 @@ steps:
   - part: see
     title: Let an idle transaction block vacuum
     body: >-
-      Move the hours slider with no blocker, then open an idle transaction and move it again.
-      Watch the dead tuples and the table size.
+      Update a few rows, open an old transaction in session B, and run vacuum. Compare each dead
+      version's `xmax` with the horizon, then end the transaction and vacuum again.
     visual: pg-vacuum-horizon
 
   - part: check

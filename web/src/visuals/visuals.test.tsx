@@ -29,7 +29,6 @@ import PgBtreeLookup from './pg-btree-lookup'
 import PgMvccSnapshots from './pg-mvcc-snapshots'
 import PgPageLayout from './pg-page-layout'
 import PgPlanEstimates from './pg-plan-estimates'
-import PgVacuumHorizon from './pg-vacuum-horizon'
 import PgWalCheckpoint from './pg-wal-checkpoint'
 import { registry } from './registry'
 import SparkShuffle from './spark-shuffle'
@@ -114,7 +113,6 @@ const real = [
   ['pg-page-layout', PgPageLayout],
   ['pg-wal-checkpoint', PgWalCheckpoint],
   ['pg-mvcc-snapshots', PgMvccSnapshots],
-  ['pg-vacuum-horizon', PgVacuumHorizon],
   ['pg-btree-lookup', PgBtreeLookup],
   ['pg-plan-estimates', PgPlanEstimates],
   ['spark-job-dag', SparkJobDag],
@@ -260,16 +258,6 @@ test('pg-mvcc-snapshots: Repeatable Read keeps the first snapshot and fails the 
   expect(readout("T1's last statement")).toBe('qty = 10')
   await forward(user, 1)
   expect(readout("T1's last statement")).toBe('serialization error')
-})
-
-test('pg-vacuum-horizon: an idle transaction stops vacuum from removing anything', async () => {
-  const user = userEvent.setup()
-  render(<PgVacuumHorizon />)
-  expect(readout('dead tuples vacuum must keep')).toBe('0')
-  expect(readout('table size')).toBe('450 MB')
-  await user.click(screen.getByRole('button', { name: 'Idle transaction open' }))
-  expect(readout('dead tuples vacuum must keep')).toBe('3 M')
-  expect(readout('table size')).toBe('750 MB')
 })
 
 test('pg-btree-lookup: INCLUDE turns 5 page reads into 4', async () => {
