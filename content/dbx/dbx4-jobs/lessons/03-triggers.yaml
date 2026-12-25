@@ -128,7 +128,7 @@ steps:
     title: Continuous, manual and pausing
     body: |
       A **continuous** job keeps **one run active** at all times: when a run ends, a new
-      one starts within a minute. Failed tasks retry with exponential backoff. Continuous
+      one starts within a minute. A failed job is retried with exponential backoff. Continuous
       jobs cannot have task dependencies or other triggers, and you pay for compute even
       while no data arrives.
 

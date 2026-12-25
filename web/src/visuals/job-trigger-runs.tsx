@@ -312,7 +312,7 @@ export function ContinuousRestarts() {
             label="Then"
             actions={[
               { label: 'The run ends', event: { type: 'end' } },
-              { label: 'A task fails', event: { type: 'fail' } },
+              { label: 'The run fails', event: { type: 'fail' } },
             ]}
           />
         </>
