@@ -607,14 +607,20 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.code-panel .is-current')).toHaveCount(1)
   },
   'dbx-platform-planes': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
     // A radio group takes one Tab stop (the checked radio); arrows move the choice.
-    await focusByTab(page, figure.getByRole('radio', { name: 'Classic compute' }))
+    await focusByTab(page, figure.getByRole('radio', { name: 'Classic' }))
     await page.keyboard.press('ArrowRight')
     await expect(figure.getByRole('radio', { name: 'Serverless' })).toBeChecked()
-    await expect(figure.locator('.readout__value', { hasText: 'Databricks account' })).toBeVisible()
-    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
-    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
-    await expect(figure.locator('.code-panel .is-current')).toHaveCount(1)
+    for (let i = 0; i < 2; i++) await press('Forward')
+    await press('Skip')
+    for (let i = 0; i < 2; i++) await press('Forward')
+    await press('Lose worker 2')
+    await press('Forward')
+    await expect(figure.locator('.readout__value', { hasText: '90 GB' })).toBeVisible()
   },
   'airflow-task-lifecycle': async (page, figure) => {
     const forward = figure.getByRole('button', { name: 'Forward' })

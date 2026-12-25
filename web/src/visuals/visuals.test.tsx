@@ -599,24 +599,6 @@ test('gitops-rollback: self-heal undoes kubectl; git revert sticks; argocd rollb
   expect(screen.getByText('Undo: running 8a1b0c2')).toBeInTheDocument()
 })
 
-test('dbx-platform-planes: classic compute runs in your account, serverless in Databricks; data stays put', async () => {
-  const user = userEvent.setup()
-  render(<DbxPlatformPlanes />)
-  expect(
-    screen.getByText('your cloud account', { selector: '.readout__value' }),
-  ).toBeInTheDocument()
-  expect(
-    screen.getByText('your cloud storage', { selector: '.readout__value' }),
-  ).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Serverless' }))
-  expect(
-    screen.getByText('Databricks account', { selector: '.readout__value' }),
-  ).toBeInTheDocument()
-  expect(
-    screen.getByText('your cloud storage', { selector: '.readout__value' }),
-  ).toBeInTheDocument()
-})
-
 test('dbx-compute-chooser: jobs compute fits the nightly job; RDD code fails on serverless', async () => {
   const user = userEvent.setup()
   render(<DbxComputeChooser />)
