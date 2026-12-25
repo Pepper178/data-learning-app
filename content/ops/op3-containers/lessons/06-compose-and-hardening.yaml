@@ -28,6 +28,7 @@ steps:
 
       A pinned image, a restart policy, start-up order, limits, a health check, one network,
       and four lines of hardening.
+    diagram: docker-start-order
     check:
       level: 1
       type: single
@@ -60,6 +61,7 @@ steps:
 
       Each one blocks different attacker moves; together they turn a code-execution bug into a
       much smaller problem.
+    diagram: docker-setuid
     check:
       level: 1
       type: single
@@ -96,6 +98,7 @@ steps:
       `/` mounted. With `privileged`, it can mount the host's disk directly. Membership in the
       `docker` group is root on the host for the same reason. Tools that need the API should get
       a filtered proxy, or run rootless Docker.
+    diagram: docker-socket-proxy
     check:
       level: 2
       type: single
@@ -136,6 +139,7 @@ steps:
 
       Many official images read a `_FILE` variant of their settings. Either way, the secret lives
       in a file outside Git, never in the image.
+    diagram: docker-secret-file
     check:
       level: 2
       type: single
@@ -172,6 +176,7 @@ steps:
       - **Update**: rebuild often, and take base image fixes (`apt-get upgrade` in the runtime
         stage, Dependabot for tags).
       - **Pin**: deploy the exact tag (a commit SHA) or digest you scanned, so it is what you run.
+    diagram: docker-scan-gate
     check:
       level: 2
       type: single

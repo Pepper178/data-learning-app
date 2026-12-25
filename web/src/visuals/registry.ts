@@ -1149,6 +1149,31 @@ export const registry = {
     description:
       'An attacker has code execution in the API container. Turn on a non-root user, a read-only root file system, dropped capabilities and no-new-privileges, and choose whether the Docker socket is mounted. Step through five moves, from becoming root to taking over the host, and see which work and which setting blocks each, with that line of the compose file marked.',
   },
+  'docker-start-order': {
+    title: 'Who waits for what',
+    description:
+      'postgres must be healthy before api-migrate runs, and api-migrate must exit with 0 before api starts. If the migration exits with 1, api is not started until the migration is fixed and up runs again.',
+  },
+  'docker-setuid': {
+    title: 'A program that runs as its owner',
+    description:
+      'An app with user 10001 starts su, a file with the setuid mark that belongs to root. Without no-new-privileges the program runs as user 0. With it the kernel ignores the mark, and the program stays user 10001.',
+  },
+  'docker-socket-proxy': {
+    title: 'What a filter lets through',
+    description:
+      'A dashboard sends three requests to Docker: list the containers, read the settings of one, and create a container with the disk of the host. With the socket all three work, and the last one gives away the host. A filtered proxy answers the two that read and refuses the last with 403.',
+  },
+  'docker-secret-file': {
+    title: 'Where the environment travels',
+    description:
+      'An app gets its password as an environment value or as a secret file. As a value it is in a crash report that prints the environment and in every program the app starts. As a file both have only the path of the file.',
+  },
+  'docker-scan-gate': {
+    title: 'An exception with an end',
+    description:
+      'A scan finds a critical CVE. With an exception that expires on 1 March 2026 the build goes on until the last day of February. From 1 March the same image fails the scan. Without an exception it always fails.',
+  },
   'dbx-platform-planes': {
     title: 'One query through the planes',
     description:
