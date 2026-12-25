@@ -1815,9 +1815,24 @@ export const registry = {
       'Two slow runs: in one a task waited 11 minutes for compute, in the other a task worked 11 minutes longer than usual.',
   },
   'liquid-clustering': {
-    title: 'How table layout changes what a query reads',
+    title: 'What a query reads, and how OPTIMIZE changes it',
     description:
-      'An orders table of 16 files (illustrative). With no layout, both a date filter and a customer filter read all 16. Partitioned by date: a date filter reads 2, a customer filter reads 16, and changing the key rewrites the table. Clustered by customer: a customer filter reads 1, a date filter 16. Clustered by both keys: either filter reads 4, and ALTER TABLE ... CLUSTER BY changes the keys later without rewriting data. The CREATE TABLE for each layout is shown.',
+      'main.sales.orders as files of four example rows, each with the smallest and largest day and customer. A query skips a file whose range cannot hold the value it asks for. With no keys there is one file per day, so a customer filter reads all four. ALTER TABLE ... CLUSTER BY sets the keys and rewrites nothing. OPTIMIZE regroups unclustered rows by the keys, so the same query reads fewer files. After a change of keys a plain OPTIMIZE leaves the already clustered files as they are; OPTIMIZE FULL regroups them. New small writes arrive unclustered until the next OPTIMIZE. With two keys each query skips about half the files.',
+  },
+  'skipping-minmax': {
+    title: 'Skipping files by min and max',
+    description:
+      'Three files of orders. With rows in arrival order every file spans most days, so a filter on one day reads all three. With rows grouped by date, only one file has a range that holds the day, so the other two are skipped.',
+  },
+  'recluster-keys': {
+    title: 'Changing keys on a clustered table',
+    description:
+      'A table clustered by customer_id, queried by date: every file is read. ALTER TABLE ... CLUSTER BY (order_date) rewrites nothing, a plain OPTIMIZE leaves the old files, and OPTIMIZE FULL regroups them so the date query reads one file.',
+  },
+  'predictive-upkeep': {
+    title: 'Which level turns predictive optimization on',
+    description:
+      'A managed table in schema main.sales. The table setting wins over the schema setting, which wins over the account default, which is on. When on, OPTIMIZE, VACUUM and ANALYZE run when Databricks judges them worth it.',
   },
   'dbx-failure-triage': {
     title: 'Where to look for common failures',

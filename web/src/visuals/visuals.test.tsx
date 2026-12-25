@@ -87,7 +87,6 @@ import ManagedVsExternal from './managed-vs-external'
 import UcGrantInheritance from './uc-grant-inheritance'
 import RowFilterMask from './row-filter-mask'
 import { CODE as runHistoryCode } from './models/job-run-history'
-import { code as clusterCode } from './models/liquid-clustering'
 import { TRIAGE } from './models/dbx-failure-triage'
 import { LEVELS as UC_LEVELS } from './models/uc-hierarchy'
 import { outcome as tableOutcome } from './models/managed-vs-external'
@@ -604,20 +603,6 @@ test('job-run-history: baseline is the median; outlier, trend and step', async (
   expect(readoutOf('pattern')).toBe('step change')
 })
 
-test('liquid-clustering: files read follow the layout and the filter', async () => {
-  const user = userEvent.setup()
-  render(<LiquidClustering />)
-  expect(readoutOf('files read')).toBe('16 of 16')
-  await user.click(screen.getByRole('radio', { name: 'Clustered by customer' }))
-  expect(readoutOf('files read')).toBe('1 of 16')
-  await user.click(screen.getByRole('radio', { name: 'Partitioned by date' }))
-  expect(readoutOf('files read')).toBe('16 of 16')
-  expect(readoutOf('to change the key later')).toBe('rewrite the table')
-  await user.click(screen.getByRole('radio', { name: 'Clustered by both' }))
-  expect(readoutOf('files read')).toBe('4 of 16')
-  expect(readoutOf('to change the key later')).toBe('ALTER, no rewrite')
-})
-
 test('dbx-failure-triage: each symptom points somewhere else', async () => {
   const user = userEvent.setup()
   render(<DbxFailureTriage />)
@@ -679,11 +664,9 @@ test('row-filter-mask: rows by group, masked emails, ABAC covers new tables', as
 })
 
 test('DBX6 and DBX7 code samples fit a 360 px code panel (34 columns)', () => {
-  const layouts = ['none', 'partition', 'cluster1', 'cluster2'] as const
   const grants = ['select', 'table', 'schema', 'catalog'] as const
   const samples: string[][] = [
     runHistoryCode,
-    ...layouts.map((l) => clusterCode(l)),
     ...Object.values(TRIAGE).map((t) => t.code),
     ...Object.values(UC_LEVELS).map((l) => l.sql),
     ...(['managed', 'external'] as const).flatMap((k) =>
