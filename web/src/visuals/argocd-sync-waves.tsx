@@ -7,6 +7,9 @@ import { VisualFrame } from './kit/VisualFrame'
 
 import { code, run } from './models/argocd-sync-waves'
 
+/** Answers to "Airflow started before its database was ready". */
+const START = { 'in order': 'no', 'too early': 'yes', never: 'never started' } as const
+
 export default function ArgocdSyncWaves() {
   const [childHealth, setChildHealth] = useState(true)
   const [vaultUnsealed, setVaultUnsealed] = useState(true)
@@ -65,9 +68,9 @@ export default function ArgocdSyncWaves() {
               tone={done ? (r.healthy === 6 ? 'good' : 'bad') : 'neutral'}
             />
             <Readout
-              value={done ? (r.airflowEarly ? 'yes' : 'no') : '…'}
+              value={done ? START[r.airflowStart] : '…'}
               label="Airflow started before its database was ready"
-              tone={done ? (r.airflowEarly ? 'bad' : 'good') : 'neutral'}
+              tone={done ? (r.airflowStart === 'in order' ? 'good' : 'bad') : 'neutral'}
             />
           </div>
         </>

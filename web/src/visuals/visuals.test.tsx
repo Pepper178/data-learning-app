@@ -771,7 +771,8 @@ test('gitops-reconcile-loop: auto sync alone leaves drift; selfHeal and prune cl
   await user.click(screen.getByRole('radio', { name: 'Manual sync' }))
   expect(screen.queryByRole('button', { name: 'selfHeal' })).not.toBeInTheDocument()
   for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('4', { selector: '.readout__value' })).toBeInTheDocument()
+  // Still two: the Deployment (missing) and the ConfigMap (not pruned).
+  expect(screen.getByText('2', { selector: '.readout__value' })).toBeInTheDocument()
 })
 
 test('helm-values-layers: later files win, typos change nothing, lists are replaced', async () => {

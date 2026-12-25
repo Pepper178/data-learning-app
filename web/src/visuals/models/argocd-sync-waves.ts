@@ -21,7 +21,7 @@ export interface Wave {
 export interface Run {
   waves: Wave[]
   healthy: number
-  airflowEarly: boolean
+  airflowStart: 'in order' | 'too early' | 'never'
 }
 
 export function code(s: Settings): string[] {
@@ -120,6 +120,6 @@ export function run(s: Settings): Run {
   return {
     waves,
     healthy: waves.filter((w) => w.outcome === 'healthy').length,
-    airflowEarly: !s.childHealth,
+    airflowStart: !s.vaultUnsealed ? 'never' : s.childHealth ? 'in order' : 'too early',
   }
 }

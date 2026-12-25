@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
+import { run as syncWaves } from './argocd-sync-waves'
+import { loop } from './gitops-reconcile-loop'
 import { rollback } from './gitops-rollback'
 import {
   connections,
@@ -39,5 +41,20 @@ describe('gitops-rollback', () => {
     ])
     expect(r.goodAtEnd).toBe(false)
     expect(rollback({ undo: 'revert', autoSync: true }).goodAtEnd).toBe(true)
+  })
+})
+
+describe('gitops-reconcile-loop', () => {
+  test('manual sync ends with two resources that differ: the Deployment and the ConfigMap', () => {
+    expect(loop({ mode: 'manual', selfHeal: false, prune: false }).drift).toBe(2)
+  })
+})
+
+describe('argocd-sync-waves', () => {
+  test('Airflow never starts behind a sealed Vault', () => {
+    expect(syncWaves({ childHealth: false, vaultUnsealed: false }).airflowStart).toBe('never')
+    expect(syncWaves({ childHealth: true, vaultUnsealed: false }).airflowStart).toBe('never')
+    expect(syncWaves({ childHealth: false, vaultUnsealed: true }).airflowStart).toBe('too early')
+    expect(syncWaves({ childHealth: true, vaultUnsealed: true }).airflowStart).toBe('in order')
   })
 })
