@@ -89,4 +89,4 @@ outline:
       - Flatten nested JSON into columns and rows
       - Choose among Auto Loader, Lakeflow Connect and partner tools from the requirements
     visuals:
-      - dbx-ingestion-patterns
+      - dbx-nested-json

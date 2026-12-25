@@ -26,6 +26,7 @@ steps:
 
       Array positions start at 0. Plain names match without regard to case; names in
       brackets, `raw:['Total']`, match case exactly.
+    diagram: json-path-walk
     check:
       level: 1
       type: single
@@ -63,6 +64,7 @@ steps:
       changes often, the **VARIANT** type (Databricks Runtime 15.4 LTS and above) stores
       JSON in a binary form: `parse_json(raw)` makes one, and `v:customer.city` reads it.
       Databricks prefers VARIANT over JSON strings.
+    diagram: json-schema-fit
     check:
       level: 2
       type: single
@@ -95,6 +97,7 @@ steps:
       An order with an **empty or NULL** `items` array produces **no rows** with `explode`.
       `explode_outer` keeps it as one row with NULLs, so no order disappears. In SQL, call
       the generator in the `FROM` clause.
+    diagram: explode-repeats
     check:
       level: 2
       type: single
@@ -127,6 +130,7 @@ steps:
         **Partner Connect**.
 
       Then choose **streaming** or **incremental batch** by how fresh the data must be.
+    diagram: ingest-picker
     check:
       level: 2
       type: single
@@ -146,11 +150,11 @@ steps:
           why: JDBC reads databases; it cannot read a folder of files.
 
   - part: see
-    title: Patterns again, with a choice to make
+    title: One JSON order, opened three ways
     body: >-
-      Revisit the three load patterns. Decide which one each source in the questions below
-      needs before you answer them.
-    visual: dbx-ingestion-patterns
+      Open the raw string as a struct or as a VARIANT, read paths inside it, and turn its items
+      into rows. Then let an order with a new field arrive and see which form still finds it.
+    visual: dbx-nested-json
 
   - part: check
     questions:
