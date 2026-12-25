@@ -312,6 +312,7 @@ export function PgAutovacuumTrigger() {
   const [cap, setCap] = useState(false)
   const rows = TABLE_ROWS[index] ?? TABLE_ROWS[0]
   const limit = trigger(rows, factor, cap)
+  const days = Math.round(limit / 3_000_000)
   const capped = limit < trigger(rows, factor, false)
   return (
     <VisualFrame id="pg-autovacuum-trigger">
@@ -340,7 +341,7 @@ export function PgAutovacuumTrigger() {
               label="dead tuples before autovacuum starts"
             />
             <Readout
-              value={`${num(Math.max(1, Math.round(limit / 3_000_000)))} days`}
+              value={limit < 3_000_000 ? 'under 1 day' : `${num(days)} day${days === 1 ? '' : 's'}`}
               label="to collect them, at 3 million updates a day"
               tone={limit > 21_000_000 ? 'bad' : 'neutral'}
             />
