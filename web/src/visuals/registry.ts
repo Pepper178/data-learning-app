@@ -250,9 +250,29 @@ export const registry = {
       'Twelve rows of one day in three files with the min and max of user_id. In arrival order each file spans almost every user, so a lookup opens nearly all of them. Written in order of user_id, each file has a narrow range and a lookup opens one at most.',
   },
   'iceberg-snapshot-expiry': {
-    title: 'Snapshots, storage and time travel',
+    title: 'Which snapshot keeps which file',
     description:
-      'The 200 GB inventory table is overwritten every night. Without expiry each snapshot keeps its 200 GB, so storage grows night after night. Daily expiry keeps a chosen number of days: storage stays bounded, and time travel reaches back only that far.',
+      'The inventory table night by night: its snapshots, the data files each one lists, and the files in object storage with the snapshots that use them. An append adds one file and shares the rest. An overwrite of the east warehouse replaces one file, and the old one stays for older snapshots. A load that crashes leaves an orphan that no snapshot lists. Expiry removes snapshots older than two nights and deletes only the files that no kept snapshot lists: shared files stay, and so does the orphan, which needs remove_orphan_files. A rollback makes the parent snapshot current again and deletes nothing. A tag protects its snapshot from expiry. Reading snapshot 1 works until it has expired.',
+  },
+  'iceberg-rollback': {
+    title: 'A rollback moves one pointer',
+    description:
+      'Snapshot 2 replaced a file of snapshot 1 with wrong data. Rolling back makes snapshot 1 current again, which lists the old file. Snapshot 2 and its file stay in storage until they expire, and the next load builds on snapshot 1.',
+  },
+  'iceberg-storage-growth': {
+    title: 'One full copy per snapshot kept',
+    description:
+      'A 200 GB table is overwritten every night. Without expiry the storage grows by 200 GB a night, 6 TB after 30 nights, while a query still reads 200 GB. Daily expiry of snapshots older than 5 days holds it at 1 TB, and time travel reaches back only that far.',
+  },
+  'iceberg-orphan-cleanup': {
+    title: 'Orphan cleanup during a running load',
+    description:
+      'A running load has written three files that no metadata lists yet, and an old orphan is a week old. Cleaning up files older than 3 days deletes only the old orphan. Cleaning up files older than 1 minute deletes the files of the running load as well; its commit still succeeds, and queries then fail because the files are missing.',
+  },
+  'iceberg-branch-publish': {
+    title: 'Write to a branch, then move main',
+    description:
+      'Branches main and audit start at the same snapshot. A load commits to audit, where checks read it while readers of main see nothing new. A fast-forward moves main to the head of audit without copying data. If another job has committed to main in the meantime, the fast-forward is refused, because it would drop that commit.',
   },
   'iceberg-cow-mor': {
     title: 'What an update does to the files',

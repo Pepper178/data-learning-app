@@ -19,6 +19,7 @@ steps:
       ```sql
       CALL lake.system.rollback_to_snapshot('sales.orders', 8744129370128302);
       ```
+    diagram: iceberg-rollback
     check:
       level: 1
       type: single
@@ -55,6 +56,7 @@ steps:
 
       Defaults when you run it: snapshots older than **5 days** go, at least **1** stays. Time
       travel works only within what you keep.
+    diagram: iceberg-storage-growth
     check:
       level: 2
       type: single
@@ -90,6 +92,7 @@ steps:
       than **3 days** by default. The SQL procedure refuses ages under 24 hours; the Java and
       Spark action API allows any age. Never go shorter than your longest write: a running job's
       new files are not referenced yet and would be deleted.
+    diagram: iceberg-orphan-cleanup
     check:
       level: 2
       type: single
@@ -126,6 +129,7 @@ steps:
 
       Readers of `main` never see data that failed the checks. This pattern is called
       write-audit-publish. A **tag** is a named snapshot kept for as long as you set.
+    diagram: iceberg-branch-publish
     check:
       level: 2
       type: single
@@ -150,8 +154,8 @@ steps:
   - part: see
     title: Watch snapshots pile up and expire
     body: >-
-      Overwrite `inventory` night after night. Watch snapshots and storage grow, then expire
-      old snapshots and see what time travel can still reach.
+      Load `inventory` night after night. Watch which files the snapshots share, then expire old
+      snapshots and see which files go, which stay, and what time travel can still reach.
     visual: iceberg-snapshot-expiry
 
   - part: check

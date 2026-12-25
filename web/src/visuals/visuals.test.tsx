@@ -406,14 +406,6 @@ test('airflow-data-intervals and airflow-xcom-size explain their choices', async
   expect(screen.getAllByText(/\(empty\)/)).toHaveLength(4)
 })
 
-test('iceberg-snapshot-expiry: expiry bounds storage', async () => {
-  const user = userEvent.setup()
-  render(<IcebergSnapshotExpiry />)
-  expect(readout('storage for a 200 GB table')).toBe('6.0 TB')
-  await user.click(screen.getByRole('button', { name: 'Expire snapshots daily' }))
-  expect(readout('storage for a 200 GB table')).toBe('1.0 TB')
-})
-
 test('iceberg-concurrent-commit: a delete on the same files fails the compaction', async () => {
   const user = userEvent.setup()
   render(<IcebergConcurrentCommit />)
