@@ -168,7 +168,9 @@ export function pastMachine(dependsOnPast: boolean): Machine<PastState, PastEven
         note:
           value === RIGHT[i]
             ? `${date} reads the balance of the day before and writes ${value}.`
-            : `${date} runs although 2 Dec is missing. It reads an older balance and writes ${value}; ${RIGHT[i]} would be right. The task is green.`,
+            : days[i - 1]?.balance != null
+              ? `${date} reads the wrong balance of the day before and writes ${value}; ${RIGHT[i]} would be right. The task is green.`
+              : `${date} runs although 2 Dec is missing. It reads an older balance and writes ${value}; ${RIGHT[i]} would be right. The task is green.`,
       }
     },
     next: () => null,
