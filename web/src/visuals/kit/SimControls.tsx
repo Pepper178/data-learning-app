@@ -14,7 +14,7 @@ interface SimButtonProps {
  * A button that stays focusable while it is unavailable. Simulation buttons often disable
  * themselves (Crash, Forward at the end); a `disabled` one would drop keyboard focus.
  */
-function SimButton({ children, onClick, disabled = false, solid, pressed }: SimButtonProps) {
+export function SimButton({ children, onClick, disabled = false, solid, pressed }: SimButtonProps) {
   return (
     <button
       type="button"
@@ -54,6 +54,15 @@ export function SimActions<S, E>({ sim, label, actions }: SimActionsProps<S, E>)
   )
 }
 
+/** What the last event did and why, announced on every step. */
+export function SimCaption<S, E>({ sim }: { sim: Sim<S, E> }) {
+  return (
+    <p className="stepper__caption" aria-live="polite">
+      <span className="stepper__count">Step {sim.history.length}</span> {sim.note}
+    </p>
+  )
+}
+
 /** Reset, Back, Play and Forward, the last event's note (announced), and the event log. */
 export function SimPlayer<S, E>({ sim }: { sim: Sim<S, E> }) {
   const count = sim.history.length
@@ -73,9 +82,7 @@ export function SimPlayer<S, E>({ sim }: { sim: Sim<S, E> }) {
           Forward
         </SimButton>
       </div>
-      <p className="stepper__caption" aria-live="polite">
-        <span className="stepper__count">Step {count}</span> {sim.note}
-      </p>
+      <SimCaption sim={sim} />
       {count > 1 && (
         <details className="sim-log">
           <summary>Event log ({count})</summary>
