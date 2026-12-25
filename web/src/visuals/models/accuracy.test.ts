@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { CODE as TIMETABLES } from './airflow-data-intervals'
 import { BYTES, note as xcomNote } from './airflow-xcom-size'
 import { run as syncWaves } from './argocd-sync-waves'
+import { simulate as replication } from './ds-replication-lag'
 import { loop } from './gitops-reconcile-loop'
 import { rollback } from './gitops-rollback'
 import {
@@ -94,6 +95,13 @@ describe('argocd-sync-waves', () => {
     expect(syncWaves({ childHealth: true, vaultUnsealed: false }).airflowStart).toBe('never')
     expect(syncWaves({ childHealth: false, vaultUnsealed: true }).airflowStart).toBe('too early')
     expect(syncWaves({ childHealth: true, vaultUnsealed: true }).airflowStart).toBe('in order')
+  })
+})
+
+describe('ds-replication-lag', () => {
+  test('a replica that is down returns an error, not an old value', () => {
+    const r = replication({ mode: 'async', readFrom: 'replica', event: 'replica-down' })
+    expect(r.read).toBe('error')
   })
 })
 

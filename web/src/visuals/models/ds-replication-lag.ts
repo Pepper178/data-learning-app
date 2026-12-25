@@ -21,8 +21,8 @@ export interface Outcome {
   steps: Step[]
   /** Commit time seen by the app, or null when the commit waits forever. */
   commitMs: number | null
-  /** What the read returns, or null when there is no read. */
-  read: 'paid' | 'pending' | null
+  /** What the read returns (error: the replica cannot answer), or null when there is no read. */
+  read: 'paid' | 'pending' | 'error' | null
   lostOnFailover: boolean
 }
 
@@ -82,9 +82,9 @@ export function simulate(s: Settings): Outcome {
   if (s.event === 'replica-down')
     steps.push({ text: 'The replica is down; async commits do not notice.', lines: [syncLine] })
 
-  let read: 'paid' | 'pending'
+  let read: 'paid' | 'pending' | 'error'
   if (s.readFrom === 'primary') read = 'paid'
-  else if (s.event === 'replica-down') read = 'pending'
+  else if (s.event === 'replica-down') read = 'error'
   else read = s.mode === 'remote-apply' ? 'paid' : 'pending'
   steps.push({
     text:
@@ -93,7 +93,7 @@ export function simulate(s: Settings): Outcome {
         : read === 'paid'
           ? 'The app reads from the replica: the change is applied, so it sees paid.'
           : s.event === 'replica-down'
-            ? 'The read goes to a replica that is down or behind: it cannot show paid.'
+            ? 'The read goes to the replica that is down: the connection fails, so the app gets an error, not an old value.'
             : 'The app reads from the replica 100 ms later, before replay: still pending.',
     lines: [at('instances')],
   })
