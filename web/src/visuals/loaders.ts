@@ -273,6 +273,11 @@ export const loaders = {
   'k8s-rolling-update': () => import('./k8s-rolling-update.tsx'),
   'k8s-network-policy': () => import('./k8s-network-policy.tsx'),
   'k8s-pod-debug': () => import('./k8s-pod-debug.tsx'),
+  'k8s-command-sources': () =>
+    import('./k8s-pod-debug.tsx').then((m) => ({ default: m.K8sCommandSources })),
+  'k8s-backoff': () => import('./k8s-pod-debug.tsx').then((m) => ({ default: m.K8sBackoff })),
+  'k8s-exit-codes': () => import('./k8s-pod-debug.tsx').then((m) => ({ default: m.K8sExitCodes })),
+  'k8s-rbac': () => import('./k8s-pod-debug.tsx').then((m) => ({ default: m.K8sRbac })),
   'spark-small-files': () => import('./spark-small-files.tsx'),
   'spark-file-grid': () =>
     import('./spark-small-files.tsx').then((m) => ({ default: m.SparkFileGrid })),

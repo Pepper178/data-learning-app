@@ -14,6 +14,7 @@ steps:
       4. `kubectl get events --sort-by=.lastTimestamp` for the namespace.
 
       The status says which step failed: scheduling, starting, or running.
+    diagram: k8s-command-sources
     check:
       level: 1
       type: single
@@ -45,6 +46,7 @@ steps:
         longer between restarts, up to a cap of a few minutes. Read `logs --previous`.
       - **OOMKilled** in the last state: over the memory limit.
       - **Evicted**: the node ran short of memory or disk.
+    diagram: k8s-backoff
     check:
       level: 2
       type: single
@@ -79,6 +81,7 @@ steps:
 
       On SIGTERM, a pod has `terminationGracePeriodSeconds` (30 s by default) to finish before
       SIGKILL.
+    diagram: k8s-exit-codes
     check:
       level: 2
       type: single
@@ -110,6 +113,7 @@ steps:
 
       Check with `kubectl auth can-i create jobs --as system:serviceaccount:data:airflow-worker
       -n data`. Grant only the verbs and resources needed.
+    diagram: k8s-rbac
     check:
       level: 2
       type: single
@@ -134,8 +138,9 @@ steps:
   - part: see
     title: Debug a broken pod
     body: >-
-      Pick a symptom, run the commands in order, and see what each one shows and which line
-      points to the cause.
+      Six colleagues report a problem, and each has another cause. Choose a command, read its
+      output, and decide what to run next. When you have the proof, choose the fix. A wrong
+      fix changes nothing.
     visual: k8s-pod-debug
 
   - part: check
