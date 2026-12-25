@@ -214,6 +214,25 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('Space')
     await expect(figure.getByText('must be opened')).toHaveCount(1)
   },
+  'iceberg-snapshot-expiry': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await press('Append to west')
+    await press('Overwrite east')
+    await press('Load crashes')
+    await press('Skip')
+    await press('Expire snapshots')
+    await expect(figure.getByRole('status')).toContainText('Result: ')
+    await press('Read snapshot 1')
+    await expect(figure.getByText('failed, the snapshot is gone')).toBeVisible()
+  },
+  'iceberg-storage-growth': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Expire snapshots daily' }))
+    await page.keyboard.press('Space')
+    await expect(figure.getByText('1.0 TB')).toBeVisible()
+  },
   'pg-mvcc-snapshots': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
     await page.keyboard.press('ArrowRight')
