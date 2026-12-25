@@ -1087,7 +1087,7 @@ export const registry = {
   'auto-loader-retries': {
     title: 'The stop is part of the plan',
     description:
-      'A nightly stream stops at 02:00 because a file brings the new column gift_note. Without retries the data is ready at 09:10, after a person restarts it. With 2 retries the job restarts it by itself and the data is ready at 02:05.',
+      'A nightly stream stops at 02:00 because a file brings the new column gift_note. Without retries the data is ready at 09:10, because nobody looks at the job before 09:00. With 2 retries the job restarts it by itself and the data is ready at 02:05.',
   },
   'dbx-connector-chooser': {
     title: 'Which ingestion method for which source',

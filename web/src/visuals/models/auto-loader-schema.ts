@@ -80,6 +80,8 @@ function process(s: LoaderState) {
   const schema = schemaOf(s)
   const fresh = [...new Set(files.flatMap((f) => unknown(schema, f)))]
   const names = files.map((f) => f.name).join(' and ')
+  const bringing = files.filter((f) => unknown(schema, f).length > 0)
+  const have = `${bringing.map((f) => f.name).join(' and ')} ${bringing.length === 1 ? 'has' : 'have'}`
   if (fresh.length > 0 && s.mode === 'addNewColumns')
     return {
       state: {
@@ -88,14 +90,14 @@ function process(s: LoaderState) {
         stopped: 'saved' as const,
         failures: s.failures + 1,
       },
-      note: `${names} has a column the schema does not know. Auto Loader first saves a new schema version with coupon, then stops with UnknownFieldException. The file is not loaded yet.`,
+      note: `${have} a column the schema does not know. Auto Loader first saves a new schema version with coupon, then stops with UnknownFieldException. ${files.length === 1 ? 'The file is' : 'The files of this run are'} not loaded yet.`,
     }
   if (fresh.length > 0 && s.mode === 'failOnNewColumns')
     return {
       state: { ...s, stopped: 'refused' as const, failures: s.failures + 1 },
       note:
-        s.failures === 0
-          ? `${names} has a new column, and the stream stops. The schema is not changed, so a restart will meet the same file again.`
+        s.stopped !== 'refused'
+          ? `${have} a new column, and the stream stops. The schema is not changed, so a restart will meet the same file again.`
           : 'The restart fails on the same file. Nothing changes until someone adds the column to the schema or removes the file.',
     }
   if (
@@ -164,8 +166,12 @@ function step(s: LoaderState, event: LoaderEvent) {
       const bad = waiting(s).filter((f) => unknown(schemaOf(s), f).length > 0)
       if (s.stopped !== 'refused' || bad.length === 0) return null
       return {
-        state: { ...s, folder: s.folder.filter((n) => !bad.some((f) => f.name === n)) },
-        note: `${bad.map((f) => f.name).join(' and ')} is moved out of the folder. The stream can go on, but its orders are missing.`,
+        state: {
+          ...s,
+          folder: s.folder.filter((n) => !bad.some((f) => f.name === n)),
+          stopped: null,
+        },
+        note: `${bad.map((f) => f.name).join(' and ')} ${bad.length === 1 ? 'is' : 'are'} moved out of the folder. The stream can go on, but its orders are missing.`,
       }
     }
   }
@@ -201,9 +207,7 @@ const machineOf = (mode: Mode) =>
       next: (s): LoaderEvent | null => {
         if (s.stopped === 'table') return s.merge ? { type: 'run' } : { type: 'merge' }
         if (s.stopped === 'refused' && s.failures > 1 && waiting(s).length > 0)
-          return unknown(schemaOf(s), waiting(s)[0] ?? { name: '', row: {} }).length > 0
-            ? null
-            : { type: 'run' }
+          return waiting(s).some((f) => unknown(schemaOf(s), f).length > 0) ? null : { type: 'run' }
         if (waiting(s).length > 0) return { type: 'run' }
         return s.landed < FILES.length ? { type: 'land' } : null
       },
@@ -212,11 +216,12 @@ const machineOf = (mode: Mode) =>
       place: 'stream',
       ask: (s, after) => {
         if (s.stopped || s.rows.length === 0) return null
-        if (!waiting(s).some((f) => unknown(schemaOf(s), f).length > 0)) return null
+        const bringing = waiting(s).filter((f) => unknown(schemaOf(s), f).length > 0)
+        if (bringing.length === 0) return null
         const next = after({ type: 'run' })
         if (!next) return null
         return {
-          text: `the mode is ${s.mode}. What does the stream do with 2.json?`,
+          text: `the mode is ${s.mode}. What does the stream do with ${bringing.map((f) => f.name).join(' and ')}?`,
           options: Object.values(ANSWERS),
           answer:
             next.stopped === 'saved'
@@ -339,13 +344,13 @@ export function inferred(infer: Infer, badQty: boolean) {
 /** Learn step 4: a nightly task at 02:00 meets a new column. Example times. */
 export const RETRY = {
   none: {
-    attempts: ['02:00 run stops, gift_note is saved'],
+    attempts: ['02:00 run stops at gift_note'],
     ready: '09:10',
-    by: 'a person restarts it',
+    by: 'nobody looks at the job before 09:00',
   },
   two: {
-    attempts: ['02:00 run stops, gift_note is saved', '02:03 retry 1 loads the file'],
+    attempts: ['02:00 run stops at gift_note', '02:03 retry 1 loads the file'],
     ready: '02:05',
-    by: 'the job restarts it',
+    by: 'the job tries again by itself',
   },
 } as const
