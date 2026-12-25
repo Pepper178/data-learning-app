@@ -406,14 +406,6 @@ test('airflow-data-intervals and airflow-xcom-size explain their choices', async
   expect(screen.getAllByText(/\(empty\)/)).toHaveLength(4)
 })
 
-test('iceberg-pruning: a sort order takes the day from 300 files to 1', async () => {
-  const user = userEvent.setup()
-  render(<IcebergPruning />)
-  expect(readout('files opened')).toBe('300')
-  await user.click(screen.getByRole('button', { name: 'Write ordered by user_id' }))
-  expect(readout('files opened')).toBe('1')
-})
-
 test('iceberg-snapshot-expiry: expiry bounds storage', async () => {
   const user = userEvent.setup()
   render(<IcebergSnapshotExpiry />)

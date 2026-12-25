@@ -184,6 +184,36 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('ArrowRight')
     await expect(figure.getByText('dv-1.puffin, format v3')).toBeVisible()
   },
+  'iceberg-pruning': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await focusByTab(page, figure.getByRole('radio', { name: '5 Dec, user 42' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'One hour of 5 Dec' })).toBeChecked()
+    await press('Partition by hours')
+    await press('Rewrite 5 Dec')
+    await press('Forward')
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.getByText('skipped by partition')).toHaveCount(2)
+  },
+  'iceberg-partition-transforms': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('cell', { name: '2026-12-05-21' })).toBeVisible()
+  },
+  'iceberg-hidden-filter': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('slider'))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('read, then filtered')).toBeVisible()
+  },
+  'iceberg-sorted-ranges': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'WRITE ORDERED BY user_id' }))
+    await page.keyboard.press('Space')
+    await expect(figure.getByText('must be opened')).toHaveCount(1)
+  },
   'pg-mvcc-snapshots': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
     await page.keyboard.press('ArrowRight')

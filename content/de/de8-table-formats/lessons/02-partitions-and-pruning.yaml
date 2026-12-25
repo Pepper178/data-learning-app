@@ -18,6 +18,7 @@ steps:
       ```
 
       The engine computes the partition of each row while writing.
+    diagram: iceberg-partition-transforms
     check:
       level: 1
       type: single
@@ -48,6 +49,7 @@ steps:
 
       With folder tables, the same query had to repeat the partition column
       (`AND event_date = '2026-12-05'`), or it read every partition.
+    diagram: iceberg-hidden-filter
     check:
       level: 2
       type: single
@@ -81,6 +83,7 @@ steps:
 
       Old files keep their daily partitions; new files use hourly ones. Each manifest records
       which spec its files use, so queries prune both. Rewrite old data only if you need it.
+    diagram: iceberg-spec-evolution
     check:
       level: 2
       type: single
@@ -116,6 +119,7 @@ steps:
       ```
 
       Partition by low-cardinality time; sort by the high-cardinality filter column.
+    diagram: iceberg-sorted-ranges
     check:
       level: 2
       type: single
@@ -140,8 +144,8 @@ steps:
   - part: see
     title: Watch filters skip files
     body: >-
-      Run a one-day, one-user query on `clickstream`. Change the partitioning and turn on a sort
-      order, and count the files Iceberg must open.
+      Plan a one-day, one-user query on `clickstream` and see why each file is read or skipped.
+      Then change the sort order or the partitioning, and find out which files it affects.
     visual: iceberg-pruning
 
   - part: check
