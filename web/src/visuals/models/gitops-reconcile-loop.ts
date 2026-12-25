@@ -43,12 +43,12 @@ export function loop(s: Settings): Loop {
   const prune = auto && s.prune
   const healLine = auto ? 8 : 7
   const pruneLine = auto ? 9 : 7
-  // What differs from Git right now.
-  let pending = 0 // commits not applied (manual mode)
+  // What differs from Git right now. A resource counts once, however many ways it differs.
+  let stale = false // the replicas commit is not applied (manual mode)
   let scaled = false
   let flagsLeft = false
   let missing = false
-  const drift = () => pending + Number(scaled) + Number(flagsLeft) + Number(missing)
+  const drift = () => Number(stale || scaled || missing) + Number(flagsLeft)
   const events: Event[] = []
   const push = (text: string, cluster: string, why: string, line: number) =>
     events.push({ text, status: drift() === 0 ? 'Synced' : 'OutOfSync', cluster, why, line })
@@ -62,7 +62,7 @@ export function loop(s: Settings): Loop {
       5,
     )
   } else {
-    pending++
+    stale = true
     push(
       'Commit: replicas 2 → 3',
       '2 replicas',
@@ -107,7 +107,7 @@ export function loop(s: Settings): Loop {
       pruneLine,
     )
   } else {
-    pending++
+    flagsLeft = true
     push(
       'Commit: delete orders-flags',
       'orders-flags still there, 5 replicas',

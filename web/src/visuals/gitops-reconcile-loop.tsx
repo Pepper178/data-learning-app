@@ -81,7 +81,7 @@ export default function GitopsReconcileLoop() {
           <div className="readouts">
             <Readout
               value={done ? String(r.drift) : '…'}
-              label="differences from Git left at the end"
+              label="resources that differ from Git at the end"
               tone={done ? (r.drift === 0 ? 'good' : 'bad') : 'neutral'}
             />
           </div>
