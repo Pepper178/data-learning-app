@@ -1387,7 +1387,7 @@ export const registry = {
   'ci-job-order': {
     title: 'Jobs in a row or side by side',
     description:
-      'The jobs lint, test, build and scan take between 20 seconds and 3 minutes. With needs they run in a row, and a failed lint stops the rest after 20 seconds. Without needs they all start at once: a green result comes earlier, but every job uses runner time even when lint fails.',
+      'The jobs lint, test, build and scan take between 20 seconds and 3 minutes. In a row, a failed lint stops the rest after 20 seconds. Side by side, lint, test and build start at once and scan waits for the image of build: a green result comes earlier, but the other jobs use runner time even when lint fails.',
   },
   'ci-up-to-date': {
     title: 'A green check on an old main',

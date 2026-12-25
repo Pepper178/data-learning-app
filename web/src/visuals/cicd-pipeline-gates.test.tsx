@@ -29,7 +29,16 @@ describe('ci small models', () => {
     expect(schedule(true, 'lint')).toMatchObject({ known: 20, used: 20 })
     expect(schedule(false, 'lint')).toMatchObject({ known: 20, used: 380 })
     expect(schedule(true, 'none')).toMatchObject({ known: 380, used: 380 })
-    expect(schedule(false, 'none')).toMatchObject({ known: 180, used: 380 })
+    expect(schedule(false, 'none')).toMatchObject({ known: 240, used: 380 })
+  })
+
+  test('scan never runs before the image is built, or without one', () => {
+    for (const needs of [true, false]) {
+      const at = (fails: 'none' | 'build', name: string) =>
+        schedule(needs, fails).jobs.find((j) => j.name === name)
+      expect(at('none', 'scan')?.from).toBeGreaterThanOrEqual(at('none', 'build')?.to ?? Infinity)
+      expect(at('build', 'scan')?.result).toBe('skipped')
+    }
   })
 
   test('with the up-to-date rule main is never red; without it, it can be', () => {
@@ -54,7 +63,7 @@ describe('ci small views', () => {
   test('ci-job-order', async () => {
     const { container } = render(<CiJobOrder />)
     expect(screen.getAllByText('skipped')).toHaveLength(3)
-    press('needs: the job before')
+    press('needs: one after another')
     expect(screen.getByText(/Runner time used: 6:20/)).toBeVisible()
     expect(await seriousViolations(container)).toEqual([])
   })
