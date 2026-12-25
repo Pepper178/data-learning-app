@@ -2592,3 +2592,7 @@ ol.box__chips {
 .box .bar-row {
   grid-template-columns: 12ch 1fr 10ch;
 }
+
+.legend:has(+ .scene) {
+  margin-bottom: var(--s3);
+}

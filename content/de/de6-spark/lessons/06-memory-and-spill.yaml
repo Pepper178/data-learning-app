@@ -17,6 +17,7 @@ steps:
       Outside the heap, **memory overhead** (`spark.executor.memoryOverhead`, by default 10 % of
       executor memory, at least 384 MB; 40 % for PySpark on Kubernetes) covers JVM internals, network buffers and Python
       workers. The container limit is heap plus overhead.
+    diagram: spark-heap-parts
     check:
       level: 1
       type: single
@@ -51,6 +52,7 @@ steps:
       When a sort or aggregation needs more than its share, it **spills**: it writes sorted
       runs to local disk and merges them later. The task still finishes, only slower. The
       Spark UI shows **Spill (Memory)** and **Spill (Disk)** per task.
+    diagram: spark-spill-runs
     check:
       level: 2
       type: single
@@ -87,6 +89,7 @@ steps:
         partitions, less caching.
 
       Raising executor memory hides problems; finding the cause usually fixes them for good.
+    diagram: spark-oom-kinds
     check:
       level: 2
       type: single
@@ -123,6 +126,7 @@ steps:
       - a filter that could have been pushed to the files now runs on cached rows instead.
 
       Call `unpersist()` when you are done.
+    diagram: spark-cache-pays
     check:
       level: 2
       type: single
@@ -157,6 +161,7 @@ steps:
 
       Then tune from the Spark UI: spill and GC time say you need more memory per task (or more,
       smaller partitions); idle cores say you have too few partitions.
+    diagram: spark-executor-layout
     check:
       level: 2
       type: single
@@ -181,8 +186,9 @@ steps:
   - part: see
     title: Watch memory per task
     body: >-
-      Change the executor heap and cores, then cache 3 GB of `customers`. Watch how much
-      execution memory each task gets and how much a 2 GB sort spills.
+      Every task on this executor sorts 2 GB. Predict what happens, then watch who holds the memory,
+      what goes to local disk and how it is merged. Cache 3 GB of `customers` before or during the
+      sort, and try another heap or number of cores.
     visual: spark-memory-spill
 
   - part: check

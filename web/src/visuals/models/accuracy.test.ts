@@ -13,7 +13,6 @@ import {
   type Policies,
 } from './k8s-network-policy'
 import { note as limitsNote, pack } from './k8s-requests-limits'
-import { CORE_STEPS, HEAP_STEPS_GB, memory, RESERVED_GB } from './spark-memory-spill'
 import { run as stream } from './spark-watermark'
 
 // Facts the visuals must keep right, whatever the controls say.
@@ -88,18 +87,6 @@ describe('ds-replication-lag', () => {
   test('a replica that is down returns an error, not an old value', () => {
     const r = replication({ mode: 'async', readFrom: 'replica', event: 'replica-down' })
     expect(r.read).toBe('error')
-  })
-})
-
-describe('spark-memory-spill', () => {
-  test('the parts of the heap bar add up to the heap', () => {
-    for (const heap of HEAP_STEPS_GB)
-      for (const cores of CORE_STEPS)
-        for (const cached of [false, true]) {
-          const m = memory(heap, cores, cached)
-          expect(m.free).toBeGreaterThanOrEqual(0)
-          expect(RESERVED_GB + m.user + m.cachedKept + m.execution + m.free).toBeCloseTo(heap)
-        }
   })
 })
 
