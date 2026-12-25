@@ -1989,9 +1989,24 @@ export const registry = {
       'Four tasks with 4 GB of memory each. A slider grows the rows of one customer: its task first spills and then runs out of memory, while the other tasks and the driver are fine. A simplified example.',
   },
   'uc-hierarchy': {
-    title: 'The Unity Catalog hierarchy and principals',
+    title: 'The Unity Catalog tree and how a name is resolved',
     description:
-      'Pick an object to see its path from the metastore, full name, what it holds and the SQL that creates it: the metastore (one per region) holds catalogs; catalog main holds schemas; schema main.sales holds tables, views and volumes; table main.sales.orders holds rows; volume main.sales.landing holds files under /Volumes/main/sales/landing. Pick a principal: a user is a person who signs in, a group grants once to many people, a service principal is an identity for jobs and CI.',
+      "A tree you can open: a metastore with catalogs main and dev, their schemas and their tables and volumes. A query names a table with one, two or three parts; missing parts come from the session's current catalog and schema, which you set with USE CATALOG and USE SCHEMA. Each step builds the full name and looks up the catalog, the schema and the table; if one does not exist the query fails with TABLE_OR_VIEW_NOT_FOUND.",
+  },
+  'uc-volume-path': {
+    title: 'The parts of a volume path',
+    description:
+      '/Volumes/main/sales/landing/a.csv: pick a part to see whether it is the catalog, the schema, the volume or a file.',
+  },
+  'uc-group-members': {
+    title: 'A grant follows group members',
+    description:
+      'One grant to the group finance: adding a member gives access and removing one takes it away, with no change to grants.',
+  },
+  'uc-catalog-binding': {
+    title: 'Binding a catalog to a workspace',
+    description:
+      'Catalog prod open to all workspaces, or bound to ws-prod only, in which case ws-dev cannot reach it.',
   },
   'managed-vs-external': {
     title: 'Managed and external tables: the catalog entry and the files',

@@ -1156,10 +1156,16 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'version conflict' })).toBeVisible()
   },
   'uc-hierarchy': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: 'Table', exact: true }))
-    await page.keyboard.press('ArrowRight')
-    await expect(figure.getByRole('radio', { name: 'Volume', exact: true })).toBeChecked()
-    await expect(figure.locator('.readout__value', { hasText: 'main.sales.landing' })).toBeVisible()
+    await focusByTab(
+      page,
+      figure.getByRole('radio', { name: 'main.sales.orders', exact: true }).last(),
+    )
+    await page.keyboard.press('Space')
+    await focusByTab(page, figure.getByRole('button', { name: 'Lock in' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByRole('region', { name: 'Full name' })).toContainText('found')
   },
   'managed-vs-external': async (page, figure) => {
     await focusByTab(page, figure.getByRole('button', { name: 'DROP TABLE' }))

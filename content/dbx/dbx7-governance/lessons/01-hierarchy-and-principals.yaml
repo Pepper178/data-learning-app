@@ -28,6 +28,7 @@ steps:
       CREATE SCHEMA main.sales;
       SELECT * FROM main.sales.orders;
       ```
+    diagram: uc-volume-path
     check:
       level: 1
       type: single
@@ -62,6 +63,7 @@ steps:
 
       Account-level groups (synced from your identity provider) are the ones Unity Catalog
       uses in grants.
+    diagram: uc-group-members
     check:
       level: 2
       type: single
@@ -92,6 +94,7 @@ steps:
 
       Unity Catalog also records **lineage** (which tables and columns feed which) and
       **audit logs** of who accessed what, because every read goes through it.
+    diagram: uc-catalog-binding
     check:
       level: 2
       type: single
@@ -111,10 +114,10 @@ steps:
           why: No copy is needed.
 
   - part: see
-    title: Walk the hierarchy
+    title: From a name to a table
     body: >-
-      Pick a level to see its full name, what it holds and the SQL that creates it. Then
-      pick a principal type to see who it stands for.
+      Open the object tree. Then type a short or full table name, change the current catalog
+      and schema, and follow how the name finds its table.
     visual: uc-hierarchy
 
   - part: check
