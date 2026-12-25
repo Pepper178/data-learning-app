@@ -86,7 +86,7 @@ export function BilledTime() {
           />
           <ul className="bars" aria-label={`Minutes on for a ${JOB_MIN}-minute job`}>
             {rows.map((r) => (
-              <li key={r.name} className="bar-row">
+              <li key={r.name} className="bar-row" style={{ gridTemplateColumns: '14ch 1fr 7ch' }}>
                 <span className="bar-row__name">{r.name}</span>
                 <span className="bar-row__track" aria-hidden="true">
                   <span

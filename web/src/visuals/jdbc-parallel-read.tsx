@@ -49,9 +49,9 @@ const BOUNDS: readonly { value: Bounds; label: string }[] = [
 function Bars({ queries }: { queries: readonly Query[] }) {
   const biggest = Math.max(...queries.map((q) => q.rows))
   return (
-    <ul className="bars" aria-label="Rows read by each task">
+    <ul className="bars" style={{ width: '100%' }} aria-label="Rows read by each task">
       {queries.map((q, i) => (
-        <li key={i} className="bar-row">
+        <li key={i} className="bar-row" style={{ gridTemplateColumns: '7ch 1fr 8ch' }}>
           <span className="bar-row__name">Task {i + 1}</span>
           <span className="bar-row__track" aria-hidden="true">
             <span
