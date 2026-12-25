@@ -389,7 +389,7 @@ export function PgEstimateErrors() {
             label="Do"
             actions={[
               { label: 'Check the node below', event: { type: 'down' as const } },
-              { label: 'ANALYZE orders', event: { type: 'analyze' as const } },
+              { label: 'ANALYZE payments', event: { type: 'analyze' as const } },
             ]}
           />
         </>
@@ -561,7 +561,7 @@ export function PgWorkMem() {
             <Readout
               value={size(workMem * 100)}
               label="if set server-wide and 100 connections each run one such sort"
-              tone={workMem * 100 > 24 * 1024 ? 'bad' : 'neutral'}
+              tone={workMem * 100 > 16 * 1024 ? 'bad' : 'neutral'}
             />
           </div>
           <p className="visually-hidden" aria-live="polite">
@@ -569,7 +569,7 @@ export function PgWorkMem() {
             {hash.spills ? 'spills to disk' : 'fits in memory'}.
           </p>
           <p className="viz__note">
-            Example inputs on a server with 24 GB of RAM. The hash node may use twice work_mem,
+            Example inputs on a server with 16 GB of RAM. The hash node may use twice work_mem,
             because hash_mem_multiplier is 2.
           </p>
         </>

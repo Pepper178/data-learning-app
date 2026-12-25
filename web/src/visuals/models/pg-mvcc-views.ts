@@ -102,18 +102,18 @@ export const horizonOf = (s: ActivityState) => oldest(s)?.xmin ?? s.nextXid
 
 export const activity: Machine<ActivityState, ActivityEvent> = {
   initial: {
-    hour: 15,
+    hour: 9,
     nextXid: 4_000_000,
     backends: [
-      { pid: 4312, state: 'idle in transaction', start: '09:00', xmin: 1_600_000 },
-      { pid: 5120, state: 'active', start: '14:00', xmin: 3_600_000 },
+      { pid: 4312, state: 'active', start: '03:00', xmin: 1_600_000 },
+      { pid: 5120, state: 'idle in transaction', start: '08:00', xmin: 3_600_000 },
     ],
   },
   intro:
-    'It is 15:00. Session 4312 opened a transaction at 09:00 and does nothing. Let time pass, or end the oldest transaction.',
+    'It is 09:00. Session 4312 has been running one long export since 03:00. Session 5120 opened a Repeatable Read transaction at 08:00 and is idle. Let time pass, or end the oldest transaction.',
   step(s, e) {
     if (e.type === 'hour') {
-      if (s.hour >= 20) return null
+      if (s.hour >= 14) return null
       return {
         state: { ...s, hour: s.hour + 1, nextXid: s.nextXid + PER_HOUR },
         note: `One hour and 400,000 transactions later. ${oldest(s) ? `The horizon has not moved: session ${oldest(s)?.pid} still holds it.` : 'No old snapshot is open, so the horizon moves along.'}`,

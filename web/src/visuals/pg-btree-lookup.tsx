@@ -580,7 +580,7 @@ function Brin({ still }: { still: boolean }) {
     <>
       <div className="controls">
         <Slider
-          label="Query one day of clickstream"
+          label="Query one day of payments"
           min={1}
           max={6}
           value={day}

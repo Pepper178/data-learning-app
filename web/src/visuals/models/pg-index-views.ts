@@ -72,26 +72,22 @@ export const VARIANTS: Record<
   },
   expression: {
     label: 'Expression',
-    create: ['CREATE INDEX ON customers', '  (lower(email));'],
-    leaf: [
-      'an@example.com → (40,2)',
-      'binh@example.com → (7,5)',
-      'holds the result of lower(email)',
-    ],
+    create: ['CREATE INDEX ON products', '  (lower(name));'],
+    leaf: ['blue mug → (40,2)', 'desk lamp → (7,5)', 'holds the result of lower(name)'],
     queries: [
       {
         label: 'The same expression',
-        sql: ['WHERE lower(email)', "  = 'an@example.com'"],
+        sql: ["WHERE lower(name) = 'blue mug'"],
         plan: 'Index Scan',
         uses: true,
-        why: 'The query compares lower(email), and that is the value stored in the index.',
+        why: 'The query compares lower(name), and that is the value stored in the index.',
       },
       {
         label: 'The plain column',
-        sql: ["WHERE email = 'An@example.com'"],
+        sql: ["WHERE name = 'Blue Mug'"],
         plan: 'Seq Scan',
         uses: false,
-        why: 'The query compares email itself. The index only knows the lower-case form.',
+        why: 'The query compares name itself. The index only knows the lower-case form.',
       },
     ],
   },

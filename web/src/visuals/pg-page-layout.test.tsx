@@ -164,7 +164,7 @@ describe('small views for the Learn steps', () => {
 
   test('read: one row loads one page, a count loads all four', () => {
     render(<PgHeapRead />)
-    click('SELECT one order')
+    click('SELECT one customer')
     expect(place('Shared buffers (memory)').getAllByText(/all 8 kB/)).toHaveLength(1)
     click('SELECT count(*)')
     expect(place('Shared buffers (memory)').getAllByText(/all 8 kB/)).toHaveLength(4)

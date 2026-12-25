@@ -26,12 +26,13 @@ const ROW_PAGE = 2
 
 export const reads: Machine<ReadState, ReadEvent> = {
   initial: { read: [], query: null },
-  intro: 'A small orders table of four pages. Run a query and see how much of the file it needs.',
+  intro:
+    'A small customers table of four pages. Run a query and see how much of the file it needs.',
   step(_s, e) {
     return e.type === 'one'
       ? {
           state: { read: [ROW_PAGE], query: 'one' },
-          note: `The index says that order 180 is on page ${ROW_PAGE}. PostgreSQL loads that whole page, 8 kB, to return one row of 120 bytes.`,
+          note: `The index says that customer 70 is on page ${ROW_PAGE}. PostgreSQL loads that whole page, 8 kB, to return one row of 250 bytes.`,
         }
       : {
           state: { read: [...FILE_PAGES], query: 'count' },
