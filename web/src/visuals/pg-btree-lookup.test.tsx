@@ -169,6 +169,14 @@ describe('small views for the Learn steps', () => {
     expect(screen.getByText(/reads 3 of 12 entries to find 3/)).toBeInTheDocument()
   })
 
+  test('order: a part of the index is read, but not only matches', () => {
+    render(<PgIndexOrder />)
+    fireEvent.click(screen.getByRole('radio', { name: '(created_at, customer_id)' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'One customer, from a day' }))
+    expect(screen.getByText(/jumps to the first day/)).toBeInTheDocument()
+    expect(screen.queryByText(/cannot jump/)).toBeNull()
+  })
+
   test('writes: an index on the changed column ends HOT updates', () => {
     const s = stateOf(
       writes,

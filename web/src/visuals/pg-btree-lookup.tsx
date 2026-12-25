@@ -451,7 +451,9 @@ export function PgIndexOrder() {
             The scan reads {read} of 12 entries to find {hits}.{' '}
             {read === hits
               ? 'The matches sit next to each other, so it jumps to the first and stops after the last.'
-              : 'The matches are spread out in this order, so it cannot jump to them.'}
+              : read === FEW.length
+                ? 'The matches are spread out in this order, so it cannot jump to them.'
+                : 'It jumps to the first day, but from there it also reads the entries of other customers.'}
           </p>
         </>
       )}
