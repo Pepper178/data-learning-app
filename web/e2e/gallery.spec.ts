@@ -667,6 +667,47 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await press('Stop the CronJob controller')
     await expect(figure.getByText(/controller ✕ down/)).toBeVisible()
   },
+  'gitops-reconcile-loop': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('selfHeal')
+    await press('kubectl scale --replicas=5')
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.getByText(/Result: 2, as Git says/)).toBeVisible()
+    await press('kubectl delete deploy')
+    await press('Forward')
+    await expect(figure.locator('.stepper__caption')).toContainText('the Deployment is created')
+  },
+  'gitops-rollback': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('argocd app rollback 41')
+    await expect(figure.locator('.stepper__caption')).toContainText('Refused')
+    await press('Turn auto-sync off')
+    await press('argocd app rollback 41')
+    await expect(figure.locator('.stepper__caption')).toContainText('OutOfSync until Git is fixed')
+    await press('git revert, then push')
+    await press('Forward', 2)
+    await expect(figure.locator('.stepper__caption')).toContainText('There is nothing to apply')
+  },
+  'argocd-sync-waves': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 5)
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.getByText(/Result: wave 5/)).toBeVisible()
+    await press('Unseal Vault')
+    await press('Forward', 7)
+    await expect(figure.getByText('6 of 6')).toBeVisible()
+  },
   'ds-replication-lag': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'Async' }))
     await page.keyboard.press('ArrowRight')
