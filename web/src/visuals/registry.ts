@@ -840,9 +840,29 @@ export const registry = {
       'Three nodes: node-1 with label disk=hdd, node-2 with disk=ssd, and gpu-1 with disk=ssd and a GPU taint. A nodeSelector rules out nodes with another label. The taint repels every pod without a matching toleration. A toleration alone opens gpu-1 but does not pull the pod there.',
   },
   'k8s-statefulset-volumes': {
-    title: 'Deployment and StatefulSet replacements',
+    title: 'What a replacement pod finds',
     description:
-      'Three MinIO members, each holding part of the data, run as a Deployment or as a StatefulSet. When the second member is deleted, the Deployment replacement gets a random name and an empty volume, so its data is lost. The StatefulSet replacement comes back as minio-1 with its own volume and data.',
+      'A simulation of two Kafka members on three nodes. You choose a StatefulSet or a Deployment, and a claimed disk or an emptyDir. Controllers create pods and claims, the scheduler places a pod, a disk is made and bound to the claim, and the node attaches it. When kafka-1 of a StatefulSet with claims is deleted, the new pod has the same name and finds its messages, also on another node. With an emptyDir the volume is empty. Two pods of a Deployment that share one ReadWriteOnce claim cannot run on two nodes: one stays in ContainerCreating with a Multi-Attach error. Scaling down keeps the claims.',
+  },
+  'k8s-config-update': {
+    title: 'How a new value reaches a pod',
+    description:
+      'Two pods read BATCH_SIZE from one ConfigMap. After a change, the kubelet rewrites the mounted file within about a minute. The environment variable of the other pod keeps the old value until the pod is restarted.',
+  },
+  'k8s-secret-readers': {
+    title: 'Two ways to read a Secret',
+    description:
+      'A stolen backup of etcd and a developer with kubectl. Without protection both get the base64 text and can decode it. Encryption at rest makes the backup unreadable, but the API server still decrypts for the developer. RBAC stops the developer, but not the reader of an unencrypted backup.',
+  },
+  'k8s-claim-binding': {
+    title: 'From claim to disk',
+    description:
+      'A claim for 100Gi of fast-ssd stays Pending until a pod uses it; then a disk is made and bound. When the pod is deleted, claim and disk stay. When the claim is deleted, the disk is deleted too, because the reclaim policy is Delete.',
+  },
+  'k8s-ordered-pods': {
+    title: 'Up in order, down in reverse',
+    description:
+      'A StatefulSet pg with three replicas. The controller creates pg-1 only when pg-0 is ready, and pg-2 only when pg-1 is ready. Scaling down removes the highest number first. The claims data-pg-1 and data-pg-2 stay and are used again after scaling up.',
   },
   'k8s-cronjob-concurrency': {
     title: 'CronJob concurrency policies',
