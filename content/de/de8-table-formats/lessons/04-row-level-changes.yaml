@@ -14,6 +14,7 @@ steps:
         gone, plus new rows in new files. Writes are cheap; readers merge deletes on the fly.
 
       Set it per operation: `write.delete.mode`, `write.update.mode`, `write.merge.mode`.
+    diagram: iceberg-rewrite-or-record
     check:
       level: 1
       type: single
@@ -47,6 +48,7 @@ steps:
         engines such as Flink. Cheap to write, costly to read.
 
       Every delete file adds work to each read until **compaction** applies it.
+    diagram: iceberg-delete-kinds
     check:
       level: 2
       type: single
@@ -86,6 +88,7 @@ steps:
         twice).
       - Add a filter on the partition column to the `ON` clause when changes touch only
         recent data, so Iceberg reads fewer files.
+    diagram: iceberg-merge-upsert
     check:
       level: 2
       type: single
@@ -120,6 +123,7 @@ steps:
 
       Compaction is a normal commit, so readers are never disturbed. Run it on recent
       partitions, where changes land, on a schedule.
+    diagram: iceberg-compaction
     check:
       level: 2
       type: single
@@ -144,8 +148,8 @@ steps:
   - part: see
     title: Compare copy-on-write and merge-on-read
     body: >-
-      Apply daily updates to `orders` with each mode. Watch bytes written per update, delete
-      files piling up, scan time, and what compaction does.
+      Update and delete rows of `orders` in each mode. Watch which files each write touches, which
+      delete files a query must merge, and what compaction rewrites.
     visual: iceberg-cow-mor
 
   - part: check
