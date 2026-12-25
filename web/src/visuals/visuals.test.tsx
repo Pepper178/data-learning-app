@@ -239,23 +239,6 @@ test('k8s-cronjob-concurrency: Forbid skips, Allow overlaps', async () => {
   expect(readout('runs skipped')).toBe('2')
 })
 
-test('k8s-network-policy: deny all, allow one, and DNS', async () => {
-  const user = userEvent.setup()
-  render(<K8sNetworkPolicy />)
-  expect(readout('connections allowed')).toBe('4 of 4')
-  await user.click(screen.getByRole('button', { name: 'Deny all ingress' }))
-  expect(readout('postgres accepts')).toBe('nobody')
-  await user.click(screen.getByRole('button', { name: 'Allow airflow-worker → postgres' }))
-  expect(readout('postgres accepts')).toBe('airflow only')
-  expect(readout('connections allowed')).toBe('3 of 4')
-  await user.click(screen.getByRole('radio', { name: 'Deny all' }))
-  expect(readout('connections allowed')).toBe('0 of 4')
-  await user.click(screen.getByRole('radio', { name: 'Cluster + DNS' }))
-  expect(readout('connections allowed')).toBe('2 of 4')
-  await user.click(screen.getByRole('button', { name: 'CNI enforces policies' }))
-  expect(readout('connections allowed')).toBe('4 of 4')
-})
-
 test('ds-request-path: stopping silo breaks dashboards and dbt but not the Airflow UI', async () => {
   const user = userEvent.setup()
   render(<DsRequestPath />)

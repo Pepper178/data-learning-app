@@ -578,12 +578,56 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     }
     await expect(figure.locator('.stepper__caption')).toContainText('the earlier scaling is undone')
   },
+  'k8s-requests-limits': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 5)
+    await expect(figure.getByText('Pending: no node fits').first()).toBeVisible()
+    await press('Lower the trino-worker request')
+    await press('Forward', 2)
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.getByText(/Result: notebook/)).toBeVisible()
+  },
+  'k8s-pod-debug': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await press('get pods')
+    await press('Skip')
+    await press('describe pod')
+    await press('logs --previous')
+    await expect(figure.getByText(/KeyError/)).toBeVisible()
+    await press('Add the missing setting')
+    await expect(figure.locator('.stepper__caption')).toContainText('Solved')
+  },
+  'k8s-rolling-update': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('v2 fails its readiness probe')
+    await press('Change the image to v2')
+    await press('Skip')
+    await press('Forward', 6)
+    await expect(figure.locator('.stepper__caption')).toContainText('ProgressDeadlineExceeded')
+    await press('kubectl rollout undo')
+    await press('Forward', 4)
+    await expect(figure.locator('.stepper__caption')).toContainText('all 4 pods run v1')
+  },
   'k8s-network-policy': async (page, figure) => {
-    const deny = figure.getByRole('button', { name: 'Deny all ingress' })
-    await focusByTab(page, deny)
-    await page.keyboard.press('Enter')
-    await expect(deny).toHaveAttribute('aria-pressed', 'true')
-    await expect(figure.locator('.readout__value', { hasText: 'nobody' })).toBeVisible()
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await press('Apply postgres-from-airflow')
+    await press('notebook to postgres')
+    await expect(figure.getByText('stops here')).toBeVisible()
+    await press('airflow-worker to postgres')
+    await expect(figure.getByText('connected', { exact: false }).first()).toBeVisible()
   },
   'ds-replication-lag': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'Async' }))
