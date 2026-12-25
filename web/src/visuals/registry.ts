@@ -1060,9 +1060,34 @@ export const registry = {
       'Two reports that a worker cannot use redis. In one, the name resolves, the port is open, and redis itself answers that a password is missing. In the other the name does not resolve, so the containers do not share a network and testing the port makes no sense yet.',
   },
   'docker-storage-lifecycle': {
-    title: 'What survives a restart, a recreate and a down',
+    title: 'Where the files are, and what takes them away',
     description:
-      "Choose where an app writes its uploads: the container's writable layer, a named volume, a bind mount or tmpfs. Step through five operations, from a restart and a host reboot to a recreate, docker compose down and docker compose down -v, and see whether the uploads are kept or lost and why, with the compose line that decides it marked.",
+      'A simulation of one app in a container. You choose what is at its upload folder: nothing, a named volume, a bind mount, a tmpfs, or only a VOLUME line in the image. Photos go into the writable layer, the volume, the host folder or memory. A change to app.conf first copies the file from the image into the writable layer. A restart keeps the container; a new image makes a new container with an empty writable layer, and the learner predicts what the app sees then. After down, a volume without a name is left behind and the next up gets a new, empty one. down -v deletes the named volume, but never the host folder.',
+  },
+  'docker-copy-up': {
+    title: 'One changed row copies the whole file',
+    description:
+      'A database file of 800 MB came with the image. Reading it uses the layer of the image. The first change copies the whole file into the writable layer, later changes use the copy, and deleting it only adds a mark that hides it.',
+  },
+  'docker-mount-kinds': {
+    title: 'What is before the colon',
+    description:
+      'Three forms of one volumes entry for Postgres. A plain name makes a named volume under /var/lib/docker/volumes. A path that starts with a dot makes a bind mount of a host folder, and nothing is copied from the image. With nothing before the colon Docker makes a volume with a random name.',
+  },
+  'docker-volume-pile': {
+    title: 'Volumes nobody knows about',
+    description:
+      'A Redis container without a volume option gets a volume without a name. Each time the container is removed and started again it gets a new one, and the old ones stay on the disk until docker volume prune deletes them.',
+  },
+  'docker-tmpfs-memory': {
+    title: 'A file in memory counts as memory',
+    description:
+      'An app uses 200 MB and has a limit of 512 MB. A slider sets the size of a file in its tmpfs at /tmp. Above 312 MB the total is over the limit and the kernel kills the app.',
+  },
+  'docker-volume-owner': {
+    title: 'The owner is copied only once',
+    description:
+      'Version 1 of an app runs as root, version 2 as user 10001. On a new volume version 2 can write, because Docker copies the owner from the image into an empty volume. On the volume that version 1 has filled, the owner stays 0 and version 2 is denied until somebody changes the owner.',
   },
   'docker-hardening': {
     title: 'An attacker inside the container',

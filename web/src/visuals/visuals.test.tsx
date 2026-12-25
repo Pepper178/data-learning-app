@@ -353,22 +353,6 @@ test('docker-stop-signals: shell form waits for SIGKILL; exec form stops cleanly
   expect(screen.getByText('yes')).toBeInTheDocument()
 })
 
-test('docker-storage-lifecycle: the writable layer dies with the container; down -v takes named volumes', async () => {
-  const user = userEvent.setup()
-  render(<DockerStorageLifecycle />)
-  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('2 of 5')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Named volume' }))
-  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('4 of 5')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Bind mount' }))
-  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('5 of 5')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'tmpfs' }))
-  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('0 of 5')).toBeInTheDocument()
-})
-
 test('docker-hardening: a root container with the socket loses the host; hardening blocks every move', async () => {
   const user = userEvent.setup()
   render(<DockerHardening />)

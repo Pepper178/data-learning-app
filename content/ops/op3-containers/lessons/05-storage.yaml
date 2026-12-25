@@ -17,6 +17,7 @@ steps:
       ```
 
       Anything that must outlive the container goes in a **volume** or a **bind mount**.
+    diagram: docker-copy-up
     check:
       level: 1
       type: single
@@ -57,6 +58,7 @@ steps:
 
       `docker compose down` keeps volumes. `docker compose down -v` deletes the project's
       volumes, and with them the data.
+    diagram: docker-mount-kinds
     check:
       level: 1
       type: single
@@ -93,6 +95,7 @@ steps:
       ```
 
       Always give stateful services a named volume.
+    diagram: docker-volume-pile
     check:
       level: 2
       type: single
@@ -128,6 +131,7 @@ steps:
 
       This app runs every service read-only; `api` and `caddy` also get a tmpfs at /tmp. A **tmpfs** mount lives in
       memory and counts against the container's memory limit.
+    diagram: docker-tmpfs-memory
     check:
       level: 2
       type: single
@@ -163,6 +167,7 @@ steps:
 
       Named volumes copy the ownership of the image's folder when they are first created, which
       is one more reason to set ownership in the Dockerfile.
+    diagram: docker-volume-owner
     check:
       level: 2
       type: single
@@ -187,8 +192,8 @@ steps:
   - part: see
     title: What survives
     body: >-
-      Choose where the app writes its uploads, then step through a restart, a reboot, a
-      recreate, `down` and `down -v` to see what is kept.
+      Choose what is mounted at the upload folder. Then restart, deploy a new image, and run `down`
+      and `down -v`, and watch which box each file is in.
     visual: docker-storage-lifecycle
 
   - part: check
