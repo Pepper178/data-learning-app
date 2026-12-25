@@ -120,7 +120,8 @@ function Graph({ config, still }: { config: GraphConfig; still: boolean }) {
             />
           </div>
           <p className="viz__note">
-            The other tasks use the default rule all_success. No task has retries in this example.
+            cleanup uses all_done; extract, the loads and publish use the default rule, all_success.
+            No task has retries in this example.
           </p>
         </>
       }

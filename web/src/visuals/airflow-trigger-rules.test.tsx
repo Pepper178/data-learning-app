@@ -153,5 +153,7 @@ describe('small views', () => {
     await pick('False')
     await click('The next day comes', 'The next day comes', 'Repair 2 Dec and clear it')
     expect(screen.getByText(/balance 150, not 120/)).toBeInTheDocument()
+    await click('The next day comes')
+    expect(screen.getByText(/reads the wrong balance of the day before/)).toBeInTheDocument()
   })
 })
