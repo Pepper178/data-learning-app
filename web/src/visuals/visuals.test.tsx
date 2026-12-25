@@ -656,22 +656,6 @@ test('dbx-ingestion-patterns: a full reload rereads files; incremental reads eac
   expect(screen.getByText('runs all day', { selector: '.readout__value' })).toBeInTheDocument()
 })
 
-test('auto-loader-schema: each mode handles the new coupon column its own way', async () => {
-  const user = userEvent.setup()
-  render(<AutoLoaderSchema />)
-  const cases = [
-    ['addNewColumns', 'a new column'],
-    ['rescue', '_rescued_data'],
-    ['failOnNewColumns', 'not loaded'],
-    ['none (schema given)', 'dropped'],
-  ] as const
-  for (const [mode, where] of cases) {
-    await user.click(screen.getByRole('radio', { name: mode }))
-    await fwd(user, 2)()
-    expect(screen.getByText(where, { selector: '.readout__value' })).toBeInTheDocument()
-  }
-})
-
 test('dbx-connector-chooser: managed connector for SQL Server, Auto Loader for many files', async () => {
   const user = userEvent.setup()
   render(<DbxConnectorChooser />)

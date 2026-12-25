@@ -727,12 +727,19 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: '600' })).toBeVisible()
   },
   'auto-loader-schema': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
     await focusByTab(page, figure.getByRole('radio', { name: 'addNewColumns' }))
     await page.keyboard.press('ArrowRight')
     await expect(figure.getByRole('radio', { name: 'rescue' })).toBeChecked()
-    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
-    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
-    await expect(figure.locator('.readout__value', { hasText: '_rescued_data' })).toBeVisible()
+    for (let i = 0; i < 3; i++) await press('Forward')
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.getByRole('region', { name: 'Table bronze.orders' })).toContainText(
+      '_rescued_data',
+    )
   },
   'dbx-connector-chooser': async (page, figure) => {
     await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))

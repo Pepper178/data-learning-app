@@ -982,7 +982,27 @@ export const registry = {
   'auto-loader-schema': {
     title: 'Auto Loader meets a new column',
     description:
-      'An Auto Loader stream reads file 1 with order_id and amount, then file 2, which adds a coupon column. Choose the schema evolution mode. addNewColumns saves coupon to the schema and stops the stream; the retry loads file 2 with a new coupon column. rescue keeps the schema and puts coupon in _rescued_data without stopping. failOnNewColumns stops the stream and keeps failing until someone changes the schema or removes the file. none, with a schema you give, ignores coupon. The stream code with the mode is shown.',
+      'A source folder, the stream, its checkpoint with the loaded files, the saved schema versions and the bronze orders table. File 1 has order_id and amount; file 2 brings a new column, coupon. The learner chooses the schema evolution mode and predicts what the stream does. addNewColumns saves a new schema version, stops with UnknownFieldException, and loads the file after a restart; older rows show NULL. rescue keeps the schema and puts coupon with the file path in _rescued_data. failOnNewColumns stops and fails again on each restart until a person adds the column or removes the file. none, with a schema in the code, drops coupon without a trace. Without mergeSchema on the write, the Delta table refuses the new column even after the restart.',
+  },
+  'auto-loader-once': {
+    title: 'Each file counts once',
+    description:
+      'Three new files wait in a folder. A run loads them and marks them in the checkpoint; the next run loads nothing. A run that dies halfway marks nothing and leaves no rows, so the next run loads the same files, once.',
+  },
+  'auto-loader-detection': {
+    title: 'Finding 20 new files',
+    description:
+      'A slider sets how many old files are in the folder. Directory listing looks at every name, old and new. File events hold only the 20 new files, however many old files there are.',
+  },
+  'auto-loader-types': {
+    title: 'Which type does a column get?',
+    description:
+      'One JSON record with order_id, qty and a time. Without options every column is a string. With inferColumnTypes numbers become BIGINT; with a schema hint only qty becomes INT. When qty arrives as a word, a string column takes it, and a number column shows NULL while _rescued_data keeps the value.',
+  },
+  'auto-loader-retries': {
+    title: 'The stop is part of the plan',
+    description:
+      'A nightly stream stops at 02:00 because a file brings the new column gift_note. Without retries the data is ready at 09:10, after a person restarts it. With 2 retries the job restarts it by itself and the data is ready at 02:05.',
   },
   'dbx-connector-chooser': {
     title: 'Which ingestion method for which source',
