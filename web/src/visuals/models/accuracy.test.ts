@@ -1,0 +1,28 @@
+import { describe, expect, test } from 'vitest'
+
+import {
+  connections,
+  note as policyNote,
+  postgresOpenTo,
+  type Policies,
+} from './k8s-network-policy'
+
+// Facts the visuals must keep right, whatever the controls say.
+
+describe('k8s-network-policy', () => {
+  const p: Policies = { enforced: true, denyIngress: false, allowAirflowPg: false, egress: 'open' }
+
+  test('an allow policy alone isolates postgres', () => {
+    const only = { ...p, allowAirflowPg: true }
+    const allowed = Object.fromEntries(connections(only).map((c) => [c.name, c.allowed]))
+    expect(allowed['airflow-worker → postgres:5432']).toBe(true)
+    expect(allowed['notebook → postgres:5432']).toBe(false)
+    expect(postgresOpenTo(only)).toBe('airflow only')
+  })
+
+  test('the note never claims there is no policy while one selects the pods', () => {
+    expect(policyNote(p)).toMatch(/No policy selects/)
+    expect(policyNote({ ...p, egress: 'cluster-dns' })).not.toMatch(/No policy selects/)
+    expect(policyNote({ ...p, allowAirflowPg: true })).not.toMatch(/No policy selects/)
+  })
+})
