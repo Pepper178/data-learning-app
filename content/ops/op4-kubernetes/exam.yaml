@@ -137,7 +137,7 @@ questions:
         why: Every rebalance would get the consumer OOMKilled.
       - text: No request and no limit set
         correct: false
-        why: BestEffort pods are evicted first under pressure.
+        why: It requested nothing, so under memory pressure it is usually evicted first.
 
   - level: 3
     type: single
@@ -234,7 +234,7 @@ questions:
         why: That is Allow; Replace stops the old one first.
       - text: Replace skipped tonight's run entirely
         correct: false
-        why: That is Forbid.
+        why: Forbid holds back the new run; Replace starts it.
       - text: Replace lowered the Job's backoffLimit
         correct: false
         why: The policy does not change retries.
@@ -255,7 +255,7 @@ questions:
         why: Spark would then crowd out Trino even more.
       - text: Give Trino workers no requests to save room
         correct: false
-        why: BestEffort Trino pods would be evicted first.
+        why: With no requests, the Trino workers would usually be evicted first.
       - text: Move Spark jobs to run only during the night
         correct: false
         why: It hides the problem until a night job overlaps.

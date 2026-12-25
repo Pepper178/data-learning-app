@@ -72,8 +72,8 @@ questions:
     options:
       - text: Guaranteed, so it is evicted last
         correct: true
-        why: Guaranteed pods are the last candidates for eviction.
-      - text: BestEffort, so it is evicted first
+        why: It cannot use more than it requested, and pods above their request go first.
+      - text: BestEffort, so usually evicted first
         correct: false
         why: BestEffort pods set no requests or limits.
       - text: Burstable, evicted by its usage

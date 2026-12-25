@@ -14,7 +14,7 @@ cards:
     items:
       - 'Requests decide placement; limits cap use'
       - 'CPU over limit is throttled; memory over limit is OOMKilled (137)'
-      - 'QoS: Guaranteed, Burstable, BestEffort (evicted first)'
+      - 'QoS: Guaranteed, Burstable, BestEffort (usually evicted first)'
       - 'Placement: nodeSelector, affinity, taints and tolerations'
   - title: Config and storage
     items:
