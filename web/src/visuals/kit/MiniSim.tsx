@@ -13,7 +13,7 @@ interface MiniSimProps<S, E> {
 export function MiniSim<S, E>({ sim, label, actions }: MiniSimProps<S, E>) {
   const atStart = sim.history.length === 0
   return (
-    <div className="stepper">
+    <div className="stepper" data-mini-sim>
       <SimActions sim={sim} label={label} actions={actions} />
       <div className="sim-actions" role="group" aria-label="Step controls">
         <SimButton onClick={sim.back} disabled={atStart}>
