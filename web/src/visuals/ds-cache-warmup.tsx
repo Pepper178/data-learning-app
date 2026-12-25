@@ -348,7 +348,7 @@ export function DsCatalogPointer() {
                       ? { state: 'active' as const, word: 'current' }
                       : { word: 'older' })}
                 >
-                  v{v}.metadata.json
+                  metadata v{v}
                 </Token>
               ))}
             </Place>
