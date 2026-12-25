@@ -955,9 +955,29 @@ export const registry = {
       'Files land in a folder over three days: 3, then 2, then 1. Choose a full batch reload, an incremental batch (Auto Loader with an availableNow trigger) or a continuous stream, and step through the days. The full reload rereads every file each day, 14 reads in all; the incremental batch and the stream read each file once, 6 reads. The incremental batch shows new data once a day and uses compute only while it runs; the stream shows it within about a minute but keeps compute running all day. The PySpark for each pattern is shown.',
   },
   'copy-into-ledger': {
-    title: 'COPY INTO loads each file once',
+    title: 'COPY INTO and its record of loaded files',
     description:
-      'Run 1 of a COPY INTO job loads a.csv and b.csv, 200 rows, and records both files. Before run 2 choose what happens: a plain rerun, a new file c.csv, or a fixed a.csv uploaded again, and choose whether run 2 sets force = true. Without force, run 2 skips the files it already loaded, even the changed one, and loads only c.csv when it is new. With force it loads every file again, so rows are loaded twice. The SQL of the job is shown.',
+      'A folder with a.csv and b.csv, the record of loaded file names that belongs to the table, and the payments table. A first run loads both files and records their names; a second run finds both names and loads nothing. c.csv is new and loads. When the partner uploads a corrected a.csv under the same name, the learner predicts what a normal run does: it skips the file, because only the name counts. Uploaded as a-fixed.csv it loads, but the wrong rows stay. force loads every file again and doubles the rows. The repair is to delete the rows of a.csv and load only that file with force. A run that dies before its commit loads and records nothing.',
+  },
+  'copy-into-run-twice': {
+    title: 'The same load, run again',
+    description:
+      'Two jobs have loaded the same 3 files, 300 rows. Run them again: COPY INTO has a record of the files and adds nothing, INSERT INTO has none and adds 300 rows each time.',
+  },
+  'copy-into-format-options': {
+    title: 'What the reader makes of a file',
+    description:
+      'A small CSV file with a header line and semicolons. Switch the format options header and delimiter on or off and see the columns and rows the reader finds. Only with both on are there two named columns and two rows.',
+  },
+  'copy-into-empty-table': {
+    title: 'An empty table gets its columns',
+    description:
+      'Create a payments table without columns, then run COPY INTO with mergeSchema: the columns come from the header of the file. When a file with a currency column lands, the next run adds that column, and older rows get NULL.',
+  },
+  'copy-into-repair': {
+    title: 'Repair one file, in the right order',
+    description:
+      'The table holds 100 wrong rows from a.csv. DELETE them and load the file with FILES and force, and the fixed rows are there once. With force first, old and fixed rows stand side by side, and the DELETE removes both.',
   },
   'auto-loader-schema': {
     title: 'Auto Loader meets a new column',

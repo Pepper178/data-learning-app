@@ -715,9 +715,16 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'once a day' })).toBeVisible()
   },
   'copy-into-ledger': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
-    await page.keyboard.press('Enter')
-    await expect(figure.locator('.readout__value', { hasText: '200' })).toBeVisible()
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    for (let i = 0; i < 5; i++) await press('Forward')
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.getByText('Result: It skips a.csv')).toBeVisible()
+    await press('With force')
+    await expect(figure.locator('.readout__value', { hasText: '600' })).toBeVisible()
   },
   'auto-loader-schema': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'addNewColumns' }))
