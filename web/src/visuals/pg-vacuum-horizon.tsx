@@ -274,12 +274,14 @@ export function PgVacuumBlockers() {
     <VisualFrame id="pg-vacuum-blockers">
       {() => (
         <>
-          <Choice
-            label="What holds the horizon at xid 1200?"
-            options={BLOCKER_OPTIONS}
-            value={blocker}
-            onChange={setBlocker}
-          />
+          <div className="controls">
+            <Choice
+              label="What holds the horizon at xid 1200?"
+              options={BLOCKER_OPTIONS}
+              value={blocker}
+              onChange={setBlocker}
+            />
+          </div>
           <CodePanel label="Look here" lines={b.sql} />
           <div className="table-wrap">
             <table className="table">
@@ -333,7 +335,10 @@ export function PgAutovacuumTrigger() {
             <Toggle label="PostgreSQL 18 cap" pressed={cap} onChange={setCap} />
           </div>
           <div className="readouts">
-            <Readout value={num(limit)} label="dead tuples before autovacuum starts" />
+            <Readout
+              value={limit < 1e8 ? num(limit) : `${num(Math.round(limit / 1e5) / 10)} million`}
+              label="dead tuples before autovacuum starts"
+            />
             <Readout
               value={`${num(Math.max(1, Math.round(limit / 3_000_000)))} days`}
               label="to collect them, at 3 million updates a day"

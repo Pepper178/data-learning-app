@@ -354,15 +354,15 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
   'pg-autovacuum-trigger': async (page, figure) => {
     await focusByTab(page, figure.getByRole('slider'))
     await page.keyboard.press('ArrowRight')
-    await expect(figure.locator('.readout__value', { hasText: '200,000,050' })).toBeVisible()
+    await expect(figure.locator('.readout__value', { hasText: '200 million' })).toBeVisible()
   },
   'pg-xid-wraparound': async (page, figure) => {
     await focusByTab(page, figure.getByRole('slider'))
     await page.keyboard.press('End')
-    await expect(figure.getByText('invisible', { exact: false }).first()).toBeVisible()
+    await expect(figure.locator('.state-word')).toContainText('invisible')
     await focusByTab(page, figure.getByRole('button', { name: 'Row is frozen' }))
     await page.keyboard.press('Space')
-    await expect(figure.getByText('at any age')).toBeVisible()
+    await expect(figure.locator('.stepper__caption')).toContainText('at any age')
   },
   'pg-btree-lookup': async (page, figure) => {
     const press = async (name: string, times = 1) => {

@@ -235,7 +235,9 @@ export default function PgPageLayout() {
     <VisualFrame id="pg-page-layout">
       {({ reducedMotion }) => (
         <>
-          <Choice label="fillfactor" options={FACTORS} value={factor} onChange={setFactor} />
+          <div className="controls">
+            <Choice label="fillfactor" options={FACTORS} value={factor} onChange={setFactor} />
+          </div>
           <Simulation key={factor} fillfactor={factor === '70' ? 70 : 100} still={reducedMotion} />
         </>
       )}
@@ -299,14 +301,16 @@ export function PgTupleWidth() {
     <VisualFrame id="pg-tuple-width">
       {({ reducedMotion }) => (
         <>
-          <Slider
-            label="Columns of type int in the row"
-            min={0}
-            max={INT_COLUMNS.length - 1}
-            value={index}
-            onChange={setIndex}
-            format={(i) => String(INT_COLUMNS[i])}
-          />
+          <div className="controls">
+            <Slider
+              label="Columns of type int in the row"
+              min={0}
+              max={INT_COLUMNS.length - 1}
+              value={index}
+              onChange={setIndex}
+              format={(i) => String(INT_COLUMNS[i])}
+            />
+          </div>
           <Scene still={reducedMotion}>
             <Place name="One row on the page" kind="store">
               <Token id="pointer">line pointer: 4 bytes</Token>
@@ -384,7 +388,9 @@ export function PgToast() {
             />
             <Toggle label="Compresses to a third" pressed={text} onChange={setText} />
           </div>
-          <Choice label="Query" options={TOAST_QUERIES} value={query} onChange={setQuery} />
+          <div className="controls">
+            <Choice label="Query" options={TOAST_QUERIES} value={query} onChange={setQuery} />
+          </div>
           <Scene still={reducedMotion}>
             <div className="boxes">
               <Place name="Table products" kind="store" state="active" word="read">
@@ -477,7 +483,9 @@ export function PgFillfactor() {
     <VisualFrame id="pg-fillfactor">
       {({ reducedMotion }) => (
         <>
-          <Choice label="fillfactor" options={LOAD_OPTIONS} value={factor} onChange={setFactor} />
+          <div className="controls">
+            <Choice label="fillfactor" options={LOAD_OPTIONS} value={factor} onChange={setFactor} />
+          </div>
           <Fillfactors key={factor} factor={factor} still={reducedMotion} />
           <p className="viz__note">
             Example: large rows of {num(TUPLE_BYTES)} bytes, so a page of {num(PAGE_BYTES)} bytes
