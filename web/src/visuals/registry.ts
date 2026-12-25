@@ -1430,9 +1430,34 @@ export const registry = {
       'A root Application syncs six waves of child Applications, from namespaces at wave -10 through Vault at 5, External Secrets at 10 and Postgres at 20 to Airflow at 60, whose PreSync hook migrates the database. Choose whether Argo CD has a health check for child Applications and whether Vault is unsealed. Step through the waves: with the health check each wave waits for the one before it, and a sealed Vault stops everything after it; without it the waves are applied back to back, so Airflow migrates before Postgres is ready, or never starts if Vault is sealed. The wave annotation for each step is marked.',
   },
   'gitops-rollback': {
-    title: 'Three ways to undo a bad release',
+    title: 'Three ways to undo a release',
     description:
-      'A release with a broken image tag is live: Git and the cluster both say 9f3c2e1, the good tag is 8a1b0c2. Choose git revert, kubectl rollout undo or argocd app rollback, with or without auto-sync and self-heal. Step through the undo, a minute later and the next commit, and see which tag runs, what Git says and whether the app is in sync. Only the revert fixes Git, and without auto-sync it still needs a manual sync to reach the cluster; kubectl is undone by self-heal or the next sync, and argocd app rollback is refused while automated sync is on. The line behind each moment is marked.',
+      'A simulation of a release whose image cannot be pulled, so the app is Synced and Degraded. kubectl rollout undo changes only the live Deployment, and self-heal puts the bad tag back. argocd app rollback is refused while auto-sync is on; with auto-sync off it deploys an earlier entry of the sync history and the app stays OutOfSync. git revert adds a commit, and Argo CD applies it, or with auto-sync off waits for a manual sync. The learner predicts the tag after a kubectl undo and can turn auto-sync off, merge an unrelated commit and sync by hand.',
+  },
+  'gitops-sealed-secret': {
+    title: 'Locked in Git, opened in the cluster',
+    description:
+      'A token on a laptop is encrypted with the public key of the cluster and committed as a SealedSecret. Argo CD applies it still encrypted. The controller in the cluster holds the private key, decrypts it and creates a normal Secret. A reader of the repository sees only the encrypted text.',
+  },
+  'gitops-external-secret': {
+    title: 'Three copies of one value',
+    description:
+      'A token lives in Vault, in a Kubernetes Secret and in a file mounted in the pod geo-api. After a rotation in Vault, the Secret follows when refreshInterval is over, and the kubelet updates the mounted file about a minute later, without a restart.',
+  },
+  'gitops-tag-digest': {
+    title: 'A tag can move, a digest cannot',
+    description:
+      'Git names the image geo-api by tag or by digest. When someone pushes another build with the same tag, a pod that moves to a new node pulls that new build if Git holds the tag. If Git holds the digest, it still gets the build that was tested.',
+  },
+  'gitops-undo-scope': {
+    title: 'Undo one commit, or go back in time',
+    description:
+      'A commit that lowers the memory of dq-api is followed by a good commit that sets 4 replicas. git revert adds a commit that undoes only the memory change. argocd app rollback deploys the state before both, so the replicas are lost too and the app is OutOfSync.',
+  },
+  'gitops-sync-window': {
+    title: 'What a deny window blocks',
+    description:
+      'A deny window starts on Friday at 18:00 and lasts 64 hours, until Monday 10:00. A slider sets the time. Inside the window automated sync and self-heal are blocked, and a sync by hand is allowed only with manualSync: true.',
   },
 } satisfies Record<string, VisualEntry>
 
