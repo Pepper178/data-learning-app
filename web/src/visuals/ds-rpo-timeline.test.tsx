@@ -13,6 +13,7 @@ import DsRpoTimeline, {
 import { run, stateOf } from './kit/sim'
 import { DUMP_CHECKS, outage, RETRY } from './models/ds-failure-views'
 import {
+  archivedTo,
   code,
   downtime,
   lost,
@@ -187,5 +188,42 @@ describe('small views for the Learn steps', () => {
     render(<DsCopiesSurvive />)
     pick('The VM is lost')
     expect(screen.getAllByText('can help')).toHaveLength(1)
+  })
+})
+
+describe('ds-rpo-timeline: notes and readouts agree with what happened', () => {
+  const after = (protection: Setup['protection'], ...events: RecoveryEvent[]) => {
+    const m = machine({ protection, offsite: false })
+    const history = run(m, events)
+    return { s: stateOf(m, history).s, note: history.at(-1)?.note }
+  }
+
+  test('with a replica, a stuck archive does not make a dead disk cost more', () => {
+    const { note } = after('replica', { type: 'archive' }, { type: 'wait' }, { type: 'wait' })
+    expect(note).not.toMatch(/grown to nothing/)
+    expect(note).toMatch(/replica still covers a dead disk/)
+  })
+
+  test('without a readable backup a bad migration costs the table, not the whole database', () => {
+    const { s, note } = after(
+      'wal',
+      { type: 'spoil' },
+      { type: 'fail', kind: 'drop' },
+      { type: 'restore' },
+      { type: 'restore' },
+    )
+    expect(lost(s)).toBe('table merchants')
+    expect(note).toMatch(/The other tables are still there/)
+  })
+
+  test('after a bad migration the server still sends its last WAL', () => {
+    const { s } = after('wal', { type: 'fail', kind: 'drop' })
+    expect(archivedTo(s)).toBe(s.failed?.at)
+    expect(archivedTo(after('wal', { type: 'fail', kind: 'disk' }).s)).toBe(s.now)
+  })
+
+  test('a dump cut off among the data has every table, but not every row', () => {
+    expect(DUMP_CHECKS.restore.lines.join()).not.toMatch(/MISSING/)
+    expect(DUMP_CHECKS.restore.lines.at(-1)).toMatch(/report_dashboard +37 +0$/)
   })
 })

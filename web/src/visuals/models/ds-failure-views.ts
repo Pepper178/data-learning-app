@@ -1,7 +1,7 @@
 // Small views for "Failures and recovery". Checked against
 // https://www.postgresql.org/docs/17/app-pgdump.html and .../docs/17/continuous-archiving.html,
 // https://www.gnu.org/software/gzip/manual/gzip.html (-t tests the compressed file, not what was
-// put in it). Durations, sizes, names and row counts are example values.
+// put in it), pg_dump_sort.c in the PostgreSQL source (definitions, then rows, then indexes). Durations, sizes, names and row counts are example values.
 import type { Machine } from '../kit/sim'
 
 // ---------- 1. A timeout has many causes and one look ----------
@@ -125,10 +125,10 @@ export const DUMP_CHECKS: Record<
       'table             live  restored',
       'core_user           41        41',
       'report_card        212       212',
-      'report_dashboard    37   MISSING',
+      'report_dashboard    37         0',
     ],
     found: true,
-    note: 'pg_dump was stopped before the last tables. Only a restore reads the dump the way a real recovery would.',
+    note: 'pg_dump writes all table definitions first and the rows after them. It was stopped before the last rows, so a table comes back empty. Only a restore reads the dump the way a real recovery would.',
   },
 }
 

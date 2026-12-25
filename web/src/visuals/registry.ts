@@ -1137,7 +1137,7 @@ export const registry = {
   'ds-dump-checks': {
     title: 'Three checks of one bad dump',
     description:
-      'A dump was killed before every table was written. Listing the file shows a normal size, and gzip -t reports no error, because the compressed file is whole. Only a restore into a scratch database, compared table by table, shows that a table is missing.',
+      'A dump was killed before every table was written. Listing the file shows a normal size, and gzip -t reports no error, because the compressed file is whole. Only a restore into a scratch database, compared table by table, shows that one table came back without its rows.',
   },
   'ds-copies-survive': {
     title: 'Which copy survives what',

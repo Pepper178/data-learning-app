@@ -27,6 +27,7 @@ import {
   type RetryState,
 } from './models/ds-failure-views'
 import {
+  archivedTo,
   AXIS,
   clock,
   code,
@@ -50,6 +51,7 @@ const workCol = (min: number) => min / 30
 /** The two days: what ran, what was copied, and what came back. */
 function TwoDays({ setup, s }: { setup: Setup; s: RecoveryState }) {
   const { failed, recovered, stuck, now } = s
+  const tableLost = failed?.kind === 'drop' && recovered?.point === null
   const end = failed?.at ?? now
   const wal = setup.protection !== 'dump'
   const vmGone = failed?.kind === 'vm'
@@ -68,7 +70,15 @@ function TwoDays({ setup, s }: { setup: Setup; s: RecoveryState }) {
       <TimelineRow
         columns={columns}
         name="Database"
-        word={failed ? (recovered && point !== null ? 'back in service' : '✕ down') : 'running'}
+        word={
+          !failed
+            ? 'running'
+            : tableLost
+              ? 'back, without merchants'
+              : recovered && point !== null
+                ? 'back in service'
+                : '✕ down'
+        }
         spans={[
           { from: 0, to: col(end) },
           ...(failed && down ? [{ from: col(end), to: col(down), state: 'failed' as const }] : []),
@@ -94,7 +104,7 @@ function TwoDays({ setup, s }: { setup: Setup; s: RecoveryState }) {
           name="WAL archive"
           word={gone ? '✕ gone with the VM' : stuck === null ? 'up to date' : '✕ refuses new WAL'}
           spans={[
-            { from: col(first), to: col(stuck ?? now), state: gone ? 'stale' : 'active' },
+            { from: col(first), to: col(archivedTo(s)), state: gone ? 'stale' : 'active' },
             ...(stuck !== null && end > stuck
               ? [
                   {
@@ -132,7 +142,7 @@ function TwoDays({ setup, s }: { setup: Setup; s: RecoveryState }) {
         <TimelineRow
           columns={columns}
           name="Data you get back"
-          word={point === null ? '✕ nothing' : `as of ${clock(point)}`}
+          word={tableLost ? '✕ no table' : point === null ? '✕ nothing' : `as of ${clock(point)}`}
           spans={[
             ...(point === null ? [] : [{ from: 0, to: col(point), state: 'new' as const }]),
             { from: col(point ?? 0), to: col(failed.at), state: 'failed' },
@@ -180,7 +190,7 @@ function facts(setup: Setup, s: RecoveryState): Fact[] {
     { name: 'Newest backup', value: last ? clock(last.at) : 'none' },
     {
       name: 'WAL archived up to',
-      value: setup.protection === 'dump' ? 'no archive' : clock(s.stuck ?? s.now),
+      value: setup.protection === 'dump' ? 'no archive' : clock(archivedTo(s)),
     },
     { name: 'Lost if the disk dies soon', value: s.failed ? 'it is too late' : exposure(setup, s) },
   ]
@@ -226,9 +236,9 @@ function Outage({ setup }: { setup: Setup }) {
           tone={loss === null ? 'neutral' : loss === 'nothing' ? 'good' : 'bad'}
         />
         <Readout
-          value={s.recovered ? (s.recovered.point === null ? 'for good' : span(downtime(s))) : '–'}
+          value={!s.recovered ? '–' : loss === 'everything' ? 'for good' : span(downtime(s))}
           label="downtime (RTO)"
-          tone={s.recovered?.point === null ? 'bad' : 'neutral'}
+          tone={loss === 'everything' ? 'bad' : 'neutral'}
         />
       </div>
       <SimPlayer sim={sim} />
