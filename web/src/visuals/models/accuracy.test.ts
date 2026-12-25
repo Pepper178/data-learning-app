@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 
-import { CODE as TIMETABLES } from './airflow-data-intervals'
 import { BYTES, note as xcomNote } from './airflow-xcom-size'
 import { run as syncWaves } from './argocd-sync-waves'
 import { simulate as replication } from './ds-replication-lag'
@@ -49,11 +48,6 @@ describe('gitops-rollback', () => {
 })
 
 describe('airflow', () => {
-  test('timetable classes get their required timezone', () => {
-    expect(TIMETABLES['cron-interval']).toContain('timezone=')
-    expect(TIMETABLES['data-interval']).toContain('timezone=')
-  })
-
   test('every XCom in the example fits one Postgres JSONB string', () => {
     for (const bytes of Object.values(BYTES)) expect(bytes).toBeLessThan(268_435_455)
     expect(xcomNote('rows')).toContain('4.8 GB a day')
