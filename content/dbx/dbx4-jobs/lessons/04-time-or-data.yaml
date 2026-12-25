@@ -21,6 +21,7 @@ steps:
       the data is reliably there before it. A **data-driven** trigger (file arrival or table
       update) fits when arrival time varies, or when the result should follow the data as
       soon as it lands.
+    diagram: arrival-spread
     check:
       level: 1
       type: single
@@ -54,6 +55,7 @@ steps:
 
       When the source is a file drop or a table, a file arrival or table update trigger
       starts the run **when the data is there**, late or not.
+    diagram: schedule-guess
     check:
       level: 2
       type: single
@@ -85,6 +87,7 @@ steps:
 
       A data-driven job still needs a guard for days when nothing arrives: a duration
       warning or a check that alerts when no run has happened by a set time.
+    diagram: no-data-guard
     check:
       level: 2
       type: single

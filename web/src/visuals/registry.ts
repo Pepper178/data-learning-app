@@ -1739,6 +1739,21 @@ export const registry = {
     description:
       'A daily batch lands at 05:20 UTC, or 07:40 when late, either as files in a volume or as a commit to a table. A daily 06:00 schedule runs once: on time it processes the batch 40 minutes after arrival; when late it runs on missing data and the batch waits 22 h 20 min for tomorrow. An hourly schedule runs 24 times, 23 of them finding nothing, and the batch waits under an hour. File arrival and table update start one run minutes after the data lands, but only when they watch the right kind of source; otherwise the job never runs. A continuous job keeps one run active all day and pays while idle. The trigger setting is shown as YAML.',
   },
+  'arrival-spread': {
+    title: 'When does the data arrive',
+    description:
+      'A week of arrival times for two sources: a billing export that lands at 01:00 every night, and a partner drop that lands anywhere from 03:00 to 14:00.',
+  },
+  'schedule-guess': {
+    title: 'What a guessed time costs',
+    description:
+      'A slider sets a daily schedule against a week of partner arrivals from 03:00 to 14:00. An early time runs without the data on late days; a late one makes the data wait on the others.',
+  },
+  'no-data-guard': {
+    title: 'A silent day',
+    description:
+      'A file arrival job does not run on a day without a file, so nothing fails and nobody hears. A separate check for a run by 10:00 raises an alert.',
+  },
   'job-trigger-runs': {
     title: 'Triggers and runs over one hour',
     description:
