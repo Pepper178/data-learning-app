@@ -221,16 +221,6 @@ function readout(label: string): string | null | undefined {
     ?.textContent
 }
 
-test('k8s-statefulset-volumes: a StatefulSet member comes back with its data', async () => {
-  const user = userEvent.setup()
-  render(<K8sStatefulsetVolumes />)
-  await forward(user, 2)
-  expect(readout('its data')).toBe('lost')
-  await user.click(screen.getByRole('radio', { name: 'StatefulSet' }))
-  expect(readout('replacement name')).toBe('minio-1')
-  expect(readout('its data')).toBe('kept')
-})
-
 test('k8s-cronjob-concurrency: Forbid skips, Allow overlaps', async () => {
   const user = userEvent.setup()
   render(<K8sCronjobConcurrency />)

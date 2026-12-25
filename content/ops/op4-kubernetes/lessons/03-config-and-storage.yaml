@@ -14,6 +14,7 @@ steps:
       Pods read both as **environment variables** or as **mounted files**. Environment variables
       are fixed when the container starts; mounted files are updated a short while after the
       object changes (unless mounted with `subPath`).
+    diagram: k8s-config-update
     check:
       level: 1
       type: single
@@ -49,6 +50,7 @@ steps:
         them to Git.
 
       Never commit a Secret manifest with real values.
+    diagram: k8s-secret-readers
     check:
       level: 2
       type: single
@@ -80,6 +82,7 @@ steps:
       Access modes matter: **ReadWriteOnce** (one node at a time, most block disks) or
       **ReadWriteMany** (many nodes, such as NFS). A PVC on a ReadWriteOnce disk cannot be used
       by pods on two nodes at once.
+    diagram: k8s-claim-binding
     check:
       level: 2
       type: single
@@ -111,6 +114,7 @@ steps:
       Pods start in order and stop in reverse order. Use StatefulSets for Postgres, Kafka or
       MinIO; for a production database, an **operator** (such as CloudNativePG) adds failover
       and backups on top.
+    diagram: k8s-ordered-pods
     check:
       level: 2
       type: single
@@ -133,10 +137,11 @@ steps:
           why: Nothing recreates them, and data is tied to one node.
 
   - part: see
-    title: Recreate a StatefulSet pod
+    title: Replace a pod and look for its data
     body: >-
-      Delete pods of a Deployment and of a StatefulSet, and compare what comes back: names,
-      volumes and data.
+      Two Kafka members run as a StatefulSet or as a Deployment, with a claimed disk or an
+      emptyDir. Follow how a claim gets its disk, then delete a pod and compare what its
+      replacement finds: the name, the node, the volume and the data.
     visual: k8s-statefulset-volumes
 
   - part: check
