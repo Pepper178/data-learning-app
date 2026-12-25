@@ -12,6 +12,7 @@ steps:
 
       In the default **poke** mode, the sensor holds its **worker slot the whole time**, mostly
       sleeping. Ten sensors waiting all night take ten slots that other tasks cannot use.
+    diagram: airflow-poke-slot
     check:
       level: 1
       type: single
@@ -46,6 +47,7 @@ steps:
         task is `deferred` and holds no slot until the trigger fires.
 
       The triggerer must be running, or deferred tasks wait forever.
+    diagram: airflow-slot-release
     check:
       level: 2
       type: single
@@ -84,6 +86,7 @@ steps:
       Airflow learns of the update from the outlet, not from the storage itself. A file written
       outside Airflow needs a sensor, an asset event sent through the API, or an asset watcher
       listening to a message queue that announces the write.
+    diagram: airflow-asset-events
     check:
       level: 2
       type: single
@@ -108,8 +111,8 @@ steps:
   - part: see
     title: Count the slots that waiting takes
     body: >-
-      Twenty tasks wait for partner files through the night. Switch between poke, reschedule and
-      deferrable, and watch how many worker slots stay free for other DAGs.
+      Three sensors wait for partner files while 12 jobs need the same 4 worker slots. Switch
+      between poke, reschedule and deferrable, and watch who holds each slot, hour by hour.
     visual: airflow-sensor-slots
 
   - part: check

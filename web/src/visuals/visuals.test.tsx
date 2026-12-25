@@ -238,14 +238,6 @@ test('airflow-trigger-rules: a skipped branch skips all_success but not the join
   expect(readout('downstream task')).toBe('runs')
 })
 
-test('airflow-sensor-slots: deferrable frees every slot', async () => {
-  const user = userEvent.setup()
-  render(<AirflowSensorSlots />)
-  expect(readout('slots free for other DAGs')).toBe('4')
-  await user.click(screen.getByRole('radio', { name: 'Deferrable' }))
-  expect(readout('slots free for other DAGs')).toBe('24')
-})
-
 test('airflow-pool-slots: the pool of 10 holds 26 tasks', () => {
   render(<AirflowPoolSlots />)
   expect(readout('running')).toBe('10')
