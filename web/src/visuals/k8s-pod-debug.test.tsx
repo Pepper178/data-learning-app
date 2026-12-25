@@ -65,8 +65,8 @@ describe.each(IDS)('k8s-pod-debug case %s', (id) => {
 })
 
 describe('small models', () => {
-  test('the restart delay doubles from 10 s to at most 300 s', () => {
-    expect([1, 2, 3, 4, 5, 6, 7].map(waitBefore)).toEqual([10, 20, 40, 80, 160, 300, 300])
+  test('the first restart is immediate, then the delay doubles from 10 s to at most 300 s', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map(waitBefore)).toEqual([0, 10, 20, 40, 80, 160, 300, 300])
   })
 })
 
@@ -97,6 +97,7 @@ describe('k8s-pod-debug visuals', () => {
 
   test('k8s-command-sources: logs opens only the newest file', async () => {
     const { container } = render(<K8sCommandSources />)
+    expect(screen.queryByText(/BackOff/)).toBeNull()
     press('describe pod')
     expect(place('etcd, through the API server').getAllByText('read')).toHaveLength(3)
     press('logs')
@@ -106,8 +107,10 @@ describe('k8s-pod-debug visuals', () => {
 
   test('k8s-backoff: crashes add waits, a healthy run clears them', async () => {
     const { container } = render(<K8sBackoff />)
-    press('Crashes', 'Crashes', 'Crashes')
-    expect(screen.getByText('40 s')).toBeInTheDocument()
+    press('Crashes')
+    expect(screen.getByText('at once')).toBeInTheDocument()
+    press('Crashes', 'Crashes')
+    expect(screen.getByText('20 s')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
     press('Runs well for 10 minutes')
     expect(screen.getByText('no crash yet')).toBeInTheDocument()
