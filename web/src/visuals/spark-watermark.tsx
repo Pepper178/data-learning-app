@@ -55,6 +55,7 @@ export default function SparkWatermark() {
           </div>
           <div className="readouts">
             <Readout value={s.watermark ?? 'none'} label="watermark" />
+            <Readout value={s.lateWatermark ?? 'none'} label="late rows judged by" />
             <Readout value={String(s.state.length)} label="windows in state" />
             <Readout value={String(s.dropped)} label="late events dropped" />
           </div>

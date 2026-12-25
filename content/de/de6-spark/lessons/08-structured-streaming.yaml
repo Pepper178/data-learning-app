@@ -110,8 +110,9 @@ steps:
       `withWatermark("event_time", "10 minutes")` tells Spark how late data may arrive. The
       **watermark** is the latest event time seen so far minus 10 minutes.
 
-      - Rows older than the watermark are dropped as too late. (Spark guarantees only that rows
-        within the delay are kept; slightly older rows may still count.)
+      - Rows whose window ended before the watermark are dropped as too late. Since Spark 3.4 a
+        batch judges late rows by the watermark of the batch before, so a row just below the
+        current one can still count. Only rows within the delay are sure to be kept.
       - A window whose end is before the watermark can no longer change: Spark writes it out
         (in append mode) and removes its state. The watermark moves at the end of a batch, so
         this happens in the next batch, a no-data batch if nothing new arrives.
@@ -122,14 +123,14 @@ steps:
       level: 2
       type: single
       prompt: >-
-        A 10-minute window count uses a 10-minute watermark. Earlier batches saw events up to
-        12:21, so the watermark is now 12:11. An event with event time 11:58 arrives. What
+        A 10-minute window count uses a 10-minute watermark. The latest event so far is 12:21,
+        and the watermark has been 12:11 for several batches. An event with event time 11:58 arrives. What
         happens to it?
       hint: Work out the watermark first.
       options:
-        - text: It is dropped; it is older than the 12:11 watermark
+        - text: It is dropped; its window ended before 12:11
           correct: true
-          why: 11:58 is before the 12:11 watermark, so it is too late.
+          why: The 11:50–12:00 window is behind the 12:11 watermark, so the row is too late.
         - text: It is counted in a reopened 11:50–12:00 window
           correct: false
           why: Windows before the watermark are closed and never reopened.

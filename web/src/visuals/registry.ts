@@ -112,7 +112,7 @@ export const registry = {
   'spark-watermark': {
     title: 'Watermarks bound streaming state',
     description:
-      'Clickstream events counted per 10-minute window of event time, one micro-batch per step. Each batch runs with the watermark set at the end of the batch before: the latest event time minus 10 minutes. Events older than it are dropped, and windows that end before it are written out and removed from state; the last step is a no-data batch that closes a window. Without a watermark nothing is ever dropped or final, and state keeps every window.',
+      'Clickstream events counted per 10-minute window of event time, one micro-batch per step. Each batch runs with the watermark set at the end of the batch before: the latest event time minus 10 minutes. Windows that end before it are written out and removed from state. An event is dropped as too late only when its window ended before the watermark of the batch before, so one event just below the current watermark still counts and an older one is dropped. The last step is a no-data batch that closes a window. Without a watermark nothing is ever dropped or final, and state keeps every window.',
   },
   'airflow-task-lifecycle': {
     title: 'Who moves a task from none to success',

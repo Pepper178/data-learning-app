@@ -15,6 +15,7 @@ import {
 import { note as limitsNote, pack } from './k8s-requests-limits'
 import { dagState, STEPS as DAG_STEPS } from './spark-job-dag'
 import { CORE_STEPS, HEAP_STEPS_GB, memory, RESERVED_GB } from './spark-memory-spill'
+import { run as stream } from './spark-watermark'
 
 // Facts the visuals must keep right, whatever the controls say.
 
@@ -114,5 +115,24 @@ describe('spark-memory-spill', () => {
           expect(m.free).toBeGreaterThanOrEqual(0)
           expect(RESERVED_GB + m.user + m.cachedKept + m.execution + m.free).toBeCloseTo(heap)
         }
+  })
+})
+
+describe('spark-watermark', () => {
+  test('matches the batches of the same query on Spark 4.3.0', () => {
+    // Printed by a real run: dropped so far, windows in state, windows written by the batch.
+    const real = [
+      [0, 1, []],
+      [0, 2, []],
+      [0, 3, [['11:50–12:00', 1]]],
+      [1, 2, [['12:00–12:10', 3]]],
+      [1, 3, []],
+      [1, 2, [['12:10–12:20', 1]]],
+    ]
+    const model = real.map((_, b) => {
+      const s = stream(b, true)
+      return [s.dropped, s.state.length, s.emitted.map((w) => [w.window, w.count])]
+    })
+    expect(model).toEqual(real)
   })
 })
