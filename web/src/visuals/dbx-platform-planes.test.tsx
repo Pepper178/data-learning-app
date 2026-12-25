@@ -35,6 +35,16 @@ describe('dbx-platform-planes model', () => {
     )
   })
 
+  test('a grant after a refusal clears the refusal', () => {
+    const s = after({ type: 'grant' }, go, go, go, { type: 'grant' })
+    expect(s).toMatchObject({ stage: 'idle', granted: true })
+  })
+
+  test('a query that waits to run has read nothing', () => {
+    const done: PlanesEvent[] = [go, go, go, go, go, go]
+    expect(after(...done, { type: 'grant' })).toMatchObject({ stage: 'idle', readGb: 0 })
+  })
+
   test('a lost worker costs a second read, not data', () => {
     const lost = after(go, go, go, go, { type: 'lose' }, go)
     expect(lost).toMatchObject({ stage: 'read', lost: false, readGb: 90 })

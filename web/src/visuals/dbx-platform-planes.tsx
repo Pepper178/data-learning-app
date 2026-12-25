@@ -264,8 +264,8 @@ export function WhoseMachines() {
           </div>
           <Say>
             {r.yours
-              ? `Your cloud console lists ${r.machines} machines, and your network rules apply to them. Example number.`
-              : 'Your cloud console lists no machines. Databricks runs them in the same region.'}
+              ? `You pay your cloud provider for ${r.machines} machines, and your network rules apply to them. Example number.`
+              : 'Databricks owns and runs the machines, in the same region. Your network rules do not cover them.'}
           </Say>
         </>
       )}
