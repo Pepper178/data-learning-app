@@ -262,7 +262,7 @@ export function SqlTaskRun() {
         <>
           <div className="scene-small">
             <Scene still={reducedMotion}>
-              <Place name="daily.sql" kind="store" stack>
+              <Place name="daily_kpis.sql" kind="store" stack>
                 {STATEMENTS.map((line, i) => (
                   <Token
                     key={line}
