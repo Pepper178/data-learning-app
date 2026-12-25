@@ -271,7 +271,7 @@ export function K8sClaimBinding() {
               <Place name="Pod" kind="process" stack empty="no pod">
                 {s.pod && <Token id="pod">minio uses claim media</Token>}
               </Place>
-              <Place name="PersistentVolumeClaim" stack empty="no claim">
+              <Place name="Claim (PVC)" stack empty="no claim">
                 {s.claim !== 'none' && (
                   <Token
                     id="claim"
@@ -284,7 +284,7 @@ export function K8sClaimBinding() {
                   </Token>
                 )}
               </Place>
-              <Place name="PersistentVolume" kind="store" stack empty="no disk">
+              <Place name="Disk (PV)" kind="store" stack empty="no disk">
                 {s.claim === 'bound' && (
                   <Token id="volume" from="claim">
                     disk-1: 100Gi, for claim media

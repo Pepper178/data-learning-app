@@ -591,6 +591,12 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await press('Forward')
     await expect(figure.getByText(/Result: notebook/)).toBeVisible()
   },
+  // Its slider starts at the right end.
+  'k8s-paper-full': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('slider'))
+    await page.keyboard.press('Home')
+    await expect(figure.getByText(/on paper they need only 16 GiB/)).toBeVisible()
+  },
   'k8s-pod-debug': async (page, figure) => {
     const press = async (name: string) => {
       await focusByTab(page, figure.getByRole('button', { name, exact: true }))
@@ -638,7 +644,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await press('Delete the newest running pod')
     await press('Skip')
     await press('Forward', 3)
-    await expect(figure.getByText('attached to node-3')).toBeVisible()
+    await expect(figure.getByText('attached to node-3', { exact: true })).toBeVisible()
   },
   'k8s-cronjob-concurrency': async (page, figure) => {
     const press = async (name: string, times = 1) => {
