@@ -1014,10 +1014,13 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: '3' })).toBeVisible()
   },
   'join-result-explorer': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: 'inner', exact: true }))
-    await page.keyboard.press('ArrowRight')
-    await expect(figure.getByRole('radio', { name: 'left', exact: true })).toBeChecked()
-    await expect(figure.locator('.readout__value', { hasText: '4' })).toBeVisible()
+    await focusByTab(page, figure.getByRole('radio', { name: '3', exact: true }))
+    await page.keyboard.press('Space')
+    await focusByTab(page, figure.getByRole('button', { name: 'Lock in', exact: true }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward', exact: true }))
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(figure.locator('.readout__value', { hasText: '3' })).toBeVisible()
   },
   'explode-arrays': async (page, figure) => {
     await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))

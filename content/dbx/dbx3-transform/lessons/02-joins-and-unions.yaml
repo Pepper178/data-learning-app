@@ -10,6 +10,7 @@ source:
 steps:
   - part: learn
     title: Inner and left joins
+    diagram: match-or-null
     body: |
       An **inner** join keeps only rows that match on both sides. A **left** join keeps
       every row of the left side, with NULLs where nothing matches on the right:
@@ -46,6 +47,7 @@ steps:
 
   - part: learn
     title: Several keys and cross joins
+    diagram: cross-count
     body: |
       Join on **several keys** when one column does not identify a match, for example a
       customer per country:
@@ -84,6 +86,7 @@ steps:
 
   - part: learn
     title: Broadcast joins
+    diagram: what-moves
     body: |
       When one side is small, Spark can **broadcast** it: copy it to every executor, so the
       big side is joined where it sits, without a shuffle. Spark does this on its own when
@@ -120,6 +123,7 @@ steps:
 
   - part: learn
     title: Union, union all and unionByName
+    diagram: union-columns
     body: |
       Set operations stack rows. In **SQL**, `UNION` removes duplicate rows, and
       `UNION ALL` keeps them. In **PySpark**, `union` keeps duplicates, like `UNION ALL`;

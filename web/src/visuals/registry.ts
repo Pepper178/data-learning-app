@@ -1610,9 +1610,29 @@ export const registry = {
       'Five bronze orders arrive as strings: one amount is n/a, one is empty and one country is missing. Step through the SQL: try_cast turns the bad amounts into NULL where a plain CAST would fail with ANSI mode on, coalesce fills the missing country with unknown, and to_date turns the day strings into dates. Choose whether rows with no valid amount are dropped, leaving 3 rows in silver, or kept with a NULL amount, leaving 5. The SQL line for each step is marked.',
   },
   'join-result-explorer': {
-    title: 'What each join returns',
+    title: 'A join, one order at a time',
     description:
-      'Four orders (o1 for c1 in VN, o2 for c2 in US, o3 for c2 in DE, o4 for c9 in VN) meet three customers (c1 VN, c2 US, c3 JP). Choose an inner, left or cross join, whether to match on country as well as customer_id, and whether to broadcast customers. Inner on customer_id returns 3 rows and drops o4; left returns 4 with o4 paired to NULL; matching on both keys also leaves o3 unmatched; cross returns all 12 pairs. Broadcasting changes how Spark runs the join, not the rows.',
+      'Orders look for their customers. Each order adds one result row per match; with no match an inner join drops it and a left join keeps it with NULL. A second customer row with the same id doubles the rows of those orders, unless country is also a key. A NULL key matches nothing, not even another NULL. A cross join pairs every row with every row, and a broadcast never changes the rows.',
+  },
+  'match-or-null': {
+    title: 'A row with no match',
+    description:
+      'Three orders joined to two coupons. The order whose code is missing is dropped by an inner join and kept with NULL by a left join.',
+  },
+  'cross-count': {
+    title: 'The size of a cross join',
+    description:
+      'Sliders for the number of stores and days; a cross join returns their product, one row per pair.',
+  },
+  'what-moves': {
+    title: 'What travels in a join',
+    description:
+      'Two executors hold orders. A shuffle join moves rows of both tables so equal countries meet; a broadcast join copies the small countries table to both and moves no orders.',
+  },
+  'union-columns': {
+    title: 'Union by position or by name',
+    description:
+      'Two DataFrames with the same columns in another order. union puts values in the wrong columns without an error; unionByName lines them up by name.',
   },
   'explode-arrays': {
     title: 'Split, explode, filter',

@@ -64,7 +64,6 @@ import SparkTuningKnobs from './spark-tuning-knobs'
 import GoldObjectChooser from './gold-object-chooser'
 import ExpectationsFlow from './expectations-flow'
 import { code as medallionCode } from './models/medallion-cleaning'
-import { code as joinCode } from './models/join-result-explorer'
 import { code as explodeCode } from './models/explode-arrays'
 import { code as tuningCode } from './models/spark-tuning-knobs'
 import { code as goldCode } from './models/gold-object-chooser'
@@ -380,21 +379,6 @@ test('medallion-cleaning: drop leaves 3 clean rows; keep leaves 5 with 2 NULL am
   expect(screen.getByText('5', { selector: '.readout__value' })).toBeInTheDocument()
 })
 
-test('join-result-explorer: inner 3, left 4, two keys 2, cross 12', async () => {
-  const user = userEvent.setup()
-  render(<JoinResultExplorer />)
-  const rows = () => screen.getAllByText(/./, { selector: '.readout__value' })[0]
-  expect(rows()).toHaveTextContent('3')
-  await user.click(screen.getByRole('button', { name: 'Also match on country' }))
-  expect(rows()).toHaveTextContent('2')
-  await user.click(screen.getByRole('radio', { name: 'left' }))
-  expect(rows()).toHaveTextContent('4')
-  await user.click(screen.getByRole('radio', { name: 'cross' }))
-  expect(rows()).toHaveTextContent('12')
-  await user.click(screen.getByRole('button', { name: 'Broadcast customers' }))
-  expect(rows()).toHaveTextContent('12')
-})
-
 test('explode-arrays: explode loses the order with no tags; explode_outer keeps it', async () => {
   const user = userEvent.setup()
   render(<ExplodeArrays />)
@@ -452,9 +436,6 @@ test('DBX3 code samples fit a 360 px code panel (34 columns)', () => {
   const samples: string[][] = [
     medallionCode('drop'),
     medallionCode('keep'),
-    joinCode({ type: 'inner', twoKeys: true, broadcast: true }),
-    joinCode({ type: 'left', twoKeys: false, broadcast: false }),
-    joinCode({ type: 'cross', twoKeys: false, broadcast: true }),
     explodeCode('explode'),
     explodeCode('explode_outer'),
     tuningCode({ threshold: '-1', partitions: 200, aqe: false }),
