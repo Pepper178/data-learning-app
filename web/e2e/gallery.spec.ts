@@ -233,6 +233,33 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('Space')
     await expect(figure.getByText('1.0 TB')).toBeVisible()
   },
+  'iceberg-concurrent-commit': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await focusByTab(page, figure.getByRole('radio', { name: 'Compact 5 Dec' }).first())
+    await page.keyboard.press('ArrowUp')
+    await expect(
+      figure.getByRole('radio', { name: 'Append late rows to 5 Dec' }).first(),
+    ).toBeChecked()
+    for (const name of ['A', 'B']) {
+      await press(`${name}: Read and write files`)
+      await press(`${name}: Refresh and check`)
+    }
+    await press('B: Ask to commit')
+    await press('A: Ask to commit')
+    await expect(figure.getByText('-- 409 CommitFailedException')).toBeVisible()
+    await press('Skip')
+    await press('A: Retry: refresh, check')
+    await press('A: Ask to commit')
+    await expect(figure.getByText('-- 200 OK')).toBeVisible()
+  },
+  'iceberg-format-versions': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { name: 'Format v2' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('unsupported version 3')).toBeVisible()
+  },
   'pg-mvcc-snapshots': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
     await page.keyboard.press('ArrowRight')

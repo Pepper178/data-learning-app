@@ -1,0 +1,184 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, test } from 'vitest'
+
+import { seriousViolations } from '../test/axe'
+import IcebergConcurrentCommit, {
+  ColumnIds,
+  FormatVersions,
+  TwoAppends,
+  TwoCatalogs,
+} from './iceberg-concurrent-commit'
+import { run, send, stateOf } from './kit/sim'
+import {
+  JOBS,
+  raceOf,
+  request,
+  WRITERS,
+  type JobId,
+  type RaceEvent,
+  type RaceState,
+  type Writer,
+} from './models/iceberg-concurrent-commit'
+
+const IDS = Object.keys(JOBS) as JobId[]
+const go = (writer: Writer): RaceEvent => ({ type: 'advance', writer })
+
+/** Both jobs prepare on snapshot 10, B commits, A is refused and checks again. */
+const outcome = (a: JobId, b: JobId) => {
+  const race = raceOf(a, b)
+  const events = (['A', 'B', 'A', 'B', 'B', 'A', 'A'] as const).map(go)
+  return stateOf(race, run(race, events)).s.writers.A.phase === 'checked' ? 'fits' : 'conflict'
+}
+
+describe('iceberg-concurrent-commit model', () => {
+  test('which second commits fit on top of the first', () => {
+    const table = Object.fromEntries(
+      IDS.map((a) => [a, IDS.filter((b) => outcome(a, b) === 'conflict')]),
+    )
+    expect(table).toEqual({
+      append: [],
+      compact: ['compact', 'delete'],
+      delete: ['append', 'compact', 'delete'],
+      'delete-other': ['delete-other'],
+    })
+  })
+
+  // Whatever the jobs and the order: every commit replaces files that were in the table, and
+  // the table is what the log of commits says.
+  test('holds for every pair of jobs and every order', () => {
+    for (const a of IDS)
+      for (const b of IDS) {
+        const race = raceOf(a, b)
+        const seen = new Set<string>()
+        const visit = (state: typeof race.initial, depth: number) => {
+          const { s, question } = state
+          const key = JSON.stringify(state)
+          if (seen.has(key)) return
+          seen.add(key)
+          const files = new Set(race.initial.s.files.map((f) => f.name))
+          for (const c of s.log) {
+            for (const name of c.removed)
+              if (!files.delete(name)) throw new Error(`${name} was gone: ${key}`)
+            for (const f of c.added) {
+              if (files.has(f.name)) throw new Error(`${f.name} twice: ${key}`)
+              files.add(f.name)
+            }
+          }
+          if (files.size !== s.files.length || !s.files.every((f) => files.has(f.name)))
+            throw new Error(`Table is wrong: ${key}`)
+          if (s.current !== 10 + s.log.length) throw new Error(`Pointer is wrong: ${key}`)
+          if (question && !question.options.includes(question.answer))
+            throw new Error(`Question is wrong: ${key}`)
+          for (const w of WRITERS)
+            for (const line of request(s, w).lines)
+              if (line.length > 34) throw new Error(`Too long: ${line}`)
+          if (depth === 0) return
+          for (const w of WRITERS) {
+            const to = race.step(state, go(w))?.state
+            if (to) visit(to, depth - 1)
+          }
+        }
+        visit(race.initial, 14)
+        expect(seen.size).toBeGreaterThan(15)
+      }
+  })
+
+  test('Forward always ends with both jobs committed', () => {
+    for (const a of IDS)
+      for (const b of IDS) {
+        const race = raceOf(a, b)
+        let history = run(race, [])
+        for (let i = 0; i < 30; i++) {
+          const { question } = stateOf(race, history)
+          if (question && question.prediction === undefined)
+            history = send(race, history, { type: 'predict', value: null })
+          const e = race.next(stateOf(race, history))
+          if (!e) break
+          history = send(race, history, e)
+        }
+        const s: RaceState = stateOf(race, history).s
+        expect(WRITERS.map((w) => s.writers[w].phase)).toEqual(['committed', 'committed'])
+      }
+  })
+})
+
+const button = (name: string) => screen.getByRole('button', { name })
+const place = (name: string) => within(screen.getByRole('region', { name }))
+
+describe('iceberg-concurrent-commit visual', () => {
+  test('a delete breaks the compaction; an append does not', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<IcebergConcurrentCommit />)
+    for (let i = 0; i < 6; i++) await user.click(button('Forward'))
+    expect(screen.getByText('-- 409 CommitFailedException')).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
+    await user.click(screen.getByRole('radio', { name: 'Yes, it commits on top' }))
+    await user.click(button('Lock in'))
+    await user.click(button('Forward'))
+    expect(screen.getByRole('status')).toHaveTextContent('Result: No, the job must run again')
+    expect(place('Job A').getByText(/Missing required files to delete: dec5-1/)).toBeInTheDocument()
+    expect(button('A: Run the job again')).toBeInTheDocument()
+
+    const jobB = within(screen.getAllByRole('group', { name: 'Job B' })[0] as HTMLElement)
+    await user.click(jobB.getByRole('radio', { name: 'Append late rows to 5 Dec' }))
+    for (let i = 0; i < 6; i++) await user.click(button('Forward'))
+    await user.click(button('Skip'))
+    await user.click(button('Forward'))
+    await user.click(button('Forward'))
+    expect(place('REST catalog').getByText('snapshot 12')).toBeInTheDocument()
+    expect(place('Data files of the current snapshot').getByText(/a-big/)).toBeInTheDocument()
+  })
+})
+
+describe('small views of the Learn steps', () => {
+  test('a second catalog returns old data without an error', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<TwoCatalogs />)
+    await user.click(button('Spark appends'))
+    await user.click(button('Trino queries'))
+    expect(place('Trino').getByText('old data')).toBeInTheDocument()
+    await user.click(button('Connect Trino to REST'))
+    await user.click(button('Trino queries'))
+    expect(place('Trino').getByText('newest data')).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
+  })
+
+  test('both appends end up in the table', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<TwoAppends />)
+    await user.click(button('A: Ask to commit'))
+    await user.click(button('B: Ask to commit'))
+    expect(place('REST catalog').getByText('409, refused')).toBeInTheDocument()
+    await user.click(button('B: Retry: refresh, check'))
+    await user.click(button('B: Ask to commit'))
+    const files = place('Data files of the current snapshot')
+    expect(files.getByText(/a-late/)).toBeInTheDocument()
+    expect(files.getByText(/b-late/)).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
+  })
+
+  test('v3 locks out the old library', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<FormatVersions />)
+    expect(screen.getAllByText('reads it')).toHaveLength(3)
+    await user.click(screen.getByRole('radio', { name: 'Format v3' }))
+    expect(screen.getByText('unsupported version 3')).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
+  })
+
+  test('ids keep renamed data and never revive dropped data', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<ColumnIds />)
+    await user.click(button('Rename amount to total'))
+    expect(
+      screen.getByRole('row', { name: /^total \(id 2\) 19.90 null ?✕ wrong$/ }),
+    ).toBeInTheDocument()
+    await user.click(button('Drop segment'))
+    await user.click(button('Add segment'))
+    expect(
+      screen.getByRole('row', { name: /^segment \(id 4\) null b2b ?✕ wrong$/ }),
+    ).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
+  })
+})

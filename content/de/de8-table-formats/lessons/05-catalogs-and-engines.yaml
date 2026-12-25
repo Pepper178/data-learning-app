@@ -16,6 +16,7 @@ steps:
 
       Every engine that writes a table must use **the same catalog**, or they each move their own
       pointer and lose each other's commits.
+    diagram: iceberg-two-catalogs
     check:
       level: 1
       type: single
@@ -50,6 +51,7 @@ steps:
 
       Two appends never conflict. A compaction and a delete that touch the **same files** do,
       and one of them fails with `ValidationException` or `CommitFailedException`.
+    diagram: iceberg-two-appends
     check:
       level: 2
       type: single
@@ -83,6 +85,7 @@ steps:
       Check what each engine supports before you use a feature: format version (v3 deletion
       vectors), merge-on-read writes, branches. A table is only as modern as the oldest engine
       that must read it.
+    diagram: iceberg-format-versions
     check:
       level: 2
       type: single
@@ -116,6 +119,7 @@ steps:
       A renamed column keeps its data; a dropped and re-added column with the same name is a
       **new** column and starts empty. Folder tables that match columns by name or position get
       both of these wrong.
+    diagram: iceberg-column-ids
     check:
       level: 2
       type: single
@@ -140,8 +144,8 @@ steps:
   - part: see
     title: Race two commits
     body: >-
-      Start an append and a compaction on `orders` at the same moment. Choose what each touches,
-      and see which commit wins, which retries, and which fails.
+      Start two jobs on `orders` at the same moment. Choose what each one does, and see which
+      commit wins, which is retried, and which fails its conflict check.
     visual: iceberg-concurrent-commit
 
   - part: check
@@ -169,8 +173,8 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          A nightly compaction of `orders` fails with `ValidationException: found conflicting
-          files` on nights when a GDPR delete job runs at the same time. What is happening?
+          A nightly compaction of `orders` fails with a `ValidationException` on
+          nights when a GDPR delete job runs at the same time. What is happening?
         hint: Do the two jobs touch the same files?
         options:
           - text: Both change the same files, so one must fail
