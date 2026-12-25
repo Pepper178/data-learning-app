@@ -208,7 +208,9 @@ export const LEASE: Machine<LeaseState, LeaseEvent> = {
         note:
           s.believes && s.holder === 'B'
             ? 'A wakes up in the middle of its work and still thinks it is the leader. Until it reads the lease, two copies act. The stores they write to should refuse the old term.'
-            : 'A runs again and still holds the lease. It renews it at its next try.',
+            : s.holder === 'B'
+              ? 'A runs again. B holds the lease, and A knows it, so A goes on waiting.'
+              : 'A runs again and still holds the lease. It renews it at its next try.',
       }
     }
     if (s.t >= 95) return null
