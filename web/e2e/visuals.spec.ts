@@ -12,7 +12,6 @@ test('the reference lesson’s See steps render the real visuals', async ({ page
   const skew = page.getByRole('figure', { name: 'Skew and the AQE skew join' })
   await expect(skew).toBeVisible()
   await expect(skew.getByRole('slider', { name: 'Rows on the hottest key' })).toBeVisible()
-  await expect(page.locator('.visual-placeholder')).toHaveCount(0)
 })
 
 test('the visuals gallery is not in the production build', async ({ page }) => {

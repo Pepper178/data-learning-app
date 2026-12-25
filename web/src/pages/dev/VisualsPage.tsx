@@ -9,14 +9,11 @@ export default function VisualsPage() {
   return (
     <div className="wrap">
       <h1>Visuals</h1>
-      {Object.entries(registry)
-        .filter(([id]) => !only || only.includes(id))
-        .map(([id, entry]) => (
+      {Object.keys(registry)
+        .filter((id) => !only || only.includes(id))
+        .map((id) => (
           <section key={id} id={id} aria-labelledby={`${id}-h`}>
-            <h2 id={`${id}-h`}>
-              {id}
-              {'placeholder' in entry && entry.placeholder ? ' (placeholder)' : ''}
-            </h2>
+            <h2 id={`${id}-h`}>{id}</h2>
             <Visual id={id} />
           </section>
         ))}

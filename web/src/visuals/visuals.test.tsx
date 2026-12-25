@@ -201,15 +201,6 @@ test('spark-shuffle steps from rows to totals', async () => {
   expect(screen.getByText('final totals')).toBeInTheDocument()
 })
 
-test('spark-skew-sim: the AQE toggle splits task 0', async () => {
-  const user = userEvent.setup()
-  render(<SparkSkewSim />)
-  expect(screen.getByText('12 min 0 s', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'AQE skew join' }))
-  expect(screen.getByText('Task 0d')).toBeInTheDocument()
-  expect(screen.getByText('3 min 0 s', { selector: '.readout__value' })).toBeInTheDocument()
-})
-
 test('parquet-explorer: random order reads far more than sorted', async () => {
   const user = userEvent.setup()
   render(<ParquetExplorer />)

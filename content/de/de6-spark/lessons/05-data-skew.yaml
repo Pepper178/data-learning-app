@@ -119,6 +119,7 @@ steps:
       4. **Time spikes.** A sale day or an incident piles rows onto one date.
       5. **Uneven input.** A few large files that can't be split, such as big gzip files, give one
          scan task far more data. A badly chosen partition column in a JDBC read does the same.
+    diagram: spark-hot-key
     check:
       level: 2
       type: single
@@ -157,6 +158,7 @@ steps:
              .orderBy("count", ascending=False)
              .show(10))
       ```
+    diagram: spark-task-summary
     check:
       level: 2
       type: multi
@@ -203,6 +205,7 @@ steps:
       5. **Fix the source** (design). Pick keys with more distinct values, split huge
          unsplittable files, or pre-aggregate upstream. *Cost:* slower to change, but every
          downstream job benefits.
+    diagram: spark-skew-fixes
     check:
       level: 2
       type: single
@@ -279,8 +282,9 @@ steps:
   - part: see
     title: Make skew, then let AQE split it
     body: >-
-      Join orders with customers using 200 shuffle partitions. Drag the slider to give one
-      customer more of the rows, then turn AQE on.
+      Join 100 GB of orders with customers over 200 shuffle partitions. Drag the slider to give one
+      customer more of the orders, and follow its rows to one long task. Then try the AQE skew join
+      and the salt, and compare the stage time and what each one costs.
     visual: spark-skew-sim
 
   - part: check

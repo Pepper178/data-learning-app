@@ -23,21 +23,26 @@ const finish = (h: number, length: number) => {
   return (x ^ (x >>> 16)) | 0
 }
 
-/** What `SELECT hash(key)` returns. A null leaves the seed as it is, so nulls all meet. */
-export function hash(key: Key): number {
-  if (key === null) return SEED
-  if (typeof key === 'number') return finish(mixH1(SEED, mixK1(key)), 4)
+/**
+ * What `SELECT hash(key)` returns. A null leaves the seed as it is, so nulls all meet. For
+ * several columns the hash of one is the seed of the next.
+ */
+export function hash(key: Key, seed = SEED): number {
+  if (key === null) return seed
+  if (typeof key === 'number') return finish(mixH1(seed, mixK1(key)), 4)
   const bytes = new DataView(new Uint8Array(new TextEncoder().encode(key)).buffer)
   const words = bytes.byteLength - (bytes.byteLength % 4)
-  let h = SEED
+  let h = seed
   for (let i = 0; i < words; i += 4) h = mixH1(h, mixK1(bytes.getInt32(i, true)))
   for (let i = words; i < bytes.byteLength; i++) h = mixH1(h, mixK1(bytes.getInt8(i)))
   return finish(h, bytes.byteLength)
 }
 
-export function partitionOf(key: Key, partitions: number): number {
-  return ((hash(key) % partitions) + partitions) % partitions
-}
+const pmod = (h: number, n: number) => ((h % n) + n) % n
+export const partitionOf = (key: Key, partitions: number) => pmod(hash(key), partitions)
+/** The partition of a join on two columns: the key and a salt. */
+export const saltedPartitionOf = (key: Key, salt: number, partitions: number) =>
+  pmod(hash(salt, hash(key)), partitions)
 
 /** Customer 12 is written c12; a text key stays as it is. */
 export const keyName = (key: Key) =>

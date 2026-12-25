@@ -6,8 +6,6 @@ export interface VisualEntry {
   title: string
   /** Text alternative: what the visual shows, for screen readers and as a fallback. */
   description: string
-  /** True for stand-ins that a later task replaces with the real visual. */
-  placeholder?: boolean
 }
 
 export const registry = {
@@ -19,35 +17,47 @@ export const registry = {
   'spark-skew-sim': {
     title: 'Skew and the AQE skew join',
     description:
-      'A join over 200 shuffle partitions. A slider sets the share of rows on the hottest key; the task that holds that key grows until it sets the stage time. Turning on the AQE skew join splits that task into four.',
+      '100 GB of orders join customers over 200 shuffle partitions on 50 cores. A slider sets how many orders belong to customer c7, and a choice sets the fix: none, the AQE skew join, or a salt with 8 values. Without a fix all rows of c7 land in partition 107, and 49 cores wait for its task. AQE splits that partition into many tasks. The salt spreads c7 over 8 partitions and copies customers 8 times. The learner predicts what sets the stage time, and can let a big task run out of memory: it starts again from zero, and the fourth failure ends the job.',
+  },
+  'spark-partitions-tasks': {
+    title: 'Partitions, tasks and waves',
+    description:
+      'A slider sets 1 to 12 partitions on 4 cores. Each partition is one task, tasks run in waves of 4, and cores without a task in the last wave are marked idle.',
+  },
+  'spark-stage-shuffle': {
+    title: 'A shuffle starts a new stage',
+    description:
+      'Two map tasks read orders by country on two executors and write shuffle files, grouped by partition, to the local disks. Only when both are done does the driver plan three reduce tasks, which fetch their partition from both files.',
+  },
+  'spark-skew-task-bars': {
+    title: 'One slow task holds the stage',
+    description:
+      'A slider moves time from 0 to 9 minutes. Tasks 1 to 3 read about 40 MB each and end after 6 seconds; task 0 reads 6.2 GB and runs for 9 minutes. Three cores are idle, and the next stage waits until task 0 is done.',
+  },
+  'spark-hot-key': {
+    title: 'One key, one partition',
+    description:
+      'Sixteen rows in 2, 4 or 8 shuffle partitions, placed by Spark’s real hash. The other customers spread out, but the 6 rows of customer c12 always share one partition, and so do the 3 rows with a null key.',
+  },
+  'spark-task-summary': {
+    title: 'Read a task summary',
+    description:
+      'The task summary of three example stages: duration, shuffle read and spill as median and maximum. In stage 4 the maximum is far above the median, which is skew. Stage 7 is healthy. In stage 9 all tasks are slow, so its partitions are too big.',
+  },
+  'spark-skew-fixes': {
+    title: 'Which fix comes first?',
+    description:
+      'Four skewed steps: a join with 5 MB, a join with 40 GB, a left join with many null keys, and collect_list per key. For each one, the four fixes are rated and the first one to try is marked: broadcast, AQE, split off the null keys, or a salt.',
+  },
+  'spark-salting': {
+    title: 'Salting a hot key',
+    description:
+      'A slider sets 1, 2, 4 or 8 salt values. Eight orders of customer c12 spread from one partition over more, by the hash of customer and salt, and the customer row is copied once per salt value so every order finds its match.',
   },
   'parquet-explorer': {
     title: 'How a Parquet reader skips most of a file',
     description:
       'A 1,000,000-row orders file with 10 row groups of 4 column chunks and a footer. Step through how a reader finds the footer, uses each row group’s min and max to skip row groups, and reads only the column chunks a query needs. Sorted and random row order can be compared.',
-  },
-  'spark-partitions-tasks': {
-    title: 'Partitions and tasks',
-    description: 'Four partitions of a DataFrame, each read by its own task.',
-    placeholder: true,
-  },
-  'spark-stage-shuffle': {
-    title: 'A shuffle starts a new stage',
-    description:
-      'Stage 1 scans, filters and adds columns with no data movement; a shuffle then feeds stage 2, which has 200 partitions by default.',
-    placeholder: true,
-  },
-  'spark-skew-task-bars': {
-    title: 'Shuffle read per task',
-    description:
-      'Shuffle read per task in one example stage: task 0 reads 6.2 GB while tasks 1 to 3 read about 40 MB each.',
-    placeholder: true,
-  },
-  'spark-salting': {
-    title: 'Salting a hot key',
-    description:
-      'A slider sets the number of salt buckets N: the hot key on the big side splits into N parts, and the small side gets one copy per salt value.',
-    placeholder: true,
   },
   'pg-page-layout': {
     title: 'Line pointers, free space and HOT updates',

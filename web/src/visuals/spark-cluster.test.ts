@@ -23,6 +23,7 @@ test('the hash is the one Spark 4.3.0 prints for SELECT hash(...)', () => {
   expect(hash('VN')).toBe(363447788)
   expect(hash('Spark')).toBe(228093765)
   expect(hash(null)).toBe(42)
+  expect([0, 1, 2].map((salt) => hash(salt, hash(12)))).toEqual([-1057720493, 608897043, 313778019])
   expect([1, 2, 3, 4, 5, 6].map((k) => partitionOf(k, 16))).toEqual([3, 6, 3, 14, 2, 9])
 })
 
