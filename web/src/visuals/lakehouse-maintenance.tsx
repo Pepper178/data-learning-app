@@ -335,7 +335,7 @@ export function CommitBudget() {
           </div>
           <p className="viz__note" aria-live="polite">
             {fits
-              ? 'This fits. The checkout writes to Postgres, and CDC collects its changes into these commits.'
+              ? 'This fits: the same orders in far fewer commits, so each commit is done before the next one starts.'
               : 'This can never keep up: commits to one table happen one after the other, and each must win the pointer swap.'}{' '}
             Example: {ORDERS_PER_SECOND} orders a second, {COMMIT_SECONDS} seconds per commit.
           </p>

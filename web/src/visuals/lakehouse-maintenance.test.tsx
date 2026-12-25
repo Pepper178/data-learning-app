@@ -191,6 +191,8 @@ describe('small views of the Learn steps', () => {
     await user.click(screen.getByRole('radio', { name: 'One minute of orders' }))
     expect(readout('orders per commit')).toBe('18,000')
     expect(readout('commits and snapshots a day')).toBe('1,440')
+    // The quick check below asks where the checkout should write instead.
+    expect(screen.queryByText(/Postgres|CDC/)).not.toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 })
