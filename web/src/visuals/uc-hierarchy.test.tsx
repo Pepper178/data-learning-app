@@ -32,6 +32,11 @@ describe('uc-hierarchy model', () => {
   })
 })
 
+test('USE CATALOG of the current catalog still resets the schema', () => {
+  const h = run(MACHINE, [{ type: 'catalog', catalog: 'main' }])
+  expect(stateOf(MACHINE, h).s).toMatchObject({ catalog: 'main', schema: 'default' })
+})
+
 describe('uc-hierarchy visuals', () => {
   test('look a name up and open the tree', async () => {
     const user = userEvent.setup()

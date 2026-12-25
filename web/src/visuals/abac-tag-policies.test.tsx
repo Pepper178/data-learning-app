@@ -6,6 +6,7 @@ import { seriousViolations } from '../test/axe'
 import { reachable, toEnd } from '../test/reachable'
 import AbacTagPolicies, { HandAndPolicy, PolicyReaders, PolicyRights } from './abac-tag-policies'
 import { button, place, playThrough, radio } from './dbx-test-kit'
+import { run, stateOf } from './kit/sim'
 import { code, MACHINE, matching, result, type AbacEvent } from './models/abac-tag-policies'
 
 const EVENTS: AbacEvent[] = [
@@ -41,6 +42,15 @@ describe('abac-tag-policies model', () => {
       'stars',
     ])
   })
+})
+
+test('an admin is not asked what an analyst would see', () => {
+  const s = run(MACHINE, [
+    { type: 'reader', reader: 'admin' },
+    { type: 'tag', table: 'customers' },
+    { type: 'policy', policy: 'catalog' },
+  ])
+  expect(stateOf(MACHINE, s).question).toBeNull()
 })
 
 describe('abac-tag-policies visuals', () => {

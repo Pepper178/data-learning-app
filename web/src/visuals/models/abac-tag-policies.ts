@@ -126,7 +126,7 @@ const RAW: Machine<AbacState, AbacEvent> = {
 export const MACHINE = predictOnce(RAW, {
   place: 'catalog',
   ask: (s) =>
-    s.catalog && !s.schema && s.tags.customers
+    s.reader === 'analyst' && s.catalog && !s.schema && s.tags.customers
       ? {
           text: 'A second policy on main.crm masks pii with a hash for analysts. What does an analyst then get from customers?',
           options: ['***', 'A hash', 'An error'],

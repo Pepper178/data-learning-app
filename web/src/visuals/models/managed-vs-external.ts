@@ -5,8 +5,8 @@
 // for managed and external tables within that period, SHOW TABLES DROPPED),
 // https://docs.databricks.com/aws/en/tables/convert-external-managed (SET MANAGED copies data and
 // log; the external data is kept 14 days and then deleted by predictive optimization, if it is
-// on, or by VACUUM) and https://docs.databricks.com/aws/en/tables/convert-to-managed (UNSET
-// MANAGED rolls back within 14 days). Predictive optimization is assumed on. Days are examples.
+// on, or by VACUUM) and https://docs.databricks.com/aws/en/tables/convert-to-managed-rollback
+// (UNSET MANAGED within 14 days keeps later writes; the managed copy is deleted 7 days after it). Predictive optimization is assumed on. Days are examples.
 import type { Machine, Outcome } from '../kit/sim'
 import { predictOnce } from './predict-once'
 
@@ -21,7 +21,7 @@ export interface TableState {
   /** Days since DROP. */
   dropped: number
   /** The data in Unity Catalog managed storage. */
-  managed: 'none' | 'files' | 'deleted'
+  managed: 'none' | 'files' | 'old copy' | 'deleted'
   /** The data at s3://acme-raw/orders. */
   bucket: 'none' | 'files' | 'old copy' | 'deleted'
   /** Days since SET MANAGED, or null. */
@@ -107,7 +107,7 @@ function step(s: TableState, e: TableEvent): Outcome<TableState> | null {
         { dropped, converted, bucket, managed, entry: 'gone' },
         `${
           s.kind === 'managed'
-            ? `The ${RECOVERY}-day recovery period is over. UNDROP no longer works, and Databricks deletes the managed files.`
+            ? `The ${RECOVERY}-day recovery period is over. UNDROP no longer works, and a background purge deletes the managed files.`
             : `The ${RECOVERY}-day recovery period is over. UNDROP no longer works, but Unity Catalog does not delete external files.`
         }${old}`,
       )
@@ -121,14 +121,14 @@ function step(s: TableState, e: TableEvent): Outcome<TableState> | null {
     case 'rollback':
       if (s.entry !== 'live' || s.kind !== 'managed' || s.bucket !== 'old copy') return null
       return to(
-        { kind: 'external', managed: 'none', bucket: 'files', converted: null },
-        'UNSET MANAGED points the table back at your bucket, with the writes made since the conversion. The managed copy is removed later.',
+        { kind: 'external', managed: 'old copy', bucket: 'files', converted: null },
+        'UNSET MANAGED points the table back at your bucket, with the writes made since the conversion. Databricks deletes the managed copy 7 days later.',
       )
     case 'erase':
       if (s.bucket !== 'files') return null
       return to(
         { bucket: 'deleted' },
-        'You delete the files in your bucket yourself. Unity Catalog does not keep a second copy of external data.',
+        'You delete the files in your bucket yourself. UNDROP restores a catalog entry, never deleted files.',
       )
   }
 }
@@ -149,7 +149,7 @@ const RAW: Machine<TableState, TableEvent> = {
 
 export const MACHINE = predictOnce(RAW, {
   ask: (s) =>
-    s.entry === 'dropped' && s.dropped === 0
+    s.entry === 'dropped' && (s.kind === 'managed' ? s.bucket === 'none' : s.bucket === 'files')
       ? {
           text: `${RECOVERY + 1} days after this DROP, where are the data files?`,
           options: ['Still in storage', 'Deleted'],

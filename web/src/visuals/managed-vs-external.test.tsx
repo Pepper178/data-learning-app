@@ -56,6 +56,32 @@ describe('managed-vs-external model', () => {
   })
 })
 
+describe('managed-vs-external: what QA found', () => {
+  test('a prediction made after DROP is answered on day 8', () => {
+    const h = run(MACHINE, [
+      { type: 'drop' },
+      { type: 'predict', value: 'Deleted' },
+      { type: 'wait' },
+      { type: 'wait' },
+    ])
+    expect(stateOf(MACHINE, h).question).toMatchObject({ answer: 'Deleted', revealed: true })
+  })
+  test('no question about files that are already deleted, and the managed copy outlives a rollback', () => {
+    const erased = run(MACHINE, [
+      { type: 'set', kind: 'external' },
+      { type: 'erase' },
+      { type: 'drop' },
+    ])
+    expect(stateOf(MACHINE, erased).question).toBeNull()
+    const back = run(MACHINE, [
+      { type: 'set', kind: 'external' },
+      { type: 'convert' },
+      { type: 'rollback' },
+    ])
+    expect(stateOf(MACHINE, back).s).toMatchObject({ kind: 'external', managed: 'old copy' })
+  })
+})
+
 describe('managed-vs-external visuals', () => {
   test('drop, predict, wait', async () => {
     const user = userEvent.setup()

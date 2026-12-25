@@ -10,7 +10,7 @@ export type UpkeepEvent = { type: 'optimize' } | { type: 'write' }
 
 export const UPKEEP: Machine<UpkeepState, UpkeepEvent> = {
   initial: { optimized: false, job: false },
-  intro: 'Two tables with many small files: clicks is managed, raw_clicks is external.',
+  intro: 'An example: two tables with many small files: clicks is managed, raw_clicks is external.',
   step: (s, e) => {
     if (e.type === 'optimize')
       return s.optimized

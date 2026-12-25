@@ -78,7 +78,9 @@ function walk(s: GrantState): Outcome<GrantState> | null {
   if (!where)
     return {
       state: { ...s, at, result: 'denied' },
-      note: `${priv} for ${name}: no grant on this object or above it. The query is refused.`,
+      note: s.member
+        ? `${priv} for ${name}: no grant on this object or above it. The query is refused.`
+        : `${priv} for ${name}: the grants are for analysts, and none of them is for Mai. The query is refused.`,
     }
   return {
     state: { ...s, at, result: at === 4 ? 'allowed' : null },

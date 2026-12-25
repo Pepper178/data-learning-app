@@ -1,17 +1,18 @@
 // Small machines for the Learn steps of the grants lesson. Sources as in
 // uc-grant-inheritance.ts; MODIFY for writing and BROWSE for metadata only are from the
-// privileges page there.
+// privileges page there (MODIFY: "the user must also have SELECT on the table"; BROWSE is granted
+// on the catalog and needs no USE privilege).
 import type { Machine } from '../kit/sim'
 
 export type Task = 'read' | 'write' | 'browse'
 
 export const TASKS: Record<Task, { label: string; needs: [string, string][]; note: string }> = {
   read: {
-    label: 'Read orders',
+    label: 'Read clicks',
     needs: [
       ['catalog main', 'USE CATALOG'],
-      ['schema main.sales', 'USE SCHEMA'],
-      ['table orders', 'SELECT'],
+      ['schema main.web', 'USE SCHEMA'],
+      ['table clicks', 'SELECT'],
     ],
     note: 'One privilege on each level of the name.',
   },
@@ -19,16 +20,16 @@ export const TASKS: Record<Task, { label: string; needs: [string, string][]; not
     label: 'Add rows',
     needs: [
       ['catalog main', 'USE CATALOG'],
-      ['schema main.sales', 'USE SCHEMA'],
-      ['table orders', 'SELECT'],
-      ['table orders', 'MODIFY'],
+      ['schema main.web', 'USE SCHEMA'],
+      ['table clicks', 'SELECT'],
+      ['table clicks', 'MODIFY'],
     ],
     note: 'Everything a reader needs, and MODIFY on the table too.',
   },
   browse: {
     label: 'Find it in search',
     needs: [['catalog main', 'BROWSE']],
-    note: 'BROWSE shows that the table exists and what its columns are. No rows.',
+    note: 'BROWSE shows that the table exists, with its description and tags. No rows, and no USE privilege needed.',
   },
 }
 

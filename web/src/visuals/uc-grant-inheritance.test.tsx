@@ -41,6 +41,11 @@ describe('uc-grant-inheritance model', () => {
   })
 })
 
+test('for a user outside the group the note does not say that no grant exists', () => {
+  const h = run(MACHINE, [{ type: 'member' }, { type: 'walk' }, { type: 'walk' }])
+  expect(h.at(-1)?.note).toMatch(/none of them is for Mai/)
+})
+
 describe('uc-grant-inheritance visuals', () => {
   test('refused, then granted', async () => {
     const user = userEvent.setup()
