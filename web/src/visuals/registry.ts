@@ -1042,7 +1042,7 @@ export const registry = {
   'ds-catalog-pointer': {
     title: 'The pointer in the catalog',
     description:
-      'Spark writes data files and a new metadata file to Silo. Polaris still points to the old metadata file, so StarRocks keeps reading the old version. When Spark commits, Polaris moves the pointer in one step and the next query reads the new version.',
+      'Spark writes new data files to Silo. Polaris still points to the old metadata file, which does not list them, so StarRocks keeps reading the old version. When Spark commits, Polaris writes a new metadata file and moves the pointer in one step and the next query reads the new version.',
   },
   'ds-hit-rate': {
     title: 'What a few cold files cost',
