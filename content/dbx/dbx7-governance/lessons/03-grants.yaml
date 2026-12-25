@@ -63,8 +63,9 @@ steps:
       **REVOKE** removes a grant at the level where it was given. Revoking SELECT on one
       table does nothing if the group still has SELECT on the schema.
 
-      **Ownership** does not flow down. The owner of an object (or a holder of **MANAGE**)
-      can grant on it.
+      **Ownership** does not flow down: owning a schema does not make you the owner of its
+      tables. The owner of an object, the owner of its schema or catalog, and a holder of
+      **MANAGE** can grant on it.
     diagram: grants-flow-down
     check:
       level: 2

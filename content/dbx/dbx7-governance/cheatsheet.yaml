@@ -11,7 +11,7 @@ cards:
       - UNDROP TABLE within the recovery period; SET MANAGED keeps old files 14 days
   - title: Privileges
     items:
-      - 'Read: USE CATALOG + USE SCHEMA + SELECT. Write: the two USE + MODIFY'
+      - 'Read: USE CATALOG + USE SCHEMA + SELECT. Write: the same + MODIFY'
       - Catalog and schema grants cover current and future objects
       - REVOKE at the level it was granted; no DENY on data
   - title: Filters and masks

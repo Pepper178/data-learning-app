@@ -73,17 +73,17 @@ questions:
     prompt: >-
       A service principal must insert rows into `main.sales.orders`. Which privileges does
       it need?
-    hint: Write privilege plus the path.
+    hint: What a reader needs, plus one.
     options:
-      - text: USE CATALOG, USE SCHEMA and MODIFY
+      - text: USE CATALOG, USE SCHEMA, SELECT, MODIFY
         correct: true
-        why: MODIFY allows writes; the USE privileges open the path.
+        why: Writing needs MODIFY on top of what a reader needs.
       - text: USE CATALOG, USE SCHEMA and SELECT
         correct: false
         why: SELECT only allows reads.
-      - text: CREATE TABLE on the schema only
+      - text: USE CATALOG, USE SCHEMA, CREATE TABLE
         correct: false
-        why: The table exists; it needs MODIFY.
+        why: The table exists; it needs SELECT and MODIFY.
 
   - id: dbx7-show-dropped
     level: 2
