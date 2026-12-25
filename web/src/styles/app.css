@@ -2218,6 +2218,94 @@ ol.box__chips {
   border-radius: 4px;
 }
 
+/* Simulations (visuals/kit: Scene, SimControls, Inspector, Predict) */
+.scene {
+  display: grid;
+  gap: 8px;
+}
+
+.token {
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.token[data-moved] {
+  outline: 2px solid var(--em-ink);
+}
+
+.sim-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.sim-actions .ctl__label {
+  flex-basis: 100%;
+}
+
+.viz .btn[aria-disabled='true'] {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--soft);
+  cursor: not-allowed;
+}
+
+.sim-log {
+  margin-top: 8px;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.sim-log ol {
+  margin: 6px 0 0;
+  padding-left: 24px;
+}
+
+.inspector {
+  margin: 0;
+}
+
+.inspector__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 4px 8px;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.inspector__row.is-changed {
+  border-left-color: var(--em-ink);
+  background: var(--panel);
+}
+
+.inspector dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.inspector__was {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.predict {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--em-ink);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+
 /* ---------- Databricks section ---------- */
 .disclaimer {
   max-width: 70ch;
