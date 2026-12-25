@@ -708,11 +708,77 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await press('Forward', 7)
     await expect(figure.getByText('6 of 6')).toBeVisible()
   },
+  'ds-request-path': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 12)
+    await press('Skip')
+    await press('Forward', 8)
+    await expect(figure.getByRole('row', { name: 'dashboard ✕ fails' })).toBeVisible()
+    await press('Open Airflow')
+    await press('Forward', 4)
+    await expect(figure.getByRole('row', { name: 'Airflow UI ✓ works' })).toBeVisible()
+  },
+  'ds-cache-warmup': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await focusByTab(page, figure.getByRole('radio', { name: '6 GB', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: '24 GB' })).toBeChecked()
+    await press('Forward', 4)
+    await press('Skip')
+    await press('Forward', 4)
+    await expect(figure.getByRole('cell', { name: '4 of 4' })).toBeVisible()
+  },
   'ds-replication-lag': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
     await focusByTab(page, figure.getByRole('radio', { name: 'Async' }))
     await page.keyboard.press('ArrowRight')
     await expect(figure.getByRole('radio', { name: 'Sync (on)' })).toBeChecked()
-    await page.keyboard.press('ArrowRight')
+    await press('Stop the replica')
+    await press('Read from the replica')
+    await expect(figure.locator('.stepper__caption')).toContainText('gets an error')
+  },
+  'ds-startup-order': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 5)
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.getByText('not started', { exact: true }).first()).toBeVisible()
+  },
+  'ds-rpo-timeline': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 9)
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.locator('.readout__value', { hasText: '16 h 4 min' })).toBeVisible()
+  },
+  'ds-access-path': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward')
+    await press('Skip')
+    await press('Forward', 3)
+    await expect(figure.getByText(/Result: Stopped by Ranger/)).toBeVisible()
+    await press('Grant it in the Ranger UI')
+    await press('Send it again')
+    await press('Next check', 3)
+    await expect(figure.locator('.stepper__caption')).toContainText('The statement runs')
   },
   'docker-stop-signals': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'Shell form', exact: true }))
