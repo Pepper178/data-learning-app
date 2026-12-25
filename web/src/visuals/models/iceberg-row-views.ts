@@ -144,7 +144,7 @@ export const COMPACT: Machine<CompactState, CompactEvent> = {
         return {
           state: { ...s, small: 0, big: [...s.big, mb], replaced: s.replaced + s.small },
           note:
-            `rewrite_data_files copies ${s.small} small files into one of ${mb} MB and commits.` +
+            `rewrite_data_files copies ${s.small} small files into one of ${mb} MB and commits. A new query opens ${s.big.length === 0 ? '1 file' : `${s.big.length + 1} files`}.` +
             (s.query === null ? '' : ` The running query still reads its ${s.query} files.`),
         }
       }

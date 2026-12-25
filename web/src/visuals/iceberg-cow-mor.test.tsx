@@ -198,6 +198,9 @@ describe('small views of the Learn steps', () => {
   test('compaction does not disturb a running query', async () => {
     const user = userEvent.setup()
     const { container } = render(<CompactionSwap />)
+    await user.click(button('Compact'))
+    expect(screen.getByText(/A new query opens 1 file\./)).toBeInTheDocument()
+    await user.click(button('Reset'))
     await user.click(button('Start a query'))
     await user.click(button('Compact'))
     expect(place('Query').getByText('reads 60 files')).toBeInTheDocument()
