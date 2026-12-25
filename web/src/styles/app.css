@@ -2395,6 +2395,17 @@ ol.box__chips {
   background: var(--field);
 }
 
+/* airflow-task-lifecycle: processes above, the database they share below. */
+@container (min-width: 720px) {
+  .scene-airflow .scene {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .scene-airflow [data-place='Metadata database'] {
+    grid-column: span 2;
+  }
+}
+
 /* ---------- Databricks section ---------- */
 .disclaimer {
   max-width: 70ch;

@@ -224,6 +224,19 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
     await expect(figure.locator('.code-panel .is-current')).toHaveCount(1)
   },
+  'airflow-task-lifecycle': async (page, figure) => {
+    const forward = figure.getByRole('button', { name: 'Forward' })
+    await focusByTab(page, forward)
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Kill worker' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByText(/no heartbeat/)).toBeVisible()
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, forward)
+    await page.keyboard.press('Enter')
+    await expect(figure.locator('.inspector').getByText('up_for_retry')).toBeVisible()
+  },
   'delta-log-versions': async (page, figure) => {
     const forward = figure.getByRole('button', { name: 'Forward' })
     await focusByTab(page, forward)
