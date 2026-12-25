@@ -26,6 +26,7 @@ steps:
 
       A **container** is the image plus one thin **writable layer** on top. Many containers can
       run from one image; each writes only to its own layer.
+    diagram: docker-shared-layers
     check:
       level: 1
       type: single
@@ -62,6 +63,7 @@ steps:
 
       This app pins exact tags (never `latest`) and rebuilds often to pick up fixes. Pin a
       digest when you need the same bytes everywhere, and let a bot such as Dependabot move it.
+    diagram: docker-tag-moves
     check:
       level: 1
       type: single
@@ -94,6 +96,7 @@ steps:
         package index online has moved on.
 
       Once one step misses, every later step runs again, even if its own input is the same.
+    diagram: docker-cache-key
     check:
       level: 2
       type: single
@@ -132,6 +135,7 @@ steps:
       A code change now reuses the 45 s package install. The same idea works with
       `package.json` and `pnpm-lock.yaml` before `pnpm install`, or `go.mod` before
       `go mod download`.
+    diagram: docker-build-output
     check:
       level: 2
       type: single
@@ -169,6 +173,7 @@ steps:
 
       A smaller context builds faster, and it keeps unrelated edits (a README, a test) from
       breaking the cache of `COPY . .`.
+    diagram: docker-build-context
     check:
       level: 2
       type: single
@@ -205,6 +210,7 @@ steps:
       Build arguments and `ENV` values are visible in `docker image history` and
       `docker inspect` too. Pass secrets with a build secret mount (next lesson), and keep
       build-only files in a stage that never ships.
+    diagram: docker-deleted-file
     check:
       level: 2
       type: single
