@@ -2,8 +2,16 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test } from 'vitest'
 
-import AirflowTaskLifecycle from './airflow-task-lifecycle'
+import AirflowTaskLifecycle, {
+  AirflowComponents,
+  AirflowDagRuns,
+  AirflowDbMemory,
+  AirflowParseLoop,
+  AirflowTaskStates,
+} from './airflow-task-lifecycle'
+import { seriousViolations } from '../test/axe'
 import { run, stateOf } from './kit/sim'
+import { parseCode } from './models/airflow-dag-basics'
 import {
   CODE,
   finished,
@@ -86,7 +94,8 @@ describe('model', () => {
   })
 
   test('code lines fit 34 columns', () => {
-    for (const line of CODE) expect(line.length).toBeLessThanOrEqual(34)
+    for (const line of [...CODE, ...parseCode(true), ...parseCode(false)])
+      expect(line.length).toBeLessThanOrEqual(34)
   })
 
   test('two dead workers use up both tries', () => {
@@ -144,4 +153,58 @@ test('a killed worker leaves the row running until the scheduler times it out', 
   expect(place('Metadata database').getByText('up_for_retry')).toBeInTheDocument()
   await click('Reset')
   expect(screen.getByText('Step 0')).toBeInTheDocument()
+})
+
+describe('small views', () => {
+  test('every run gets its own task instances', async () => {
+    const { container } = render(<AirflowDagRuns />)
+    await click('Next night')
+    expect(button('Next night')).toHaveAttribute('aria-disabled', 'true')
+    await click('Tasks finish')
+    await click('Next night')
+    const db = place('Task instances in the database')
+    expect(db.getByText('3 × success')).toBeInTheDocument()
+    expect(db.getByText('3 × none')).toBeInTheDocument()
+    expect(await seriousViolations(container)).toEqual([])
+  })
+
+  test('load is handed from scheduler to queue to worker', async () => {
+    render(<AirflowComponents />)
+    expect(button('Worker starts it')).toHaveAttribute('aria-disabled', 'true')
+    await click('Scheduler queues it')
+    expect(place('Executor queue').getByText('run load')).toBeInTheDocument()
+    await click('Worker starts it')
+    await click('Worker ends it')
+    expect(place('API server').getByText(/load: success/)).toBeInTheDocument()
+  })
+
+  test('a parse queries Postgres only while the query is top-level code', async () => {
+    render(<AirflowParseLoop />)
+    await click('30 seconds pass', 2)
+    await click('Move query into task')
+    await click('30 seconds pass', 2)
+    expect(place('Postgres').getByText('got the query 2 ×')).toBeInTheDocument()
+    await click('load runs')
+    expect(place('Postgres').getByText('got the query 3 ×')).toBeInTheDocument()
+  })
+
+  test('a second error uses up the retry', async () => {
+    render(<AirflowTaskStates />)
+    await click('It raises an error')
+    await click('Retry delay ends')
+    await click('Queue the retry')
+    await click('Start the retry')
+    await click('It raises an error')
+    expect(place('Metadata database').getByText('failed')).toBeInTheDocument()
+  })
+
+  test('a new scheduler goes on from the rows', async () => {
+    render(<AirflowDbMemory />)
+    await click('Kill scheduler')
+    await click('load ends')
+    expect(button('Schedule report')).toHaveAttribute('aria-disabled', 'true')
+    await click('Start scheduler')
+    await click('Schedule report')
+    expect(place('Metadata database').getByText('scheduled')).toBeInTheDocument()
+  })
 })

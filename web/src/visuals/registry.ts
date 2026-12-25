@@ -144,6 +144,31 @@ export const registry = {
     description:
       'One run of the nightly orders DAG on CeleryExecutor. The scheduler reads the task rows in the metadata database, sets load to scheduled and then queued, and puts a message in the executor queue. A worker takes the message, runs load and reports running and success through the API server. You can kill either process. With the scheduler dead, a running task still finishes and is marked success, but nothing new is scheduled. With the worker dead, the row keeps saying running until heartbeats have been missing for 300 seconds; then the scheduler sets it to up_for_retry, or to failed when no retry is left, and report becomes upstream_failed.',
   },
+  'airflow-dag-runs': {
+    title: 'One DAG file, many runs',
+    description:
+      'The DAG file names three tasks once. Each night the scheduler creates a DAG run with three new task instances in the database, first with no state and then success, while the file stays the same.',
+  },
+  'airflow-components': {
+    title: 'One task handed from part to part',
+    description:
+      'The row of load starts as scheduled. The scheduler sets it to queued and puts a message in the executor queue; the worker takes the message and starts load; the API server records running and later success in the metadata database.',
+  },
+  'airflow-parse-loop': {
+    title: 'What a parse runs',
+    description:
+      'A DAG file with a query at the top level. Every parse, by default at most every 30 seconds per file, sends the query to Postgres although no task ran. After the query is moved into the task, a parse sends nothing and only a task run does.',
+  },
+  'airflow-task-states': {
+    title: 'How a running task instance ends',
+    description:
+      'load is running with one retry left. It can end as success. If it raises an error it becomes up_for_retry, then scheduled, queued and running again as try 2; a second error makes it failed.',
+  },
+  'airflow-db-memory': {
+    title: 'A new scheduler reads the old rows',
+    description:
+      'The scheduler is killed while load runs. load still ends as success in the metadata database, but report is not scheduled. A new scheduler reads the rows, sees that load is success, and schedules report.',
+  },
   'airflow-data-intervals': {
     title: 'Runs and their data intervals',
     description:
