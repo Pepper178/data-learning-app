@@ -151,13 +151,23 @@ export function RunTwice() {
         <>
           <div className="scene-small">
             <Scene still={reducedMotion}>
-              <Place name="Loaded by COPY INTO" kind="store" stack word={`${copyRuns} runs`}>
+              <Place
+                name="Loaded by COPY INTO"
+                kind="store"
+                stack
+                word={`${copyRuns} run${copyRuns === 1 ? '' : 's'}`}
+              >
                 <Token id="copy">{rows} rows</Token>
                 <Token id="record" word="record">
                   {FILES} files loaded
                 </Token>
               </Place>
-              <Place name="Loaded by INSERT INTO" kind="store" stack word={`${insertRuns} runs`}>
+              <Place
+                name="Loaded by INSERT INTO"
+                kind="store"
+                stack
+                word={`${insertRuns} run${insertRuns === 1 ? '' : 's'}`}
+              >
                 <Token
                   id="insert"
                   rev={insertRuns}

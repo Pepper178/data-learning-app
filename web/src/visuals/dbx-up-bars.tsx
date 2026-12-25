@@ -6,7 +6,7 @@ export function UpBars({ label, periods }: { label: string; periods: readonly Pe
   return (
     <ul className="bars" aria-label={label}>
       {periods.map((p) => (
-        <li key={p.from} className="bar-row">
+        <li key={p.from} className="bar-row" style={{ gridTemplateColumns: '14ch 1fr 7ch' }}>
           <span className="bar-row__name">
             {clock(p.from)} to {clock(p.to)}
           </span>

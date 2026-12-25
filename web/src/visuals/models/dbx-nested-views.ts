@@ -79,7 +79,7 @@ export const PICKS = {
   stream: {
     label: '2 million JSON files a month',
     method: 'Auto Loader',
-    first: 'readStream.format("cloudFiles")',
+    first: 'format("cloudFiles")',
     why: 'It keeps found files in a checkpoint and follows new columns.',
   },
   fresh: {
