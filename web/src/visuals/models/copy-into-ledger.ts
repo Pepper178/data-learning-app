@@ -2,9 +2,10 @@
 // https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into (files already loaded
 // are skipped "even if the files have been modified since they were loaded"; force turns
 // idempotency off; FILES names files) and
-// https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/. That a run which
-// dies before its commit loads nothing follows from Delta transactions:
-// https://github.com/delta-io/delta/blob/master/PROTOCOL.md.
+// https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/, and
+// https://docs.databricks.com/aws/en/ingestion/file-metadata-column (_metadata in COPY INTO). A run
+// that dies before its commit loads nothing: each SQL statement is one atomic transaction,
+// https://docs.databricks.com/aws/en/lakehouse/acid.
 //
 // Example: 100 rows in a file. How the record is stored is internal to Databricks; here it is a
 // list of names.
@@ -76,17 +77,23 @@ function runCopy(s: CopyState, kind: Kind) {
     table: [...s.table, ...loaded.map((f) => ({ file: f.name, right: f.right, run: runs }))],
     last: { kind, loaded: names, skipped },
   }
-  const missed = skipped.includes('a.csv') && s.folder.some((f) => f.name === 'a.csv' && f.right)
+  // The fix is in the folder, but the table never got it.
+  const missed =
+    skipped.includes('a.csv') &&
+    inFolder(s, 'a.csv')?.right &&
+    s.table.some((l) => l.file === 'a.csv' && !l.right)
+  const count = `${names.length} file${names.length === 1 ? '' : 's'}`
+  const already = s.table.length * ROWS
   return {
     state,
     note:
       kind === 'force'
-        ? `Run ${runs} with force ignores the record and loads all ${names.length} files again, ${names.length * ROWS} rows beside the ones already there.`
+        ? `Run ${runs} with force does not look at the record and loads all ${count}, ${names.length * ROWS} rows${already > 0 ? ` beside the ${already} that were there` : ''}.`
         : kind === 'files'
-          ? `Run ${runs} loads only a.csv, and force lets it in although its name is recorded.`
+          ? `Run ${runs} loads only a.csv${s.ledger.includes('a.csv') ? ', and force lets it in although its name is recorded' : ', the one name in FILES'}.`
           : names.length === 0
             ? `Run ${runs} finds every name in the record and loads nothing.${missed ? ' The fixed a.csv is skipped too: only its name counts.' : ' That is why a second run is safe.'}`
-            : `Run ${runs} loads ${list(names)} and records ${names.length === 1 ? 'it' : 'them'} in the same commit.${skipped.length > 0 ? ` ${skipped.length} known files are skipped.` : ''}`,
+            : `Run ${runs} loads ${list(names)} and records ${names.length === 1 ? 'it' : 'them'} in the same commit.${skipped.length > 0 ? ` ${skipped.length} known ${skipped.length === 1 ? 'file is' : 'files are'} skipped.` : ''}`,
   }
 }
 
@@ -149,9 +156,12 @@ export const MACHINE = predictOnce<CopyState, CopyEvent>(
       if (s.runs < 2) return run
       if (!inFolder(s, 'c.csv')) return { type: 'land' }
       if (!repaired(s)) return { type: 'fix' }
-      if (badLoads(s).length === 0 && s.table.some((l) => l.file === 'a.csv')) return null
-      if (inFolder(s, FIXED)) return badLoads(s).length > 0 ? { type: 'delete' } : null
-      if (!s.table.some((l) => l.file === 'a.csv')) return { type: 'run', kind: 'files' }
+      // Forward repairs a.csv only; a second copy of another file is left as it is.
+      const loaded = s.table.some((l) => l.file === 'a.csv')
+      const wrong = badLoads(s).some((l) => l.file === 'a.csv')
+      if (loaded && !wrong) return null
+      if (inFolder(s, FIXED)) return wrong ? { type: 'delete' } : null
+      if (!loaded) return { type: 'run', kind: 'files' }
       return s.last === null ? run : { type: 'delete' }
     },
   },
@@ -183,7 +193,11 @@ export function code(event: { type: string } | null, s: CopyState): string[] {
   const kind = s.last?.kind ?? 'normal'
   return [
     'COPY INTO payments',
-    "FROM '/Volumes/main/raw/payments/'",
+    'FROM (SELECT *,',
+    '    _metadata.file_name',
+    '      AS _source_file',
+    '  FROM',
+    "  '/Volumes/main/raw/payments/')",
     'FILEFORMAT = CSV',
     ...(kind === 'files' ? ["FILES = ('a.csv')"] : []),
     'FORMAT_OPTIONS (',

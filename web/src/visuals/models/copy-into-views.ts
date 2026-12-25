@@ -4,30 +4,26 @@
 // placeholder tables). Example files.
 import type { Machine } from '../kit/sim'
 
-/** Learn step 1: the same three files through COPY INTO and through a plain INSERT. */
-export const FILES = 3
-export interface TwiceState {
-  copyRuns: number
-  insertRuns: number
+/** Learn step 1: one new file each night, through COPY INTO and through a plain INSERT. */
+export interface NightsState {
+  /** Files in the folder; COPY INTO has loaded each of them once. */
+  files: number
+  /** Copies of a file that INSERT INTO has put into its table, all nights together. */
+  inserted: number
+  nights: number
 }
-export type TwiceEvent = { type: 'copy' } | { type: 'insert' }
-export const TWICE: Machine<TwiceState, TwiceEvent> = {
-  initial: { copyRuns: 1, insertRuns: 1 },
-  intro: 'Both jobs ran once and loaded 3 files, 300 rows. Now run each of them again.',
-  step: (s, event) => {
-    if (event.type === 'copy')
-      return s.copyRuns >= 3
-        ? null
-        : {
-            state: { ...s, copyRuns: s.copyRuns + 1 },
-            note: 'COPY INTO finds the 3 files in its record and adds nothing.',
-          }
-    return s.insertRuns >= 3
-      ? null
-      : {
-          state: { ...s, insertRuns: s.insertRuns + 1 },
-          note: 'INSERT INTO keeps no record of files. It reads all 3 again and adds 300 more rows.',
-        }
+export type NightsEvent = { type: 'night' }
+export const NIGHTS: Machine<NightsState, NightsEvent> = {
+  initial: { files: 3, inserted: 3, nights: 1 },
+  intro:
+    'On the first night both jobs loaded the same 3 files, 300 rows. Every night one more file lands, and both run again.',
+  step: (s) => {
+    if (s.nights >= 4) return null
+    const files = s.files + 1
+    return {
+      state: { files, inserted: s.inserted + files, nights: s.nights + 1 },
+      note: `COPY INTO finds ${s.files} files in its record and loads only ${files}.csv. INSERT INTO keeps no record, so it reads all ${files} files and adds ${files * 100} rows.`,
+    }
   },
   next: () => null,
 }

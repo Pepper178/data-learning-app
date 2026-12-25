@@ -13,17 +13,16 @@ import { VisualFrame } from './kit/VisualFrame'
 import { badLoads, code, MACHINE, ROWS, type CopyState } from './models/copy-into-ledger'
 import {
   CSV,
-  FILES,
+  NIGHTS,
   readCsv,
   REPAIR,
   SCHEMALESS,
-  TWICE,
+  type NightsEvent,
+  type NightsState,
   type RepairEvent,
   type RepairState,
   type SchemaEvent,
   type SchemaState,
-  type TwiceEvent,
-  type TwiceState,
 } from './models/copy-into-views'
 import { PredictOnce } from './predict-once'
 
@@ -100,7 +99,8 @@ export default function CopyIntoLedger() {
               </div>
               <p className="viz__note">
                 Example: 100 rows in a file. Wrong amounts count as wrong rows once a fixed file is
-                there. The table keeps a _source_file column, filled at load time.
+                there. The load fills a _source_file column, so a DELETE can find the rows of one
+                file.
               </p>
             </>
           }
@@ -140,51 +140,43 @@ export default function CopyIntoLedger() {
   )
 }
 
-/** Learn step 1: a second run of COPY INTO and of INSERT INTO. */
+/** Learn step 1: a few nights of COPY INTO and of INSERT INTO on a folder that grows. */
 export function RunTwice() {
-  const sim = useSim(TWICE)
-  const { copyRuns, insertRuns } = sim.state
-  const rows = FILES * ROWS
+  const sim = useSim(NIGHTS)
+  const { files, inserted, nights } = sim.state
+  const word = `${nights} run${nights === 1 ? '' : 's'}`
   return (
     <VisualFrame id="copy-into-run-twice">
       {({ reducedMotion }) => (
         <>
           <div className="scene-small">
             <Scene still={reducedMotion}>
-              <Place
-                name="Loaded by COPY INTO"
-                kind="store"
-                stack
-                word={`${copyRuns} run${copyRuns === 1 ? '' : 's'}`}
-              >
-                <Token id="copy">{rows} rows</Token>
-                <Token id="record" word="record">
-                  {FILES} files loaded
+              <Place name="Loaded by COPY INTO" kind="store" stack word={word}>
+                <Token id="copy" rev={files}>
+                  {files * ROWS} rows
+                </Token>
+                <Token id="record" rev={files} word="record">
+                  {files} files loaded
                 </Token>
               </Place>
-              <Place
-                name="Loaded by INSERT INTO"
-                kind="store"
-                stack
-                word={`${insertRuns} run${insertRuns === 1 ? '' : 's'}`}
-              >
+              <Place name="Loaded by INSERT INTO" kind="store" stack word={word}>
                 <Token
                   id="insert"
-                  rev={insertRuns}
-                  {...(insertRuns > 1 && { state: 'failed', word: `${insertRuns} copies` })}
+                  rev={inserted}
+                  {...(nights > 1 && {
+                    state: 'failed',
+                    word: `${(inserted - files) * ROWS} too many`,
+                  })}
                 >
-                  {rows * insertRuns} rows
+                  {inserted * ROWS} rows
                 </Token>
               </Place>
             </Scene>
           </div>
-          <MiniSim<TwiceState, TwiceEvent>
+          <MiniSim<NightsState, NightsEvent>
             sim={sim}
-            label="Run again"
-            actions={[
-              { label: 'COPY INTO', event: { type: 'copy' } },
-              { label: 'INSERT INTO ... read_files', event: { type: 'insert' } },
-            ]}
+            label="Act"
+            actions={[{ label: 'Next night: 1 file lands, both run', event: { type: 'night' } }]}
           />
         </>
       )}
