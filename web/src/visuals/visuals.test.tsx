@@ -72,7 +72,6 @@ import { code as goldCode } from './models/gold-object-chooser'
 import { code as expectationsCode } from './models/expectations-flow'
 import LakeflowJobDag from './lakeflow-job-dag'
 import JobTriggerTimeline from './job-trigger-timeline'
-import { code as jobDagCode } from './models/lakeflow-job-dag'
 import { code as triggerCode } from './models/job-trigger-timeline'
 import GitFolderFlow from './git-folder-flow'
 import BundleTargets from './bundle-targets'
@@ -497,29 +496,6 @@ test('readouts size numbers and words differently', () => {
     expect(screen.getByText(v)).toHaveClass('readout__value--text')
 })
 
-test('lakeflow-job-dag: retries, branches and repair', async () => {
-  const user = userEvent.setup()
-  render(<LakeflowJobDag />)
-  const value = (label: string) =>
-    screen.getByText(label, { selector: '.readout__label' }).previousElementSibling?.textContent
-  expect(value('tasks a repair re-runs')).toBe('none')
-  expect(value('tasks not run')).toBe('1')
-  await user.click(screen.getByRole('radio', { name: 'ingest fails once' }))
-  expect(value('tasks a repair re-runs')).toBe('6 of 6')
-  expect(
-    screen.getByText(/^A repair re-runs: ingest, count, has_rows, per_region, refresh_dash/),
-  ).toBeInTheDocument()
-  expect(value('tasks not run')).toBe('4')
-  await user.click(screen.getByRole('button', { name: 'Retry ingest once' }))
-  expect(value('tasks a repair re-runs')).toBe('none')
-  await user.click(screen.getByRole('radio', { name: 'No new rows' }))
-  expect(value('tasks not run')).toBe('3')
-  expect(value('tasks a repair re-runs')).toBe('none')
-  await user.click(screen.getByRole('radio', { name: 'Dashboard fails' }))
-  expect(value('tasks a repair re-runs')).toBe('2 of 6')
-  expect(screen.getByText('A repair re-runs: refresh_dash, alert_on_fail.')).toBeInTheDocument()
-})
-
 test('job-trigger-timeline: schedules guess, data-driven triggers follow the data', async () => {
   const user = userEvent.setup()
   render(<JobTriggerTimeline />)
@@ -542,8 +518,6 @@ test('job-trigger-timeline: schedules guess, data-driven triggers follow the dat
 
 test('DBX4 code samples fit a 360 px code panel (34 columns)', () => {
   const samples: string[][] = [
-    jobDagCode(true),
-    jobDagCode(false),
     ...(['daily', 'hourly', 'file', 'table', 'continuous'] as const).map((t) => triggerCode(t)),
   ]
   expect(samples.flat().filter((line) => line.length > 34)).toEqual([])

@@ -1,98 +1,198 @@
-// A six-task Lakeflow job. From the Databricks docs: a task runs when its Run if condition holds
-// (default All succeeded); unmet conditions mark it Upstream failed (All succeeded and friends)
-// or Excluded (At least one failed, All failed); an If/else task picks a branch and the tasks on
-// the branch not taken are excluded; excluded counts as success upstream; tasks are not retried
-// unless a retry policy is set; a repair re-runs unsuccessful tasks and the tasks that depend on
-// them.
-export type Scenario = 'ok' | 'ingest' | 'empty' | 'dash'
-export type State = 'succeeded' | 'failed' | 'upstream failed' | 'excluded' | 'retried, succeeded'
+// A five-task Lakeflow job in time. A task starts when the tasks it depends on have finished,
+// and tasks with no path between them can run at the same time; with the default Run if (All
+// succeeded) a task whose upstream failed is marked Upstream failed:
+// https://docs.databricks.com/aws/en/jobs/run-if
+// A job cluster can be shared by tasks of one run, and SQL tasks run on a SQL warehouse:
+// https://docs.databricks.com/aws/en/jobs/compute
+// All durations and start-up times are example values.
+import { predictOnce } from './predict-once'
 
-export interface Task {
-  key: string
+export type Shape = 'side' | 'chain'
+export type Compute = 'serverless' | 'shared' | 'each'
+export type TaskId = 'ingest' | 'clean' | 'checks' | 'daily_kpis' | 'refresh_dash'
+export type Status = 'blocked' | 'starting' | 'running' | 'succeeded' | 'failed' | 'upstream failed'
+
+interface Task {
+  id: TaskId
   kind: string
-  deps: string[]
+  minutes: number
+  /** Needs cluster or serverless compute that has to start. */
+  cluster: boolean
 }
 
-export const TASKS: Task[] = [
-  { key: 'ingest', kind: 'Pipeline task', deps: [] },
-  { key: 'count', kind: 'Notebook task, sets n', deps: ['ingest'] },
-  { key: 'has_rows', kind: 'If/else: n > 0', deps: ['count'] },
-  { key: 'per_region', kind: 'For each: eu, us, apac', deps: ['has_rows (true)'] },
-  { key: 'refresh_dash', kind: 'Dashboard task', deps: ['per_region'] },
-  { key: 'alert_on_fail', kind: 'Run if: At least one failed', deps: ['ingest', 'refresh_dash'] },
+/** In an order in which every task comes after the ones it can depend on. */
+export const TASKS: readonly Task[] = [
+  { id: 'ingest', kind: 'Pipeline', minutes: 6, cluster: false },
+  { id: 'clean', kind: 'Notebook', minutes: 8, cluster: true },
+  { id: 'checks', kind: 'Python script', minutes: 5, cluster: true },
+  { id: 'daily_kpis', kind: 'SQL', minutes: 4, cluster: false },
+  { id: 'refresh_dash', kind: 'Dashboard', minutes: 2, cluster: false },
 ]
 
-export function states(s: Scenario, retry: boolean): Record<string, State> {
-  const all = (st: State): Record<string, State> =>
-    Object.fromEntries(TASKS.map((t) => [t.key, st]))
-  if (s === 'ingest' && !retry) {
-    return {
-      ...all('upstream failed'),
-      ingest: 'failed',
-      alert_on_fail: 'succeeded',
+export function depsOf(shape: Shape): Record<TaskId, TaskId[]> {
+  return {
+    ingest: [],
+    clean: ['ingest'],
+    checks: ['clean'],
+    daily_kpis: shape === 'side' ? ['clean'] : ['checks'],
+    refresh_dash: shape === 'side' ? ['daily_kpis', 'checks'] : ['daily_kpis'],
+  }
+}
+
+export const SETUP: Record<Compute, number> = { serverless: 1, shared: 5, each: 5 }
+
+export interface DagState {
+  shape: Shape
+  compute: Compute
+  /** Minutes since the run started. */
+  t: number
+  failed: { id: TaskId; at: number } | null
+}
+
+export interface Planned {
+  id: TaskId
+  /** When the task may start: its upstream tasks have finished. */
+  start: number
+  /** Minutes of compute start-up before the work. */
+  setup: number
+  end: number
+  /** An upstream task failed, so it never runs. */
+  skipped: boolean
+}
+
+/** When each task runs, computed from the graph and the compute. */
+export function plan(s: DagState): Record<TaskId, Planned> {
+  const deps = depsOf(s.shape)
+  const out = {} as Record<TaskId, Planned>
+  let clusterStarted = false
+  for (const task of TASKS) {
+    const ups = deps[task.id].map((d) => out[d])
+    const start = Math.max(0, ...ups.map((u) => u.end))
+    if (ups.some((u) => u.skipped || u.id === s.failed?.id)) {
+      out[task.id] = { id: task.id, start, setup: 0, end: start, skipped: true }
+      continue
+    }
+    const setup = !task.cluster
+      ? 0
+      : s.compute === 'shared' && clusterStarted
+        ? 0
+        : SETUP[s.compute]
+    if (task.cluster) clusterStarted = true
+    const end = s.failed?.id === task.id ? s.failed.at : start + setup + task.minutes
+    out[task.id] = { id: task.id, start, setup, end, skipped: false }
+  }
+  return out
+}
+
+export function status(s: DagState, id: TaskId): Status {
+  const p = plan(s)[id]
+  if (p.skipped) return s.t >= p.start ? 'upstream failed' : 'blocked'
+  if (s.failed?.id === id) return 'failed'
+  if (s.t >= p.end) return 'succeeded'
+  const waits = depsOf(s.shape)[id].length > 0
+  // At minute 0 only a task without upstream tasks has started.
+  if (waits && (p.start === 0 || s.t < p.start)) return 'blocked'
+  return s.t < p.start + p.setup ? 'starting' : 'running'
+}
+
+export const active = (s: DagState) =>
+  TASKS.filter((t) => ['starting', 'running'].includes(status(s, t.id))).map((t) => t.id)
+
+/** The next minute at which something changes, or null when the run is over. */
+export function nextMoment(s: DagState): number | null {
+  const times = Object.values(plan(s)).flatMap((p) =>
+    p.skipped ? [p.start] : [p.start + p.setup, p.end],
+  )
+  const later = times.filter((t) => t > s.t)
+  return later.length === 0 ? null : Math.min(...later)
+}
+
+export const total = (s: DagState) => Math.max(...Object.values(plan(s)).map((p) => p.end))
+
+export type DagEvent =
+  { type: 'advance' } | { type: 'fail' } | { type: 'set'; shape: Shape; compute: Compute }
+
+const list = (ids: readonly string[]) =>
+  ids.length < 2 ? (ids[0] ?? '') : `${ids.slice(0, -1).join(', ')} and ${ids.at(-1) ?? ''}`
+
+function describe(before: DagState, after: DagState): string {
+  const said: string[] = []
+  const changed = (to: Status) =>
+    TASKS.map((t) => t.id).filter((id) => status(after, id) === to && status(before, id) !== to)
+  const succeeded = changed('succeeded')
+  if (succeeded.length > 0) said.push(`${list(succeeded)} succeeded.`)
+  const started = [...changed('starting'), ...changed('running')].filter(
+    (id) => !['starting', 'running'].includes(status(before, id)),
+  )
+  if (started.length > 0)
+    said.push(`${list(started)} ${started.length > 1 ? 'start, side by side' : 'starts'}.`)
+  const working = changed('running').filter((id) => status(before, id) === 'starting')
+  if (working.length > 0) said.push(`Compute is up: ${list(working)} now runs its code.`)
+  const skipped = changed('upstream failed')
+  if (skipped.length > 0) said.push(`${list(skipped)} will not run: Upstream failed.`)
+  if (nextMoment(after) === null) said.push(`The run is over after ${total(after)} minutes.`)
+  return said.join(' ')
+}
+
+function step(s: DagState, event: DagEvent) {
+  switch (event.type) {
+    case 'set':
+      if (event.shape === s.shape && event.compute === s.compute) return null
+      return {
+        state: { shape: event.shape, compute: event.compute, t: 0, failed: null },
+        note: 'The job changed. This is a new run: step forward.',
+      }
+    case 'advance': {
+      const at = nextMoment(s)
+      if (at === null) return null
+      const after = { ...s, t: at }
+      return { state: after, note: `Minute ${at}. ${describe(s, after)}` }
+    }
+    case 'fail': {
+      const id = active(s)[0]
+      if (s.failed || id === undefined) return null
+      const after = { ...s, failed: { id, at: s.t } }
+      return {
+        state: after,
+        note: `${id} fails at minute ${s.t}. Tasks that need it cannot run; tasks that do not are not affected. ${describe(s, after)}`,
+      }
     }
   }
-  const base: Record<string, State> = { ...all('succeeded'), alert_on_fail: 'excluded' }
-  if (s === 'ingest') return { ...base, ingest: 'retried, succeeded' }
-  if (s === 'empty') return { ...base, per_region: 'excluded', refresh_dash: 'excluded' }
-  if (s === 'dash') return { ...base, refresh_dash: 'failed', alert_on_fail: 'succeeded' }
-  return base
 }
 
-const ran = (st: State) => st === 'succeeded' || st === 'failed' || st === 'retried, succeeded'
+const startOptions = ['checks only', 'daily_kpis and checks', 'all three that are left']
 
-/** Tasks a repair would re-run: unsuccessful ones and everything downstream of them. */
-export function repairSet(st: Record<string, State>): string[] {
-  const out = new Set(
-    TASKS.filter((t) => st[t.key] === 'failed' || st[t.key] === 'upstream failed').map(
-      (t) => t.key,
-    ),
-  )
-  for (const t of TASKS) {
-    if (t.deps.some((d) => out.has(d.split(' ')[0] ?? d))) out.add(t.key)
-  }
-  return TASKS.map((t) => t.key).filter((k) => out.has(k))
-}
+export const MACHINE = predictOnce<DagState, DagEvent>(
+  {
+    initial: { shape: 'side', compute: 'shared', t: 0, failed: null },
+    intro: 'The run starts. ingest has no upstream task, so it starts at once. Step forward.',
+    step,
+    next: (s) => (nextMoment(s) === null ? null : { type: 'advance' }),
+  },
+  {
+    place: 'run',
+    ask: (s) =>
+      !s.failed && status(s, 'clean') === 'running'
+        ? {
+            text: 'When clean succeeds, what starts?',
+            options: startOptions,
+            answer: startOptions[s.shape === 'side' ? 1 : 0] ?? '',
+            why:
+              s.shape === 'side'
+                ? 'Both depend only on clean, and no path joins them.'
+                : 'daily_kpis now waits for checks, and refresh_dash waits for daily_kpis.',
+          }
+        : null,
+    decides: (event, s) =>
+      event.type === 'fail' || (event.type === 'advance' && nextMoment(s) === plan(s).clean.end),
+  },
+)
 
-export function counts(st: Record<string, State>) {
-  const v = Object.values(st)
-  return { ran: v.filter(ran).length, notRun: v.filter((x) => !ran(x)).length }
-}
-
-export function code(retry: boolean): string[] {
-  return [
-    '# task ingest',
-    `max_retries: ${retry ? 1 : 0}`,
-    '# task has_rows (If/else)',
-    'condition_task:',
-    '  op: GREATER_THAN',
-    '  left: "{{tasks.count.values.n}}"',
-    '  right: "0"',
-    '# task per_region',
-    'depends_on:',
-    '  - task_key: has_rows',
-    '    outcome: "true"',
-    '# task alert_on_fail',
-    'run_if: AT_LEAST_ONE_FAILED',
-  ]
-}
-
-/** Line to highlight for the scenario (index into code()). */
-export function focusLine(s: Scenario): number {
-  if (s === 'ingest') return 1
-  if (s === 'empty') return 10
-  if (s === 'dash') return 12
-  return 4
-}
-
-export function why(s: Scenario, retry: boolean): string {
-  if (s === 'ok')
-    return 'Every task succeeds. has_rows is true, so per_region runs. alert_on_fail is excluded: its Run if needs a failure and none happened'
-  if (s === 'ingest' && retry)
-    return 'ingest fails once, then its one retry succeeds, so the rest of the job runs as normal and nothing needs repair'
-  if (s === 'ingest')
-    return 'ingest fails with no retry policy. Everything after it is marked Upstream failed. alert_on_fail runs because one dependency failed'
-  if (s === 'empty')
-    return 'count finds no new rows, so has_rows takes the false branch. per_region and refresh_dash are excluded, which is not a failure, so alert_on_fail is excluded too'
-  return 'refresh_dash fails. alert_on_fail runs. A repair re-runs only refresh_dash and the task after it; the earlier tasks keep their results'
+export function code(shape: Shape): string[] {
+  const deps = depsOf(shape)
+  return (['checks', 'daily_kpis', 'refresh_dash'] as const).flatMap((id) => [
+    `- task_key: ${id}`,
+    '  depends_on:',
+    ...deps[id].map((d) => `  - task_key: ${d}`),
+  ])
 }

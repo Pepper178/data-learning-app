@@ -1055,15 +1055,21 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: '4' })).toBeVisible()
   },
   'lakeflow-job-dag': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: 'All goes well', exact: true }))
+    await focusByTab(page, figure.getByRole('radio', { name: 'clean', exact: true }))
     await page.keyboard.press('ArrowRight')
-    await expect(
-      figure.getByRole('radio', { name: 'ingest fails once', exact: true }),
-    ).toBeChecked()
-    await expect(figure.locator('.readout__value', { hasText: '6 of 6' })).toBeVisible()
-    await focusByTab(page, figure.getByRole('button', { name: 'Retry ingest once' }))
-    await page.keyboard.press('Space')
-    await expect(figure.locator('.readout__value', { hasText: 'none' })).toBeVisible()
+    await expect(figure.getByRole('radio', { name: 'checks', exact: true })).toBeChecked()
+    await focusByTab(page, figure.getByRole('button', { name: 'ingest fails' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByText('upstream failed').first()).toBeVisible()
+  },
+  'job-params-timeouts': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'The query hangs' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText('load failed: Timed Out')).toBeVisible()
   },
   'job-trigger-timeline': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'Daily at 06:00', exact: true }))
