@@ -47,6 +47,12 @@ const AUTO: PlanEvent = { type: 'autovacuum' }
 const after = (...events: PlanEvent[]) => stateOf(machine, run(machine, events))
 
 describe('planner costs', () => {
+  test('a question that was not answered is dropped when the plan is chosen', () => {
+    const s = stateOf(machine, run(machine, [FIX, Q, Q, Q, ANALYZE, Q, Q]))
+    expect(s.query?.join).toBe('Hash Join')
+    expect(s.question).toBeNull()
+  })
+
   test('one index lookup costs 8.45, as EXPLAIN prints it', () => {
     expect(lookupCost(1)).toBeCloseTo(8.45, 2)
   })

@@ -164,10 +164,12 @@ function start(s: VacuumState, auto: boolean, lead: string): Step {
 /** Removes what the cutoff allows, freezes old pages, and cuts empty pages off the end. */
 function finish(s: VacuumState, cutoff: number): Step {
   let frozen = 0
+  // vacuum_get_cutoffs: age counts from the next xid, but never past the horizon.
+  const freezeLimit = Math.min(cutoff, s.nextXid - FREEZE_MIN_AGE)
   const pages = s.pages.map((page) => {
     const left = page.map((t) => (t && removable(t, cutoff) ? null : t))
     // One xid past the freeze limit makes vacuum freeze everything it can on the page.
-    if (!left.some((t) => t && !t.frozen && t.xmin < cutoff - FREEZE_MIN_AGE)) return left
+    if (!left.some((t) => t && !t.frozen && t.xmin < freezeLimit)) return left
     return left.map((t) => {
       if (!t || t.frozen || t.xmin >= cutoff) return t
       frozen++
@@ -195,7 +197,8 @@ function finish(s: VacuumState, cutoff: number): Step {
       age: s.nextXid - cutoff,
       pagesRemoved: cut,
     },
-    question: s.question && { ...s.question, revealed: s.question.prediction !== undefined },
+    // Not answered: ask again at the next vacuum, about the versions it finds then.
+    question: s.question?.prediction === undefined ? null : { ...s.question, revealed: true },
   }
   const notes = [
     `VACUUM removed ${versions(removed)}${removed > 0 ? ' and left free space for new ones' : ''}.`,

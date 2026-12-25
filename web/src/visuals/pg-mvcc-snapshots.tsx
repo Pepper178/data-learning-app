@@ -21,6 +21,7 @@ import {
   mvcc,
   snapshotText,
   takeSnapshot,
+  unitsSold,
   type Isolation,
   type MvccState,
   type Name,
@@ -185,7 +186,7 @@ function Simulation({
   const sim = useSim(machine)
   const s = sim.state
   const rows = committedRows(s)
-  const sold = NAMES.filter((n) => s.sessions[n].done).length
+  const sold = unitsSold(s)
   const featured = scenario === 'featured'
   const wrong = featured ? rows.length > LIMIT : (rows[0]?.qty ?? 0) !== 10 - sold
 
@@ -510,7 +511,7 @@ const FIX_OPTIONS = (Object.keys(FIXES) as Fix[]).map((value) => ({
 function LostUpdate({ fix, still }: { fix: Fix; still: boolean }) {
   const sim = useSim(LOST[fix])
   const s = sim.state
-  const sold = NAMES.filter((n) => s.sessions[n].done).length
+  const sold = unitsSold(s)
   const qty = committedRows(s)[0]?.qty ?? 0
   return (
     <>
