@@ -384,6 +384,15 @@ export const loaders = {
   'ds-copies-survive': () =>
     import('./ds-rpo-timeline.tsx').then((m) => ({ default: m.DsCopiesSurvive })),
   'ds-access-path': () => import('./ds-access-path.tsx'),
+  'ds-group-rights': () =>
+    import('./ds-access-path.tsx').then((m) => ({ default: m.DsGroupRights })),
+  'ds-token-checks': () =>
+    import('./ds-access-path.tsx').then((m) => ({ default: m.DsTokenChecks })),
+  'ds-policy-match': () =>
+    import('./ds-access-path.tsx').then((m) => ({ default: m.DsPolicyMatch })),
+  'ds-secret-roles': () =>
+    import('./ds-access-path.tsx').then((m) => ({ default: m.DsSecretRoles })),
+  'ds-pg-hba': () => import('./ds-access-path.tsx').then((m) => ({ default: m.DsPgHba })),
   'docker-layer-cache': () => import('./docker-layer-cache.tsx'),
   'docker-shared-layers': () =>
     import('./docker-layer-cache.tsx').then((m) => ({ default: m.DockerSharedLayers })),

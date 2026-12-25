@@ -1120,9 +1120,34 @@ export const registry = {
       'A primary, a replica on a second disk, a backup in Silo on the same VM and a bucket on another machine. When the database disk dies, the other three can help. When the VM is lost, only the off-site bucket is left. After an UPDATE without WHERE, the replica has the same wrong prices, and only the backups still have the old ones.',
   },
   'ds-access-path': {
-    title: 'Who may run this query',
+    title: 'Three checks for one statement',
     description:
-      'An analyst, a data engineer, the dbt service account, the Metabase account or a person who has left tries to read the rpt layer, read the marts layer or write to marts in StarRocks. Each request passes three checks in turn: a TLS connection, a login (people against LDAP, services with their own account), and Ranger policies that only allow. Analysts and Metabase may read cube and rpt; data engineers may read everything but not write; dbt may read and write the warehouse; a leaver fails at login. The matching policy line, or the no-match rule, is highlighted.',
+      'A SQL statement passes a network policy, a login and the Ranger policies before it reaches a table. An analyst who reads marts passes the first two and is denied by Ranger, because no policy matches. A grant in the Ranger UI makes it work until the Git sync deletes it; a policy merged in Git stays. A person removed from LDAP is stopped at the login. A correct login from an unknown pod is stopped by the network. dbt may write to marts, data engineers may only read it.',
+  },
+  'ds-group-rights': {
+    title: 'Change a team, not a policy',
+    description:
+      'Ana is in the group analysts and may read rpt and cube. After joining data-engineers, Ana has the rights of both groups. Only after leaving analysts are the old rights gone. With no group left, every query is denied.',
+  },
+  'ds-token-checks': {
+    title: 'Four checks for a token',
+    description:
+      'Three tokens and the checks of Airflow. The token as issued passes signature, issuer, audience and expiry. A token from this morning fails the expiry check. A token with edited groups fails the signature check, because only Keycloak can sign the new text.',
+  },
+  'ds-policy-match': {
+    title: 'Every part must match',
+    description:
+      'The policy allows select on marts.dim_customers for analysts. Another table, an insert or another group does not match, so this policy does not allow it, and the statement is denied unless another policy does.',
+  },
+  'ds-secret-roles': {
+    title: 'One Vault, one role per namespace',
+    description:
+      'Vault holds metabase/database and starrocks/root. Asked from namespace metabase, only the first is copied into a Kubernetes Secret, and the other is refused with permission denied. Asked from namespace starrocks it is the other way round.',
+  },
+  'ds-pg-hba': {
+    title: 'The first matching line decides',
+    description:
+      'Postgres reads pg_hba.conf from the top. The role polaris gets into the database polaris by rule 1, and raw_reader into sample_olist by rule 2. raw_reader into polaris reaches the last line and is rejected. Without TLS every login is rejected, because the first two lines match only TLS connections.',
   },
   'docker-layer-cache': {
     title: 'Which layers a rebuild reuses',
