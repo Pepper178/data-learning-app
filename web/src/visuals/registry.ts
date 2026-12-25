@@ -1919,9 +1919,24 @@ export const registry = {
       'Seven steps of one change. The Git folder starts on main, in step with the remote. You create feature/clean-dates from main in the Git dialog, edit clean_orders.py so it shows as changed, then Commit & Push with a message, which puts the branch on the remote. The pull request is opened in the Git provider, where CI and review run, and a reviewer merges it there. Back in the Git folder you switch to main and Pull. The same steps are shown as git commands.',
   },
   'bundle-targets': {
-    title: 'One bundle, three targets',
+    title: 'Which value a variable gets',
     description:
-      'A databricks.yml with a catalog variable (default dev), one scheduled job and targets dev, test and prod. Deploying to dev (mode development) names the job [dev ana] orders_daily and pauses its schedule; catalog stays dev; it runs as ana. Deploying to test keeps the name and active schedule and sets catalog to test. Deploying to prod (mode production) sets catalog to prod and runs the job as the service principal sp1. Adding --var catalog=sandbox makes catalog sandbox in every target, because the command line wins.',
+      "A deploy searches five places for the variable catalog, from the top: --var, the environment variable BUNDLE_VAR_catalog, the overrides file, the target's variables and the default. The first place with a value wins. Choose the target and set or remove values. The deployed job shows the value, and only prod adds an email on failure to the shared definition.",
+  },
+  'bundle-substitutions': {
+    title: 'A built-in substitution',
+    description:
+      'report_${bundle.target} in the YAML becomes report_dev or report_prod in the workspace.',
+  },
+  'bundle-task-merge': {
+    title: 'Tasks merge by task_key',
+    description:
+      'A job with tasks extract and load: the prod target changes only the cluster size of load.',
+  },
+  'bundle-lookup': {
+    title: 'A lookup variable',
+    description:
+      'The warehouse name Shared SQL is turned into the ID that this workspace gives it.',
   },
   'bundle-deploy-state': {
     title: 'A bundle deploy: YAML, state and workspace',

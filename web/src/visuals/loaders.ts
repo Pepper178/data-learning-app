@@ -655,6 +655,11 @@ export const loaders = {
     import('./job-trigger-runs.tsx').then((m) => ({ default: m.ContinuousRestarts })),
   'git-folder-flow': () => import('./git-folder-flow.tsx'),
   'bundle-targets': () => import('./bundle-targets.tsx'),
+  'bundle-substitutions': () =>
+    import('./bundle-targets.tsx').then((m) => ({ default: m.Substitutions })),
+  'bundle-task-merge': () => import('./bundle-targets.tsx').then((m) => ({ default: m.TaskMerge })),
+  'bundle-lookup': () =>
+    import('./bundle-targets.tsx').then((m) => ({ default: m.WarehouseLookup })),
   'bundle-deploy-state': () => import('./bundle-deploy-state.tsx'),
   'bundle-resource-kinds': () =>
     import('./bundle-deploy-state.tsx').then((m) => ({ default: m.ResourceKinds })),
