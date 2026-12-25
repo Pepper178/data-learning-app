@@ -1162,12 +1162,16 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'main.sales.landing' })).toBeVisible()
   },
   'managed-vs-external': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: 'Managed', exact: true }))
-    await page.keyboard.press('ArrowRight')
-    await expect(figure.getByRole('radio', { name: 'External', exact: true })).toBeChecked()
-    await expect(
-      figure.locator('.readout__value', { hasText: 'kept in your bucket' }),
-    ).toBeVisible()
+    await focusByTab(page, figure.getByRole('button', { name: 'DROP TABLE' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('radio', { name: 'Deleted', exact: true }))
+    await page.keyboard.press('Space')
+    await focusByTab(page, figure.getByRole('button', { name: 'Lock in' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Wait 4 days' }))
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect(figure.getByRole('region', { name: 'Managed storage' })).toContainText('deleted')
   },
   'uc-grant-inheritance': async (page, figure) => {
     await focusByTab(

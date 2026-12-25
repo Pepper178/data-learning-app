@@ -31,6 +31,7 @@ steps:
       Databricks recommends managed tables by default; use external tables when other
       systems must reach the files directly. Creating one needs CREATE EXTERNAL TABLE on
       the external location.
+    diagram: tables-upkeep
     check:
       level: 1
       type: single
@@ -58,6 +59,7 @@ steps:
         until you delete them.
       - **UNDROP TABLE** brings back a dropped managed or external table within the
         recovery period. `SHOW TABLES DROPPED IN main.sales` lists what can come back.
+    diagram: tables-dropped-list
     check:
       level: 2
       type: single
@@ -73,7 +75,7 @@ steps:
           why: RESTORE needs the table to exist; it is dropped.
         - text: Copy the files from the bucket
           correct: false
-          why: Managed files are not in your bucket to copy.
+          why: Copying files does not put the table back in the catalog.
 
   - part: learn
     title: Convert external to managed
@@ -89,9 +91,10 @@ steps:
       ownership or MANAGE on the table, and a recent runtime (17.3 LTS or serverless).
 
       The old files stay in the external location for 14 days. Within that time,
-      `ALTER TABLE ... UNSET MANAGED` rolls the table back to external. After the switch,
-      tools that read the old path directly no longer see new writes, so move them to the
-      table name first.
+      `ALTER TABLE ... UNSET MANAGED` rolls the table back to external. Databricks Runtime
+      17.3 LTS and above redirects reads and writes of the old path to the new location.
+      Other tools do not follow, so move every reader and writer to the table name.
+    diagram: tables-convert-days
     check:
       level: 2
       type: single
@@ -110,9 +113,10 @@ steps:
           why: Old files are kept 14 days for rollback.
 
   - part: see
-    title: Drop, undrop, convert
+    title: The entry and the files
     body: >-
-      Pick a table type and an action. See what happens to the metadata and to the files.
+      Drop a managed or an external table and let days pass. Watch the catalog entry and
+      the files separately, then undrop, convert or delete files yourself.
     visual: managed-vs-external
 
   - part: check

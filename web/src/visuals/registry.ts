@@ -1994,9 +1994,24 @@ export const registry = {
       'Pick an object to see its path from the metastore, full name, what it holds and the SQL that creates it: the metastore (one per region) holds catalogs; catalog main holds schemas; schema main.sales holds tables, views and volumes; table main.sales.orders holds rows; volume main.sales.landing holds files under /Volumes/main/sales/landing. Pick a principal: a user is a person who signs in, a group grants once to many people, a service principal is an identity for jobs and CI.',
   },
   'managed-vs-external': {
-    title: 'Managed and external tables: drop, undrop, convert',
+    title: 'Managed and external tables: the catalog entry and the files',
     description:
-      'Pick a table type and an action. DROP on a managed table removes it from Unity Catalog and deletes its files after 7 days; on an external table it removes the entry and keeps the files in your bucket. UNDROP within 7 days restores either kind. SET MANAGED turns an external table into a managed one with the same name, moving the data and keeping the old files 14 days for rollback; on a managed table it does nothing. The SQL is shown.',
+      "A simulation that keeps the catalog entry of main.sales.orders apart from its data files. DROP TABLE removes the entry and deletes nothing at once. Within the 7-day recovery period UNDROP TABLE puts it back. After the period a managed table's files are deleted; an external table's files stay in your bucket. SET MANAGED copies an external table's data to managed storage under the same name and keeps the old files 14 days, in which UNSET MANAGED rolls back. You can delete the bucket files yourself, and then queries fail.",
+  },
+  'tables-upkeep': {
+    title: 'Who changes the files',
+    description:
+      'A managed table and an external table with 300 small files each. Predictive optimization compacts the managed one only. Another tool can add a file to your bucket.',
+  },
+  'tables-dropped-list': {
+    title: 'A dropped external table',
+    description:
+      'Drop the external table web_logs: the catalog entry goes, the 12 files stay, and SHOW TABLES DROPPED lists it.',
+  },
+  'tables-convert-days': {
+    title: 'The days after SET MANAGED',
+    description:
+      'Move a slider of days since the conversion. Before day 14 the old files are kept and the table can be rolled back; from day 14 the old data is deleted.',
   },
   'uc-grant-inheritance': {
     title: 'Where a grant applies',
