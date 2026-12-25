@@ -104,7 +104,7 @@ function LoadSim({ pattern, still }: { pattern: Pattern; still: boolean }) {
             <Readout value={String(s.reads)} label="files read in all runs" />
             <Readout
               value={String(twice)}
-              label="files loaded twice"
+              label="extra copies of files"
               tone={twice > 0 ? 'bad' : 'good'}
             />
             <Readout
