@@ -213,3 +213,15 @@ describe('gitops-reconcile-loop visuals', () => {
     expect(await seriousViolations(container)).toEqual([])
   })
 })
+
+test('a live edit in the examples touches a field that Git always sets', () => {
+  // An env var that Git does not list is no difference for Argo CD, so it would not be undone.
+  expect(reactions({ selfHeal: true, prune: true })[1]?.change).toBe('kubectl set image on dq-api')
+})
+
+test('one replica is not "1 replicas"', () => {
+  const machine = reconcile({ mode: 'manual', selfHeal: false, prune: false })
+  const once = machine.step(machine.initial, { type: 'scale' })
+  const twice = once && machine.step(once.state, { type: 'scale' })
+  expect(twice?.note).toContain('wants 1 replica,')
+})

@@ -140,7 +140,7 @@ function step(s: State, { type }: Event): Outcome<State> | null {
           last: type,
           did: did(type),
         },
-        note: `Argo CD deploys history entry 41 again, which is commit ${old.id}: ${describe(old)}. Git has not changed, so the app is ${same(seen(s), old) ? 'Synced' : 'OutOfSync until Git is fixed'}.`,
+        note: `Argo CD deploys history entry 41 again, which is commit ${old.id}: ${describe(old)}. This changes nothing in Git, and the app is ${same(seen(s), old) ? 'Synced' : head(s).tag === BAD ? 'OutOfSync until Git is fixed' : 'OutOfSync until Argo CD fetches the newest commit'}.`,
       }
     }
     case 'toggle-auto':

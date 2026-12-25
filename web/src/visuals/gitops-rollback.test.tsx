@@ -208,3 +208,10 @@ describe('gitops-rollback visuals', () => {
     expect(await seriousViolations(container)).toEqual([])
   })
 })
+
+test('a rollback does not ask for a fix that Git already has', () => {
+  const state = stateOf(ROLLBACK, run(ROLLBACK, [{ type: 'toggle-auto' }, { type: 'revert' }]))
+  const note = ROLLBACK.step(state, { type: 'rollback' })?.note
+  expect(note).toContain('OutOfSync')
+  expect(note).not.toMatch(/until Git is fixed|Git has not changed/)
+})
