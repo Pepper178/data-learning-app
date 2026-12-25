@@ -10,6 +10,7 @@ source:
 steps:
   - part: learn
     title: What silver promises
+    diagram: rebuild-silver
     body: |
       **Bronze** keeps data as it arrived, often as strings, so nothing is lost. **Silver**
       is the cleaned version that other teams build on. Typical silver work:
@@ -41,6 +42,7 @@ steps:
 
   - part: learn
     title: Casting without failing
+    diagram: try-cast
     body: |
       Bronze amounts often arrive as strings, some broken: `'n/a'`, `''`. With **ANSI mode**
       on, the default on serverless and on Databricks Runtime 17.0 and above, a plain `CAST('n/a' AS DECIMAL)` **fails the
@@ -81,6 +83,7 @@ steps:
 
   - part: learn
     title: Deciding about NULLs
+    diagram: null-rules
     body: |
       Each missing value needs a rule, chosen with the people who use the data:
 
@@ -114,6 +117,7 @@ steps:
 
   - part: learn
     title: Writing the silver table
+    diagram: silver-versions
     body: |
       Write silver as its own Delta table in Unity Catalog:
 

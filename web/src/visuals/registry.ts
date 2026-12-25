@@ -1609,6 +1609,25 @@ export const registry = {
     description:
       'Five bronze orders arrive as strings: one amount is n/a, one is empty and one country is missing. Step through the SQL: try_cast turns the bad amounts into NULL where a plain CAST would fail with ANSI mode on, coalesce fills the missing country with unknown, and to_date turns the day strings into dates. Choose whether rows with no valid amount are dropped, leaving 3 rows in silver, or kept with a NULL amount, leaving 5. The SQL line for each step is marked.',
   },
+  'rebuild-silver': {
+    title: 'Bronze stays, silver is rebuilt',
+    description:
+      'Two bronze rows and the silver table written from them. Adding a rule rewrites silver; bronze does not change.',
+  },
+  'try-cast': {
+    title: 'CAST against try_cast',
+    description:
+      'Four bronze strings. A number casts either way; a broken string makes CAST fail and try_cast return NULL.',
+  },
+  'null-rules': {
+    title: 'A rule for NULL changes the numbers',
+    description:
+      'Four amounts, one NULL. Keeping it, replacing it with 0 or dropping the row changes counts and the average.',
+  },
+  'silver-versions': {
+    title: 'Versions of a rewritten table',
+    description: 'Each CREATE OR REPLACE TABLE adds a version to DESCRIBE HISTORY.',
+  },
   'join-result-explorer': {
     title: 'A join, one order at a time',
     description:
@@ -1638,6 +1657,23 @@ export const registry = {
     title: 'Split, explode, filter',
     description:
       'Three orders keep tags as one string: o1 has vip,eu, o2 has eu and o3 has none. Step through split, which makes arrays, then explode or explode_outer, then a filter that removes vip. explode drops o3 because its array is NULL, so 2 of 3 orders remain; explode_outer keeps o3 as a row with a NULL tag, so all 3 remain. The PySpark line for each step is marked.',
+  },
+  'new-frame': {
+    title: 'A new DataFrame each time',
+    description:
+      'withColumn and drop build a new DataFrame; the columns of the old one stay as they were.',
+  },
+  'split-item': {
+    title: 'One part of a split string',
+    description: 'A full name split on spaces into an array; getItem takes one place, from 0.',
+  },
+  'two-conditions': {
+    title: 'Two conditions in a filter',
+    description: 'Four orders filtered by region and amount, joined with and or with or.',
+  },
+  'group-tags': {
+    title: 'Group after explode',
+    description: 'Three orders become one row per tag, which can then be counted per tag.',
   },
   'dedupe-window': {
     title: 'Deduplication, row by row',
@@ -1692,6 +1728,26 @@ export const registry = {
     title: 'Which gold object for which need',
     description:
       'Choose a need (a busy dashboard of daily totals, a live renamed slice for analysts, or an hourly feed of partner event files) and a gold object (a view, a materialized view, a streaming table, or a table a job writes). A materialized view fits the dashboard, a view fits the live slice, and a streaming table fits the feed; each other pairing works with a cost or does not fit, with the reason given. The SQL to create each object is shown.',
+  },
+  'view-reads': {
+    title: 'A view is computed at each read',
+    description:
+      'silver.orders and the EU view on it. A new EU order appears in the next read of the view.',
+  },
+  'mv-refresh': {
+    title: 'Stored results and refresh',
+    description:
+      'A materialized view keeps the last computed sum. New sales change silver, and the stored value only after REFRESH.',
+  },
+  'stream-append': {
+    title: 'A refresh reads new files only',
+    description:
+      'Files land in a folder. REFRESH reads only the new ones and appends; REFRESH FULL reads all again.',
+  },
+  'job-rerun': {
+    title: 'A rerun of a job that writes a table',
+    description:
+      'Running the same input again with INSERT INTO adds the rows again; CREATE OR REPLACE does not.',
   },
   'expectations-flow': {
     title: 'One update, row by row, with expectations',

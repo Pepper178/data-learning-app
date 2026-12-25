@@ -10,6 +10,7 @@ source:
 steps:
   - part: learn
     title: Adding and dropping columns
+    diagram: new-frame
     body: |
       DataFrames never change in place. Each call returns a new DataFrame:
 
@@ -42,6 +43,7 @@ steps:
 
   - part: learn
     title: Renaming and splitting
+    diagram: split-item
     body: |
       Rename one column with `withColumnRenamed`, or several at once with
       `withColumnsRenamed` (Spark 3.4 and later):
@@ -79,6 +81,7 @@ steps:
 
   - part: learn
     title: Filtering rows
+    diagram: two-conditions
     body: |
       `filter` and `where` are the same call. Combine conditions with `&` and `|`, each in
       brackets:
@@ -113,6 +116,7 @@ steps:
 
   - part: learn
     title: Arrays into rows
+    diagram: group-tags
     body: |
       `explode` makes one row per element of an array, so you can filter and group on the
       elements. A NULL or empty array makes **no row**; `explode_outer` keeps one row with
