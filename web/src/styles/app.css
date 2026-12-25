@@ -2914,7 +2914,18 @@ ol.box__chips {
   margin-top: var(--s3);
 }
 
-/* A chooser that follows a note inside a simulation. */
-.viz__note + .choice {
+/* Controls placed straight in a visual, without a .controls row, keep their distance. */
+.viz__note + .choice,
+.viz > :not(.viz__title, .visually-hidden) + :is(.choice, .ctl),
+.viz > :not(.viz__title, .visually-hidden, .toggle) + .toggle {
   margin-top: var(--s3);
+}
+
+.viz > .toggle {
+  margin-right: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+.viz > .toggle:has(+ .scene) {
+  margin-bottom: var(--s3);
 }
