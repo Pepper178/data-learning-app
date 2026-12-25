@@ -220,7 +220,9 @@ export function prediction(c: WriteConfig, s: WriteState) {
     why:
       s.phase === 'failed'
         ? c.mode === 'static'
-          ? 'Static mode deletes first and writes later, so a failure in between leaves nothing. Table formats such as Iceberg avoid this with an atomic commit.'
+          ? days > 0
+            ? 'This run failed before the delete, so the old days are still there. A moment later static mode would have left nothing.'
+            : 'Static mode deletes first and writes later, so a failure in between leaves nothing. Table formats such as Iceberg avoid this with an atomic commit.'
           : 'Dynamic mode replaces folders only at the end.'
         : c.mode === 'dynamic'
           ? 'Only partitions with new data were replaced. Check partitionOverwriteMode before you rerun one day.'

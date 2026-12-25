@@ -196,8 +196,9 @@ test('spark-shuffle steps from rows to totals', async () => {
   render(<SparkShuffle />)
   expect(screen.getByText('rows in stage 1')).toBeInTheDocument()
   for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  const reduce0 = screen.getByRole('region', { name: 'Reduce task 0' })
-  expect(within(reduce0).getByText('VN = 8')).toBeInTheDocument()
+  // Spark's own hash: pmod(hash('VN'), 3) = 2.
+  const reduce2 = screen.getByRole('region', { name: 'Reduce task 2' })
+  expect(within(reduce2).getByText('VN = 8')).toBeInTheDocument()
   expect(screen.getByText('final totals')).toBeInTheDocument()
 })
 

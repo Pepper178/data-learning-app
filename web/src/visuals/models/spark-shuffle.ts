@@ -1,3 +1,5 @@
+import { partitionOf } from './spark-hash'
+
 // Orders per partition, by country (data from the prototype). One chip = one order.
 export const COUNTRIES = ['VN', 'US', 'DE', 'JP'] as const
 export type Country = (typeof COUNTRIES)[number]
@@ -9,9 +11,9 @@ export const PARTITIONS: readonly (readonly Country[])[] = [
   ['DE', 'JP', 'VN', 'US', 'JP', 'VN'],
 ]
 
-/** Which reduce task owns each key: an example of hash(country) mod 3. */
-export const OWNER: Record<Country, number> = { VN: 0, JP: 0, US: 1, DE: 2 }
 export const REDUCERS = [0, 1, 2]
+/** Which reduce task owns each key: Spark's hash(country) mod 3. */
+export const ownerOf = (country: Country) => partitionOf(country, REDUCERS.length)
 
 /** Per map task: count of orders per country, in first-seen order. */
 export function partialCounts(): Map<Country, number>[] {

@@ -50,6 +50,8 @@ export interface StreamState {
   lateLine: number | null
   dropped: number
   prediction?: string | null
+  /** What the batch did with the prepared click of 11:57. */
+  verdict?: 'late' | 'counted'
 }
 export type StreamEvent =
   | { type: 'send'; times: readonly string[]; prepared?: boolean }
@@ -81,8 +83,10 @@ function batch(s: StreamState, delay: Delay): StreamState {
     .toSorted((a, b) => a.start - b.start)
   const batchNo = s.batches
   const closed = all.filter((w) => ended(w.start, watermark))
+  const judged = asking(s) ? read.find((r) => r.time === '11:57') : undefined
   return {
     ...s,
+    ...(judged && { verdict: judged.late ? 'late' : 'counted' }),
     batches: s.batches + 1,
     waiting: [],
     read,
@@ -139,7 +143,8 @@ export function ownClicks(s: StreamState): { onTime: string; late: string; veryL
 }
 
 const MAX_WAITING = 6
-export const asking = (s: StreamState) => s.sent === 4 && s.waiting.includes('11:57')
+export const asking = (s: StreamState) =>
+  s.sent === 4 && s.verdict === undefined && s.waiting.includes('11:57')
 
 export function streamMachine(delay: Delay): Machine<StreamState, StreamEvent> {
   return {
@@ -196,8 +201,7 @@ const OPTIONS = {
 
 /** While the click waits, the coming batch judges it by the watermark of the last batch. */
 export function prediction(s: StreamState, delay: Delay) {
-  const line = asking(s) ? s.watermark : s.lateLine
-  const late = ended(windowOf(toMin('11:57')), line)
+  const late = s.verdict ? s.verdict === 'late' : ended(windowOf(toMin('11:57')), s.watermark)
   return {
     question: 'what will the next batch do with the click of 11:57?',
     options: Object.values(OPTIONS),
@@ -221,7 +225,10 @@ export function code(delay: Delay): string[] {
     `  .outputMode("${delay === null ? 'update' : 'append'}")`,
     '  .option("checkpointLocation",',
     '    checkpoint)',
-    '  .toTable("clicks_10min"))',
+    // A table sink only appends, so changed counts need a MERGE per batch.
+    ...(delay === null
+      ? ['  .foreachBatch(merge_counts)', '  .start())']
+      : ['  .toTable("clicks_10min"))']),
   ]
 }
 

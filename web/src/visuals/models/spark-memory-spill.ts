@@ -198,7 +198,8 @@ export function code(c: MemoryConfig): string[] {
     '',
     '# job.py',
     'customers.cache()',
-    'orders.sort("order_ts")',
+    '(orders.sort("order_ts")',
+    '  .write.parquet(out))',
   ]
 }
 

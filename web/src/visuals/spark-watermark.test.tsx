@@ -121,6 +121,21 @@ describe('spark-watermark invariants', () => {
       }
   })
 
+  test('the result shown for 11:57 stays the same after later batches', () => {
+    for (const delay of [10, 20, null] as const) {
+      const h = finish(delay)
+      const judged = h.findIndex(
+        (e) => e.state.batches > 0 && e.state.read.some((r) => r.time === '11:57'),
+      )
+      const answers = h.slice(judged).map((e) => prediction(e.state, delay).answer)
+      expect(new Set(answers).size).toBe(1)
+    }
+    // A second click of 11:57, sent by the learner, does not reopen the question.
+    const m = streamMachine(20)
+    const again = stateOf(m, send(m, finish(20), { type: 'send', times: ['11:57'] }))
+    expect(asking(again)).toBe(false)
+  })
+
   test('the prediction is what the batch then does', () => {
     for (const delay of [10, 20, null] as const) {
       const m = streamMachine(delay)
