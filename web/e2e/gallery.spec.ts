@@ -1083,6 +1083,13 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('Enter')
     await expect(figure.getByText(/The cause in load_fx is fixed/).first()).toBeVisible()
   },
+  'job-trigger-runs': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText('run 2').first()).toBeVisible()
+  },
   'job-trigger-timeline': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'Daily at 06:00', exact: true }))
     await page.keyboard.press('ArrowRight')

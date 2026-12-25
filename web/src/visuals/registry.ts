@@ -1739,6 +1739,31 @@ export const registry = {
     description:
       'A daily batch lands at 05:20 UTC, or 07:40 when late, either as files in a volume or as a commit to a table. A daily 06:00 schedule runs once: on time it processes the batch 40 minutes after arrival; when late it runs on missing data and the batch waits 22 h 20 min for tomorrow. An hourly schedule runs 24 times, 23 of them finding nothing, and the batch waits under an hour. File arrival and table update start one run minutes after the data lands, but only when they watch the right kind of source; otherwise the job never runs. A continuous job keeps one run active all day and pays while idle. The trigger setting is shown as YAML.',
   },
+  'job-trigger-runs': {
+    title: 'Triggers and runs over one hour',
+    description:
+      'One hour of a job that allows one active run. Choose a schedule every 15 minutes, file arrival, table update or a continuous job, whether data lands as files or table commits, how long a run takes, queueing and a quiet wait of 5 minutes. A time axis shows data landing and runs: a start that comes while a run is active is queued or skipped, a file arrival trigger never sees table commits, and a schedule starts runs that find nothing. You can pause the trigger, which lets the active run finish, or send more data.',
+  },
+  'quartz-fields': {
+    title: 'The six fields of a Quartz expression',
+    description:
+      'Three schedules, each split into seconds, minutes, hours, day of month, month and day of week, with the meaning of every field and when it runs.',
+  },
+  'min-time-between': {
+    title: 'Minimum time between triggers',
+    description:
+      'Files land at minutes 0, 2, 3, 8, 9 and 17. A slider sets the minimum time between triggers, and the runs that start are marked. A file that lands too soon waits.',
+  },
+  'table-trigger-grants': {
+    title: 'What the trigger must be allowed to read',
+    description:
+      'A table gets a commit. The trigger evaluates and starts a run only when the run-as identity has USE CATALOG, USE SCHEMA and SELECT.',
+  },
+  'continuous-restarts': {
+    title: 'One run, always',
+    description:
+      'A continuous job: when the active run ends the next one starts. A failing task is retried, with a longer wait after each failure in a row.',
+  },
   'git-folder-flow': {
     title: 'A change through a Git folder',
     description:
