@@ -1135,9 +1135,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
   'bundle-ci-pipeline': async (page, figure) => {
     await focusByTab(page, figure.getByRole('button', { name: 'Run from a fork' }))
     await page.keyboard.press('Enter')
-    await focusByTab(page, figure.getByRole('radio', { name: 'Stops at the exchange' }))
-    await page.keyboard.press('Space')
-    await focusByTab(page, figure.getByRole('button', { name: 'Lock in' }))
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip', exact: true }))
     await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
     for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
@@ -1180,7 +1178,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByRole('region', { name: 'Full name' })).toContainText('found')
   },
   'managed-vs-external': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('button', { name: 'DROP TABLE' }))
+    await focusByTab(page, figure.getByRole('button', { name: 'DROP TABLE', exact: true }))
     await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('radio', { name: 'Deleted', exact: true }))
     await page.keyboard.press('Space')
@@ -1205,9 +1203,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     )
   },
   'row-filter-mask': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: '2', exact: true }))
-    await page.keyboard.press('Space')
-    await focusByTab(page, figure.getByRole('button', { name: 'Lock in' }))
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip', exact: true }))
     await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
     for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
