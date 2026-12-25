@@ -25,6 +25,7 @@ steps:
         airflow-scheduler:
         metabase:
       ```
+    diagram: ds-where-it-lives
     check:
       level: 1
       type: single
@@ -56,6 +57,7 @@ steps:
 
       So the hard parts of distribution apply here too: partial failure, timeouts, ordering
       and naming. A cluster adds more machines; it does not change the kind of problem.
+    diagram: ds-partial-failure
     check:
       level: 1
       type: single
@@ -90,6 +92,7 @@ steps:
       Goals conflict. Sharing one Postgres is cheap and simple, but one outage stops every
       service. Full transparency can hide a slow or failed part from the user who needs to
       know.
+    diagram: ds-shared-or-own
     check:
       level: 2
       type: single
@@ -130,6 +133,7 @@ steps:
 
       One entry point means one place for TLS, logs and access rules. The price: Traefik is in
       every browser request, so it must stay up.
+    diagram: ds-entry-routes
     check:
       level: 2
       type: single
@@ -161,6 +165,7 @@ steps:
       On this platform they show up as: a dbt task that hangs because StarRocks does not answer
       (no timeout), a dashboard that issues 200 small queries (latency adds up), and a service
       that breaks when another one's address changes.
+    diagram: ds-no-timeout
     check:
       level: 2
       type: single
@@ -185,8 +190,8 @@ steps:
   - part: see
     title: Follow a request through the layers
     body: >-
-      Pick a request and step through its hops, then stop one service. See which requests still
-      work and which code line each hop comes from.
+      Follow a dashboard request from service to service and watch who waits for whom.
+      Then stop a service, predict the result, and find out which requests still work.
     visual: ds-request-path
 
   - part: check
