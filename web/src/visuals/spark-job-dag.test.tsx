@@ -140,9 +140,9 @@ describe('spark-job-dag visual', () => {
 describe('small views', () => {
   test('spark-roles', async () => {
     const { container } = render(<SparkRoles />)
-    press('orders.count()')
+    press('payments.count()')
     expect(screen.queryByText('out of memory')).toBeNull()
-    press('Back', 'orders.collect()')
+    press('Back', 'payments.toPandas()')
     expect(screen.getByText('out of memory')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
@@ -163,7 +163,7 @@ describe('small views', () => {
   test('spark-task-retry', async () => {
     const { container } = render(<SparkTaskRetry />)
     press('The attempt fails', 'The attempt succeeds')
-    expect(screen.getByText('Tasks: 200/200 (1 failed)')).toBeInTheDocument()
+    expect(screen.getByText('Tasks: 48/48 (1 failed)')).toBeInTheDocument()
     press('Reset')
     for (let i = 0; i < 4; i++) press('The attempt fails')
     expect(screen.getByText('job aborted')).toBeInTheDocument()

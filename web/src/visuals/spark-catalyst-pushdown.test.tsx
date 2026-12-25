@@ -131,7 +131,7 @@ describe('small views', () => {
   test('spark-python-udf', async () => {
     const { container } = render(<SparkPythonUdf />)
     press('Send the batch', 'Run the function')
-    expect(place('Python worker').getAllByText(/True/)).toHaveLength(2)
+    expect(place('Python worker').getAllByText(/→ shop\.vn/)).toHaveLength(2)
     press('Send answers back')
     expect(place('Executor (Java)').getAllByText(/→/)).toHaveLength(4)
     expect(await seriousViolations(container)).toEqual([])

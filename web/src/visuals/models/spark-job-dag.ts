@@ -224,11 +224,11 @@ export const DRIVER_MB = 2_048
 export const PART_MB = 900
 export const PARTS = [0, 1, 2, 3] as const
 export interface ResultState {
-  asked: 'count' | 'collect' | null
+  asked: 'count' | 'toPandas' | null
 }
-export const resultMachine: Machine<ResultState, 'count' | 'collect'> = {
+export const resultMachine: Machine<ResultState, 'count' | 'toPandas'> = {
   initial: { asked: null },
-  intro: `The executors hold the rows of orders, ${PART_MB} MB in each partition. The driver holds only the plan.`,
+  intro: `The executors hold the rows of payments, ${PART_MB} MB in each partition. The driver holds only the plan.`,
   step: (s, asked) =>
     s.asked
       ? null
@@ -237,7 +237,7 @@ export const resultMachine: Machine<ResultState, 'count' | 'collect'> = {
           note:
             asked === 'count'
               ? 'Every task counts its own partition and sends back one number. The driver adds them up.'
-              : 'collect copies every row into one process. 3.5 GB do not fit in 2 GB: OutOfMemoryError in the driver log. By default spark.driver.maxResultSize, 1 GB, stops such a job first.',
+              : 'toPandas copies every row into one process. 3.5 GB do not fit in 2 GB: OutOfMemoryError in the driver log. By default spark.driver.maxResultSize, 1 GB, stops such a job first.',
         },
   next: () => null,
 }
@@ -293,12 +293,12 @@ export const QUERIES: Record<
     note: 'No step needs rows from another partition, so everything is one stage.',
   },
   group: {
-    label: 'filter, groupBy, write',
+    label: 'filter, distinct, write',
     stages: [
-      { ops: 'scan orders, filter, partial count', tasks: SCAN_TASKS },
-      { ops: 'add up the counts, write', tasks: SHUFFLE_TASKS },
+      { ops: 'scan orders, filter, drop repeats inside each task', tasks: SCAN_TASKS },
+      { ops: 'drop repeats between tasks, write', tasks: SHUFFLE_TASKS },
     ],
-    note: 'groupBy moves rows by key: one shuffle, so two stages.',
+    note: 'distinct brings equal rows together: one shuffle, so two stages.',
   },
   join: {
     label: 'join, groupBy, write',
@@ -321,7 +321,7 @@ export interface RetryState {
 }
 export const retryMachine: Machine<RetryState, 'fail' | 'succeed'> = {
   initial: { failures: 0, over: null },
-  intro: '199 of 200 tasks are done. Task 37 runs its first attempt. Decide how it ends.',
+  intro: '47 of 48 tasks are done. Task 37 runs its first attempt. Decide how it ends.',
   step(s, e) {
     if (s.over) return null
     if (e === 'succeed')
@@ -329,8 +329,8 @@ export const retryMachine: Machine<RetryState, 'fail' | 'succeed'> = {
         state: { ...s, over: 'ok' },
         note:
           s.failures === 0
-            ? 'All 200 tasks succeeded, so the stage is complete.'
-            : `The stage is complete: every task has one attempt that succeeded. "${s.failures} failed" counts attempts, not missing data.`,
+            ? 'All 48 tasks succeeded, so the stage is complete.'
+            : `The stage is complete: every task has one attempt that succeeded.`,
       }
     const failures = s.failures + 1
     return failures === MAX_FAILURES
@@ -340,7 +340,7 @@ export const retryMachine: Machine<RetryState, 'fail' | 'succeed'> = {
         }
       : {
           state: { ...s, failures },
-          note: `The driver starts attempt ${failures + 1} of the same task. The 199 finished tasks are kept.`,
+          note: `The driver starts attempt ${failures + 1} of the same task. The 47 finished tasks are kept.`,
         }
   },
   next: () => null,

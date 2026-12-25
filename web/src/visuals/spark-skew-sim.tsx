@@ -260,7 +260,7 @@ function Tasks({ config: c, state: s }: { config: SkewConfig; state: SkewState }
 
 /** Learn step 1: one task per partition, in waves of free cores. */
 export function SparkPartitionsTasks() {
-  const [n, setN] = useState(8)
+  const [n, setN] = useState(7)
   const all = waves(n)
   const idle = WAVE_CORES - (all.at(-1)?.length ?? 0)
   return (
@@ -356,7 +356,7 @@ export function SparkSkewTaskBars() {
             <Slider
               label="Time since the stage started"
               min={0}
-              max={9}
+              max={6}
               value={minute}
               onChange={setMinute}
               format={(m) => `${m} min`}
@@ -394,7 +394,7 @@ export function SparkSkewTaskBars() {
               ? 'All 4 tasks start together.'
               : running.length > 0
                 ? `Minute ${minute}: 3 tasks ended after 6 seconds. Their cores wait for task 0.`
-                : 'Minute 9: task 0 is done, so the stage is done. It took as long as its slowest task.'}
+                : 'Minute 6: task 0 is done, so the stage is done. It took as long as its slowest task.'}
           </p>
           <p className="viz__note">Example times.</p>
         </>

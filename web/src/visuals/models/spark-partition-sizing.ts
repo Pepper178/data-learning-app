@@ -94,7 +94,7 @@ export interface InputFiles {
 }
 export const INPUT: Record<InputKind, InputFiles> = {
   parquet: { name: 'orders.parquet', count: 1, mb: 600, splittable: true },
-  gzip: { name: 'orders.csv.gz', count: 1, mb: 600, splittable: false },
+  gzip: { name: 'clicks.json.gz', count: 1, mb: 600, splittable: false },
   small: { name: 'orders-*.json', count: 150, mb: 1, splittable: true },
 }
 
@@ -139,47 +139,48 @@ export function splitNote(kind: InputKind): string {
 
 // Learn step 3: repartition and coalesce.
 
-export type Reshape = 'repartition(2)' | 'coalesce(2)' | 'coalesce(1)'
+export type Reshape = 'repartition(2)' | 'coalesce(2)' | 'repartition(6)'
 export interface ShapeState {
   op: Reshape | null
   /** Rows per partition, by number. */
   partitions: readonly (readonly number[])[]
-  /** Tasks that run the join before the call. */
-  joinTasks: number
+  /** Tasks that run the aggregation before the call. */
+  tasks: number
   moved: boolean
 }
-const JOINED: readonly (readonly number[])[] = [[1, 2, 3, 4], [5], [6, 7], [8]]
-export const JOINED_ROWS = JOINED.flat().length
+const GROUPED: readonly (readonly number[])[] = [[1, 2, 3, 4], [5], [6, 7], [8]]
+export const GROUPED_ROWS = GROUPED.flat().length
 
 export const reshapeMachine: Machine<ShapeState, Reshape> = {
-  initial: { op: null, partitions: JOINED, joinTasks: 4, moved: false },
+  initial: { op: null, partitions: GROUPED, tasks: 4, moved: false },
   intro:
-    'A join left 4 uneven partitions, two on each executor. Reduce them to fewer, then Reset and try another call.',
+    'An aggregation left 4 uneven partitions, two on each executor. Change their number, then Reset and try another call.',
   step(s, op) {
     if (s.op !== null) return null
-    if (op === 'repartition(2)')
-      return {
-        state: {
-          op,
-          partitions: [0, 1].map((p) => JOINED.flat().filter((_, i) => i % 2 === p)),
-          joinTasks: 4,
-          moved: true,
-        },
-        note: 'A shuffle deals the rows out one by one: 4 and 4. The shuffle ends the join stage, so the join still ran as 4 tasks.',
-      }
     if (op === 'coalesce(2)')
       return {
         state: {
           op,
-          partitions: [JOINED.slice(0, 2).flat(), JOINED.slice(2).flat()],
-          joinTasks: 2,
+          partitions: [GROUPED.slice(0, 2).flat(), GROUPED.slice(2).flat()],
+          tasks: 2,
           moved: false,
         },
-        note: 'Neighbours on the same executor are glued together: 5 and 3 rows, no shuffle. No new stage either, so the join itself runs as 2 tasks.',
+        note: 'Neighbours on the same executor are glued together: 5 and 3 rows, no shuffle. No new stage either, so the aggregation itself runs as 2 tasks.',
       }
+    const n = op === 'repartition(2)' ? 2 : 6
     return {
-      state: { op, partitions: [JOINED.flat()], joinTasks: 1, moved: false },
-      note: 'One partition means one task for the whole stage. That includes the join above it: one core works and the others are idle.',
+      state: {
+        op,
+        partitions: Array.from({ length: n }, (_, p) =>
+          GROUPED.flat().filter((_, i) => i % n === p),
+        ),
+        tasks: 4,
+        moved: true,
+      },
+      note:
+        n === 2
+          ? 'A shuffle deals the rows out one by one: 4 and 4. The shuffle ends the stage, so the aggregation still ran as 4 tasks.'
+          : 'A shuffle deals the 8 rows out to 6 partitions. Only repartition can give more partitions than before: coalesce(6) would leave 4.',
     }
   },
   next: () => null,

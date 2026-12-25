@@ -126,9 +126,9 @@ describe('spark-skew-sim visual', () => {
 describe('small views', () => {
   test('spark-partitions-tasks', async () => {
     const { container } = render(<SparkPartitionsTasks />)
-    expect(screen.queryByText('idle')).toBeNull()
+    expect(screen.getAllByText('idle')).toHaveLength(2)
     slide(9)
-    expect(screen.getAllByText('idle')).toHaveLength(3)
+    expect(screen.queryByText('idle')).toBeNull()
     expect(await seriousViolations(container)).toEqual([])
   })
   test('spark-stage-shuffle', async () => {
@@ -142,7 +142,7 @@ describe('small views', () => {
   test('spark-skew-task-bars', async () => {
     const { container } = render(<SparkSkewTaskBars />)
     expect(screen.getAllByText('done, core idle')).toHaveLength(3)
-    slide(9)
+    slide(6)
     expect(screen.getByText('stage done')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
@@ -171,8 +171,8 @@ describe('small views', () => {
   })
   test('spark-salting', async () => {
     const { container } = render(<SparkSalting />)
-    slide(3)
-    expect(screen.getAllByText('customer')).toHaveLength(8)
+    slide(2)
+    expect(screen.getAllByText('customer')).toHaveLength(4)
     expect(await seriousViolations(container)).toEqual([])
   })
 })

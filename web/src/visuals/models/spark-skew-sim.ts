@@ -258,7 +258,7 @@ export function code(c: SkewConfig): string[] {
 
 // Learn step 1: waves of tasks.
 
-export const WAVE_CORES = 4
+export const WAVE_CORES = 3
 export function waves(partitions: number): number[][] {
   return Array.from({ length: Math.ceil(partitions / WAVE_CORES) }, (_, w) =>
     Array.from({ length: WAVE_CORES }, (_, i) => w * WAVE_CORES + i).filter((t) => t < partitions),
@@ -268,7 +268,7 @@ export function waves(partitions: number): number[][] {
 // Learn step 3: the example stage, minute by minute.
 
 export const STAGE_TASKS = [
-  { name: 'Task 0', mb: 6.2 * 1_024, minutes: 9 },
+  { name: 'Task 0', mb: 6.2 * 1_024, minutes: 6 },
   { name: 'Task 1', mb: 41, minutes: 0.1 },
   { name: 'Task 2', mb: 39, minutes: 0.1 },
   { name: 'Task 3', mb: 40, minutes: 0.1 },
@@ -330,7 +330,7 @@ export const VERDICTS: Record<
   }
 > = {
   small: {
-    label: 'Join with 5 MB',
+    label: 'Join with 200 MB',
     first: 'Broadcast',
     fits: {
       'AQE skew join': 'works, still shuffles',
@@ -338,7 +338,7 @@ export const VERDICTS: Record<
       'Split off null keys': 'no null keys here',
       Salt: 'works, more code',
     },
-    text: 'orders is never shuffled, so no partition can grow.',
+    text: '200 MB is over the 10 MB limit, so ask for it: join(broadcast(sellers), …). Then orders is never shuffled, and no partition can grow.',
   },
   big: {
     label: 'Join with 40 GB',
@@ -352,7 +352,7 @@ export const VERDICTS: Record<
     text: 'AQE splits the hot partition by itself. Check that the plan says SortMergeJoin(skew=true).',
   },
   nulls: {
-    label: 'Left join, 30% null keys',
+    label: 'Left join, 20% null keys',
     first: 'Split off null keys',
     fits: {
       'AQE skew join': 'splits, still shuffles',
@@ -377,7 +377,7 @@ export const VERDICTS: Record<
 
 // Learn step 7: salting ten rows.
 
-export const SALT_STEPS = [1, 2, 4, 8] as const
+export const SALT_STEPS = [1, 2, 4] as const
 export const SALT_ROWS = 8
 /** Rows of c12 with salt 0, 1, 2 …, and the partition each one lands in. */
 export function salted(n: number): { row: number; salt: number; partition: number }[] {
