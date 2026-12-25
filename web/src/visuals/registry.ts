@@ -999,6 +999,31 @@ export const registry = {
     description:
       'A laptop, a pod in namespace airflow on the Kubernetes platform and a container of the Compose edition each look up three names: silo, silo.storage and the public host. Each lookup is shown step by step with the resolver setting it comes from. From the pod, silo fails because Silo lives in namespace storage, silo.storage finds the Service, and the public host is rewritten by CoreDNS to Traefik inside the cluster. In Compose, silo works, silo.storage does not exist, and for curl data.localhost points back at the calling container. From the laptop only the public host resolves.',
   },
+  'ds-service-endpoints': {
+    title: 'The Service stays, the pod does not',
+    description:
+      'The Service silo has a fixed name and the virtual IP 10.43.18.7. When its pod is replaced, the new pod has another IP and the Service points at it. A call by name still arrives. A call to the old pod address fails.',
+  },
+  'ds-search-list': {
+    title: 'How many lookups one name costs',
+    description:
+      'A pod in namespace airflow looks up a name. silo.storage is found at the second lookup. The full name without a dot at the end takes four lookups, because the search list is tried first. With a dot at the end it takes one. An outside name such as api.example.com takes four.',
+  },
+  'ds-compose-names': {
+    title: 'Who knows a Compose name',
+    description:
+      'The command getent hosts silo in three places. In a container of the same Compose project it returns an address. In a container started outside the project, and on the host itself, it finds nothing.',
+  },
+  'ds-strip-prefix': {
+    title: 'What the app receives',
+    description:
+      'For Metabase the route removes /metabase, so the app receives /api/health and answers. For Airflow the route keeps /airflow, because the app expects it. If the strip is forgotten for Metabase, the app receives /metabase/api/health, a path it does not know.',
+  },
+  'ds-hairpin': {
+    title: 'One name, two answers',
+    description:
+      'A laptop and a pod call data.example.org. The laptop gets the public address and reaches Traefik. The pod gets the public address too, and its request times out at the router. With a DNS rewrite the pod gets the address of Traefik inside the cluster, and the same URL works.',
+  },
   'ds-cache-warmup': {
     title: 'Four files, a small cache and more nodes',
     description:

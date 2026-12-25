@@ -20,6 +20,7 @@ steps:
         selector: { app: silo }
         ports: [{ port: 9000 }]
       ```
+    diagram: ds-service-endpoints
     check:
       level: 1
       type: single
@@ -56,6 +57,7 @@ steps:
 
       From namespace `airflow`, `silo` becomes `silo.airflow.svc.cluster.local`, which does not
       exist. `silo.storage` works, because the second search entry completes it.
+    diagram: ds-search-list
     check:
       level: 2
       type: single
@@ -94,6 +96,7 @@ steps:
 
       The Compose edition keeps the same short names as the cluster where it can, so DAGs
       and dbt profiles run unchanged: only host settings such as `DBT_STARROCKS_HOST` differ.
+    diagram: ds-compose-names
     check:
       level: 2
       type: single
@@ -131,6 +134,7 @@ steps:
       An app that builds its own links must know its path. Airflow has a base URL setting,
       so it keeps `/airflow`. Metabase gets the prefix stripped and is told its public URL in
       `MB_SITE_URL`; otherwise its links point at `/` and break.
+    diagram: ds-strip-prefix
     check:
       level: 2
       type: single
@@ -167,6 +171,7 @@ steps:
       Now links, OIDC issuers and tokens use one URL everywhere. In Compose, curl and browsers
       send `data.localhost` to 127.0.0.1, which inside a container is the container itself, and
       other clients cannot resolve it at all. So containers use service names instead.
+    diagram: ds-hairpin
     check:
       level: 2
       type: single
