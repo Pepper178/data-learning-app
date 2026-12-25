@@ -73,19 +73,66 @@ export function Scene({ still, children }: { still: boolean; children: ReactNode
   )
 }
 
-interface PlaceProps {
+/** What a part is doing now. Drawn as a word, a border and a fill, never colour alone. */
+export type PartState = 'idle' | 'active' | 'new' | 'waiting' | 'stale' | 'failed'
+
+const MARK: Record<PartState, string> = {
+  idle: '',
+  active: '▶ ',
+  new: '+ ',
+  waiting: '… ',
+  stale: '',
+  failed: '✕ ',
+}
+
+interface StateProps {
+  state?: PartState
+  /** The state in the scene's own words, e.g. "killed"; the state's name by default. */
+  word?: string
+}
+
+function StateWord({ state = 'idle', word }: StateProps) {
+  const text = word ?? (state === 'idle' ? '' : state)
+  if (text === '') return null
+  return (
+    <span className="state-word">
+      <span aria-hidden="true">{MARK[state]}</span>
+      {text}
+    </span>
+  )
+}
+
+interface PlaceProps extends StateProps {
   name: string
+  /** A running process, or a store that survives a crash (disk, database, object storage). */
+  kind?: 'process' | 'store'
+  /** One token per line, for rows and logs. */
+  stack?: boolean
   /** Shown when the place holds nothing. */
   empty?: string
   children?: ReactNode
 }
 
 /** A named box that holds tokens: a buffer pool, a disk, a worker, a topic partition. */
-export function Place({ name, empty = 'empty', children }: PlaceProps) {
+export function Place({
+  name,
+  kind,
+  stack = false,
+  state = 'idle',
+  word,
+  empty = 'empty',
+  children,
+}: PlaceProps) {
   return (
-    <section className="box" aria-label={name} data-place={name}>
-      <h4 className="box__title">{name}</h4>
-      <div className="box__chips">
+    <section
+      className={`box${kind ? ` box--${kind}` : ''} is-${state}`}
+      aria-label={name}
+      data-place={name}
+    >
+      <h4 className="box__title">
+        {name} <StateWord state={state} {...(word !== undefined && { word })} />
+      </h4>
+      <div className={`box__chips${stack ? ' box__chips--stack' : ''}`}>
         {Children.toArray(children).length === 0 ? (
           <span className="box__empty">{empty}</span>
         ) : (
@@ -96,7 +143,7 @@ export function Place({ name, empty = 'empty', children }: PlaceProps) {
   )
 }
 
-interface TokenProps {
+interface TokenProps extends StateProps {
   /** Unique in the scene. The same id in another place means the item moved there. */
   id: string
   /** Changes when the content does. */
@@ -108,10 +155,18 @@ interface TokenProps {
   children: ReactNode
 }
 
-export function Token({ id, rev = '', from, tone = '', children }: TokenProps) {
+export function Token({
+  id,
+  rev = '',
+  from,
+  tone = '',
+  state = 'idle',
+  word,
+  children,
+}: TokenProps) {
   return (
-    <div className={`token ${tone}`} data-token={id} data-rev={rev} data-from={from}>
-      {children}
+    <div className={`token ${tone} is-${state}`} data-token={id} data-rev={rev} data-from={from}>
+      {children} <StateWord state={state} {...(word !== undefined && { word })} />
     </div>
   )
 }

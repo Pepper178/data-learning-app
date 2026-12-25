@@ -2224,9 +2224,11 @@ ol.box__chips {
   gap: 8px;
 }
 
+/* Tokens are files, pages and rows: square corners. Pills (.chip) are for attributes. */
 .token {
   padding: 4px 8px;
-  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
   color: var(--ink);
   font-size: 13px;
   line-height: 1.4;
@@ -2235,6 +2237,83 @@ ol.box__chips {
 
 .token[data-moved] {
   outline: 2px solid var(--em-ink);
+}
+
+.box__chips--stack {
+  flex-direction: column;
+}
+
+.box--process {
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-lg);
+}
+
+/* Survives a crash: the double top edge of a disk or database. */
+.box--store {
+  border: 1.5px solid var(--soft);
+  border-top: 5px double var(--ink);
+  border-radius: 4px;
+}
+
+/* States of places and tokens: each has a word as well (Scene.tsx). */
+.state-word {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+:is(.box, .token):is(.is-active, .is-new) {
+  border-color: var(--em-ink);
+  box-shadow: inset 0 0 0 1px var(--em-ink);
+}
+
+.token:is(.is-active, .is-new) {
+  background: var(--cat-1);
+}
+
+:is(.box, .token).is-waiting {
+  border-color: var(--ink);
+  border-style: dashed;
+}
+
+.token.is-waiting {
+  background: var(--cat-3);
+}
+
+:is(.box, .token).is-stale {
+  border-color: var(--soft);
+  border-style: dashed;
+  background: transparent;
+}
+
+:is(.box, .token).is-failed {
+  border-color: var(--pk-ink);
+  background: var(--pk);
+  box-shadow: inset 0 0 0 1px var(--pk-ink);
+}
+
+.sim-columns {
+  container-type: inline-size;
+}
+
+.sim-columns__grid {
+  display: grid;
+  gap: 0 20px;
+}
+
+/* Room for the longest caption, so the buttons and the page do not jump. */
+.sim-columns .stepper__caption {
+  min-height: 7.75em;
+}
+
+@container (min-width: 720px) {
+  .sim-columns__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+  }
+
+  .sim-columns .stepper__caption {
+    min-height: 4.65em;
+  }
 }
 
 .sim-actions {

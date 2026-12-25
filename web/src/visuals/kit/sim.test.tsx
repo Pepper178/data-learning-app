@@ -90,6 +90,23 @@ describe('sim core', () => {
   })
 })
 
+test('a state is said in words on places and tokens, and idle adds nothing', () => {
+  render(
+    <Scene still>
+      <Place name="worker" kind="process" state="failed" word="killed">
+        <Token id="a" state="waiting">
+          load
+        </Token>
+        <Token id="b">report</Token>
+      </Place>
+    </Scene>,
+  )
+  expect(screen.getByRole('region', { name: 'worker' })).toHaveClass('is-failed', 'box--process')
+  expect(screen.getByRole('heading')).toHaveTextContent('worker ✕ killed')
+  expect(screen.getByText('load')).toHaveTextContent('load … waiting')
+  expect(screen.getByText('report').textContent?.trim()).toBe('report')
+})
+
 describe('sim in a visual', () => {
   test('forward stops at the prediction, then reveals; Back undoes each event', async () => {
     const user = userEvent.setup()
