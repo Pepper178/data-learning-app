@@ -2909,3 +2909,7 @@ ol.box__chips {
 .viz > .viz__note + .choice {
   margin-top: var(--s3);
 }
+
+.viz > .viz__note + .bars {
+  margin-top: var(--s3);
+}

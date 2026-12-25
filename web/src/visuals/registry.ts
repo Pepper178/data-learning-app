@@ -1010,9 +1010,34 @@ export const registry = {
       'git-sync copies a branch every 30 seconds and Airflow reads the copy. After a merge the copy is behind until the next pull. When the Git server is down the pull fails, and Airflow goes on with the last copy.',
   },
   'ds-startup-order': {
-    title: 'Start-up order with depends_on',
+    title: 'make up, one container at a time',
     description:
-      'The Compose edition starts Postgres, then Polaris, which needs 30 seconds to be ready, then polaris-init, starrocks-init and the Airflow scheduler, each waiting on the one before. If polaris-init waits only for service_started, it runs while Polaris is still booting, gets connection refused and exits with an error, so nothing after it starts. With service_healthy it waits for the health check and the platform comes up. On a second make up, an init that creates the catalog without checking first fails with already exists; an idempotent init does nothing and exits 0. The compose.yml lines follow the choices.',
+      'The Compose edition starts Postgres, Polaris, polaris-init, starrocks-init and the Airflow scheduler. Each container waits for the condition in its depends_on, and each event is one step: started, healthy, running, exited. Polaris needs 30 seconds before it answers. If polaris-init waits only for service_started, it runs too early, gets connection refused and exits 1, so nothing after it starts. With service_healthy it waits for the health check and creates the catalog. A second make up runs the init jobs again: a job that does not check first fails because the catalog already exists. Polaris can crash at any moment; after make up, depends_on does nothing, and clients have to retry.',
+  },
+  'ds-ready-probe': {
+    title: 'Running, but not ready',
+    description:
+      'The starrocks-fe process runs from second 0, and Docker probes it every 10 seconds. With a normal start the third probe succeeds and the container is healthy. With a slow start six probes fail in a row, the container is unhealthy and Compose gives up on the services that wait for it, although the process would be ready a little later.',
+  },
+  'ds-wave-backoff': {
+    title: 'Ten retries with growing waits',
+    description:
+      'Argo CD tries to sync a wave and waits 30 seconds, 1, 2, 4 and then 5 minutes between tries, up to ten retries. Choose when Vault can be used. The first try after that moment works. If Vault needs more than 37 and a half minutes, the sync gives up.',
+  },
+  'ds-idempotent-job': {
+    title: 'The second run of a set-up job',
+    description:
+      'starrocks-init adds a compute node and then sets the password from .env. If it adds the node without checking, the second run fails at that step and a changed password never reaches StarRocks. If it checks first, every run ends with the node present and the current password set.',
+  },
+  'ds-retry-herd': {
+    title: 'Forty clients try again',
+    description:
+      'Forty notebooks lost Polaris at the same moment. Retrying every 4 seconds brings all of them back in the same second each time. Exponential backoff makes fewer calls, but they still arrive together. With jitter each client waits a random part of the delay, so the calls spread out and Polaris can serve them.',
+  },
+  'ds-leader-lease': {
+    title: 'Leadership that runs out',
+    description:
+      'Two copies of a controller share a lease of 15 seconds. The leader A renews it. When A freezes, nobody works until the lease runs out, and then B takes over with a higher term. When A wakes up it still thinks it is the leader until it reads the lease, so stores should refuse writes with the old term.',
   },
   'ds-rpo-timeline': {
     title: 'Two days of backups, one failure, one restore',
