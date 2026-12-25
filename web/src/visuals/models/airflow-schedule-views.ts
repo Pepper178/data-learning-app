@@ -18,8 +18,8 @@ export const TEMPLATE = [
 ] as const
 
 const HOUR = {
-  data_interval_start: '2026-12-05 10:00+00:00',
-  data_interval_end: '2026-12-05 11:00+00:00',
+  data_interval_start: '2026-12-05 10:00:00+00:00',
+  data_interval_end: '2026-12-05 11:00:00+00:00',
 }
 
 /** What the worker sends to the database: the template with the values of the run filled in. */
@@ -84,7 +84,10 @@ export function nightNote(n: Night, zone: Zone): string {
   return 'One 02:30 in Paris, one run. In summer that is 00:30 UTC.'
 }
 
-/** Step 4: which dates of a range get a new run. */
+/**
+ * Step 4: which dates of a range a backfill runs. A date without a run gets one; an existing run
+ * is cleared and runs again (_handle_clear_run in airflow/models/backfill.py).
+ */
 export type Behavior = 'none' | 'failed' | 'completed'
 export const DATES = [
   { date: '1 Nov', run: 'success' },
@@ -111,9 +114,9 @@ export const backfillCommand = (b: Behavior) => [
 
 export const BEHAVIOR_NOTE: Record<Behavior, string> = {
   none: 'none, the default: only the date without a run gets one.',
-  failed: 'failed: the date without a run, and the failed one.',
+  failed: 'failed: the date without a run gets one, and the failed run is cleared and runs again.',
   completed:
-    'completed: also the runs that succeeded. A date whose run is still running is always left alone.',
+    'completed: also the runs that succeeded are cleared and run again. A date whose run is still running is always left alone.',
 }
 
 /** Step 5: hours after midnight when tonight's export is ready, and the cron time. */
