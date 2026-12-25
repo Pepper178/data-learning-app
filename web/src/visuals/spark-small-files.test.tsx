@@ -161,8 +161,8 @@ describe('small views', () => {
   })
   test('spark-partition-columns', async () => {
     const { container } = render(<SparkPartitionColumns />)
-    pick('order_date')
-    expect(screen.getByText(/730 folders/)).toBeInTheDocument()
+    pick('event_date')
+    expect(screen.getByText(/365 folders/)).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 })

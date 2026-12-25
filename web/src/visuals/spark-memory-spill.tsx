@@ -208,7 +208,7 @@ const KINDS = [
 
 /** Learn step 1: from spark.executor.memory to the limit of the container. */
 export function SparkHeapParts() {
-  const [heapGb, setHeap] = useState(8)
+  const [heapGb, setHeap] = useState(16)
   const [kind, setKind] = useState<keyof typeof OVERHEAD>('jvm')
   const c = { heapGb, cores: 1 }
   const over = overheadMb(heapGb, kind)
@@ -219,9 +219,9 @@ export function SparkHeapParts() {
           <div className="controls">
             <Slider
               label="spark.executor.memory"
-              min={2}
-              max={32}
-              step={2}
+              min={4}
+              max={28}
+              step={6}
               value={heapGb}
               onChange={setHeap}
               format={(v) => `${v} GB`}
@@ -340,7 +340,7 @@ export function SparkOomKinds() {
 
 /** Learn step 4: a cache costs once and pays back per extra action. */
 export function SparkCachePays() {
-  const [actions, setActions] = useState(1)
+  const [actions, setActions] = useState(3)
   const m = cacheMinutes(actions)
   const worst = Math.max(m.without, m.with)
   return (
@@ -394,9 +394,9 @@ const LAYOUT_CHOICE = (Object.keys(LAYOUTS) as Layout[]).map((value) => ({
   label: `${LAYOUTS[value].executors} × ${plural(LAYOUTS[value].cores, 'core')}`,
 }))
 
-/** Learn step 5: the same machine cut into 1, 3 or 16 executors. */
+/** Learn step 5: the same machine cut into 1, 6 or 32 executors. */
 export function SparkExecutorLayout() {
-  const [layout, setLayout] = useState<Layout>('three')
+  const [layout, setLayout] = useState<Layout>('six')
   const l = LAYOUTS[layout]
   const used = l.executors * containerGb(layout)
   const shown = Math.min(l.executors, 4)

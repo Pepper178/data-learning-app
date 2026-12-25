@@ -285,8 +285,10 @@ export function shapeWrite(how: LastStage): ShapedTask[] {
   })
 }
 
-// Learn step 4: the two modes for a job that rewrites one day.
+// Learn step 4: the two modes for a job that rewrites one country.
 
+export const HOMES = ['JP', 'SG', 'TH', 'VN'] as const
+/** `day` holds the value of the partition column, here a country. */
 export interface OverwriteState {
   mode: Mode | null
   table: readonly DataFile[]
@@ -294,59 +296,59 @@ export interface OverwriteState {
 export const overwriteMachine: Machine<OverwriteState, Mode> = {
   initial: {
     mode: null,
-    table: OLD_DAYS.map((day) => ({ id: `old ${day}`, day, fresh: false })),
+    table: HOMES.map((day) => ({ id: `old ${day}`, day, fresh: false })),
   },
   intro:
-    'A daily job writes only 12-31 again, with mode("overwrite"). Try one mode, press Back, and try the other.',
+    'customers has one folder per country. A fix writes only the rows of TH again, with mode("overwrite"). Try one mode, press Back, and try the other.',
   step(s, mode) {
     if (s.mode !== null) return null
-    const fresh = { id: 'part-0 12-31', day: '12-31', fresh: true }
+    const fresh = { id: 'part-0 TH', day: 'TH', fresh: true }
     return {
       state: {
         mode,
-        table: [...(mode === 'dynamic' ? s.table.filter((f) => f.day !== '12-31') : []), fresh],
+        table: [...(mode === 'dynamic' ? s.table.filter((f) => f.day !== 'TH') : []), fresh],
       },
       note:
         mode === 'static'
-          ? 'Every partition was deleted before the write. The job is green in the UI, and three days are gone.'
-          : 'Only the partition that has new data was replaced. The other three days were not touched.',
+          ? 'Every partition was deleted before the write. The job is green in the UI, and three countries are gone.'
+          : 'Only the partition that has new data was replaced. The other three countries were not touched.',
     }
   },
   next: () => null,
 }
 
-// Learn step 5: folders a partition column makes for 2 TB of orders.
+// Learn step 5: folders a partition column makes for 3 TB of clickstream.
 
-export type Column = 'order_date' | 'customer_id' | 'country'
+export type Column = 'event_date' | 'user_id' | 'event_type'
 export const COLUMNS: Record<
   Column,
   { folders: string; sample: readonly [string, string][]; note: string }
 > = {
-  order_date: {
-    folders: '730 folders',
+  event_date: {
+    folders: '365 folders',
     sample: [
-      ['order_date=2026-12-29', '2.8 GB'],
-      ['order_date=2026-12-30', '2.7 GB'],
-      ['order_date=2026-12-31', '3.1 GB'],
+      ['event_date=2026-12-29', '8.1 GB'],
+      ['event_date=2026-12-30', '8.6 GB'],
+      ['event_date=2026-12-31', '9.0 GB'],
     ],
-    note: 'Even folders of a few good files each. A report on one day opens one folder of 730.',
+    note: 'Even folders of a few good files each. A report on one day opens one folder of 365.',
   },
-  customer_id: {
-    folders: '12 million folders',
+  user_id: {
+    folders: '40 million folders',
     sample: [
-      ['customer_id=1', '180 KB'],
-      ['customer_id=2', '96 KB'],
-      ['customer_id=3', '240 KB'],
+      ['user_id=1', '85 KB'],
+      ['user_id=2', '40 KB'],
+      ['user_id=3', '110 KB'],
     ],
-    note: 'Every folder holds at least one tiny file. Listing 12 million folders takes longer than reading the data.',
+    note: 'Every folder holds at least one tiny file. Listing 40 million folders takes longer than reading the data.',
   },
-  country: {
-    folders: '40 folders',
+  event_type: {
+    folders: '6 folders',
     sample: [
-      ['country=VN', '900 GB'],
-      ['country=US', '620 GB'],
-      ['country=LU', '40 MB'],
+      ['event_type=view', '2.2 TB'],
+      ['event_type=click', '760 GB'],
+      ['event_type=refund', '2 GB'],
     ],
-    note: 'Very uneven: a report on VN still reads 900 GB, and the task that writes VN works long after the others.',
+    note: 'Very uneven: a report on views still reads 2.2 TB, and the task that writes them works long after the others.',
   },
 }

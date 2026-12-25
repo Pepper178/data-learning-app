@@ -164,8 +164,8 @@ describe('spark-watermark invariants', () => {
   })
 
   test('windows close at the line; append and update never write the same row', () => {
-    expect(closedBy(toMin('12:19'))).toEqual([toMin('11:50')])
-    expect(closedBy(toMin('12:21'))).toEqual([toMin('11:50'), toMin('12:00')])
+    expect(closedBy(toMin('09:09'))).toEqual([toMin('08:40')])
+    expect(closedBy(toMin('09:11'))).toEqual([toMin('08:40'), toMin('08:50')])
     expect(writes('append').length + writes('update').length).toBe(writes('complete').length)
   })
 })
@@ -231,13 +231,13 @@ describe('small views', () => {
   })
   test('spark-state-growth', async () => {
     const { container } = render(<SparkStateGrowth />)
-    expect(screen.getByText('350 GB')).toBeInTheDocument()
+    expect(screen.getByText('80 GB')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
   test('spark-watermark-line', async () => {
     const { container } = render(<SparkWatermarkLine />)
     expect(screen.getByText('too late')).toBeInTheDocument()
-    fireEvent.change(screen.getByRole('slider'), { target: { value: '729' } })
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '539' } })
     expect(screen.queryByText('too late')).toBeNull()
     expect(await seriousViolations(container)).toEqual([])
   })

@@ -347,12 +347,12 @@ export const registry = {
   'spark-join-strategy': {
     title: 'How Spark picks a join strategy',
     description:
-      'The 2 TB orders table joins a table of 5 MB, 6 GB or 40 GB, on two of 50 executors. A table under the 10 MB threshold is collected by the driver and copied to every executor as a hash table; no order moves. Bigger tables get a sort-merge join: both sides are shuffled by hash of the key, sorted, and walked side by side. A SHUFFLE_HASH hint shuffles both sides but builds a hash table per task instead of sorting. A BROADCAST hint on 6 GB runs executors out of memory, and on 40 GB the driver refuses because of the 8 GB limit. When customer 12 is in the table twice, each of its orders comes out twice, whatever the strategy.',
+      'The 2 TB orders table joins a table of 8 MB, 6 GB or 40 GB, on two of 50 executors. A table under the 10 MB threshold is collected by the driver and copied to every executor as a hash table; no order moves. Bigger tables get a sort-merge join: both sides are shuffled by hash of the key, sorted, and walked side by side. A SHUFFLE_HASH hint shuffles both sides but builds a hash table per task instead of sorting. A BROADCAST hint on 6 GB runs executors out of memory, and on 40 GB the driver refuses because of the 8 GB limit. When customer 12 is in the table twice, each of its orders comes out twice, whatever the strategy.',
   },
   'spark-broadcast-join': {
     title: 'The small table travels',
     description:
-      'Two executors hold rows of orders. The driver collects the 5 MB table, sends a full copy to each executor as a hash table, and every order looks up its customer locally. No order changes place.',
+      'Two executors hold rows of orders. The driver collects the 8 MB table, sends a full copy to each executor as a hash table, and every order looks up its customer locally. No order changes place.',
   },
   'spark-sort-merge-walk': {
     title: 'Two sorted lists, two pointers',
@@ -362,12 +362,12 @@ export const registry = {
   'spark-loop-join': {
     title: 'Without an equality, every pair is tested',
     description:
-      'Four payments joined with three merchants. With the condition amount > min_amount each payment is tested against every merchant, 12 tests. With an equality on merchant_id each payment needs one lookup, 4 in all.',
+      'Four clicks joined with three campaigns. With the condition ts BETWEEN start AND end each click is tested against every campaign, 12 tests. With an equality on campaign_id each click needs one lookup, 4 in all.',
   },
   'spark-join-hints': {
     title: 'A broadcast hint while the table grows',
     description:
-      'The same nightly join from 2023 to 2026 while the hinted table grows from 50 MB to 9 GB. With the hint the job runs in the first two years, runs out of memory at 6 GB and is refused above 8 GB. Without the hint Spark uses a sort-merge join, which spills to disk and finishes.',
+      'The same nightly join from 2023 to 2026 while the hinted table grows from 80 MB to 9 GB. With the hint the job runs in the first two years, runs out of memory at 5 GB and is refused above 8 GB. Without the hint Spark uses a sort-merge join, which spills to disk and finishes.',
   },
   'spark-duplicate-keys': {
     title: 'Matches multiply',
@@ -382,7 +382,7 @@ export const registry = {
   'spark-heap-parts': {
     title: 'From the setting to the container limit',
     description:
-      'A slider sets spark.executor.memory from 2 to 32 GB. The heap splits into 300 MB reserved, the shared region with 60% of the rest, and user memory. Memory overhead comes on top: 10%, or 40% for PySpark on Kubernetes.',
+      'A slider sets spark.executor.memory from 4 to 28 GB. The heap splits into 300 MB reserved, the shared region with 60% of the rest, and user memory. Memory overhead comes on top: 10%, or 40% for PySpark on Kubernetes.',
   },
   'spark-spill-runs': {
     title: 'A sort that spills',
@@ -402,7 +402,7 @@ export const registry = {
   'spark-executor-layout': {
     title: 'One machine, three layouts',
     description:
-      'A machine with 16 cores and 64 GB is cut into 1 executor with 16 cores, 3 with 5 cores, or 16 with 1 core. Readouts show the heap per core, the tasks lost when an executor dies, and the copies of a broadcast table.',
+      'A machine with 32 cores and 128 GB is cut into 1 executor with 32 cores, 6 with 5 cores, or 32 with 1 core. Readouts show the heap per core, the tasks lost when an executor dies, and the copies of a broadcast table.',
   },
   'spark-small-files': {
     title: 'A partitioned overwrite, file by file',
@@ -425,14 +425,14 @@ export const registry = {
       'Three days are written, one of them four times as big. Without a repartition 4 tasks write 12 files. Repartition by date gives one file per day and one slow task. maxRecordsPerFile splits the big file but not the task. A salt splits each day over two tasks.',
   },
   'spark-overwrite-mode': {
-    title: 'One day rewritten, two outcomes',
+    title: 'One country rewritten, two outcomes',
     description:
-      'A job rewrites 31 December in a table of four days. In static mode the other three days are deleted. In dynamic mode only 31 December is replaced.',
+      'A job rewrites TH in a customers table with a folder for each of four countries. In static mode the other three countries are deleted. In dynamic mode only TH is replaced.',
   },
   'spark-partition-columns': {
     title: 'The folders a column makes',
     description:
-      'Partitioning 2 TB of orders by order_date gives 730 even folders of about 2.8 GB. customer_id gives 12 million folders of a few hundred KB. country gives 40 folders from 40 MB to 900 GB.',
+      'Partitioning 3 TB of clickstream by event_date gives 365 even folders of about 8 GB. user_id gives 40 million folders of about 80 KB. event_type gives 6 folders from 2 GB to 2.2 TB.',
   },
   'spark-watermark': {
     title: 'A watermark closes windows',
@@ -447,17 +447,17 @@ export const registry = {
   'spark-checkpoint': {
     title: 'Crash and restart a batch',
     description:
-      'Batch 812 writes its offsets to the checkpoint, writes rows to the sink, then commits. The learner can crash the query at any moment. After a restart without a commit, the same offsets run again, so the sink may get the rows a second time.',
+      'Batch 41 writes its offsets to the checkpoint, writes rows to the sink, then commits. The learner can crash the query at any moment. After a restart without a commit, the same offsets run again, so the sink may get the rows a second time.',
   },
   'spark-state-growth': {
     title: 'State with and without a limit',
     description:
-      'A slider runs a deduplication for 1 to 14 days. Without a limit the state grows by 50 GB of ids a day. With a limit of one day it stays at 50 GB.',
+      'A slider runs a deduplication for 1 to 14 days. Without a limit the state grows by 20 GB of ids a day. With a limit of one day it stays at 20 GB.',
   },
   'spark-watermark-line': {
     title: 'The watermark follows the latest event',
     description:
-      'A slider moves the latest event time from 12:05 to 12:35. The watermark is 10 minutes behind it. Of four windows, those that ended by the watermark are closed and written, the others are open. A click from 11:58 counts while its window is open and is dropped after that.',
+      'A slider moves the latest event time from 08:55 to 09:25. The watermark is 10 minutes behind it. Of four windows, those that ended by the watermark are closed and written, the others are open. A click from 08:44 counts while its window is open and is dropped after that.',
   },
   'spark-output-modes': {
     title: 'One batch, three output modes',

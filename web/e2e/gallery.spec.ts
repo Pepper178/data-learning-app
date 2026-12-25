@@ -482,7 +482,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.stepper__caption')).toContainText('after 2 waves')
   },
   'spark-join-strategy': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: 'vip_customers, 5 MB' }))
+    await focusByTab(page, figure.getByRole('radio', { name: 'vip_customers, 8 MB' }))
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('ArrowRight')
     const press = async (name: string, times = 1) => {

@@ -216,17 +216,17 @@ export function SparkCheckpoint() {
               kind="process"
               {...(s.up ? { word: 'running' } : { state: 'failed' as const, word: 'crashed' })}
             >
-              <Token id="query">{s.committed ? 'waits for batch 813' : 'works on batch 812'}</Token>
+              <Token id="query">{s.committed ? 'waits for batch 42' : 'works on batch 41'}</Token>
             </Place>
             <Place name="Checkpoint" kind="store" stack>
-              <Token id="811">batch 811: offsets, commit</Token>
+              <Token id="b40">batch 40: offsets, commit</Token>
               {s.offsets && (
-                <Token id="812" rev={String(s.committed)}>
-                  batch 812: offsets 801 to 900{s.committed && ', commit'}
+                <Token id="b41" rev={String(s.committed)}>
+                  batch 41: offsets 801 to 900{s.committed && ', commit'}
                 </Token>
               )}
             </Place>
-            <Place name="Sink" kind="store" empty="nothing of batch 812">
+            <Place name="Sink" kind="store" empty="nothing of batch 41">
               {s.written > 0 && (
                 <Token
                   id="rows"
@@ -240,7 +240,7 @@ export function SparkCheckpoint() {
           </Scene>
           <MiniSim<CheckpointState, CheckpointEvent>
             sim={sim}
-            label="Batch 812"
+            label="Batch 41"
             actions={[
               { label: goLabel(s), event: 'go' },
               { label: 'Crash', event: 'crash' },
@@ -254,7 +254,7 @@ export function SparkCheckpoint() {
 
 /** Learn step 3: ids kept by a deduplication, with and without a limit. */
 export function SparkStateGrowth() {
-  const [days, setDays] = useState(7)
+  const [days, setDays] = useState(4)
   const gb = stateGb(days)
   const most = stateGb(14).forever
   return (
@@ -271,7 +271,7 @@ export function SparkStateGrowth() {
             />
           </div>
           <div className="scene">
-            <Place name="event_id values in state" kind="store" stack>
+            <Place name="payment_id values in state" kind="store" stack>
               <ol className="bars">
                 {[
                   { name: 'no limit', gb: gb.forever },
@@ -297,7 +297,7 @@ export function SparkStateGrowth() {
               : `Without a limit, all ids of ${plural(days, 'day')} are kept, because an old one could still come back. With the limit, ids older than a day are forgotten.`}
           </p>
           <p className="viz__note">
-            Example: 50 GB of ids per day. The limit is a watermark of 1 day with
+            Example: 20 GB of ids per day. The limit is a watermark of 1 day with
             dropDuplicatesWithinWatermark.
           </p>
         </>
@@ -308,10 +308,10 @@ export function SparkStateGrowth() {
 
 /** Learn step 4: the line that moves with the latest event. */
 export function SparkWatermarkLine() {
-  const [latest, setLatest] = useState(741)
+  const [latest, setLatest] = useState(551)
   const closed = closedBy(latest)
   const line = latest - DELAY
-  const late = closed.some((w) => w === 710)
+  const late = closed.some((w) => w === WINDOWS[0])
   return (
     <VisualFrame id="spark-watermark-line">
       {() => (
@@ -319,8 +319,8 @@ export function SparkWatermarkLine() {
           <div className="controls">
             <Slider
               label="Latest event so far"
-              min={725}
-              max={755}
+              min={535}
+              max={565}
               value={latest}
               onChange={setLatest}
               format={toTime}
@@ -340,9 +340,9 @@ export function SparkWatermarkLine() {
                 </Token>
               ))}
             </Place>
-            <Place name="A click from 11:58 arrives">
+            <Place name="A click from 08:44 arrives">
               <Token id="late" {...(late && { state: 'failed' as const, word: 'too late' })}>
-                {late ? 'dropped' : 'counts in 11:50–12:00'}
+                {late ? 'dropped' : 'counts in 08:40–08:50'}
               </Token>
             </Place>
           </div>

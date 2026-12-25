@@ -301,31 +301,31 @@ export const cacheMinutes = (actions: number) => ({
 
 // Learn step 5: one node, cut into executors.
 
-export const NODE_GB = 64
-export const NODE_CORES = 16
-export const OS_GB = 4
-export type Layout = 'one' | 'three' | 'sixteen'
+export const NODE_GB = 128
+export const NODE_CORES = 32
+export const OS_GB = 8
+export type Layout = 'one' | 'six' | 'thirtyTwo'
 export const LAYOUTS: Record<
   Layout,
   { executors: number; cores: number; heapGb: number; note: string }
 > = {
   one: {
     executors: 1,
-    cores: 16,
-    heapGb: 54,
-    note: 'One big heap means long GC pauses, and one crash stops all 16 tasks.',
+    cores: 32,
+    heapGb: 109,
+    note: 'One big heap means long GC pauses, and one crash stops all 32 tasks.',
   },
-  three: {
-    executors: 3,
+  six: {
+    executors: 6,
     cores: 5,
-    heapGb: 17,
-    note: 'A good start: about 3 GB of heap per core, short GC pauses, and one core left for the OS.',
+    heapGb: 18,
+    note: 'A good start: more than 3 GB of heap per core, short GC pauses, and two cores left for the OS.',
   },
-  sixteen: {
-    executors: 16,
+  thirtyTwo: {
+    executors: 32,
     cores: 1,
     heapGb: 3.3,
-    note: 'Every executor pays its own overhead, and every broadcast table is on this machine 16 times.',
+    note: 'Every executor pays its own overhead, and every broadcast table is on this machine 32 times.',
   },
 }
 export const containerGb = (l: Layout) =>

@@ -148,9 +148,9 @@ describe('spark-memory-spill visual', () => {
 describe('small views', () => {
   test('spark-heap-parts', async () => {
     const { container } = render(<SparkHeapParts />)
-    expect(screen.getByText(/8 GB \+ 819 MB/)).toBeInTheDocument()
+    expect(screen.getByText(/16 GB \+ 1.6 GB/)).toBeInTheDocument()
     pick('PySpark on Kubernetes')
-    expect(screen.getByText(/8 GB \+ 3.2 GB/)).toBeInTheDocument()
+    expect(screen.getByText(/16 GB \+ 6.4 GB/)).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
   test('spark-spill-runs', async () => {
@@ -171,16 +171,16 @@ describe('small views', () => {
   })
   test('spark-cache-pays', async () => {
     const { container } = render(<SparkCachePays />)
-    expect(screen.getByText(/only gets slower/)).toBeInTheDocument()
-    fireEvent.change(screen.getByRole('slider'), { target: { value: '3' } })
     expect(screen.getByText('15 min')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '1' } })
+    expect(screen.getByText(/only gets slower/)).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
   test('spark-executor-layout', async () => {
     const { container } = render(<SparkExecutorLayout />)
-    expect(readout('heap per core')).toBe('3.4 GB')
-    pick('16 × 1 core')
-    expect(readout('copies of a broadcast table')).toBe('16')
+    expect(readout('heap per core')).toBe('3.6 GB')
+    pick('32 × 1 core')
+    expect(readout('copies of a broadcast table')).toBe('32')
     expect(await seriousViolations(container)).toEqual([])
   })
 })

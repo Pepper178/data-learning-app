@@ -19,17 +19,18 @@ import {
   code,
   copiesMachine,
   cost,
+  CAMPAIGNS,
+  CLICKS,
   EXECUTOR_COUNT,
   formatBytes,
   GROWTH,
   joined,
   joinMachine,
+  inCampaign,
   loopMatches,
   mergeMachine,
-  MINIMUMS,
   ORDERS,
   orderRows,
-  PAYMENTS,
   pick,
   placeOf,
   prediction,
@@ -48,7 +49,7 @@ import {
 import { Segment } from './spark-parts'
 
 const TABLES = [
-  { value: 'vip_customers', label: 'vip_customers, 5 MB' },
+  { value: 'vip_customers', label: 'vip_customers, 8 MB' },
   { value: 'active_customers', label: 'active_customers, 6 GB' },
   { value: 'customers', label: 'customers, 40 GB' },
 ] as const
@@ -251,7 +252,7 @@ const BROADCAST: JoinConfig = { table: 'vip_customers', hint: 'none', duplicate:
 const broadcastMachine = {
   ...joinMachine(BROADCAST, false),
   intro:
-    'orders is 2 TB and vip_customers is 5 MB. Move the small table, and check that no order ever changes place.',
+    'orders is large and vip_customers is 8 MB. Move the small table, and check that no order ever changes place.',
 }
 
 /** Learn step 1: the small table travels, the big one stays. */
@@ -328,8 +329,8 @@ export function SparkSortMergeWalk() {
 }
 
 const CONDITIONS = [
-  { value: 'range', label: 'amount > min_amount' },
-  { value: 'equal', label: 'merchant_id = merchant_id' },
+  { value: 'range', label: 'ts BETWEEN start AND end' },
+  { value: 'equal', label: 'campaign_id = campaign_id' },
 ] as const
 
 /** Learn step 3: without an equality there is no place to look a key up. */
@@ -349,24 +350,24 @@ export function SparkLoopJoin() {
           <div className="scene">
             <Place
               name={loop ? 'BroadcastNestedLoopJoin' : 'Hash join'}
-              word={loop ? 'every pair is tested' : 'one lookup per payment'}
+              word={loop ? 'every pair is tested' : 'one lookup per click'}
               stack
             >
-              {PAYMENTS.map((amount, i) => (
+              {CLICKS.map((ts, i) => (
                 <Token
-                  key={amount}
-                  id={`payment ${i}`}
-                  word={loop ? `${MINIMUMS.length} tests, ${loopMatches(amount)} true` : '1 lookup'}
+                  key={ts}
+                  id={`click ${i}`}
+                  word={loop ? `${CAMPAIGNS.length} tests, ${loopMatches(ts)} true` : '1 lookup'}
                 >
-                  payment {amount} ${' '}
+                  click at {ts}:00{' '}
                   {loop ? (
-                    MINIMUMS.map((min) => (
-                      <Segment key={min} on={amount > min}>
-                        &gt; {min}?
+                    CAMPAIGNS.map((c) => (
+                      <Segment key={c.id} on={inCampaign(ts, c)}>
+                        {c.start} to {c.end}?
                       </Segment>
                     ))
                   ) : (
-                    <Segment on>merchant m{(i % MINIMUMS.length) + 1}</Segment>
+                    <Segment on>campaign {CAMPAIGNS[i % CAMPAIGNS.length]?.id}</Segment>
                   )}
                 </Token>
               ))}
@@ -374,8 +375,8 @@ export function SparkLoopJoin() {
           </div>
           <p className="stepper__caption" aria-live="polite">
             {loop
-              ? `${PAYMENTS.length} payments × ${MINIMUMS.length} merchants = ${PAYMENTS.length * MINIMUMS.length} tests. With 100 million payments and 10,000 merchants it is 1 trillion.`
-              : `${PAYMENTS.length} payments, ${PAYMENTS.length} lookups. With 100 million payments it is 100 million, however many merchants there are.`}
+              ? `${CLICKS.length} clicks × ${CAMPAIGNS.length} campaigns = ${CLICKS.length * CAMPAIGNS.length} tests. With 2 billion clicks and 500 campaigns it is 1 trillion.`
+              : `${CLICKS.length} clicks, ${CLICKS.length} lookups. With 2 billion clicks it is 2 billion, however many campaigns there are.`}
           </p>
         </>
       )}
@@ -422,7 +423,7 @@ export function SparkJoinHints() {
             </Place>
           </div>
           <p className="stepper__caption" aria-live="polite">
-            {year}: merchants_active is {formatMb(mb)}.{' '}
+            {year}: active_sellers is {formatMb(mb)}.{' '}
             {failure ??
               `The hint works and saves the shuffle of the big side. Nothing warns you that the table is growing.`}
           </p>
