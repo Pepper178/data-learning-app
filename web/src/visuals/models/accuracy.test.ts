@@ -11,6 +11,8 @@ import {
   postgresOpenTo,
   type Policies,
 } from './k8s-network-policy'
+import { dagState, STEPS as DAG_STEPS } from './spark-job-dag'
+import { CORE_STEPS, HEAP_STEPS_GB, memory, RESERVED_GB } from './spark-memory-spill'
 
 // Facts the visuals must keep right, whatever the controls say.
 
@@ -58,6 +60,20 @@ describe('airflow', () => {
   })
 })
 
+describe('spark-job-dag', () => {
+  test('the code is valid Python at every step: no line starts with a dot outside brackets', () => {
+    for (let step = 0; step < DAG_STEPS; step++) {
+      let open = 0
+      for (const line of dagState(step).code.join('\n').split('\n')) {
+        if (open === 0) expect(line).toMatch(/^\S/)
+        if (open === 0) expect(line).not.toMatch(/^\./)
+        open += (line.match(/\(/g) ?? []).length - (line.match(/\)/g) ?? []).length
+      }
+      expect(open).toBe(0)
+    }
+  })
+})
+
 describe('gitops-reconcile-loop', () => {
   test('manual sync ends with two resources that differ: the Deployment and the ConfigMap', () => {
     expect(loop({ mode: 'manual', selfHeal: false, prune: false }).drift).toBe(2)
@@ -70,5 +86,17 @@ describe('argocd-sync-waves', () => {
     expect(syncWaves({ childHealth: true, vaultUnsealed: false }).airflowStart).toBe('never')
     expect(syncWaves({ childHealth: false, vaultUnsealed: true }).airflowStart).toBe('too early')
     expect(syncWaves({ childHealth: true, vaultUnsealed: true }).airflowStart).toBe('in order')
+  })
+})
+
+describe('spark-memory-spill', () => {
+  test('the parts of the heap bar add up to the heap', () => {
+    for (const heap of HEAP_STEPS_GB)
+      for (const cores of CORE_STEPS)
+        for (const cached of [false, true]) {
+          const m = memory(heap, cores, cached)
+          expect(m.free).toBeGreaterThanOrEqual(0)
+          expect(RESERVED_GB + m.user + m.cachedKept + m.execution + m.free).toBeCloseTo(heap)
+        }
   })
 })
