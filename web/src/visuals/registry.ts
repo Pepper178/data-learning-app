@@ -575,9 +575,29 @@ export const registry = {
       'conversion_report is scheduled on clicks and refunds. Each successful producing task records an event that waits. A failed task records none. When both assets have at least one event, one run starts and uses all waiting events.',
   },
   'airflow-pool-slots': {
-    title: 'Which limit holds tasks in scheduled',
+    title: 'Which limit is full now',
     description:
-      'Three DAGs each have 12 ready tasks that use the postgres_orders pool. Sliders set the pool size, max_active_tasks and parallelism. The readouts show how many tasks run, how many wait in scheduled, and which limit holds them.',
+      'Four runs with 17 tasks compete for slots, ten minutes at a time: two runs of orders_load, one of clicks_load and one of finance_close. All but clicks_load use the pool postgres_orders. The scheduler goes through the waiting tasks by priority and starts a task only if parallelism, the pool, max_active_tasks and max_active_runs all have room. For every run you see how many tasks wait and which limits hold them, and a table shows the running tasks over time. With 3 pool slots, finance_close waits behind orders_load, although worker slots are free. A priority_weight of 10 puts it first. A task that hangs keeps its worker slot and its pool slot until its timeout ends it.',
+  },
+  'airflow-executor-place': {
+    title: 'Where one task runs',
+    description:
+      'The task load_prices runs for 10 seconds under three executors. With LocalExecutor it is a process on the machine of the scheduler, with CeleryExecutor a process on a worker that is already running; both start in about a second. With KubernetesExecutor it gets its own pod, which takes 15 seconds to start in this example.',
+  },
+  'airflow-lowest-limit': {
+    title: 'The lowest limit decides',
+    description:
+      'One run has 24 tasks ready. The pool has 6 slots, max_active_tasks is 10 and parallelism is 32, so 6 tasks run. Raising parallelism changes nothing. Raising the pool to 20 lets 10 run, because max_active_tasks is full next.',
+  },
+  'airflow-pool-turns': {
+    title: 'Tasks share three pool slots',
+    description:
+      'Four tasks use the pool partner_api with 3 slots. Three need one slot and full_export needs two. When only one slot is free, full_export waits and a lighter task goes first. It starts once two slots are free.',
+  },
+  'airflow-priority-weights': {
+    title: 'How the priority of a task adds up',
+    description:
+      'A table with the own and the total weight of extract, clean, load and report, which run in a chain, and of clean_logs, which stands alone. With the rule downstream, extract has 4 and report has 1. With upstream it is the other way round. With absolute only the own weight counts. A weight of 10 on report lifts all tasks before it under downstream.',
   },
   'iceberg-commit': {
     title: 'An Iceberg commit, a race and a crash',

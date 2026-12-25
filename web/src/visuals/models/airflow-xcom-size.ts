@@ -65,9 +65,10 @@ export const VALUES: Record<Return, Value> = {
 }
 
 export function formatBytes(b: number): string {
-  if (b >= 1e9) return `${(b / 1e9).toFixed(1)} GB`
+  const short = (n: number) => n.toFixed(1).replace('.0', '')
+  if (b >= 1e9) return `${short(b / 1e9)} GB`
   if (b >= 1e6) return `${(b / 1e6).toFixed(0)} MB`
-  if (b >= 1e3) return `${(b / 1e3).toFixed(1)} kB`
+  if (b >= 1e3) return `${short(b / 1e3)} kB`
   return `${b} bytes`
 }
 
