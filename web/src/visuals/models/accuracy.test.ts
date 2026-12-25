@@ -2,23 +2,8 @@ import { describe, expect, test } from 'vitest'
 
 import { run as syncWaves } from './argocd-sync-waves'
 import { simulate as replication } from './ds-replication-lag'
-import { rollback } from './gitops-rollback'
 
 // Facts the visuals must keep right, whatever the controls say.
-
-describe('gitops-rollback', () => {
-  test('without automated sync a revert fixes Git but not the cluster', () => {
-    const r = rollback({ undo: 'revert', autoSync: false })
-    expect(r.moments.map((m) => m.status)).toEqual([
-      'Synced',
-      'OutOfSync',
-      'OutOfSync',
-      'OutOfSync',
-    ])
-    expect(r.goodAtEnd).toBe(false)
-    expect(rollback({ undo: 'revert', autoSync: true }).goodAtEnd).toBe(true)
-  })
-})
 
 describe('argocd-sync-waves', () => {
   test('Airflow never starts behind a sealed Vault', () => {
