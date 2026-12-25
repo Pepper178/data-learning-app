@@ -1,10 +1,14 @@
+import { useState } from 'react'
+
 import { CodePanel } from './kit/CodePanel'
-import { Readout, Toggle } from './kit/controls'
+import { Readout, Slider, Toggle } from './kit/controls'
 import { Inspector, type Fact } from './kit/Inspector'
+import { MiniSim } from './kit/MiniSim'
 import { Predict } from './kit/Predict'
 import { Place, Scene, Token } from './kit/Scene'
 import { SimColumns } from './kit/SimColumns'
 import { SimActions, SimPlayer } from './kit/SimControls'
+import { startAt, type Machine } from './kit/sim'
 import { useSim } from './kit/useSim'
 import { VisualFrame } from './kit/VisualFrame'
 
@@ -20,9 +24,11 @@ import {
   visibleQty,
   why,
   type PageId,
+  type WalEvent,
   type WalRecord,
   type WalState,
 } from './models/pg-wal-checkpoint'
+import { LOAD_MB_PER_S, SIZES_GB, tune } from './models/pg-wal-tuning'
 
 function PageToken({ s, id, where }: { s: WalState; id: PageId; where: 'buffers' | 'disk' }) {
   const page = s[where][id]
@@ -77,8 +83,15 @@ function RecordToken({ s, r }: { s: WalState; r: WalRecord }) {
   )
 }
 
+interface WalSceneProps {
+  s: WalState
+  still: boolean
+  /** Leave the WAL out, for the step that comes before it is explained. */
+  pagesOnly?: boolean
+}
+
 /** Memory above, disk below: what a crash takes and what it leaves. */
-function WalScene({ s, still }: { s: WalState; still: boolean }) {
+function WalScene({ s, still, pagesOnly = false }: WalSceneProps) {
   const memory =
     s.phase === 'crashed' ? ({ state: 'failed', word: 'lost', empty: 'nothing left' } as const) : {}
   const inMemory = s.wal.filter((r) => r.lsn > s.flushed)
@@ -93,11 +106,13 @@ function WalScene({ s, still }: { s: WalState; still: boolean }) {
             <PageToken key={id} s={s} id={id} where="buffers" />
           ))}
         </Place>
-        <Place name="WAL buffers" stack {...memory}>
-          {inMemory.map((r) => (
-            <RecordToken key={r.lsn} s={s} r={r} />
-          ))}
-        </Place>
+        {!pagesOnly && (
+          <Place name="WAL buffers" stack {...memory}>
+            {inMemory.map((r) => (
+              <RecordToken key={r.lsn} s={s} r={r} />
+            ))}
+          </Place>
+        )}
       </div>
       <p className="viz__stage">Disk · survives a crash</p>
       <div className="boxes">
@@ -106,16 +121,18 @@ function WalScene({ s, still }: { s: WalState; still: boolean }) {
             <PageToken key={id} s={s} id={id} where="disk" />
           ))}
         </Place>
-        <Place name="WAL files (pg_wal)" kind="store" stack>
-          {old.length > 0 && (
-            <Token id="wal-old" rev={old.length} state="stale" word="not needed for recovery">
-              {old.length} older {old.length === 1 ? 'record' : 'records'}
-            </Token>
-          )}
-          {needed.map((r) => (
-            <RecordToken key={r.lsn} s={s} r={r} />
-          ))}
-        </Place>
+        {!pagesOnly && (
+          <Place name="WAL files (pg_wal)" kind="store" stack>
+            {old.length > 0 && (
+              <Token id="wal-old" rev={old.length} state="stale" word="not needed for recovery">
+                {old.length} older {old.length === 1 ? 'record' : 'records'}
+              </Token>
+            )}
+            {needed.map((r) => (
+              <RecordToken key={r.lsn} s={s} r={r} />
+            ))}
+          </Place>
+        )}
       </div>
     </Scene>
   )
@@ -224,6 +241,211 @@ export default function PgWalCheckpoint() {
             ]}
           />
         </SimColumns>
+      )}
+    </VisualFrame>
+  )
+}
+
+// ---------- Small views for the Learn steps ----------
+
+const UPDATE_A: WalEvent = { type: 'update', session: 'A' }
+const COMMIT_A: WalEvent = { type: 'commit', session: 'A' }
+
+/** The WAL has its own step next, so these notes speak of pages alone. */
+const pages: Machine<WalState, WalEvent> = {
+  ...machine,
+  intro: 'Page 7 is only in its data file. Update product 7 and watch which copy changes.',
+  step(s, e) {
+    let out = machine.step(s, e)
+    if (!out) return null
+    if (e.type === 'update')
+      return {
+        ...out,
+        note: `The page in shared buffers now says qty ${out.state.buffers[7]?.versions.at(-1)?.qty}. It is dirty: the data file still has the old page.`,
+      }
+    if (e.type === 'commit')
+      return { ...out, note: 'The transaction committed, and the data file did not change.' }
+    if (dirtyPages(s).length === 0) return null
+    // One click here is a whole checkpoint.
+    while (out?.state.checkpoint) out = machine.step(out.state, e) ?? out
+    return {
+      state: out.state,
+      note: 'The checkpointer wrote the dirty pages to the data files. The page in memory is clean again, and stays cached.',
+    }
+  },
+}
+
+export function PgWalBuffers() {
+  const sim = useSim(pages)
+  return (
+    <VisualFrame id="pg-wal-buffers">
+      {({ reducedMotion }) => (
+        <>
+          <WalScene s={sim.state} still={reducedMotion} pagesOnly />
+          <MiniSim
+            sim={sim}
+            label="Do"
+            actions={[
+              { label: 'UPDATE product 7', event: UPDATE_A },
+              { label: 'COMMIT', event: COMMIT_A },
+              { label: 'Write dirty pages', event: { type: 'checkpoint' } },
+            ]}
+          />
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+const flushes = startAt(
+  machine,
+  [],
+  'Try three updates with a COMMIT after each, then Reset and try three updates with one COMMIT. Compare the flushes.',
+)
+
+export function PgWalCommit() {
+  const sim = useSim(flushes)
+  const count = (type: WalEvent['type']) => sim.history.filter((h) => h.event.type === type).length
+  return (
+    <VisualFrame id="pg-wal-commit">
+      {({ reducedMotion }) => (
+        <>
+          <WalScene s={sim.state} still={reducedMotion} />
+          <MiniSim
+            sim={sim}
+            label="Session A"
+            actions={[
+              { label: 'UPDATE product 7', event: UPDATE_A },
+              { label: 'COMMIT', event: COMMIT_A },
+            ]}
+          />
+          <div className="readouts">
+            <Readout value={String(count('update'))} label="updates" />
+            <Readout value={String(count('commit'))} label="WAL flushes waited for" />
+          </div>
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+const beforeCheckpoint = startAt(
+  machine,
+  [UPDATE_A, COMMIT_A, { type: 'update', session: 'B' }],
+  'Two pages are dirty, and a crash now would replay WAL from redo point 1. Take the checkpoint one phase at a time.',
+)
+
+export function PgWalRedo() {
+  const sim = useSim(beforeCheckpoint)
+  const s = sim.state
+  return (
+    <VisualFrame id="pg-wal-redo">
+      {({ reducedMotion }) => (
+        <>
+          <WalScene s={s} still={reducedMotion} />
+          <MiniSim
+            sim={sim}
+            label="Do"
+            actions={[
+              {
+                label: s.checkpoint ? 'Continue checkpoint' : 'Start checkpoint',
+                event: { type: 'checkpoint' },
+              },
+              { label: 'UPDATE product 7', event: UPDATE_A },
+            ]}
+          />
+          <div className="readouts">
+            <Readout value={`LSN ${s.redo}`} label="redo point in pg_control" />
+            <Readout value={String(toReplay(s))} label="WAL records a crash would replay" />
+          </div>
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+export function PgWalTuning() {
+  const [index, setIndex] = useState(0)
+  const size = SIZES_GB[index] ?? 1
+  const t = tune(size)
+  return (
+    <VisualFrame id="pg-wal-tuning">
+      {() => (
+        <>
+          <Slider
+            label="max_wal_size"
+            min={0}
+            max={SIZES_GB.length - 1}
+            value={index}
+            onChange={setIndex}
+            format={(i) => `${SIZES_GB[i]} GB`}
+          />
+          <div className="readouts">
+            <Readout
+              value={`${t.interval} s`}
+              label="between checkpoints"
+              tone={t.warns ? 'bad' : 'neutral'}
+            />
+            <Readout value={String(t.timed)} label="num_timed in an hour" />
+            <Readout
+              value={String(t.requested)}
+              label="num_requested in an hour"
+              tone={t.requested > t.timed ? 'bad' : 'good'}
+            />
+            <Readout value={`${t.replayGb} GB`} label="most WAL a crash replays" />
+          </div>
+          <p className="stepper__caption" aria-live="polite">
+            {t.requested > 0
+              ? 'WAL volume starts the checkpoints, before the 5 min timer.'
+              : 'The 5 min timer now starts every checkpoint. The price is more WAL to replay after a crash.'}
+            {t.warns &&
+              ` The log says: checkpoints are occurring too frequently (${t.interval} seconds apart).`}
+          </p>
+          <p className="viz__note">
+            Example load: a steady {LOAD_MB_PER_S} MB of WAL per second, other settings at their
+            defaults. A checkpoint starts at about half of max_wal_size, because WAL keeps growing
+            while it runs.
+          </p>
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+const asyncCommit = startAt(
+  machine,
+  [{ type: 'set-async', on: true }, UPDATE_A],
+  'synchronous_commit is off and T801 is open. Commit, then crash before or after the WAL writer runs.',
+)
+
+export function PgWalAsync() {
+  const sim = useSim(asyncCommit)
+  const s = sim.state
+  const lost = s.crash?.lost.length ?? 0
+  return (
+    <VisualFrame id="pg-wal-async">
+      {({ reducedMotion }) => (
+        <>
+          <WalScene s={s} still={reducedMotion} />
+          <MiniSim
+            sim={sim}
+            label="Do"
+            actions={[
+              { label: 'COMMIT', event: COMMIT_A },
+              { label: 'WAL writer flushes', event: { type: 'wal-writer' } },
+              { label: 'Crash the server', event: { type: 'crash' } },
+            ]}
+          />
+          <div className="readouts">
+            <Readout value={String(s.acked.length)} label="commits the client saw succeed" />
+            <Readout
+              value={String(lost)}
+              label="of them lost"
+              tone={lost > 0 ? 'bad' : s.crash ? 'good' : 'neutral'}
+            />
+          </div>
+          {s.crash && <p className="viz__note">{why(s.crash)}</p>}
+        </>
       )}
     </VisualFrame>
   )

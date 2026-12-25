@@ -14,7 +14,15 @@ import {
   type WalEvent,
   type WalState,
 } from './models/pg-wal-checkpoint'
-import PgWalCheckpoint from './pg-wal-checkpoint'
+import { tune } from './models/pg-wal-tuning'
+import PgWalCheckpoint, {
+  PgWalAsync,
+  PgWalBuffers,
+  PgWalCommit,
+  PgWalRedo,
+  PgWalTuning,
+} from './pg-wal-checkpoint'
+import { registry } from './registry'
 
 const A: WalEvent = { type: 'update', session: 'A' }
 const B: WalEvent = { type: 'update', session: 'B' }
@@ -168,5 +176,73 @@ describe('pg-wal-checkpoint visual', () => {
     await user.click(button('COMMIT A'))
     await user.click(button('Crash the server'))
     expect(readout('committed changes lost')).toBe('1')
+  })
+})
+
+describe('small views for the Learn steps', () => {
+  const click = (name: string) => fireEvent.click(button(name))
+
+  test.each([
+    ['pg-wal-buffers', PgWalBuffers],
+    ['pg-wal-commit', PgWalCommit],
+    ['pg-wal-redo', PgWalRedo],
+    ['pg-wal-tuning', PgWalTuning],
+    ['pg-wal-async', PgWalAsync],
+  ] as const)('%s has its text alternative and no serious axe issues', async (id, View) => {
+    const { container } = render(<View />)
+    expect(screen.getByRole('figure', { name: registry[id].title })).toHaveAccessibleDescription(
+      registry[id].description,
+    )
+    expect(await seriousViolations(container)).toEqual([])
+  })
+
+  test('buffers: the data file changes only when dirty pages are written', () => {
+    render(<PgWalBuffers />)
+    click('UPDATE product 7')
+    click('COMMIT')
+    expect(place('Shared buffers').getByText('dirty')).toBeInTheDocument()
+    expect(place('Data files').getAllByText(/qty 10/)).toHaveLength(1)
+    click('Write dirty pages')
+    expect(place('Shared buffers').queryByText('dirty')).toBeNull()
+    expect(place('Data files').getAllByText(/qty 9/)).toHaveLength(1)
+  })
+
+  test('commit: three updates in one transaction wait for one flush', () => {
+    render(<PgWalCommit />)
+    for (let i = 0; i < 3; i++) click('UPDATE product 7')
+    click('COMMIT')
+    expect(readout('updates')).toBe('3')
+    expect(readout('WAL flushes waited for')).toBe('1')
+    expect(place('WAL buffers').getByText('empty')).toBeInTheDocument()
+  })
+
+  test('redo: pg_control moves only at the last phase', () => {
+    render(<PgWalRedo />)
+    click('Start checkpoint')
+    for (let i = 0; i < 2; i++) click('Continue checkpoint')
+    expect(readout('redo point in pg_control')).toBe('LSN 1')
+    click('Continue checkpoint')
+    expect(readout('redo point in pg_control')).toBe('LSN 5')
+    expect(readout('WAL records a crash would replay')).toBe('0')
+  })
+
+  test('tuning: volume starts checkpoints until max_wal_size leaves room for the timer', () => {
+    expect(tune(1)).toMatchObject({ interval: 13, timed: 0, warns: true })
+    expect(tune(32)).toMatchObject({ interval: 300, timed: 12, requested: 0, warns: false })
+    render(<PgWalTuning />)
+    expect(screen.getByText(/13 seconds apart/)).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '5' } })
+    expect(readout('num_requested in an hour')).toBe('0')
+  })
+
+  test('async: the commit is lost before the flush and safe after it', () => {
+    render(<PgWalAsync />)
+    click('COMMIT')
+    click('Crash the server')
+    expect(readout('of them lost')).toBe('1')
+    click('Back')
+    click('WAL writer flushes')
+    click('Crash the server')
+    expect(readout('of them lost')).toBe('0')
   })
 })
