@@ -1030,9 +1030,29 @@ export const registry = {
       'Choose a source (Salesforce, a SQL Server database, or millions of JSON files in cloud storage) and a method (a Lakeflow Connect managed connector, Auto Loader, COPY INTO or a Spark JDBC read). Step through three checks: does it read this source, does it pick up only changes, does it fit the volume and upkeep. Managed connectors fit Salesforce and SQL Server, Auto Loader fits millions of files, COPY INTO works but suits thousands of files, and a JDBC read works on the database but rereads the table and leaves the upkeep to you. The verdict is good fit, works but not ideal, or does not fit.',
   },
   'jdbc-parallel-read': {
-    title: 'A JDBC read, split into parallel queries',
+    title: 'A JDBC read, its connections and the source',
     description:
-      'A table has order_id from 1 to 1,000,000. Without a partition column, Spark reads it in one query over one connection. Turn on partitioning by order_id and choose 4 or 8 partitions and an upperBound of 1,000,000 or 100,000. Spark sends one query per range. The bounds only set the size of each range: with upperBound 100,000 the last query takes every order_id above it, so it reads over 90% of the rows, but all 1,000,000 rows are still read. The PySpark options are shown.',
+      'sales.orders has order_id 1 to 1,000,000, and the cluster has 16 free cores. The learner chooses numPartitions and upperBound, sees the WHERE clauses Spark writes, and follows the tasks until the last one is done. In the example, one query needs 100 seconds and 4 need 25. With 8 or 16 connections the database is overloaded: the read takes 16 and 14 seconds, but the app on the same database slows down to 80 and 44 percent. With upperBound 100,000 the last query takes 93 percent of the rows and runs alone for most of the time; no row is left out. The learner predicts which queries finish first. When the database closes a connection, Spark starts that task again from the beginning of its range.',
+  },
+  'jdbc-one-connection': {
+    title: 'One query, one busy core',
+    description:
+      'A cluster of 4, 8 or 16 cores reads sales.orders over JDBC without a partition column. One core reads the whole table over one connection and the others are idle, so the time stays the same.',
+  },
+  'jdbc-stride': {
+    title: 'The WHERE clauses Spark writes',
+    description:
+      'A slider sets numPartitions from 2 to 8 for the bounds 0 and 1000. Spark writes one WHERE clause for each task, with equal steps. The first has no lower end and takes NULLs, the last has no upper end.',
+  },
+  'rest-page-loop': {
+    title: 'Follow the next link',
+    description:
+      'A loop asks a ticket API for one page after another. Each raw answer lands as a file in a volume, and its next link gives the following URL; the third answer has none, so the loop ends. When the API answers too many requests, the task stops and the landed pages stay.',
+  },
+  'jdbc-driver-direction': {
+    title: 'Who connects to whom',
+    description:
+      'Three tasks. When a notebook reads Oracle, Databricks is the client and needs a driver for Oracle. When a Java service or a script connects to a SQL warehouse, it needs the Databricks driver.',
   },
   'dbx-nested-json': {
     title: 'One JSON order, opened three ways',

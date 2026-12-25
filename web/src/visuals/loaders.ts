@@ -343,6 +343,13 @@ export const loaders = {
     import('./auto-loader-schema.tsx').then((m) => ({ default: m.PlannedStop })),
   'dbx-connector-chooser': () => import('./dbx-connector-chooser.tsx'),
   'jdbc-parallel-read': () => import('./jdbc-parallel-read.tsx'),
+  'jdbc-one-connection': () =>
+    import('./jdbc-parallel-read.tsx').then((m) => ({ default: m.OneConnection })),
+  'jdbc-stride': () =>
+    import('./jdbc-parallel-read.tsx').then((m) => ({ default: m.StrideRanges })),
+  'rest-page-loop': () => import('./jdbc-parallel-read.tsx').then((m) => ({ default: m.PageLoop })),
+  'jdbc-driver-direction': () =>
+    import('./jdbc-parallel-read.tsx').then((m) => ({ default: m.DriverDirection })),
   'dbx-nested-json': () => import('./dbx-nested-json.tsx'),
   'json-path-walk': () =>
     import('./dbx-nested-json.tsx').then((m) => ({ default: m.JsonPathWalk })),
