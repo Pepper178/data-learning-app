@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -199,4 +200,25 @@ describe('sim in a visual', () => {
       Reflect.deleteProperty(HTMLElement.prototype, 'animate')
     }
   })
+})
+
+test('answering a prediction keeps keyboard focus in the visual', async () => {
+  const user = userEvent.setup()
+  function Asked() {
+    const [prediction, setPrediction] = useState<string | null | undefined>(undefined)
+    return (
+      <Predict
+        question="what is left?"
+        options={['one', 'two']}
+        answer="one"
+        prediction={prediction}
+        onPredict={setPrediction}
+        revealed={false}
+        why=""
+      />
+    )
+  }
+  render(<Asked />)
+  await user.click(screen.getByRole('button', { name: 'Skip' }))
+  expect(screen.getByRole('status')).toHaveFocus()
 })

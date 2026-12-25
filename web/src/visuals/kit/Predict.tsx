@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 interface PredictProps {
   question: string
@@ -29,6 +29,20 @@ export function Predict({
 }: PredictProps) {
   const [picked, setPicked] = useState<string | null>(null)
   const name = useId()
+  const result = useRef<HTMLDivElement>(null)
+  const answering = useRef(false)
+
+  // The form disappears with the button that had focus: move focus to what replaces it.
+  useEffect(() => {
+    if (!answering.current || prediction === undefined) return
+    answering.current = false
+    result.current?.focus({ preventScroll: true })
+  }, [prediction])
+
+  const answerWith = (value: string | null) => {
+    answering.current = true
+    onPredict(value)
+  }
 
   if (prediction === undefined)
     return (
@@ -36,7 +50,7 @@ export function Predict({
         className="predict"
         onSubmit={(e) => {
           e.preventDefault()
-          if (picked !== null) onPredict(picked)
+          if (picked !== null) answerWith(picked)
         }}
       >
         <fieldset className="ctl choice">
@@ -59,7 +73,7 @@ export function Predict({
           <button type="submit" className="btn btn--solid" aria-disabled={picked === null}>
             Lock in
           </button>
-          <button type="button" className="btn" onClick={() => onPredict(null)}>
+          <button type="button" className="btn" onClick={() => answerWith(null)}>
             Skip
           </button>
         </div>
@@ -68,7 +82,7 @@ export function Predict({
 
   const right = prediction === answer
   return (
-    <div className="predict" role="status">
+    <div className="predict" role="status" ref={result} tabIndex={-1}>
       {revealed ? (
         <p>
           {prediction !== null && (
