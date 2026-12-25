@@ -118,7 +118,7 @@ function step(c: XcomConfig, s: XcomState, e: XcomEvent): Outcome<XcomState> | n
       if (!out)
         return {
           state: { ...s, extract: 'failed', load: 'upstream_failed', memory: null },
-          note: `The value becomes ${size} of JSON. Postgres refuses it: one JSONB string can hold at most 256 MB. extract fails after all its work, and load never runs.`,
+          note: `The value becomes ${size} of JSON. Postgres refuses it: one JSONB string can hold at most 268 MB. extract fails after all its work, and load never runs.`,
         }
       return {
         state: { ...s, extract: 'success', memory: null, ...out },
