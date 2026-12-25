@@ -34,6 +34,7 @@ interface SimActionsProps<S, E> {
   sim: Sim<S, E>
   /** Who acts, e.g. "Session A". */
   label: string
+  /** Keep the order fixed: a button may change its label (Kill, Start) and keeps focus. */
   actions: readonly { label: string; event: E }[]
 }
 
@@ -44,8 +45,8 @@ export function SimActions<S, E>({ sim, label, actions }: SimActionsProps<S, E>)
       <span className="ctl__label" aria-hidden="true">
         {label}
       </span>
-      {actions.map((a) => (
-        <SimButton key={a.label} disabled={!sim.can(a.event)} onClick={() => sim.send(a.event)}>
+      {actions.map((a, i) => (
+        <SimButton key={i} disabled={!sim.can(a.event)} onClick={() => sim.send(a.event)}>
           {a.label}
         </SimButton>
       ))}

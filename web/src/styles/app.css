@@ -2243,6 +2243,15 @@ ol.box__chips {
   flex-direction: column;
 }
 
+/* The state word sits at the far end, so it does not read as part of the name. */
+.box__title:has(.state-word),
+.box__chips--stack .token {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+
 .box--process {
   border: 1.5px solid var(--ink);
   border-radius: var(--radius-lg);
@@ -2253,6 +2262,7 @@ ol.box__chips {
   border: 1.5px solid var(--soft);
   border-top: 5px double var(--ink);
   border-radius: 4px;
+  padding-top: 5px;
 }
 
 /* States of places and tokens: each has a word as well (Scene.tsx). */
