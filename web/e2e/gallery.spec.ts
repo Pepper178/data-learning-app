@@ -490,10 +490,18 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: '0.6 GB' })).toBeVisible()
   },
   'spark-small-files': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { checked: true }))
-    await page.keyboard.press('ArrowRight')
-    await expect(figure.getByRole('radio', { name: 'Repartition by date' })).toBeChecked()
-    await expect(figure.locator('.readout__value', { hasText: /^30$/ })).toHaveCount(2)
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward')
+    await press('Skip')
+    await press('Forward', 2)
+    await press('The job fails now')
+    await expect(figure.locator('.stepper__caption')).toContainText('the table is empty')
+    await press('Run it again')
+    await press('Forward', 3)
+    await expect(figure.locator('.stepper__caption')).toContainText('now has 3 days')
   },
   'spark-watermark': async (page, figure) => {
     const forward = figure.getByRole('button', { name: 'Forward' })

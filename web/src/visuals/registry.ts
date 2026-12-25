@@ -345,9 +345,34 @@ export const registry = {
       'One executor heap split into 300 MB reserved, user memory, and the unified region shared by execution, cached data and free space. Sliders set the heap from 4 to 32 GB and the cores from 1 to 8. Each running task gets a share of execution memory; a sort that needs 2 GB spills the rest to disk. Caching 3 GB of customers takes part of the region, and execution can evict cached blocks only down to the protected half.',
   },
   'spark-small-files': {
-    title: 'Why partitionBy writes so many files',
+    title: 'A partitioned overwrite, file by file',
     description:
-      'Writing 30 days of clickstream, 90 GB, with partitionBy on event_date from 400 tasks. As is, every task writes a file into every date folder: 12,000 files of about 8 MB. Repartitioning by date first gives one 3 GB file per day from 30 tasks. Adding maxRecordsPerFile gives 6 files of about 512 MB per day.',
+      'The clickstream table has four days and a job overwrites it with new data for three days. Tasks hold rows of every day, so each writes one file per day: 12 files here and 12,000 in the whole job. Repartitioning by date first gives one task and one file per day, and a row limit splits those. Files wait in a temporary folder until the job commits. In static mode every old partition is deleted before the first file is written: a failure in between leaves an empty table, and success leaves only the new days. In dynamic mode only the folders with new data are replaced, at the commit.',
+  },
+  'spark-file-grid': {
+    title: 'Tasks times days',
+    description:
+      'Four write tasks that each hold rows of three days. Without partitionBy each writes one file, 4 in all. With partitionBy on event_date each writes one file per day, 12 in all.',
+  },
+  'spark-small-file-cost': {
+    title: 'The work that comes with every file',
+    description:
+      'One day of 3 GB read in files of 1 MB, 16 MB, 128 MB or 1 GB. With 1 MB files the driver lists 3,072 files and the executors make 6,144 footer requests; with 1 GB files there are 3 files and 6 requests. The rows are the same.',
+  },
+  'spark-shape-write': {
+    title: 'The last shuffle shapes the files',
+    description:
+      'Three days are written, one of them four times as big. Without a repartition 4 tasks write 12 files. Repartition by date gives one file per day and one slow task. maxRecordsPerFile splits the big file but not the task. A salt splits each day over two tasks.',
+  },
+  'spark-overwrite-mode': {
+    title: 'One day rewritten, two outcomes',
+    description:
+      'A job rewrites 31 December in a table of four days. In static mode the other three days are deleted. In dynamic mode only 31 December is replaced.',
+  },
+  'spark-partition-columns': {
+    title: 'The folders a column makes',
+    description:
+      'Partitioning 2 TB of orders by order_date gives 730 even folders of about 2.8 GB. customer_id gives 12 million folders of a few hundred KB. country gives 40 folders from 40 MB to 900 GB.',
   },
   'spark-watermark': {
     title: 'Watermarks bound streaming state',
