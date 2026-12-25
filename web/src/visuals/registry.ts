@@ -1004,6 +1004,36 @@ export const registry = {
     description:
       'Pick a Dockerfile order and what changed since the last build. The build walks the instructions: unchanged steps are CACHED until the first one whose input changed, and every step after it runs again. The Dockerfile beside it marks the current instruction.',
   },
+  'docker-shared-layers': {
+    title: 'Two images, one base on disk',
+    description:
+      'learn-api and learn-worker are built on the same Python base. The first pull downloads the base and the packages. The second downloads only its own packages, because the base is already there. When one image is removed, the base stays for the other.',
+  },
+  'docker-tag-moves': {
+    title: 'The same line, another image',
+    description:
+      'Two servers are configured with billing:1.4. Between the two deploys somebody pushes the tag again, so the servers run different images under one name. With a digest both run the same image, whatever happens to the tag.',
+  },
+  'docker-cache-key': {
+    title: 'What the cache compares',
+    description:
+      'Three changes before a rebuild. Saving a file unchanged gives the same checksum, so COPY and RUN are cached. Changing a line gives another checksum, so COPY runs and RUN after it too. Changing the text of RUN keeps COPY cached and runs RUN.',
+  },
+  'docker-build-output': {
+    title: 'Find the first line that is not CACHED',
+    description:
+      'The output of a Go build with modules copied and downloaded before the code. After a code change the download is cached and the build takes 9.5 seconds. After a new module everything runs and it takes 47.6 seconds.',
+  },
+  'docker-build-context': {
+    title: 'What COPY . . takes along',
+    description:
+      'A project folder with .git, node_modules, test data, a PDF and 2 MB of source. Each pattern in .dockerignore keeps one of them out. Without any pattern 1537 MB are sent, with all four 2 MB.',
+  },
+  'docker-deleted-file': {
+    title: 'Gone in the container, still in the image',
+    description:
+      'A key was copied in one step and deleted in the next. Listing the folder in a container shows no key. Unpacking the layers one by one shows it in the layer of the COPY.',
+  },
   'docker-multistage': {
     title: 'Layer by layer, and what ships',
     description:
