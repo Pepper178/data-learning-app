@@ -1959,9 +1959,24 @@ export const registry = {
       'Three deploys to a production target: a wrong Git branch and a development pipeline are refused, a correct setup is deployed.',
   },
   'bundle-ci-pipeline': {
-    title: 'A bundle through GitHub Actions',
+    title: 'A CI run, step by step, with sign-in',
     description:
-      "A workflow runs checkout, setup-cli, bundle validate and bundle deploy, plus bundle run orders_daily for pull requests. A pull request targets dev and runs the job as a test; a merge to main targets prod and deploys only. If databricks.yml has an error, validate fails and deploy and run are skipped, so nothing changes. With OIDC federation the workflow needs id-token write and stores no Databricks secret; with a personal token it stores one person's long-lived token. The workflow YAML is shown.",
+      'A GitHub Actions job runs checkout, setup-cli, the sign-in, bundle validate, bundle deploy and, for a pull request, bundle run. With federation the job asks GitHub for a short-lived OIDC token, which Databricks checks against the federation policy and exchanges for an OAuth token. A missing id-token permission, a fork, a mistake in databricks.yml or a personal token whose owner left stops the run at that step, and later steps are skipped.',
+  },
+  'ci-command-effects': {
+    title: 'Which commands change the workspace',
+    description:
+      'bundle init and validate change nothing in the workspace; bundle destroy removes what was deployed.',
+  },
+  'ci-target-variable': {
+    title: 'The target from an environment variable',
+    description:
+      'DATABRICKS_BUNDLE_TARGET is dev for a pull request and prod for a merge, so the same command goes to another target.',
+  },
+  'ci-federation-policy': {
+    title: 'The federation policy',
+    description:
+      'The token names the repository and environment. Only the one the policy trusts gets a Databricks token.',
   },
   'job-run-history': {
     title: 'From a slow run to its cause',
