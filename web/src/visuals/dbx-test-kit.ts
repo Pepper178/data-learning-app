@@ -10,11 +10,14 @@ export const readout = (label: string) =>
   screen.getByText(label, { selector: '.readout__label' }).previousElementSibling?.textContent
 
 /**
- * Presses Forward to the end and skips predictions. Returns the history and how many
+ * Presses Forward to the end, from the start or a given history, and skips predictions. Returns the history and how many
  * predictions were asked; throws if an answer is not among its options.
  */
-export function playThrough<S, E extends object>(machine: Machine<Asked<S>, E | PredictEvent>) {
-  let history: History<Asked<S>, E | PredictEvent> = []
+export function playThrough<S, E extends object>(
+  machine: Machine<Asked<S>, E | PredictEvent>,
+  from: History<Asked<S>, E | PredictEvent> = [],
+) {
+  let history = from
   let asked = 0
   for (let i = 0; i < 40; i++) {
     const { question } = stateOf(machine, history)
@@ -25,7 +28,9 @@ export function playThrough<S, E extends object>(machine: Machine<Asked<S>, E | 
     }
     const event = machine.next(stateOf(machine, history))
     if (event === null) return { history, asked, s: stateOf(machine, history).s }
-    history = send(machine, history, event)
+    const after = send(machine, history, event)
+    if (after === history) throw new Error(`Forward is stuck at ${JSON.stringify(event)}`)
+    history = after
   }
   throw new Error('Forward never ends')
 }

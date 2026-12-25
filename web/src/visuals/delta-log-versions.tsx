@@ -132,7 +132,8 @@ export default function DeltaLogVersions() {
               </div>
               <p className="viz__note">
                 Example: 1,000 orders in a full file, a table without deletion vectors, short file
-                names. Databricks decides when to write a checkpoint; here you decide.
+                names. Databricks decides when to write a checkpoint; here you decide. The entries
+                that VACUUM adds to the history are not shown.
               </p>
             </>
           }
@@ -203,7 +204,7 @@ export function CommitFiles() {
           </Scene>
           <Say>
             {version === 2
-              ? 'Version 2 joins two small files into one. It adds no orders: one file in, two files out.'
+              ? 'Version 2 joins two small files into one. It adds no orders: two remove lines, one add line.'
               : `Version ${version} is every add up to here, minus every remove: ${live.length} live files.`}
           </Say>
         </>
