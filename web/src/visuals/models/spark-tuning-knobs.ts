@@ -5,6 +5,8 @@
 // AQE (merge toward 64 MB; a skewed partition is over 256 MB and over 5 times the median, and is
 // split in shuffle joins only; a runtime switch to broadcast under 30 MB, which 60 MB is not):
 // https://docs.databricks.com/aws/en/optimizations/aqe
+// Pieces of a split partition aim at the average ordinary partition, but at least 64 MB:
+// https://github.com/apache/spark/blob/v4.0.0/sql/core/src/main/scala/org/apache/spark/sql/execution/adaptive/OptimizeSkewedJoin.scala
 import type { Machine, Outcome } from '../kit/sim'
 import { predictOnce } from './predict-once'
 
@@ -42,7 +44,7 @@ function stage(name: Stage['name'], mb: number, s: Settings, hotMb: number): Sta
   const hot = hotMb > 0 ? hotMb + size : null
   // AQE splits a partition only when it is both large and far above the median.
   const skewed = s.aqe && hot !== null && hot > 256 && hot > 5 * size
-  const split = skewed ? Math.ceil(hot / TARGET_MB) : 0
+  const split = skewed ? Math.ceil(hot / Math.max(TARGET_MB, size)) : 0
   const merged = s.aqe && size < TARGET_MB
   const ordinary = hot === null ? written : written - 1
   const others = merged ? Math.max(1, Math.ceil((size * ordinary) / TARGET_MB)) : ordinary
@@ -186,8 +188,9 @@ export function code(s: Settings): string[] {
     'spark.conf.set(k +',
     '  "shuffle.partitions",',
     `  "${s.partitions}")`,
-    'spark.conf.set(k +',
-    `  "adaptive.enabled", "${s.aqe}")`,
+    'spark.conf.set(',
+    '  "spark.databricks.optimizer"',
+    `  ".adaptive.enabled", "${s.aqe}")`,
     'daily = (orders',
     '  .join(customers, "customer_id")',
     '  .groupBy("order_day", "segment")',
