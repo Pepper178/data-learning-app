@@ -90,9 +90,34 @@ export const registry = {
       'Two sessions and the row versions of one inventory row, with xmin and xmax. T2 updates and commits while T1 reads. Under Read Committed T1 sees the new value and its own update succeeds; under Repeatable Read T1 keeps seeing the old value and its update fails with a serialization error.',
   },
   'pg-vacuum-horizon': {
-    title: 'What an idle transaction does to vacuum',
+    title: 'Dead versions, the xmin horizon and vacuum',
     description:
-      'An inventory table of 2 million rows takes 1 million updates an hour. A slider sets the hours; a toggle opens an idle Repeatable Read transaction at hour 0, holding its snapshot. Without it, vacuum removes each hour of dead tuples and the table stays near 450 MB. With it, the xmin horizon stays at hour 0, vacuum removes nothing and the table grows by 150 MB an hour.',
+      'The pages of a small inventory table, with the xmin and xmax of every row version. Session A updates rows and leaves dead versions. Session B opens a Repeatable Read transaction and goes idle, which stops the xmin horizon. Vacuum computes a cutoff and removes only dead versions with an older xmax; the rest stay and the file grows by a page. When session B ends, the next vacuum frees them for reuse. Autovacuum starts above a threshold of dead rows, or when the oldest unfrozen xid is over 200 million old, and then freezes old rows. If the old transaction stays open, freezing cannot advance and the server at last refuses new xids.',
+  },
+  'pg-vacuum-reuse': {
+    title: 'Freed space stays in the file',
+    description:
+      'Two pages of inventory with six dead versions. VACUUM removes them and leaves free space, but the file keeps its two pages. The next updates use that space. VACUUM FULL copies the live rows into a new file of one page and locks the table meanwhile.',
+  },
+  'pg-vacuum-blockers': {
+    title: 'Find who holds the horizon',
+    description:
+      'Four things can hold the xmin horizon at an old xid: an idle session, a replication slot, a standby with feedback, and a prepared transaction. For each, the view shows the query that finds it, an example row with the old xid, and how to release it.',
+  },
+  'pg-autovacuum-trigger': {
+    title: 'How many dead tuples autovacuum waits for',
+    description:
+      'A slider sets the table size and a choice sets the scale factor. With the default 0.2, a table of 200 million rows waits for 40 million dead tuples, about 13 days at 3 million updates a day. With 0.01 it waits for 2 million. PostgreSQL 18 can cap the number at 100 million.',
+  },
+  'pg-vacuum-cost': {
+    title: 'A worker spends points, then sleeps',
+    description:
+      'An autovacuum worker pays 2 points for each page it reads from disk and 20 for each page it changes. At 200 points, after 10 pages, it must sleep for 2 ms. Raising the cost limit to 1000 allows 46 pages per round, so vacuum can go much faster.',
+  },
+  'pg-xid-wraparound': {
+    title: 'When an old row would look like the future',
+    description:
+      'A slider sets how many transactions ran since a row was inserted. Up to about 2.1 billion the row counts as past and is visible. Beyond that the 32-bit comparison puts its xmin in the future and no query sees it. A frozen row stays visible at any age.',
   },
   'pg-btree-lookup': {
     title: 'A B-tree lookup, page by page',

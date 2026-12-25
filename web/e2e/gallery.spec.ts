@@ -294,14 +294,38 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     ).toBeVisible()
   },
   'pg-vacuum-horizon': async (page, figure) => {
-    const slider = figure.getByRole('slider')
-    await focusByTab(page, slider)
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await press('B: open a transaction')
+    await press('UPDATE product 7')
+    await press('VACUUM')
+    await press('Skip')
+    await press('Finish the vacuum')
+    await expect(figure.getByRole('status')).toContainText('Result: 0 of 1')
+    await press('B: end it')
+    await press('VACUUM')
+    await press('Finish the vacuum')
+    await expect(figure.locator('.stepper__caption')).toContainText('removed 1 dead version')
+  },
+  'pg-vacuum-blockers': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
     await page.keyboard.press('ArrowRight')
-    await expect(slider).toHaveAttribute('aria-valuetext', '4 h')
-    const toggle = figure.getByRole('button', { name: 'Idle transaction open' })
-    await focusByTab(page, toggle)
+    await expect(figure.getByRole('cell', { name: 'standby_2' })).toBeVisible()
+  },
+  'pg-autovacuum-trigger': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('slider'))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.locator('.readout__value', { hasText: '200,000,050' })).toBeVisible()
+  },
+  'pg-xid-wraparound': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('slider'))
+    await page.keyboard.press('End')
+    await expect(figure.getByText('invisible', { exact: false }).first()).toBeVisible()
+    await focusByTab(page, figure.getByRole('button', { name: 'Row is frozen' }))
     await page.keyboard.press('Space')
-    await expect(figure.locator('.readout__value', { hasText: '4 M' })).toBeVisible()
+    await expect(figure.getByText('at any age')).toBeVisible()
   },
   'pg-btree-lookup': async (page, figure) => {
     const toggle = figure.getByRole('button', { name: 'Index includes total' })
