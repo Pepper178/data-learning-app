@@ -575,6 +575,12 @@ export const loaders = {
   'gold-object-chooser': () => import('./gold-object-chooser.tsx'),
   'expectations-flow': () => import('./expectations-flow.tsx'),
   'lakeflow-job-dag': () => import('./lakeflow-job-dag.tsx'),
+  'job-repair-run': () => import('./job-repair-run.tsx'),
+  'run-result': () =>
+    import('./job-repair-run.tsx').then((m) => ({ default: m.RunResultFromTasks })),
+  'task-wait-time': () => import('./job-repair-run.tsx').then((m) => ({ default: m.TaskWaitTime })),
+  'job-health-matrix': () =>
+    import('./job-repair-run.tsx').then((m) => ({ default: m.JobHealthMatrix })),
   'job-control-flow': () => import('./job-control-flow.tsx'),
   'retry-attempts': () =>
     import('./job-control-flow.tsx').then((m) => ({ default: m.RetryAttempts })),
