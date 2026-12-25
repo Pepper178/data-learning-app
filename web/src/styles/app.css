@@ -2929,3 +2929,38 @@ ol.box__chips {
 .viz > .toggle:has(+ .scene) {
   margin-bottom: var(--s3);
 }
+
+/* Unity Catalog object tree */
+.uc-tree {
+  margin: var(--s4) 0;
+  font-family: var(--font-mono);
+  font-size: var(--t-dense);
+}
+.uc-tree__root {
+  margin: 0;
+}
+.uc-tree ul {
+  list-style: none;
+  margin: 0;
+  padding-left: var(--s4);
+  border-left: 1px solid var(--line);
+}
+.uc-tree__node {
+  min-height: 44px;
+  padding: 0 var(--s2);
+  background: none;
+  border: 2px solid transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.uc-tree__leaf {
+  padding: var(--s1) var(--s2);
+  border: 2px solid transparent;
+}
+.uc-tree__node.is-on,
+.uc-tree__leaf.is-on {
+  border-color: var(--em-ink);
+  background: var(--cat-1);
+}

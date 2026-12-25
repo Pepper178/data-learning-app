@@ -733,6 +733,11 @@ export const loaders = {
   'executor-oom-tasks': () =>
     import('./dbx-failure-triage.tsx').then((m) => ({ default: m.ExecutorOomTasks })),
   'uc-hierarchy': () => import('./uc-hierarchy.tsx'),
+  'uc-volume-path': () =>
+    import('./uc-hierarchy.tsx').then((m) => ({ default: m.VolumePathParts })),
+  'uc-group-members': () => import('./uc-hierarchy.tsx').then((m) => ({ default: m.GroupMembers })),
+  'uc-catalog-binding': () =>
+    import('./uc-hierarchy.tsx').then((m) => ({ default: m.CatalogBinding })),
   'managed-vs-external': () => import('./managed-vs-external.tsx'),
   'tables-upkeep': () =>
     import('./managed-vs-external.tsx').then((m) => ({ default: m.TableUpkeep })),
