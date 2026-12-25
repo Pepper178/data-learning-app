@@ -9,6 +9,7 @@ source:
 steps:
   - part: learn
     title: Why layout matters
+    diagram: skipping-minmax
     body: |
       A query that filters on a column reads less when rows with similar values sit in the
       same files: Delta keeps min and max values per file and **skips** files that cannot
@@ -44,6 +45,7 @@ steps:
 
   - part: learn
     title: Change keys without a rewrite
+    diagram: recluster-keys
     body: |
       Query patterns change. With liquid clustering you change the keys in place:
 
@@ -78,6 +80,7 @@ steps:
 
   - part: learn
     title: Predictive optimization does the upkeep
+    diagram: predictive-upkeep
     body: |
       Tables need maintenance: `OPTIMIZE` to compact and cluster files, `VACUUM` to delete
       files no longer referenced, `ANALYZE` to collect statistics. **Predictive
@@ -112,10 +115,10 @@ steps:
           why: It does not run either on external tables.
 
   - part: see
-    title: Files read under each layout
+    title: Files read, before and after OPTIMIZE
     body: >-
-      Pick a layout and a query filter, and count the files a query reads. Then see how each
-      layout changes its key later.
+      Set clustering keys, run OPTIMIZE and see which files a query still reads. Then change the
+      keys and find out which files move.
     visual: liquid-clustering
 
   - part: check
