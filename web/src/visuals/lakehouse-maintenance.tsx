@@ -315,7 +315,11 @@ export function CommitBudget() {
           <div className="readouts">
             <Readout value={rows.toLocaleString('en-US')} label="orders per commit" />
             <Readout
-              value={perDay.toLocaleString('en-US')}
+              value={
+                perDay >= 1e6
+                  ? `${Math.round(perDay / 1e6)} million`
+                  : perDay.toLocaleString('en-US')
+              }
               label="commits and snapshots a day"
               tone={fits ? 'neutral' : 'bad'}
             />

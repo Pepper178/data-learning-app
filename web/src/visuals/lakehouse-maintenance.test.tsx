@@ -114,6 +114,8 @@ describe('lakehouse-maintenance model', () => {
       ...code(null).lines,
       ...Object.values(SYMPTOMS).flatMap((x) => [...x.sql, ...x.output]),
     ]
+    expect(code({ type: 'expire' }).lines).toContain('  older_than => <1 day ago>);')
+    expect(code({ type: 'expire-all' }).lines).toContain('  older_than => <now>);')
     for (const line of lines) expect(line.length).toBeLessThanOrEqual(34)
   })
 })

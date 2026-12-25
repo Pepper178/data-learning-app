@@ -258,7 +258,7 @@ export function code(event: { type: string } | null): { lines: string[]; current
       [
         'CALL system.expire_snapshots(',
         "  table => 'sales.clickstream',",
-        '  older_than => <1 day ago>);',
+        `  older_than => <${event?.type === 'expire-all' ? 'now' : '1 day ago'}>);`,
       ],
     ],
     ['', ['-- 3. leftovers of failed writes']],
