@@ -30,14 +30,22 @@ export function NewFrame() {
           <Toggle label="drop raw_json" pressed={drop} onChange={setDrop} />
           <CodePanel
             label="PySpark"
-            lines={[
-              'slim = (orders',
-              ...(add
-                ? ['  .withColumn("amount_eur",', '    F.col("amount")', '    * F.col("fx_rate"))']
-                : []),
-              ...(drop ? ['  .drop("raw_json")'] : []),
-              ')',
-            ]}
+            lines={
+              add || drop
+                ? [
+                    'slim = (orders',
+                    ...(add
+                      ? [
+                          '  .withColumn("amount_eur",',
+                          '    F.col("amount")',
+                          '    * F.col("fx_rate"))',
+                        ]
+                      : []),
+                    ...(drop ? ['  .drop("raw_json")'] : []),
+                    ')',
+                  ]
+                : ['slim = orders']
+            }
           />
           <Rows
             head={['DataFrame', 'columns']}
