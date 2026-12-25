@@ -83,6 +83,15 @@ export const loaders = {
     import('./pg-plan-estimates.tsx').then((m) => ({ default: m.PgExtendedStats })),
   'pg-work-mem': () => import('./pg-plan-estimates.tsx').then((m) => ({ default: m.PgWorkMem })),
   'spark-job-dag': () => import('./spark-job-dag.tsx'),
+  'spark-roles': () => import('./spark-job-dag.tsx').then((m) => ({ default: m.SparkRoles })),
+  'spark-lazy-plan': () =>
+    import('./spark-job-dag.tsx').then((m) => ({ default: m.SparkLazyPlan })),
+  'spark-job-stages': () =>
+    import('./spark-job-dag.tsx').then((m) => ({ default: m.SparkJobStages })),
+  'spark-task-retry': () =>
+    import('./spark-job-dag.tsx').then((m) => ({ default: m.SparkTaskRetry })),
+  'spark-code-place': () =>
+    import('./spark-job-dag.tsx').then((m) => ({ default: m.SparkCodePlace })),
   'spark-catalyst-pushdown': () => import('./spark-catalyst-pushdown.tsx'),
   'spark-plan-phases': () =>
     import('./spark-catalyst-pushdown.tsx').then((m) => ({ default: m.SparkPlanPhases })),

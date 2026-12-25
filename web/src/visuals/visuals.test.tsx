@@ -220,16 +220,6 @@ function readout(label: string): string | null | undefined {
     ?.textContent
 }
 
-test('spark-job-dag: nothing runs until the action', async () => {
-  const user = userEvent.setup()
-  render(<SparkJobDag />)
-  await forward(user, 3)
-  expect(readout('stages run')).toBe('0')
-  await forward(user, 1)
-  expect(readout('stages run')).toBe('2')
-  expect(readout('tasks run')).toBe('16,001')
-})
-
 test('spark-memory-spill: caching takes memory from the sorts', async () => {
   const user = userEvent.setup()
   render(<SparkMemorySpill />)

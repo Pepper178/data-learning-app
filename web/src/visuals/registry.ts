@@ -257,7 +257,32 @@ export const registry = {
   'spark-job-dag': {
     title: 'Transformations wait for an action',
     description:
-      'A query on the 2 TB orders table is built one line at a time: read, filter, select, groupBy. Each transformation only adds a node to the logical plan on the driver, and the executors stay idle. The show action at the last step runs the query as 2 stages cut at the shuffle: about 16,000 scan tasks, then 1 reduce task, because AQE merges the 200 configured shuffle partitions of the tiny result.',
+      'A PySpark program runs line by line. Reading, filtering and grouping only grow the plan on the driver, and the executors stay idle. collect starts a job with two stages: four map tasks take the four cores of two executors and write shuffle files, then two reduce tasks add up the counts. The learner predicts how many tasks the second action, write, will run: all six again, or only two when totals is persisted. Executor 2 can be lost: its map tasks run again on the other executor.',
+  },
+  'spark-roles': {
+    title: 'Who holds the rows?',
+    description:
+      'A driver with 2 GB of memory, two executors with two partitions of 900 MB each, and the cluster manager, which only started the executors. With count, each task sends one number to the driver. With collect, all rows go to the driver and it runs out of memory.',
+  },
+  'spark-lazy-plan': {
+    title: 'An error waits for the action',
+    description:
+      'Calling filter or a cast only adds a step to the plan, and the executors stay idle. show runs the plan. If the cast is in it, the task fails now, because one row has the amount n/a.',
+  },
+  'spark-job-stages': {
+    title: 'Count the shuffles, get the stages',
+    description:
+      'Three queries on 2 TB of orders. Filter and write is one stage with 16,384 tasks. A groupBy adds a second stage with 200 tasks. A join and a groupBy make four stages.',
+  },
+  'spark-task-retry': {
+    title: 'A failed task is tried again',
+    description:
+      'Task 37 of a stage with 200 tasks. The learner lets its attempts fail or succeed. After a success the Stages tab shows 200/200 with the number of failed attempts; the fourth failure aborts the job.',
+  },
+  'spark-code-place': {
+    title: 'Whose variable is it?',
+    description:
+      'A function counts rows on two executors. With a plain Python variable each executor changes its own copy, and the driver still prints 0. With an accumulator the counts come back and the driver prints 6.',
   },
   'spark-catalyst-pushdown': {
     title: 'From your code to the row groups that are read',

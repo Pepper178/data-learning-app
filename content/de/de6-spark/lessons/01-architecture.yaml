@@ -18,6 +18,7 @@ steps:
       Since Spark 3.4, a client can also talk to a remote driver over **Spark Connect**. Spark 4
       ships a light `pyspark-client` package for that. The driver still does the planning; the
       client only sends plans and receives results.
+    diagram: spark-roles
     check:
       level: 1
       type: single
@@ -52,7 +53,7 @@ steps:
       Waiting has a purpose: with the whole plan in view, Spark can drop unused columns, push
       filters into the scan and merge steps. The cost: an error in a transformation, such as a
       bad column value, shows up only when an action runs.
-    diagram: spark-job-dag
+    diagram: spark-lazy-plan
     check:
       level: 1
       type: single
@@ -90,6 +91,7 @@ steps:
       Reading `orders` (2 TB in 128 MB splits) gives about 16,000 scan tasks. A `groupBy` after
       it adds a stage over 200 shuffle partitions by default; AQE often merges a small result
       like a per-country total into one or a few tasks.
+    diagram: spark-job-stages
     check:
       level: 2
       type: single
@@ -126,6 +128,7 @@ steps:
 
       A failed task is retried, 4 attempts by default (`spark.task.maxFailures`). The job fails
       only when one task fails every attempt.
+    diagram: spark-task-retry
     check:
       level: 2
       type: single
@@ -163,6 +166,7 @@ steps:
       Two common mistakes follow. A Python loop over `collect()` pulls all rows into the driver.
       A variable changed inside a function that runs on executors changes only the executor's
       copy; use the result of an action or an accumulator instead.
+    diagram: spark-code-place
     check:
       level: 2
       type: single
@@ -187,8 +191,9 @@ steps:
   - part: see
     title: Watch a plan grow, then run
     body: >-
-      Step through a query on `orders` line by line. Watch the logical plan grow while the
-      executors stay idle, until the action runs it as two stages.
+      Run a small job line by line. Watch the plan grow while the executors stay idle, until an action
+      turns it into stages and tasks on their cores. Predict what the second action costs, then lose an
+      executor in the middle of a job.
     visual: spark-job-dag
 
   - part: check
