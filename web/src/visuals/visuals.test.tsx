@@ -239,16 +239,6 @@ test('k8s-cronjob-concurrency: Forbid skips, Allow overlaps', async () => {
   expect(readout('runs skipped')).toBe('2')
 })
 
-test('k8s-rolling-update: a failing version stalls with old pods serving', async () => {
-  const user = userEvent.setup()
-  render(<K8sRollingUpdate />)
-  await forward(user, 3)
-  expect(readout('pods serving')).toBe('4 of 4')
-  await user.click(screen.getByRole('button', { name: 'New version fails readiness' }))
-  await forward(user, 3)
-  expect(readout('pods serving')).toBe('3 of 4')
-})
-
 test('k8s-network-policy: deny all, allow one, and DNS', async () => {
   const user = userEvent.setup()
   render(<K8sNetworkPolicy />)

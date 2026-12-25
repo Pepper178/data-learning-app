@@ -14,6 +14,7 @@ steps:
       Traffic goes only to pods that are **Ready**. Types: `ClusterIP` (inside the cluster, the
       default), `NodePort` and `LoadBalancer` (from outside), or an Ingress or Gateway for HTTP
       routes.
+    diagram: k8s-service-address
     check:
       level: 1
       type: single
@@ -46,6 +47,7 @@ steps:
 
       A liveness probe that checks a dependency (the database) is a trap: when the database is
       slow, every pod restarts at once.
+    diagram: k8s-probe-effects
     check:
       level: 2
       type: single
@@ -79,6 +81,7 @@ steps:
       Up to `maxUnavailable` old pods may go at once; beyond that, an old pod is removed only
       when a new one is **Ready**. If new pods never become ready, the rollout stalls and most
       of the old version keeps serving. Undo with `kubectl rollout undo`.
+    diagram: k8s-surge-math
     check:
       level: 2
       type: single
@@ -115,6 +118,7 @@ steps:
 
       A drain then waits instead of taking all replicas down together. A PDB does not protect
       against node crashes.
+    diagram: k8s-drain-budget
     check:
       level: 2
       type: single
@@ -139,8 +143,9 @@ steps:
   - part: see
     title: Step through a rolling update
     body: >-
-      Roll 4 replicas to a new version. Change maxSurge and maxUnavailable, make the new
-      version fail readiness, and watch old and new pods and the capacity serving traffic.
+      Roll 4 replicas to a new version. Watch the controller add and remove pods, and the
+      Service list only the ready ones. Change maxSurge and maxUnavailable, make the new
+      version fail its readiness probe, and undo the rollout at any moment.
     visual: k8s-rolling-update
 
   - part: check
