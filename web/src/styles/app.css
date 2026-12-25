@@ -2707,6 +2707,7 @@ ol.box__chips {
 
 .slot-grid caption {
   padding-bottom: var(--s2);
+  font-variant-numeric: normal; /* tabular figures also widen the comma */
   font-weight: 700;
   text-align: left;
 }
