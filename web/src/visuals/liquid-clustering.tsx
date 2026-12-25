@@ -37,7 +37,11 @@ function FileToken({ s, file }: { s: ClusterState; file: DataFile }) {
       <br />
       rows {file.rows.map((r) => `${r.d}:${r.c}`).join('  ')}
       <br />
-      {file.by === null ? 'not clustered' : `clustered by ${KEY_LIST[file.by]}`}
+      {file.by !== null
+        ? `clustered by ${KEY_LIST[file.by]}`
+        : file.noKeys
+          ? 'written without keys'
+          : 'not clustered'}
     </Token>
   )
 }
@@ -134,7 +138,6 @@ export default function LiquidClustering() {
 const CLUSTERED = startAt(
   CLUSTER,
   [
-    { type: 'alter', keys: 'customer_id' },
     { type: 'optimize', full: false },
     { type: 'query', column: 'order_date' },
   ],

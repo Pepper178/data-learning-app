@@ -1143,8 +1143,6 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByText(/times the usual input rows/).first()).toBeVisible()
   },
   'liquid-clustering': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('button', { name: 'customer_id', exact: true }))
-    await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('button', { name: 'OPTIMIZE', exact: true }))
     await page.keyboard.press('Enter')
     await expect(figure.locator('.readout__value', { hasText: '1 of 4' })).toBeVisible()

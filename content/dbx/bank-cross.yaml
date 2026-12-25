@@ -85,7 +85,7 @@ questions:
       `order_id`. What helps first?
     hint: Data layout.
     options:
-      - text: Liquid clustering on order_id, then OPTIMIZE
+      - text: Cluster by order_id, then run OPTIMIZE FULL
         correct: true
         why: MERGE and filters read fewer files.
       - text: Partitioning the table by order_id instead

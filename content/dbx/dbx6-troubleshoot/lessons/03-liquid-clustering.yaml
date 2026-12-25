@@ -54,9 +54,10 @@ steps:
       ALTER TABLE main.sales.orders CLUSTER BY NONE;  -- turn it off
       ```
 
-      Existing data is **not rewritten** by the `ALTER`. New clustering happens when
-      `OPTIMIZE` runs, and `OPTIMIZE` is **incremental**: it clusters what is not yet
-      clustered. `OPTIMIZE ... FULL` reclusters everything, for example after a key change.
+      Existing data is **not rewritten** by the `ALTER`. A plain `OPTIMIZE` is
+      **incremental**: it clusters new data by the current keys and leaves files clustered by
+      the old keys as they are. `OPTIMIZE ... FULL` regroups those old files too. Run it after
+      a key change, and when you turn clustering on for a table that already has data.
 
       `CLUSTER BY AUTO` lets Databricks choose and change the keys from the queries it sees.
       It needs predictive optimization.
@@ -70,7 +71,7 @@ steps:
       options:
         - text: ALTER TABLE ... CLUSTER BY (customer_id)
           correct: true
-          why: The keys change in place; OPTIMIZE then clusters by them.
+          why: The keys change in place; OPTIMIZE FULL then regroups old files.
         - text: Recreate the table PARTITIONED BY customer_id
           correct: false
           why: A full rewrite, and partitions on that column are tiny.
@@ -117,8 +118,8 @@ steps:
   - part: see
     title: Files read, before and after OPTIMIZE
     body: >-
-      Set clustering keys, run OPTIMIZE and see which files a query still reads. Then change the
-      keys and find out which files move.
+      Run OPTIMIZE and see which files a query still reads. Then change the clustering keys and
+      find out which files move.
     visual: liquid-clustering
 
   - part: check
@@ -149,12 +150,12 @@ steps:
           little faster. Nothing else ran. Why?
         hint: ALTER does not rewrite data.
         options:
-          - text: Old data reclusters only when OPTIMIZE runs
+          - text: Old data reclusters only with OPTIMIZE FULL
             correct: true
-            why: The ALTER sets keys; OPTIMIZE applies them.
+            why: The ALTER sets keys; OPTIMIZE FULL regroups the old files.
           - text: New clustering keys take a week to activate
             correct: false
-            why: Keys apply as soon as OPTIMIZE runs.
+            why: New keys count from the next OPTIMIZE or large write.
           - text: Clustering only helps tables under 1 GB
             correct: false
             why: Clustering helps most on large tables.
@@ -208,7 +209,7 @@ steps:
       - title: Changing keys
         items:
           - ALTER TABLE ... CLUSTER BY changes keys without rewriting data
-          - OPTIMIZE is incremental; OPTIMIZE FULL reclusters everything
+          - OPTIMIZE is incremental; OPTIMIZE FULL also regroups files with old keys
           - CLUSTER BY AUTO picks keys; needs predictive optimization
       - title: Predictive optimization
         items:

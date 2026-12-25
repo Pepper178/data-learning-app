@@ -4,7 +4,8 @@
 //
 // From the Databricks docs (https://docs.databricks.com/aws/en/delta/clustering): up to four keys;
 // ALTER TABLE ... CLUSTER BY rewrites no data; a plain OPTIMIZE is incremental and does not rewrite
-// files clustered with other keys; OPTIMIZE ... FULL reclusters those too; small writes are not
+// files clustered with other keys, nor rows written before the table had keys; OPTIMIZE ... FULL
+// reclusters both, and leaves files that already have the current keys; small writes are not
 // clustered when written. Two keys are ordered along a Hilbert curve, as in open-source Delta Lake
 // (https://github.com/delta-io/delta/blob/master/spark/src/main/scala/org/apache/spark/sql/delta/skipping/MultiDimClustering.scala).
 import type { Machine, Outcome } from '../kit/sim'
@@ -25,6 +26,8 @@ export interface DataFile {
   rows: readonly Row[]
   /** The keys this file was clustered by; null if it was never clustered. */
   by: Keys | null
+  /** Written while the table had no keys. */
+  noKeys?: boolean
 }
 
 export interface ClusterState {
@@ -101,7 +104,7 @@ const day = (d: number): Row[] => [1, 3, 2, 4].map((c) => ({ d, c }))
 /** The files a run of OPTIMIZE takes. */
 export function toRewrite(s: ClusterState, full: boolean): readonly DataFile[] {
   if (s.keys === null) return []
-  return s.files.filter((f) => f.by === null || (full && f.by !== s.keys))
+  return s.files.filter((f) => (full ? f.by !== s.keys : f.by === null && !f.noKeys))
 }
 
 function rewrite(s: ClusterState, keys: Keys, taken: readonly DataFile[]) {
@@ -126,7 +129,7 @@ function step(s: ClusterState, event: ClusterEvent): Outcome<ClusterState> | nul
       if (event.column === s.query) return null
       return {
         state: { ...s, query: event.column },
-        note: `${readNote(s.files, event.column)} The others are skipped by their min and max.`,
+        note: `${readNote(s.files, event.column)} ${filesRead(s.files, event.column) === s.files.length ? 'No range rules a file out.' : 'The others are skipped by their min and max.'}`,
       }
     case 'alter': {
       if (event.keys === s.keys) return null
@@ -143,12 +146,18 @@ function step(s: ClusterState, event: ClusterEvent): Outcome<ClusterState> | nul
       const keys = s.keys
       if (keys === null) return null
       const taken = toRewrite(s, event.full)
-      const others = s.files.filter((f) => f.by !== null && f.by !== keys)
+      const others = s.files.filter((f) => f.by !== keys && (f.by !== null || f.noKeys))
+      const old = others.filter((f) => f.by !== null)
+      const bare = others.filter((f) => f.by === null)
+      const reasons = [
+        ...(old.length > 0 ? [`${names(old)} are already clustered, by other keys`] : []),
+        ...(bare.length > 0 ? [`${names(bare)} were written while the table had no keys`] : []),
+      ]
       if (taken.length === 0) {
         if (event.full || others.length === 0 || s.tried) return null
         return {
           state: { ...s, tried: true },
-          note: `Plain OPTIMIZE rewrites nothing: ${names(others)} are already clustered, by the old keys. OPTIMIZE FULL would regroup them.`,
+          note: `Plain OPTIMIZE rewrites nothing: ${reasons.join('; ')}. OPTIMIZE FULL would regroup them.`,
         }
       }
       // FULL must do more than a plain run, or it is the same command.
@@ -168,7 +177,12 @@ function step(s: ClusterState, event: ClusterEvent): Outcome<ClusterState> | nul
     }
     case 'insert': {
       if (s.inserted) return null
-      const late: DataFile[] = [5, 6].map((d, i) => ({ id: s.nextId + i, rows: day(d), by: null }))
+      const late: DataFile[] = [5, 6].map((d, i) => ({
+        id: s.nextId + i,
+        rows: day(d),
+        by: null,
+        ...(s.keys === null && { noKeys: true }),
+      }))
       return {
         state: { ...s, files: [...s.files, ...late], nextId: s.nextId + 2, inserted: true },
         note: `Two days of new orders land in ${names(late)}. This small write is not clustered, so each file spans all customers.`,
@@ -178,16 +192,16 @@ function step(s: ClusterState, event: ClusterEvent): Outcome<ClusterState> | nul
 }
 
 function next(s: ClusterState): ClusterEvent | null {
-  if (s.keys === null) return s.alters === 0 ? { type: 'alter', keys: 'customer_id' } : null
-  if (s.files.some((f) => f.by === null)) return { type: 'optimize', full: false }
+  if (s.keys === null) return null
+  if (toRewrite(s, false).length > 0) return { type: 'optimize', full: false }
   if (s.files.some((f) => f.by !== s.keys)) return { type: 'optimize', full: s.tried }
-  if (s.alters < 2)
+  if (s.alters < 1)
     return { type: 'alter', keys: s.keys === 'order_date' ? 'customer_id' : 'order_date' }
   return s.inserted ? null : { type: 'insert' }
 }
 
 export const START: ClusterState = {
-  keys: null,
+  keys: 'customer_id',
   files: [1, 2, 3, 4].map((d) => ({ id: d, rows: day(d), by: null })),
   nextId: 5,
   removed: 0,
@@ -199,7 +213,7 @@ export const START: ClusterState = {
 
 export const CLUSTER: Machine<ClusterState, ClusterEvent> = {
   initial: START,
-  intro: `One file per day of orders, no clustering keys. ${readNote(START.files, 'customer_id')}`,
+  intro: `The table was created with CLUSTER BY (customer_id). Each day was a small write, so no file is clustered yet. ${readNote(START.files, 'customer_id')}`,
   step,
   next,
 }
