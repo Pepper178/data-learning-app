@@ -56,7 +56,7 @@ describe('job-trigger-runs model', () => {
         if (s.queue) expect(s.skipped).toEqual([])
       }
       expect(end(settings).t).toBe(60)
-      for (const line of code(settings)) expect(line.length).toBeLessThanOrEqual(34)
+      for (const line of code(end(settings))) expect(line.length).toBeLessThanOrEqual(34)
     }
   })
 
@@ -69,6 +69,15 @@ describe('job-trigger-runs model', () => {
     expect([started(clock).length, emptyRuns(clock)]).toEqual([4, 2])
     expect(activeRun(end({ ...base, trigger: 'continuous' }))).toBeDefined()
     expect(playThrough(MACHINE).asked).toBe(1)
+  })
+
+  test('the settings say whether the trigger is paused', () => {
+    for (const trigger of ['schedule', 'file', 'table', 'continuous'] as const) {
+      const on = after({ ...base, trigger, length: 25, quiet: 5 })
+      const paused = MACHINE.step(on, { type: 'pause' })?.state.s
+      expect(code(on.s)).toContain('  pause_status: UNPAUSED')
+      expect(paused && code(paused)).toContain('  pause_status: PAUSED')
+    }
   })
 
   test('the examples', () => {

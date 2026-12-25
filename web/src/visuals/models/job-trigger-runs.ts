@@ -240,7 +240,8 @@ export const MACHINE = predictOnce<TriggerState, TriggerEvent>(
   },
 )
 
-export function code(s: Settings): string[] {
+export function code(s: Settings & { paused: boolean }): string[] {
+  const status = `  pause_status: ${s.paused ? 'PAUSED' : 'UNPAUSED'}`
   const concurrency = ['max_concurrent_runs: 1', 'queue:', `  enabled: ${s.queue}`]
   if (s.trigger === 'schedule')
     return [
@@ -248,16 +249,26 @@ export function code(s: Settings): string[] {
       '  quartz_cron_expression:',
       '    "0 0/15 * * * ?"',
       '  timezone_id: UTC',
+      status,
       ...concurrency,
     ]
-  if (s.trigger === 'continuous') return ['continuous:', '  pause_status: UNPAUSED']
+  if (s.trigger === 'continuous') return ['continuous:', status]
   const quiet = s.quiet
     ? ['    # plus wait after last change:', `    # ${s.quiet * 60} seconds`]
     : []
   return s.trigger === 'file'
-    ? ['trigger:', '  file_arrival:', '    url: /Volumes/raw/orders/', ...quiet, ...concurrency]
+    ? [
+        'trigger:',
+        status,
+        '  file_arrival:',
+        '    url: >-',
+        '      /Volumes/raw/sales/orders/',
+        ...quiet,
+        ...concurrency,
+      ]
     : [
         'trigger:',
+        status,
         '  table_update:',
         '    table_names:',
         '    - main.bronze.orders',
