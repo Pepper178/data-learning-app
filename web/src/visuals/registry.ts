@@ -990,9 +990,34 @@ export const registry = {
       'The Compose edition starts Postgres, then Polaris, which needs 30 seconds to be ready, then polaris-init, starrocks-init and the Airflow scheduler, each waiting on the one before. If polaris-init waits only for service_started, it runs while Polaris is still booting, gets connection refused and exits with an error, so nothing after it starts. With service_healthy it waits for the health check and the platform comes up. On a second make up, an init that creates the catalog without checking first fails with already exists; an idempotent init does nothing and exits 0. The compose.yml lines follow the choices.',
   },
   'ds-rpo-timeline': {
-    title: 'Backups against failures: RPO and RTO',
+    title: 'Two days of backups, one failure, one restore',
     description:
-      "The platform's Postgres fails at 18:00. Choose the protection (a nightly 02:00 dump, a dump plus archived WAL, or WAL plus a synchronous replica), the failure (a lost disk, a bad migration that drops a table, or a lost VM), and whether backups are copied off the VM. The readouts give the data lost and the time to get back in service. A nightly dump loses 16 hours; archived WAL allows a restore to 17:59; a synchronous replica survives a lost disk in 30 seconds but copies the bad migration, so WAL is still needed. If the VM is lost and backups stayed on it, nothing can be restored. Example restore times: 20 minutes for dumps, 30 for a point-in-time restore, 60 more to rebuild a VM.",
+      "The platform's Postgres on a timeline from Monday to Tuesday, with its nightly backups, its archive of WAL files and, if you choose it, a synchronous replica. Time passes in steps, and you let the disk die, a migration drop a table or the whole VM get lost at any moment. The restore then shows how far back the data goes, which is the loss (RPO), and which steps fill the downtime (RTO). A nightly dump brings back 02:00 and nothing later. A base backup plus archived WAL brings back almost everything, or stops just before a dropped table. If the archive refuses WAL, the possible loss grows by the hour, and nobody sees it without an alert. If the newest backup is cut short, an older one has to do: with WAL that costs time, with dumps a whole day. A synchronous replica loses nothing when a disk dies, but it repeats a dropped table. Backups on the lost VM are lost with it.",
+  },
+  'ds-timeout-unknown': {
+    title: 'Four causes, one timeout',
+    description:
+      'A client asks Polaris to create a namespace and gets no answer in 10 seconds. The request was lost, the server crashed halfway, the reply was lost, or the server was too slow. In the first two cases nothing was created, in the last two the namespace exists or will soon. The client sees the same timeout every time.',
+  },
+  'ds-retry-by-key': {
+    title: 'Delete by key, then insert, again and again',
+    description:
+      'Three orders are already in marts.fct_orders and the same batch runs again. The delete by key removes them and commits, so readers miss three orders until the insert commits. After each complete run there is one copy of each order. A crash between the two statements leaves the orders missing until the retry finishes.',
+  },
+  'ds-rpo-rto': {
+    title: 'RPO looks back, RTO looks forward',
+    description:
+      'A database is dumped every 6 hours. Move the moment the disk dies and the size of the database. The writes between the last dump and the failure are lost. The time to react and to load the dump is the downtime, and it grows with the size.',
+  },
+  'ds-dump-checks': {
+    title: 'Three checks of one bad dump',
+    description:
+      'A dump was killed before every table was written. Listing the file shows a normal size, and gzip -t reports no error, because the compressed file is whole. Only a restore into a scratch database, compared table by table, shows that a table is missing.',
+  },
+  'ds-copies-survive': {
+    title: 'Which copy survives what',
+    description:
+      'A primary, a replica on a second disk, a backup in Silo on the same VM and a bucket on another machine. When the database disk dies, the other three can help. When the VM is lost, only the off-site bucket is left. After an UPDATE without WHERE, the replica has the same wrong prices, and only the backups still have the old ones.',
   },
   'ds-access-path': {
     title: 'Who may run this query',

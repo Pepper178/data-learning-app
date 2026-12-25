@@ -2890,3 +2890,22 @@ ol.box__chips {
   font-size: var(--t-meta);
   white-space: pre-wrap;
 }
+
+/* de11-distributed: short spans on a long time axis stay visible, and terminals keep their height. */
+.ds-time {
+  display: grid;
+  gap: var(--s4);
+}
+
+.ds-time .tl__bar {
+  min-width: 3px;
+}
+
+.ds-terminal code {
+  display: block;
+  min-height: 6lh;
+}
+
+.viz > .viz__note + .choice {
+  margin-top: var(--s3);
+}
