@@ -84,6 +84,20 @@ describe('iceberg-concurrent-commit model', () => {
       }
   })
 
+  test('the request of a job keeps its answer while the other job works', () => {
+    const race = raceOf('append', 'delete')
+    const last = (events: Writer[], writer: Writer) =>
+      request(stateOf(race, run(race, events.map(go))).s, writer).lines.at(-1)
+    expect(last(['A', 'A', 'A', 'B'], 'A')).toBe('-- 200 OK')
+    expect(last(['A', 'A', 'B', 'B', 'A', 'B', 'B'], 'B')).toBe('-- 409, then the check failed')
+  })
+
+  test('a delete that runs again finds the customer where the first delete left the rows', () => {
+    const race = raceOf('delete', 'delete')
+    const events = (['A', 'A', 'A', 'B'] as const).map(go)
+    expect(stateOf(race, run(race, events)).s.writers.B.removes).toEqual(['a-rest'])
+  })
+
   test('Forward always ends with both jobs committed', () => {
     for (const a of IDS)
       for (const b of IDS) {
@@ -129,6 +143,19 @@ describe('iceberg-concurrent-commit visual', () => {
     expect(place('REST catalog').getByText('snapshot 12')).toBeInTheDocument()
     expect(place('Data files of the current snapshot').getByText(/a-big/)).toBeInTheDocument()
   })
+})
+
+test('answering the question keeps the refused request on screen', async () => {
+  const user = userEvent.setup()
+  render(<IcebergConcurrentCommit />)
+  for (const name of ['B: Read and write files', 'B: Refresh and check'])
+    await user.click(button(name))
+  for (const name of ['A: Read and write files', 'A: Refresh and check', 'A: Ask to commit'])
+    await user.click(button(name))
+  await user.click(button('B: Ask to commit'))
+  await user.click(button('Skip'))
+  expect(screen.getByText('Commit request of job B')).toBeInTheDocument()
+  expect(screen.getByText('-- 409 CommitFailedException')).toBeInTheDocument()
 })
 
 describe('small views of the Learn steps', () => {

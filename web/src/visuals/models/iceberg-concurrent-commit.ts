@@ -101,6 +101,14 @@ export function conflict(s: RaceState, w: WriterState): string | null {
   return missing.length > 0 ? `Missing required files to delete: ${missing.join(', ')}` : null
 }
 
+/** The table after a commit. What replaces files takes their place, so rows can be followed. */
+function filesAfter(files: readonly TableFile[], w: WriterState): TableFile[] {
+  const at = files.findIndex((f) => w.removes.includes(f.name))
+  if (at < 0) return [...files, ...w.adds]
+  const left = files.filter((f) => !w.removes.includes(f.name))
+  return [...left.slice(0, at), ...w.adds, ...left.slice(at)]
+}
+
 /** The label of the writer's next action. */
 export function actionOf(w: WriterState): string {
   switch (w.phase) {
@@ -187,7 +195,7 @@ function step(s: RaceState, { writer }: RaceEvent) {
           {
             answer,
             current: snapshot,
-            files: [...s.files.filter((f) => !w.removes.includes(f.name)), ...w.adds],
+            files: filesAfter(s.files, w),
             log: [
               ...s.log,
               { snapshot, by: writer, job: w.job, added: w.adds, removed: w.removes },
@@ -240,17 +248,24 @@ export const raceOf = (a: JobId, b: JobId) =>
         answer: passes ? PASSES : FAILS,
         why: passes
           ? `Everything job ${writer} relied on is still true, so only its metadata is built again.`
-          : `What job ${writer} wrote is based on files or rows that have changed since. Committing it would undo the other change.`,
+          : `What job ${writer} wrote is based on files or rows that have changed since. Committing it would leave the table with wrong rows.`,
       }
     },
     decides: (event, s) => s.writers[event.writer].phase === 'refused',
   })
 
+/** The answer to the last request, which stays true while the other job works. */
+const ANSWER: Partial<Record<Phase, string>> = {
+  committed: '-- 200 OK',
+  refused: '-- 409 CommitFailedException',
+  failed: '-- 409, then the check failed',
+}
+
 /** The commit request as the catalog sees it (shortened). */
 export function request(s: RaceState, writer: Writer): { lines: string[]; current: number[] } {
   const w = s.writers[writer]
   const sent = s.answer?.to === writer ? s.answer : null
-  const expected = sent?.expected ?? w.base
+  const expected = w.base
   if (expected === null) return { lines: ['-- nothing sent yet'], current: [] }
   const lines = [
     'POST /v1/namespaces/sales',
@@ -262,13 +277,7 @@ export function request(s: RaceState, writer: Writer): { lines: string[]; curren
     '"updates": [',
     '  add-snapshot,',
     '  set-snapshot-ref main ]',
-    w.phase === 'failed'
-      ? '-- not sent: the check failed'
-      : sent === null
-        ? '-- not sent yet'
-        : sent.ok
-          ? '-- 200 OK'
-          : '-- 409 CommitFailedException',
+    ANSWER[w.phase] ?? '-- not sent yet',
   ]
   return { lines, current: sent ? [3, 4, 5, 9] : [] }
 }
