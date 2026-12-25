@@ -347,7 +347,7 @@ export function ArgocdRetryBackoff() {
           <Slider
             label="The database is ready after"
             min={0}
-            max={42}
+            max={46}
             step={2}
             value={ready}
             onChange={setReady}
@@ -372,8 +372,8 @@ export function ArgocdRetryBackoff() {
             {found
               ? `Try ${found.tries}, after ${minutes(found.at)}, finds the database ready.`
               : `All 10 retries are used after ${minutes(TRIES.at(-1) ?? 0)}. The sync stays failed until a new commit or a sync by hand.`}{' '}
-            The wait doubles from 30 s and stops growing at 5 min, so early tries come fast and
-            later ones do not flood the cluster.
+            Argo CD multiplies the duration of 30 s by the factor before the first wait, so that is
+            1 min. The waits double and stop growing at 5 min.
           </p>
         </>
       )}

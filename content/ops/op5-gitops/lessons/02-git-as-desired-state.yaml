@@ -182,9 +182,9 @@ steps:
         argocd.argoproj.io/refresh=normal --overwrite
       ```
 
-      If an automated sync fails, it retries a few times by default (5 retries over about 2.5
+      If an automated sync fails, it retries a few times by default (5 retries over about 5
       minutes), then stops trying that commit. Set `syncPolicy.retry` for more. Push a fix, or
-      sync by hand.
+      sync by hand. A fix pushed during the retries waits until they end.
     diagram: gitops-poll-clock
     check:
       level: 2
@@ -287,7 +287,7 @@ steps:
         options:
           - text: Auto-sync gave up after its default retries and waits
             correct: true
-            why: It retries for about 2.5 minutes, then waits; sync by hand or push a commit.
+            why: It retries for about 5 minutes, then waits; sync by hand or push a commit.
           - text: Argo CD pauses auto-sync for a day after a failure
             correct: false
             why: There is no such pause; a new commit is tried at once.

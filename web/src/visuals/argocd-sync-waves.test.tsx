@@ -94,12 +94,18 @@ describe('small models', () => {
     expect([s.pre, s.post]).toEqual([1, 1])
   })
 
-  test('ten retries take 37.5 minutes', () => {
+  test('after a failed sync, self-heal does not start', () => {
+    const failed = stateOf(HOOKS, run(HOOKS, [{ type: 'fail' }]))
+    expect(HOOKS.step(failed, { type: 'heal' })).toBeNull()
+    expect(HOOKS.step(failed, { type: 'commit' })).not.toBeNull()
+  })
+
+  test('the first wait is already duration × factor, and ten retries take 42 minutes', () => {
     expect(TRIES).toHaveLength(11)
-    expect(TRIES.slice(0, 6)).toEqual([0, 30, 90, 210, 450, 750])
-    expect(TRIES.at(-1)).toBe(2250)
+    expect(TRIES.slice(0, 6)).toEqual([0, 60, 180, 420, 720, 1020])
+    expect(TRIES.at(-1)).toBe(2520)
     expect(firstSuccess(0)).toEqual({ tries: 1, at: 0 })
-    expect(firstSuccess(2251)).toBeNull()
+    expect(firstSuccess(2521)).toBeNull()
   })
 })
 
@@ -165,8 +171,8 @@ describe('argocd-sync-waves visuals', () => {
 
   test('argocd-retry-backoff', async () => {
     const { container } = render(<ArgocdRetryBackoff />)
-    expect(screen.getByText(/Try 5, after 7.5 min/)).toBeVisible()
-    fireEvent.change(screen.getByRole('slider'), { target: { value: '42' } })
+    expect(screen.getByText(/Try 4, after 7 min/)).toBeVisible()
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '44' } })
     expect(screen.getByText(/All 10 retries are used/)).toBeVisible()
     expect(await seriousViolations(container)).toEqual([])
   })

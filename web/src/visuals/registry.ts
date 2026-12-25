@@ -1527,7 +1527,7 @@ export const registry = {
   'argocd-retry-backoff': {
     title: 'Retries that wait longer each time',
     description:
-      'A sync that depends on a database is tried again after 30 seconds, then after 1, 2, 4 and 5 minutes, at most 10 times. A slider sets when the database is ready, and the view shows which try works. After 37.5 minutes the retries are used up.',
+      'A sync that depends on a database is tried again after 1 minute, then after 2, 4 and 5 more minutes, at most 10 times. A slider sets when the database is ready, and the view shows which try works. After 42 minutes the retries are used up.',
   },
   'gitops-rollback': {
     title: 'Three ways to undo a release',
