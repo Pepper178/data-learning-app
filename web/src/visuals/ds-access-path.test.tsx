@@ -10,8 +10,10 @@ import DsAccessPath, {
   DsSecretRoles,
   DsTokenChecks,
 } from './ds-access-path'
+import { run, stateOf } from './kit/sim'
 import {
   code,
+  currentLines,
   machine,
   type AccessEvent,
   type Action,
@@ -156,5 +158,23 @@ describe('small views for the Learn steps', () => {
     expect(decidingLine('polaris', false)).toBe(3)
     const lines = [...HBA, ...POLICY, ...Object.values(TOKENS).flatMap((t) => t.lines)]
     for (const line of lines) expect(line.length).toBeLessThanOrEqual(34)
+  })
+})
+
+describe('ds-access-path: rules changed out of order', () => {
+  const setup: Setup = { who: 'analyst', action: 'read-marts', usual: true }
+  const events = (...types: AccessEvent['type'][]) => types.map((type) => ({ type }))
+
+  test('a merge after a grant in the UI says that Ranger already has the policy', () => {
+    const note = run(machine(setup), events('grant', 'merge')).at(-1)?.note
+    expect(note).toMatch(/Ranger already has it/)
+  })
+
+  test('a deleted policy is not marked as "no match" for a request that ran', () => {
+    const m = machine(setup)
+    const ran = run(m, events('grant', 'send', 'check', 'check', 'check', 'sync'))
+    const { s } = stateOf(m, ran)
+    expect(s.status).toBe('allowed')
+    expect(currentLines(setup, s)).toEqual([])
   })
 })
