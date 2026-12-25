@@ -238,7 +238,7 @@ export function GitopsAgentLoop() {
               const n = Math.max(0, s.commits.length - 3) + i + 1
               return (
                 <Token key={n} id={`commit-${n}`}>
-                  commit {n} · LOG_LEVEL={level}
+                  commit {n} · log level {level}
                 </Token>
               )
             })}
@@ -257,7 +257,7 @@ export function GitopsAgentLoop() {
               rev={s.live}
               {...(sim.event?.type === 'loop' && { from: `commit-${s.commits.length}` })}
             >
-              dq-api · LOG_LEVEL=<strong>{s.live}</strong>
+              dq-api · log level <strong>{s.live}</strong>
             </Token>
             <Token id="agent" rev={s.pulled}>
               agent · has pulled commit {s.pulled}

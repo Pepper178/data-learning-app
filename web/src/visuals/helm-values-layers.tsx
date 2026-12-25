@@ -302,7 +302,7 @@ export function HelmRenamedKey() {
                     ? { word: 'your value' }
                     : { state: 'failed' as const, word: 'the default' })}
                 >
-                  LOG_LEVEL=<strong>{level}</strong>
+                  log level <strong>{level}</strong>
                 </Token>
               </Place>
             </div>
