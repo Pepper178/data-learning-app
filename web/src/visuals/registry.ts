@@ -969,6 +969,51 @@ export const registry = {
     description:
       'Choose a workload (a nightly PySpark job, 30 analysts running ad hoc SQL, or a nightly job that uses the RDD API) and a compute type (serverless SQL warehouse, serverless notebooks and jobs, classic all-purpose or classic jobs compute). Step through four checks: does it run the code, does it start fast enough, does it serve the users, does it stop when not needed. A SQL warehouse runs SQL only, serverless fails on the RDD API, jobs compute ends with its run, and all-purpose compute waits for its idle timeout. The verdict is good fit, works but not ideal, or does not fit.',
   },
+  'serverless-what-runs': {
+    title: 'The same line on classic and serverless',
+    description:
+      'Four pieces of code. A group and count works on a classic cluster and on serverless. CACHE TABLE, a stream that triggers every minute and a Scala cell work on classic and give an error in a serverless notebook, with what to do instead.',
+  },
+  'compute-idle-timeout': {
+    title: 'Idle minutes against starts',
+    description:
+      'A cluster gets four commands in a day. A slider sets its idle timeout from 10 to 120 minutes. A short timeout leaves few idle minutes and needs four starts; a long one needs two starts and leaves the cluster on for hours.',
+  },
+  'job-cluster-shared': {
+    title: 'A cluster each, or one shared',
+    description:
+      'A job loads, refreshes a dashboard on a SQL warehouse and exports. With a cluster for each Spark task there are two starts and the run takes 36 minutes. With a shared job cluster there is one start and it takes 31 minutes, but the cluster is idle during the refresh.',
+  },
+  'warehouse-clusters': {
+    title: 'Queries, clusters and the queue',
+    description:
+      'A slider sets how many queries arrive at the same moment and a choice sets the most clusters. A pro warehouse uses one cluster for every 10 queries, and the queries that do not fit wait in a queue.',
+  },
+  'compute-two-bills': {
+    title: 'One job, one or two bills',
+    description:
+      'A job on classic jobs compute is on the bill of Databricks, as DBUs, and on the bill of the cloud provider, as machine hours. The same job on serverless has DBUs only.',
+  },
+  'compute-narrow-down': {
+    title: 'Let the needs decide',
+    description:
+      'The learner ticks what the work needs: PySpark code, the RDD API, machines in your network, ready in seconds, ends with the run. Each need rules out some of five compute types, with the reason, until one is left or none fits.',
+  },
+  'job-billed-time': {
+    title: 'Minutes on for a 15-minute job',
+    description:
+      'Bars show how long machines are on for one run: 15 minutes on serverless, 20 on jobs compute with its start, and 20 plus the idle timeout on an all-purpose cluster. A slider changes the timeout.',
+  },
+  'warehouse-auto-stop': {
+    title: 'Auto stop on one morning',
+    description:
+      'Five dashboard queries arrive between 08:00 and 11:00. A slider sets the auto stop. A short one keeps the warehouse on for less time, but more queries wait for a start: about 4 minutes on pro, a few seconds on serverless.',
+  },
+  'access-mode-who': {
+    title: 'Who can use the cluster',
+    description:
+      'Three people and one cluster. In Standard mode all three can use it, isolated from each other. Dedicated to Lan lets in only Lan, and dedicated to the group etl lets in its two members.',
+  },
   'dbx-ingestion-patterns': {
     title: 'What each load remembers between runs',
     description:
