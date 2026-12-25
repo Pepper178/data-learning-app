@@ -343,6 +343,15 @@ export const loaders = {
     import('./ds-request-path.tsx').then((m) => ({ default: m.DsEntryRoutes })),
   'ds-no-timeout': () => import('./ds-request-path.tsx').then((m) => ({ default: m.DsNoTimeout })),
   'ds-name-resolution': () => import('./ds-name-resolution.tsx'),
+  'ds-service-endpoints': () =>
+    import('./ds-name-resolution.tsx').then((m) => ({ default: m.DsServiceEndpoints })),
+  'ds-search-list': () =>
+    import('./ds-name-resolution.tsx').then((m) => ({ default: m.DsSearchList })),
+  'ds-compose-names': () =>
+    import('./ds-name-resolution.tsx').then((m) => ({ default: m.DsComposeNames })),
+  'ds-strip-prefix': () =>
+    import('./ds-name-resolution.tsx').then((m) => ({ default: m.DsStripPrefix })),
+  'ds-hairpin': () => import('./ds-name-resolution.tsx').then((m) => ({ default: m.DsHairpin })),
   'ds-cache-warmup': () => import('./ds-cache-warmup.tsx'),
   'ds-shared-nothing': () =>
     import('./ds-cache-warmup.tsx').then((m) => ({ default: m.DsSharedNothing })),
