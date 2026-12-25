@@ -232,7 +232,7 @@ export const registry = {
   'pg-stats-target': {
     title: 'What a larger statistics target remembers',
     description:
-      'A choice of statistics target for merchant_id: 10, 100 or 1000. Merchants in the most common values list get their own frequency and a right estimate. All others share one average, so merchant number 300, with about 7,000 orders, is estimated at under 2,000 until the target is 1000.',
+      'A choice of statistics target for merchant_id: 10, 100 or 1000. Merchants in the most common values list get their own frequency and a right estimate. All others share one average, so merchant number 300, with about 7,000 orders, is estimated at under 3,000 until the target is 1000.',
   },
   'pg-estimate-errors': {
     title: 'Follow a wrong estimate down the plan',
@@ -297,7 +297,7 @@ export const registry = {
   'spark-read-explain': {
     title: 'Three questions for explain()',
     description:
-      'The text explain prints for a filtered count per country. Depending on the question it marks the scan details, the single Exchange that splits the query into two stages, or the operators with a star that are compiled together.',
+      'The final plan that explain prints for a filtered count per country. Depending on the question it marks the scan details, the single Exchange that splits the query into two stages, or the operators with a star that are compiled together.',
   },
   'spark-row-groups': {
     title: 'Min and max decide what is skipped',

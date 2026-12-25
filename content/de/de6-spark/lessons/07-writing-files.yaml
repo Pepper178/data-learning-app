@@ -161,7 +161,7 @@ steps:
       values**, and enough data per value for at least one right-sized file.
 
       - `order_date` on a 2 TB table: 730 values, about 2.7 GB each. Good.
-      - `customer_id`: millions of values, a few KB each. Far too many tiny folders.
+      - `customer_id`: 12 million values, about 170 KB each. Far too many tiny folders.
       - `country`: a few values, very uneven sizes. Often too coarse and skewed.
 
       For high-cardinality filters, sort the data within each partition by that column

@@ -6,9 +6,9 @@ steps:
   - part: learn
     title: Broadcast hash join
     body: |
-      In a **broadcast hash join**, the driver collects the small side and sends a copy to every
-      executor. Each executor builds a hash table from it and streams its partitions of the big
-      side through that table. The big side is **never shuffled**.
+      In a **broadcast hash join**, the driver collects the small side, builds a hash table from
+      it and sends a copy to every executor. Each executor streams its partitions of the big side
+      through that table. The big side is **never shuffled**.
 
       Spark picks it when a side's estimated size is under
       `spark.sql.autoBroadcastJoinThreshold`, 10 MB by default, or when you write

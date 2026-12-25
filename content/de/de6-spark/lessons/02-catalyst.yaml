@@ -43,7 +43,7 @@ steps:
     title: Read the plan with explain()
     body: |
       `df.explain("formatted")` prints the physical plan. Read it from the bottom up: the scan
-      comes first, then each operator on top of it.
+      comes first, then each operator on top of it. This is a final plan, shortened:
 
       ```text
       == Physical Plan ==
@@ -59,7 +59,9 @@ steps:
       - The scan node lists `PartitionFilters`, `PushedFilters` and `ReadSchema`: what the files
         are asked for.
 
-      `explain()` only plans; it never runs the query.
+      `explain()` only plans; it never runs the query. With AQE, on by default, a query with a
+      shuffle first prints `AdaptiveSparkPlan isFinalPlan=false` and no `*`. After an action on
+      the same DataFrame, `explain()` prints the final plan.
     diagram: spark-read-explain
     check:
       level: 2
