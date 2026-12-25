@@ -24,6 +24,7 @@ steps:
       **Deploy does not run anything.** A deployed job waits for its trigger, or for
       `bundle run`. To bring an existing job under a bundle, `databricks bundle generate job`
       writes its YAML, and `databricks bundle deployment bind` links the bundle key to it.
+    diagram: ci-command-effects
     check:
       level: 1
       type: single
@@ -54,6 +55,7 @@ steps:
       A common GitHub flow: a **pull request** deploys and runs the `dev` target; a **merge
       to main** deploys `prod`, and prod jobs then run on their own schedules. The target can
       come from `-t` or the `DATABRICKS_BUNDLE_TARGET` environment variable.
+    diagram: ci-target-variable
     check:
       level: 2
       type: single
@@ -97,6 +99,7 @@ steps:
       The service principal gets a **federation policy** that trusts only this repository
       and environment. A personal access token works, but it is a long-lived secret with one
       person's access, and it stops working when that person leaves.
+    diagram: ci-federation-policy
     check:
       level: 2
       type: single
@@ -118,8 +121,8 @@ steps:
   - part: see
     title: A pull request and a merge through CI
     body: >-
-      Switch between a pull request and a merge to main, break the config, and compare OIDC
-      federation with a personal token.
+      Run the job one step at a time and watch the sign-in. Then break something, switch to
+      a merge, or compare federation with a personal token.
     visual: bundle-ci-pipeline
 
   - part: check

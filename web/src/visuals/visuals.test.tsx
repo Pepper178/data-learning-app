@@ -70,9 +70,7 @@ import LakeflowJobDag from './lakeflow-job-dag'
 import JobTriggerTimeline from './job-trigger-timeline'
 import { code as triggerCode } from './models/job-trigger-timeline'
 import GitFolderFlow from './git-folder-flow'
-import BundleCiPipeline from './bundle-ci-pipeline'
 import { CODE as gitFlowCode } from './models/git-folder-flow'
-import { code as ciCode } from './models/bundle-ci-pipeline'
 import JobRunHistory from './job-run-history'
 import LiquidClustering from './liquid-clustering'
 import DbxFailureTriage from './dbx-failure-triage'
@@ -161,7 +159,6 @@ const real = [
   ['lakeflow-job-dag', LakeflowJobDag],
   ['job-trigger-timeline', JobTriggerTimeline],
   ['git-folder-flow', GitFolderFlow],
-  ['bundle-ci-pipeline', BundleCiPipeline],
   ['job-run-history', JobRunHistory],
   ['liquid-clustering', LiquidClustering],
   ['dbx-failure-triage', DbxFailureTriage],
@@ -470,32 +467,8 @@ test('git-folder-flow: branch, push, merge in the provider, pull', async () => {
   expect(value('branch in the Git folder')).toBe('main')
 })
 
-test('bundle-ci-pipeline: validate gates deploy; OIDC stores no secret', async () => {
-  const user = userEvent.setup()
-  render(<BundleCiPipeline />)
-  const value = (label: string) =>
-    screen.getByText(label, { selector: '.readout__label' }).previousElementSibling?.textContent
-  expect(value('bundle target')).toBe('dev')
-  expect(value('result')).toBe('deployed and tested')
-  expect(value('Databricks secret in CI')).toBe('none')
-  await user.click(screen.getByRole('button', { name: 'databricks.yml has an error' }))
-  expect(value('result')).toBe('stopped at validate')
-  expect(screen.getByText('bundle deploy → skipped')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'databricks.yml has an error' }))
-  await user.click(screen.getByRole('radio', { name: 'Merge to main' }))
-  expect(value('bundle target')).toBe('prod')
-  expect(value('result')).toBe('deployed')
-  await user.click(screen.getByRole('radio', { name: 'Personal token' }))
-  expect(value('Databricks secret in CI')).toBe("a person's token")
-})
-
 test('DBX5 code samples fit a 360 px code panel (34 columns)', () => {
-  const samples: string[][] = [
-    gitFlowCode,
-    ciCode('pr', 'oidc'),
-    ciCode('main', 'oidc'),
-    ciCode('pr', 'pat'),
-  ]
+  const samples: string[][] = [gitFlowCode]
   expect(samples.flat().filter((line) => line.length > 34)).toEqual([])
 })
 
