@@ -116,6 +116,7 @@ export default function JobRunHistory() {
             <Readout value={`+${v.change}%`} label="against the baseline" tone="bad" />
             <Readout value={v.kind} label="pattern" />
           </div>
+          <p className="viz__note">Inside the latest run, one level at a time:</p>
           <Drill s={sim.state.s} still={reducedMotion} />
           <SimPlayer sim={sim} />
           <PredictOnce sim={sim} />
