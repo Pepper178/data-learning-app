@@ -108,6 +108,18 @@ describe('docker-multistage visuals', () => {
     expect(await seriousViolations(container)).toEqual([])
   })
 
+  test('the cache of uv is in /root of a single stage, not of a runtime stage', () => {
+    render(<DockerMultistage />)
+    forward(7)
+    press('Skip', 'List /root in a container')
+    expect(screen.getByText('.cache')).toBeInTheDocument()
+    pick('Build + runtime stages')
+    forward(9)
+    press('Skip', 'List /root in a container')
+    expect(screen.getByText('.profile')).toBeInTheDocument()
+    expect(screen.queryByText('.cache')).toBeNull()
+  })
+
   test('two stages: only /app/.venv is taken over', () => {
     render(<DockerMultistage />)
     pick('Build + runtime stages')
