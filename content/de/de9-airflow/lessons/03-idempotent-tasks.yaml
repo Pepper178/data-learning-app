@@ -14,6 +14,7 @@ steps:
       - Delete-then-insert for the interval, `MERGE` on a key, or overwriting the partition is.
 
       Write each task so a rerun **replaces** its output instead of adding to it.
+    diagram: airflow-run-twice
     check:
       level: 1
       type: single
@@ -53,6 +54,7 @@ steps:
       - For Spark, use dynamic partition overwrite on the date partition.
 
       A crash in the middle then leaves either the old data or the new data, never half.
+    diagram: airflow-file-swap
     check:
       level: 2
       type: single
@@ -85,6 +87,7 @@ steps:
         each wait longer, up to `max_retry_delay`.
       - Raise `AirflowFailException` for an error that retrying cannot fix: the task fails
         at once, without using its retries.
+    diagram: airflow-retry-waits
     check:
       level: 2
       type: single
@@ -117,6 +120,7 @@ steps:
 
       Set `execution_timeout` from the task's normal duration with room for slow days, for
       example 3× the median. A timed-out task fails and can retry like any other.
+    diagram: airflow-timeout-choice
     check:
       level: 2
       type: single
@@ -139,10 +143,10 @@ steps:
           why: That makes the reports wait even longer behind the export.
 
   - part: see
-    title: Rerun an appending task and an idempotent one
+    title: Crash a load halfway and let it retry
     body: >-
-      Run the `payments_daily` load, then clear it and run it again. Compare the row count with
-      append, with delete and insert, and with one transaction.
+      Run the `payments_daily` load and let its worker die in the middle. Compare what the retry
+      leaves behind with append, with delete and insert, and with one transaction.
     visual: airflow-idempotent-rerun
 
   - part: check
