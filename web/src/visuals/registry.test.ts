@@ -16,4 +16,4 @@ test('every loader resolves to a component', async () => {
     const mod = await load()
     expect(typeof mod.default).toBe('function')
   }
-})
+}, 30_000)

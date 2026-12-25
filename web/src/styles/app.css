@@ -1597,6 +1597,11 @@ pre code {
   box-shadow: none;
 }
 
+/* Three or more places need the full width. */
+.player__main > .viz:has(+ .q):has(.scene > .box:nth-child(3)) {
+  max-width: none;
+}
+
 .player__main > .viz:has(+ .q) + .q {
   margin-top: var(--s5);
 }
@@ -2377,6 +2382,18 @@ ol.box__chips {
   color: var(--ink);
 }
 
+.stepper__hint {
+  display: none;
+  margin-top: var(--s2);
+  font-size: var(--t-dense);
+  font-weight: 700;
+}
+
+/* Says why Play and Forward are off. */
+.viz:has(form.predict) .stepper__hint {
+  display: block;
+}
+
 .sim-columns {
   container-type: inline-size;
 }
@@ -2397,7 +2414,7 @@ ol.box__chips {
 
 .sim-columns__grid {
   display: grid;
-  gap: 0 var(--s5);
+  gap: var(--s5);
 }
 
 /* Room for the longest caption, so the buttons and the page do not jump. */
@@ -2486,8 +2503,13 @@ ol.box__chips {
   background: var(--field);
 }
 
+/* Small views in Learn steps: as many parts side by side as fit. */
+.scene-small .scene {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+}
+
 /* airflow-task-lifecycle: processes above, the database they share below. */
-@container (min-width: 720px) {
+@container (min-width: 500px) {
   .scene-airflow .scene {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

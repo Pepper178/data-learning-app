@@ -83,6 +83,8 @@ export function SimPlayer<S, E>({ sim }: { sim: Sim<S, E> }) {
         </SimButton>
       </div>
       <SimCaption sim={sim} />
+      {/* Shown by CSS while a Predict form is open. */}
+      <p className="stepper__hint">Answer or skip the question below to go on.</p>
       {count > 1 && (
         <details className="sim-log">
           <summary>Event log ({count})</summary>
