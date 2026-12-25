@@ -333,6 +333,15 @@ export const loaders = {
   'spark-output-modes': () =>
     import('./spark-watermark.tsx').then((m) => ({ default: m.SparkOutputModes })),
   'ds-request-path': () => import('./ds-request-path.tsx'),
+  'ds-where-it-lives': () =>
+    import('./ds-request-path.tsx').then((m) => ({ default: m.DsWhereItLives })),
+  'ds-partial-failure': () =>
+    import('./ds-request-path.tsx').then((m) => ({ default: m.DsPartialFailure })),
+  'ds-shared-or-own': () =>
+    import('./ds-request-path.tsx').then((m) => ({ default: m.DsSharedOrOwn })),
+  'ds-entry-routes': () =>
+    import('./ds-request-path.tsx').then((m) => ({ default: m.DsEntryRoutes })),
+  'ds-no-timeout': () => import('./ds-request-path.tsx').then((m) => ({ default: m.DsNoTimeout })),
   'ds-name-resolution': () => import('./ds-name-resolution.tsx'),
   'ds-cache-warmup': () => import('./ds-cache-warmup.tsx'),
   'ds-shared-nothing': () =>

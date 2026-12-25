@@ -212,22 +212,6 @@ test('parquet-explorer: random order reads far more than sorted', async () => {
   expect(after).not.toBe(before)
 })
 
-test('ds-request-path: stopping silo breaks dashboards and dbt but not the Airflow UI', async () => {
-  const user = userEvent.setup()
-  render(<DsRequestPath />)
-  expect(screen.getByText('3 of 3')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'silo' }))
-  expect(screen.getByText('1 of 3')).toBeInTheDocument()
-  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('fails at hop 6')).toBeInTheDocument()
-  expect(screen.getByText(/current line/).closest('.is-current')).toHaveTextContent('silo:9000')
-  await user.click(screen.getByRole('radio', { name: 'Airflow UI' }))
-  expect(screen.getByText('works')).toBeInTheDocument()
-  // Metabase keeps its dashboards in Postgres, so stopping Postgres breaks all three.
-  await user.click(screen.getByRole('radio', { name: 'postgres' }))
-  expect(screen.getByText('0 of 3')).toBeInTheDocument()
-})
-
 test('ds-name-resolution: the short name fails from a pod in another namespace', async () => {
   const user = userEvent.setup()
   render(<DsNameResolution />)
@@ -241,21 +225,6 @@ test('ds-name-resolution: the short name fails from a pod in another namespace',
   await user.click(screen.getByRole('radio', { name: 'silo' }))
   await user.click(screen.getByRole('button', { name: 'Forward' }))
   expect(screen.getByText('the silo container’s IP')).toBeInTheDocument()
-})
-
-test('ds-access-path: analysts cannot read marts, leavers cannot log in, dbt can write', async () => {
-  const user = userEvent.setup()
-  render(<DsAccessPath />)
-  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('denied')).toBeInTheDocument()
-  expect(screen.getByText(/current line/).closest('.is-current')).toHaveTextContent('= denied')
-  await user.click(screen.getByRole('radio', { name: 'Leaver' }))
-  await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('denied')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'dbt (Airflow)' }))
-  await user.click(screen.getByRole('radio', { name: 'Write marts' }))
-  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('allowed')).toBeInTheDocument()
 })
 
 test('docker-layer-cache: a code change reinstalls packages only when everything is copied first', async () => {

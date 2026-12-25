@@ -965,9 +965,34 @@ export const registry = {
       'A policy with egress rules only. Without policyTypes it also counts as an ingress policy with no rules, so nobody may enter the pods. With policyTypes set to Egress, incoming traffic stays open.',
   },
   'ds-request-path': {
-    title: 'A request, hop by hop through the platform',
+    title: 'One request, many services',
     description:
-      'Three requests on the data platform: opening the Airflow UI, loading a Metabase dashboard and the nightly dbt run. Each is followed hop by hop: through Traefik to the app, then to Postgres, StarRocks, the Polaris catalog and Silo object storage, with the route or connection setting for each hop. Stopping one service shows where each request fails and how many of the three still work: with Silo stopped the Airflow UI still loads, but dashboards and dbt fail.',
+      'A request moves through the layers of the platform: entry, apps, query engine, catalog, storage. Each service calls the next one and waits, so loading a dashboard holds up to five services at once. Stop a service and the requests that call it fail, while others still work. With Silo stopped, dashboards and dbt fail, but the Airflow UI loads, because it only needs Traefik, the API server and Postgres. With Postgres stopped, all three fail. dbt runs even without Traefik. A service that stops while it holds a request breaks it at once.',
+  },
+  'ds-where-it-lives': {
+    title: 'Which service knows the answer',
+    description:
+      'Four questions and the service to ask. DAG runs are in the Airflow database in Postgres. The current metadata file of a table is known by Polaris. The list of dashboards is in the Metabase database in Postgres. The compute nodes are known by the StarRocks FE.',
+  },
+  'ds-partial-failure': {
+    title: 'One process stops, nobody is told',
+    description:
+      'Polaris, Postgres and StarRocks run as separate processes. When Polaris stops, the other two keep running and do not know it. StarRocks finds out only when it calls Polaris and cannot connect. After Polaris starts again, StarRocks learns that only from its next call.',
+  },
+  'ds-shared-or-own': {
+    title: 'One object store or three',
+    description:
+      'Three buckets: warehouse, starrocks-data and backups. On one shared Silo there is one server to look after, but when it stops all three buckets are lost at once. With a server for each bucket, one failure takes one bucket, and there are three servers to look after.',
+  },
+  'ds-entry-routes': {
+    title: 'Who needs the entry point',
+    description:
+      'Traefik sends /metabase to metabase:3000 and /airflow to airflow-api-server:8080. When Traefik stops, no browser reaches either app, although both still run. dbt calls starrocks-fe directly, so its queries still work.',
+  },
+  'ds-no-timeout': {
+    title: 'A call that never comes back',
+    description:
+      'A dbt task waits for an answer that the network has lost. Without a read timeout the task still shows as running after 60 minutes. With a read timeout of 10 minutes it fails after 10 minutes, so somebody sees it and a retry can start.',
   },
   'ds-name-resolution': {
     title: 'One name, three callers',
