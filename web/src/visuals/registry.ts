@@ -300,9 +300,29 @@ export const registry = {
       'Flink has committed 60 files of 2 MB. Compaction copies them into one file of 120 MB and commits. A query that was already running keeps reading its 60 files, a new query opens one, and the small files stay in storage for older snapshots.',
   },
   'iceberg-concurrent-commit': {
-    title: 'Two writers commit at once',
+    title: 'Which commits fit together',
     description:
-      'A compaction of the 5 Dec files and a second job both start from snapshot 10. The second job commits first. The compaction finds the pointer moved, re-reads, and retries on top when the other job appended rows or changed other files. When the other job deleted rows in the same files, the compaction fails with a ValidationException.',
+      'Two jobs change the orders table through one REST catalog. You choose what each does: append late rows to 5 December, compact 5 December, or delete a customer in 5 or 1 December. Each job reads a snapshot, writes files, checks for conflicts and asks the catalog to commit if main is still at the snapshot it expects. If main has moved, the catalog answers 409. The job then looks at what was committed since it read the table. If the files it replaces are still there and no matching rows were added, it builds new metadata and asks again. A compaction fails when a delete has replaced one of its files, but not after an append. A delete fails after an append to the same day, because the new rows could match its filter. A failed check is a ValidationException, and the job must run again.',
+  },
+  'iceberg-two-catalogs': {
+    title: 'Two catalogs, two pointers',
+    description:
+      'Spark commits through a REST catalog, and Trino reads the same table through a separate JDBC catalog. Each Spark commit moves only the REST pointer, so Trino keeps reading old data without any error. After Trino is connected to the REST catalog it reads the newest snapshot.',
+  },
+  'iceberg-two-appends': {
+    title: 'Two appends at the same moment',
+    description:
+      'Two jobs have written their files and both expect main at snapshot 10. The first request moves main to 11. The second is refused with 409, finds no conflict, builds its commit on 11 and gets snapshot 12. The rows of both are in the table.',
+  },
+  'iceberg-format-versions': {
+    title: 'The oldest reader sets the limit',
+    description:
+      'A table in format v2 is read by all three engines. After an upgrade to v3, the two engines with a new library still read it, and the reporting tool with an old library fails with an unsupported version, because the format version is the first thing a reader checks.',
+  },
+  'iceberg-column-ids': {
+    title: 'Old files, read by column id',
+    description:
+      'One old data file with columns 1, 2 and 3. After amount is renamed to total, reading by id still finds its value and reading by name finds nothing. After segment is dropped and added again it has id 4: by id it is null, and by name the dropped values would wrongly come back.',
   },
   'lakehouse-maintenance': {
     title: 'A streaming table with and without maintenance',

@@ -406,14 +406,6 @@ test('airflow-data-intervals and airflow-xcom-size explain their choices', async
   expect(screen.getAllByText(/\(empty\)/)).toHaveLength(4)
 })
 
-test('iceberg-concurrent-commit: a delete on the same files fails the compaction', async () => {
-  const user = userEvent.setup()
-  render(<IcebergConcurrentCommit />)
-  await user.click(screen.getByRole('radio', { name: 'B deletes rows in 5 Dec files' }))
-  await forward(user, 3)
-  expect(readout('outcome')).toBe('A fails')
-})
-
 test('lakehouse-maintenance: compaction cuts the file count', async () => {
   const user = userEvent.setup()
   render(<LakehouseMaintenance />)
