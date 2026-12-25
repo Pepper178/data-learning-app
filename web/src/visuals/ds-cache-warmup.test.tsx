@@ -125,3 +125,29 @@ describe('small views for the Learn steps', () => {
     }
   })
 })
+
+describe('ds-cache-warmup: who writes what', () => {
+  test('Spark writes data files; Polaris writes the metadata file at the commit', () => {
+    const [write, commit] = run(POINTER, [{ type: 'write' }, { type: 'commit' }] as PointerEvent[])
+    expect(write?.note).not.toMatch(/metadata file v8/)
+    expect(commit?.note).toMatch(/Polaris writes metadata file v8/)
+    render(<DsCatalogPointer />)
+    fireEvent.click(screen.getByRole('button', { name: 'Spark writes files' }))
+    expect(screen.queryByText('metadata v8')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Spark commits' }))
+    expect(screen.getByText('metadata v8')).toBeInTheDocument()
+  })
+
+  test('without a cache, a new node gets none', () => {
+    const history = run(machine(0), [...ONE_RUN, ADD])
+    expect(history.at(-1)?.note).not.toMatch(/cache starts empty/)
+  })
+
+  test('a partly warm run is not explained as if every file had been evicted', () => {
+    const m = machine(6)
+    // Two nodes share run 1, then one leaves: one file is still where run 2 looks for it.
+    const { question } = stateOf(m, run(m, [ADD, READ, READ, { type: 'remove' }]))
+    expect(question?.answer).toBe('1 of 4')
+    expect(question?.why).not.toMatch(/evicts each one/)
+  })
+})

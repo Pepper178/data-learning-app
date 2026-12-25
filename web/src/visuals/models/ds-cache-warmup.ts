@@ -124,7 +124,7 @@ function warmup(cacheGb: CacheGb): Machine<CacheState, CacheEvent> {
           if (cns >= MAX_CNS) return null
           return {
             state: { ...s, nodes: [...s.nodes.map(idle), EMPTY] },
-            note: `CN ${cns + 1} joins. No file is copied to it first: from now on it reads ${list(assigned(cns + 1, cns))}. Its cache starts empty.`,
+            note: `CN ${cns + 1} joins. No file is copied to it first: from now on it reads ${list(assigned(cns + 1, cns))}.${slots === 0 ? '' : ' Its cache starts empty.'}`,
           }
         case 'remove':
           if (cns === 1) return null
@@ -181,9 +181,9 @@ export function machine(cacheGb: CacheGb) {
           ? 'Every node can keep all the files it reads.'
           : cacheGb === 0
             ? 'Without a cache every run reads object storage.'
-            : share > capacity(cacheGb)
+            : hits === 0 && share > capacity(cacheGb)
               ? 'A node that reads more files than it can keep evicts each one just before it needs it again.'
-              : 'Files that were not on their node when the run began had to come from object storage.',
+              : 'A file is a hit only if it is still on its node when the run gets to it.',
     }
   }
   return predictOnce(m, {

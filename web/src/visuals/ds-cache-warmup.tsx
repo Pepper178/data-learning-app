@@ -338,19 +338,22 @@ export function DsCatalogPointer() {
               </Token>
             </Place>
             <Place name="Silo" kind="store" stack>
-              {[s.written - 1, s.written].map((v) => (
+              {[s.current - 1, s.current].map((v) => (
                 <Token
                   key={v}
                   id={`v${v}`}
-                  {...(v > s.current
-                    ? { state: 'stale' as const, word: 'not in the table' }
-                    : v === s.current
-                      ? { state: 'active' as const, word: 'current' }
-                      : { word: 'older' })}
+                  {...(v === s.current
+                    ? { state: 'active' as const, word: 'current' }
+                    : { word: 'older' })}
                 >
                   metadata v{v}
                 </Token>
               ))}
+              {s.written > s.current && (
+                <Token id="new-files" state="stale" word="not in the table">
+                  new data files
+                </Token>
+              )}
             </Place>
           </div>
           <Place name="StarRocks" kind="process" empty="has not asked yet">

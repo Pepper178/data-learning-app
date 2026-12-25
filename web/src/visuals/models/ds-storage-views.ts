@@ -2,7 +2,9 @@
 // https://docs.starrocks.io/docs/introduction/Architecture/ (shared-nothing and shared-data),
 // https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance-guidelines.html
 // (latency per request, parallel requests) and https://iceberg.apache.org/spec/#metastore-tables
-// (a commit swaps the pointer to the current metadata file). Numbers are example values.
+// (a commit swaps the pointer to the current metadata file) and the REST catalog API in
+// https://github.com/apache/iceberg/blob/main/open-api/rest-catalog-open-api.yaml (the client
+// sends its changes, and the catalog writes the new metadata file). Numbers are example values.
 import type { Machine } from '../kit/sim'
 
 // ---------- 1. What a new node costs ----------
@@ -52,7 +54,7 @@ export function scan(fileMb: number) {
 // ---------- 3. The pointer decides what a table is ----------
 
 export interface PointerState {
-  /** Newest metadata file in object storage, and the one the catalog points to. */
+  /** The version Spark has written files for, and the one the catalog points to. */
   written: number
   current: number
   read: number | null
@@ -68,19 +70,19 @@ export const POINTER: Machine<PointerState, PointerEvent> = {
     if (e.type === 'query')
       return {
         state: { ...s, read: s.current },
-        note: `StarRocks asks Polaris, gets v${s.current} and reads the files listed there.${s.written > s.current ? ` v${s.written} is in the bucket too, but it is not part of the table yet.` : ''}`,
+        note: `StarRocks asks Polaris, gets v${s.current} and reads the files listed there.${s.written > s.current ? ` The new files are in the bucket too, but v${s.current} does not list them.` : ''}`,
       }
     if (e.type === 'write') {
       if (s.written > s.current || s.written >= 12) return null
       return {
         state: { ...s, written: s.written + 1 },
-        note: `Spark writes new data files and metadata file v${s.written + 1}. The catalog still points to v${s.current}, so for everyone else nothing has changed.`,
+        note: `Spark writes new data files, and manifests that list them. The catalog still points to v${s.current}, so for everyone else nothing has changed.`,
       }
     }
     if (s.written === s.current) return null
     return {
       state: { ...s, current: s.written },
-      note: `Spark commits: Polaris moves its pointer from v${s.current} to v${s.written} in one step. The next query that asks Polaris sees the new orders.`,
+      note: `Spark asks Polaris to commit. Polaris writes metadata file v${s.written} and moves its pointer from v${s.current} to it in one step. The next query that asks Polaris sees the new orders.`,
     }
   },
   next: (s) => ({ type: s.written > s.current ? 'commit' : 'write' }),
