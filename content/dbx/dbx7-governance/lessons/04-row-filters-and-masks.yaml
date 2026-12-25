@@ -27,6 +27,7 @@ steps:
       `is_account_group_member()` checks the group of the person running the query, and
       `current_user()` returns their email. Here admins see all rows and `eu_analysts` see
       only rows with region `EU`. `ALTER TABLE customers DROP ROW FILTER` removes it.
+    diagram: filters-own-rows
     check:
       level: 1
       type: single
@@ -62,6 +63,7 @@ steps:
       ```
 
       The mask must return the column's type. Rows stay; only the value changes.
+    diagram: filters-card-mask
     check:
       level: 2
       type: single
@@ -93,6 +95,7 @@ steps:
 
       For one rule on many tables, the next lesson's **ABAC policies** do the same work
       centrally.
+    diagram: filters-per-table
     check:
       level: 2
       type: single
@@ -111,10 +114,10 @@ steps:
           why: Needed to reach the view at all.
 
   - part: see
-    title: One table, three readers
+    title: One table, row by row
     body: >-
-      Pick a reader and see which rows and values they get. Keep the mechanism on **per
-      table** for now; the next lesson switches to ABAC.
+      Pick a reader, then run the query one row at a time. Watch what each function returns
+      for this person. Drop the filter or the mask and run it again.
     visual: row-filter-mask
 
   - part: check

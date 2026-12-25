@@ -748,4 +748,9 @@ export const loaders = {
   'grants-two-groups': () =>
     import('./uc-grant-inheritance.tsx').then((m) => ({ default: m.TwoGroups })),
   'row-filter-mask': () => import('./row-filter-mask.tsx'),
+  'filters-own-rows': () =>
+    import('./row-filter-mask.tsx').then((m) => ({ default: m.OwnTickets })),
+  'filters-card-mask': () => import('./row-filter-mask.tsx').then((m) => ({ default: m.CardMask })),
+  'filters-per-table': () =>
+    import('./row-filter-mask.tsx').then((m) => ({ default: m.PerTableMask })),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
