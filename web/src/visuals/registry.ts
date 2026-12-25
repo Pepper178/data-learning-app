@@ -1923,6 +1923,26 @@ export const registry = {
     description:
       'A databricks.yml with a catalog variable (default dev), one scheduled job and targets dev, test and prod. Deploying to dev (mode development) names the job [dev ana] orders_daily and pauses its schedule; catalog stays dev; it runs as ana. Deploying to test keeps the name and active schedule and sets catalog to test. Deploying to prod (mode production) sets catalog to prod and runs the job as the service principal sp1. Adding --var catalog=sandbox makes catalog sandbox in every target, because the command line wins.',
   },
+  'bundle-deploy-state': {
+    title: 'A bundle deploy: YAML, state and workspace',
+    description:
+      'A simulation with three places: the jobs in databricks.yml, the state of this deployment (resource key to job ID) and the jobs in the workspace. A deploy creates what is new, updates changed jobs in place and deletes jobs removed from the YAML. Renaming a key deletes and creates the job. Another bundle name or target has its own state, so old jobs are left. bundle destroy deletes only what is in the state. In dev the job names get a [dev ana] prefix.',
+  },
+  'bundle-resource-kinds': {
+    title: 'What a definition becomes',
+    description:
+      'A resource entry in the YAML, job, pipeline or schema, and the object that exists after bundle deploy.',
+  },
+  'bundle-root-path': {
+    title: 'Where the files go',
+    description:
+      "The default bundle folder is in the deployer's home folder, one per bundle name and target.",
+  },
+  'bundle-prod-checks': {
+    title: 'Checks of production mode',
+    description:
+      'Three deploys to a production target: a wrong Git branch and a development pipeline are refused, a correct setup is deployed.',
+  },
   'bundle-ci-pipeline': {
     title: 'A bundle through GitHub Actions',
     description:

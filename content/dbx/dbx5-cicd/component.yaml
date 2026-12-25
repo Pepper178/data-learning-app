@@ -56,7 +56,7 @@ outline:
       - 'Read a databricks.yml: bundle, resources and targets'
       - Say what a bundle deploys and where
     visuals:
-      - bundle-targets
+      - bundle-deploy-state
   - id: dbx5-cicd/03-variables-and-overrides
     title: Variables and overrides for dev, test and prod
     goals:

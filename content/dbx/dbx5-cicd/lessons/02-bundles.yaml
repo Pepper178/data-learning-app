@@ -35,6 +35,7 @@ steps:
                 notebook_task:
                   notebook_path: ./src/clean_orders.py
       ```
+    diagram: bundle-resource-kinds
     check:
       level: 1
       type: single
@@ -68,6 +69,7 @@ steps:
 
       By default a deploy puts the bundle's files under
       `~/.bundle/${bundle.name}/${bundle.target}` in the home folder of whoever deploys.
+    diagram: bundle-root-path
     check:
       level: 2
       type: single
@@ -114,6 +116,7 @@ steps:
       **mode: production** adds checks: pipelines must not be development pipelines, the Git
       branch must match `git.branch` if set, and without a service principal in `run_as`
       the paths and permissions must not be tied to one user.
+    diagram: bundle-prod-checks
     check:
       level: 2
       type: single
@@ -133,11 +136,11 @@ steps:
           why: Schedules are allowed; development mode pauses them.
 
   - part: see
-    title: One bundle, three targets
+    title: From YAML to jobs
     body: >-
-      Deploy the same `databricks.yml` to dev, test and prod. Watch the job name, the
-      schedule, the catalog variable and who the job runs as.
-    visual: bundle-targets
+      Deploy, edit the YAML and deploy again. Watch what the state remembers, and which jobs
+      are updated, deleted or left behind.
+    visual: bundle-deploy-state
 
   - part: check
     questions:
