@@ -629,6 +629,64 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('Enter')
     await expect(figure.locator('.inspector').getByText('up_for_retry')).toBeVisible()
   },
+  'airflow-data-intervals': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Backfill 1 to 4 Dec' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByText('4 of 4 days')).toBeVisible()
+  },
+  'airflow-idempotent-rerun': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText('2,000 rows for readers')).toBeVisible()
+  },
+  'airflow-trigger-rules': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.locator('.scene').getByText('upstream_failed').first()).toBeVisible()
+  },
+  'airflow-xcom-size': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Kill worker 2' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByText(/s3:\/\/lake\/clicks/).first()).toBeVisible()
+  },
+  'airflow-sensor-slots': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByText('1 of 12')).toBeVisible()
+  },
+  'airflow-pool-slots': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'A task of orders_load hangs' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    await page.keyboard.press('Enter')
+    await expect(figure.locator('.scene').getByText(/hangs/).first()).toBeVisible()
+  },
   'delta-log-versions': async (page, figure) => {
     const forward = figure.getByRole('button', { name: 'Forward' })
     await focusByTab(page, forward)
