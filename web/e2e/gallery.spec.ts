@@ -110,6 +110,25 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(forward).toBeFocused()
     await expect(figure.getByRole('status')).toContainText('product 7 = 9, product 9 = 20')
   },
+  'iceberg-commit': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await focusByTab(page, figure.getByRole('radio', { name: 'One writer' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Two writers race' })).toBeChecked()
+    await press('A: Write manifest list')
+    await press('A: Write metadata.json')
+    await press('B: Write manifest list')
+    await press('B: Write metadata.json')
+    await press('B: Swap the pointer')
+    await press('Skip')
+    await press('A: Swap the pointer')
+    await expect(figure.getByText('-- UPDATE 0: refused')).toBeVisible()
+    await press('Kill writer A')
+    await expect(figure.getByRole('region', { name: 'Writer A' })).toContainText('killed')
+  },
   'pg-mvcc-snapshots': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
     await page.keyboard.press('ArrowRight')
