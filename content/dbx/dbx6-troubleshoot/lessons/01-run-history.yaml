@@ -30,6 +30,7 @@ steps:
 
       A run longer than an hour has several rows, one per hour slice, so take the first
       start and last end of each run.
+    diagram: run-hour-slices
     check:
       level: 1
       type: single
@@ -61,6 +62,7 @@ steps:
         tuning or more compute before it misses a deadline.
       - **a step change**: runs jump and stay high from one day on. Look at what changed that
         day: a deploy, a new source, a new cluster setting.
+    diagram: median-or-average
     check:
       level: 2
       type: single
@@ -89,6 +91,7 @@ steps:
 
       Failure rate is the other half of health: a job that succeeds only after retries is
       already in trouble. Watch both duration and how often tasks retry or fail.
+    diagram: task-against-normal
     check:
       level: 2
       type: single
@@ -108,10 +111,10 @@ steps:
           why: How a run starts does not add 30 minutes.
 
   - part: see
-    title: Three shapes of run history
+    title: From a slow run to its cause
     body: >-
-      Pick a history and compare the latest run with the median of the eleven before it. The
-      SQL reads the same numbers from the system table.
+      Pick a history and compare the latest run with the median of the eleven before it.
+      Then open the run and its slow task, and read what the evidence points to.
     visual: job-run-history
 
   - part: check

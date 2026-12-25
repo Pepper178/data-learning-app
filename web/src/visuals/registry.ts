@@ -1780,9 +1780,24 @@ export const registry = {
       "A workflow runs checkout, setup-cli, bundle validate and bundle deploy, plus bundle run orders_daily for pull requests. A pull request targets dev and runs the job as a test; a merge to main targets prod and deploys only. If databricks.yml has an error, validate fails and deploy and run are skipped, so nothing changes. With OIDC federation the workflow needs id-token write and stores no Databricks secret; with a personal token it stores one person's long-lived token. The workflow YAML is shown.",
   },
   'job-run-history': {
-    title: "Reading a job's run history",
+    title: 'From a slow run to its cause',
     description:
-      'Bars show the last 12 run times of one job, oldest first, with SQL that reads them from system.lakeflow.job_run_timeline. One slow run: eleven runs near 20 minutes, then 47, a one-off outlier to open and inspect. Slowly slower: runs climb from 18 to 35 minutes, a steady trend that points at data growth. A sudden jump: runs near 20 minutes jump to 34 at run 7 and stay, a step change that points at a deploy or new source. Each shows the baseline (median of runs 1 to 11), the latest run and the change in percent.',
+      'Bars show the last 12 run times of one job, oldest first: one slow run, a slow climb, or a sudden jump. The latest run is compared with the median of the eleven before it. Then step through it: open the latest run and compare each task with its usual time, open the slow task and read its attempts, input rows and whether its code was deployed, and see which cause that evidence points to. The SQL that reads run times from system.lakeflow.job_run_timeline is shown.',
+  },
+  'run-hour-slices': {
+    title: 'One row per hour of a run',
+    description:
+      'A slider sets how long a run takes. The system table holds one row per hour of it, so the duration is the last end minus the first start.',
+  },
+  'median-or-average': {
+    title: 'Median and average with one odd run',
+    description:
+      'Six runs of about 30 minutes and one odd run set by a slider. The median stays at 30 while the average follows the odd run.',
+  },
+  'task-against-normal': {
+    title: 'Task by task against a normal run',
+    description:
+      'Two slow runs: in one a task waited 11 minutes for compute, in the other a task worked 11 minutes longer than usual.',
   },
   'liquid-clustering': {
     title: 'How table layout changes what a query reads',
