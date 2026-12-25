@@ -1187,11 +1187,15 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     )
   },
   'row-filter-mask': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: 'EU analyst', exact: true }))
-    await page.keyboard.press('ArrowRight')
-    await page.keyboard.press('ArrowRight')
-    await expect(figure.getByRole('radio', { name: 'Admin', exact: true })).toBeChecked()
-    await expect(figure.locator('.readout__value', { hasText: '6 of 6' })).toBeVisible()
+    await focusByTab(page, figure.getByRole('radio', { name: '2', exact: true }))
+    await page.keyboard.press('Space')
+    await focusByTab(page, figure.getByRole('button', { name: 'Lock in' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByRole('region', { name: 'Result for eu_analysts' })).toContainText(
+      '***',
+    )
   },
 }
 

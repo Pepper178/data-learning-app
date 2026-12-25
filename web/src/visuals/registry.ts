@@ -2034,9 +2034,24 @@ export const registry = {
       'A user in two groups that both hold SELECT can still read after one grant is revoked, and cannot after both are.',
   },
   'row-filter-mask': {
-    title: 'Row filters and column masks, per table or by ABAC',
+    title: 'A row filter and a column mask, row by row',
     description:
-      'A customers table with six rows, three EU and three US, each with an email. An EU analyst sees the three EU rows with emails masked as ***; a US analyst sees the three US rows, masked; an admin sees all six with real emails. Set up per table, the filter and mask are bound with ALTER TABLE, and a new tagged table is not protected. Set up with ABAC policies on the schema that match tagged columns, the same results apply and a new tagged table is protected at once. The SQL for each is shown.',
+      'SELECT * on a customers table with a row filter on region and a mask on email, run by a member of admins, eu_analysts, us_analysts or sales_team. Each step checks one stored row: the filter function returns true or false for this reader, and for a kept row the mask function returns the real email or three stars. Rows with false never reach the result. You can drop or set the filter and the mask.',
+  },
+  'filters-own-rows': {
+    title: 'A filter on current_user()',
+    description:
+      'A table of three tickets with the filter owner = current_user(): each of two users gets their own rows from the same query.',
+  },
+  'filters-card-mask': {
+    title: 'A partial mask',
+    description:
+      'A card number mask: the payments group sees the stored numbers, the support group only the last four digits. All three rows stay.',
+  },
+  'filters-per-table': {
+    title: 'A mask is bound to one table',
+    description:
+      'Set a mask on the email column of customers, then create a table leads with an email column: it is not masked.',
   },
   'cicd-pipeline-gates': {
     title: 'A change through CI gates to production',
