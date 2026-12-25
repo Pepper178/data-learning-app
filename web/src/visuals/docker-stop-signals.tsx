@@ -199,7 +199,7 @@ export function DockerGracePeriod() {
       }
       note={
         r.clean
-          ? `The app is done after ${WORK_S} s and exits. Docker does not wait for the rest of the ${grace} s.`
+          ? `The app is done after ${WORK_S} s and exits. Docker goes on at once${grace > WORK_S ? ` and does not wait for the rest of the ${grace} s` : ''}.`
           : `The app did everything right, but ${grace} s were not enough. Open requests are cut off.`
       }
     >
