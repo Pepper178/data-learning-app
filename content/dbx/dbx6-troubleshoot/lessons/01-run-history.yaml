@@ -28,7 +28,7 @@ steps:
       ORDER BY min(period_start_time);
       ```
 
-      A run longer than an hour has several rows, one per hour slice, so take the first
+      A run that crosses a full hour has several rows, one per clock hour, so take the first
       start and last end of each run.
     diagram: run-hour-slices
     check:
