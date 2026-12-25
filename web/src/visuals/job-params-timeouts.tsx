@@ -137,8 +137,8 @@ export default function JobParamsTimeouts() {
               label="Limits on load"
               options={[
                 { value: 'none', label: 'none' },
-                { value: 'warn', label: 'warn at 90 min' },
-                { value: 'both', label: 'warn, stop at 4 h' },
+                { value: 'warn', label: `warn at ${duration(WARNING)}` },
+                { value: 'both', label: `warn, stop at ${duration(TIMEOUT)}` },
               ]}
               value={s.limits}
               onChange={(limits) => set({ limits })}
@@ -200,7 +200,7 @@ export default function JobParamsTimeouts() {
               >
                 {s.limits === 'none'
                   ? 'no marks: nothing watches the time'
-                  : `marks: warning 1 h 30 min${s.limits === 'both' ? ', timeout 4 h' : ''}`}
+                  : `marks: warning ${duration(WARNING)}${s.limits === 'both' ? `, timeout ${duration(TIMEOUT)}` : ''}`}
               </TimelineRow>
             </Timeline>
             <SimPlayer sim={sim} />

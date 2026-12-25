@@ -55,6 +55,10 @@ describe('job-params-timeouts model', () => {
     }
   })
 
+  test('the query can hang only while load runs', () => {
+    expect(MACHINE.step(MACHINE.initial, { type: 'hang' })).toBeNull()
+  })
+
   test('the job parameter wins, asked once', () => {
     const { asked, s } = playThrough(MACHINE)
     expect(asked).toBe(1)
@@ -75,12 +79,12 @@ describe('job-params-timeouts visual and views', () => {
   test('a hung query is stopped by the timeout', async () => {
     const user = userEvent.setup()
     const { container } = render(<JobParamsTimeouts />)
-    await user.click(button('The query hangs'))
     await user.click(radio(TODAY))
     await user.click(button('Lock in'))
     await user.click(button('Forward'))
     await user.click(button('Forward'))
     expect(screen.getByRole('status')).toHaveTextContent(`Result: ${TODAY}`)
+    await user.click(button('The query hangs'))
     await user.click(button('Forward'))
     await user.click(button('Forward'))
     expect(place('Task load').getByText('Timed Out')).toBeInTheDocument()

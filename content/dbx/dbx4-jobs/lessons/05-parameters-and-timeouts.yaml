@@ -14,10 +14,12 @@ steps:
     body: |
       **Job parameters** are key-value pairs set on the job. They are pushed down to every
       task that takes key-value parameters, and **Run now with different parameters**
-      overrides them for one run. **Task parameters** belong to one task.
+      overrides them for one run. **Task parameters** belong to one task. If both have the
+      same key, the job parameter wins.
 
-      A notebook reads a parameter as a **widget**; a Python script gets them as
-      command-line arguments.
+      A notebook reads a parameter as a **widget**. A Python script takes a list of
+      command-line arguments, so nothing is pushed down to it: put
+      `{{job.parameters.run_date}}` in that list yourself.
 
       ```yaml
       parameters:
@@ -60,21 +62,21 @@ steps:
       - `{{task.execution_count}}`, which counts retries and repairs.
 
       References are filled into parameters, not into notebook code: pass one as a
-      parameter, then read the widget. A misspelled reference usually raises no error: it
-      is passed on as the literal text, braces and all. For some wrong names the job
-      editor does show an error.
+      parameter, then read the widget. A reference with a missing brace raises no
+      error: it is passed on as literal text. A wrong name in a known group, such as
+      `{{job.start_date}}`, shows an error message instead.
     diagram: dynamic-refs
     check:
       level: 2
       type: single
       prompt: >-
-        A task parameter is set to `{{job.start_time.isodate}}`. The notebook receives that
+        A task parameter is set to `{{job.start_time.iso_date}`. The notebook receives that
         exact text instead of a date. Why?
-      hint: Look at the spelling.
+      hint: Count the braces.
       options:
-        - text: It is iso_date; a bad reference stays literal
+        - text: A brace is missing, so it stays plain text
           correct: true
-          why: An invalid reference is passed through as plain text.
+          why: A reference with a syntax error is passed on as literal text.
         - text: Dates are only filled in for scheduled runs
           correct: false
           why: start_time is set for every run, however it starts.
@@ -186,7 +188,7 @@ steps:
             why: Code edits for one run are slow and error-prone.
           - text: Repair the old 2026-11-03 run of the job
             correct: false
-            why: There may be no such run, and a repair keeps its graph.
+            why: A repair is for tasks that failed in a run, and that run may not exist.
       - level: 3
         type: single
         prompt: >-
@@ -250,11 +252,11 @@ steps:
       - title: Parameters
         items:
           - Job parameters push down to tasks; Run now can override them
-          - Notebooks read dbutils.widgets.get; scripts get arguments
+          - 'Notebooks read dbutils.widgets.get; scripts need {{job.parameters.x}} as an argument'
       - title: References and task values
         items:
           - '{{job.run_id}}, {{job.start_time.iso_date}} (UTC), {{job.parameters.x}}'
-          - A misspelled reference usually passes through as literal text
+          - A reference with a missing brace passes through as literal text
           - 'taskValues.set / get: JSON up to 48 KiB, debugValue for manual runs'
       - title: Timeouts and alerts
         items:

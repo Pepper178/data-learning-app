@@ -13,12 +13,12 @@
 import { predictOnce } from './predict-once'
 
 export const TODAY = '2026-12-25'
-export const OVERRIDE = '2026-11-03'
+export const OVERRIDE = '2026-10-12'
 export const OWN = '2026-01-01'
-export const WARNING = 90
-export const TIMEOUT = 240
+export const WARNING = 60
+export const TIMEOUT = 180
 /** The next morning, when somebody finally looks. */
-export const MORNING = 19 * 60
+export const MORNING = 14 * 60
 
 export type Limits = 'none' | 'warn' | 'both'
 export type Work = 40 | 100 | 300 | 'hangs'
@@ -70,8 +70,8 @@ function wait(s: RunState) {
       state: { ...s, stage: 'stuck' as const, minute: MORNING },
       note:
         s.limits === 'none'
-          ? '19 hours later load is still running. There is no timeout and no notification, so nobody was told.'
-          : '19 hours later load is still running. The one warning went out long ago; only a timeout would end the task.',
+          ? '14 hours later load is still running. There is no timeout and no notification, so nobody was told.'
+          : '14 hours later load is still running. The one warning went out long ago; only a timeout would end the task.',
     }
   if (at === ends)
     return {
@@ -130,7 +130,7 @@ function step(s: RunState, event: RunEvent) {
     case 'wait':
       return s.stage === 'running' ? wait(s) : null
     case 'hang':
-      if (s.work === 'hangs' || s.stage === 'done' || s.stage === 'stuck') return null
+      if (s.work === 'hangs' || s.stage !== 'running') return null
       return {
         state: { ...s, work: 'hangs' as const },
         note: 'The query in load hangs: it will never finish on its own.',
