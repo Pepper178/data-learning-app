@@ -10,6 +10,8 @@ import { useSim } from './kit/useSim'
 import { VisualFrame } from './kit/VisualFrame'
 
 import {
+  BACKFILL,
+  ORPHAN_DAYS,
   BRANCH,
   CLEANUP,
   formatGb,
@@ -230,7 +232,7 @@ export function StorageGrowth() {
 /** Learn step 3: an age that is too short deletes the files of a running load. */
 export function OrphanCleanup() {
   const sim = useSim(CLEANUP)
-  const { written, deleted, oldOrphan, committed, read } = sim.state
+  const { deleted, oldOrphan, committed, read } = sim.state
   return (
     <VisualFrame id="iceberg-orphan-cleanup">
       {({ reducedMotion }) => (
@@ -238,34 +240,32 @@ export function OrphanCleanup() {
           <Scene still={reducedMotion}>
             <Place name="Data files in object storage" kind="store" stack empty="none left">
               {oldOrphan && (
-                <Token id="lost-1" state="stale" word="orphan, 7 days old">
+                <Token id="lost-1" state="stale" word={`orphan, ${ORPHAN_DAYS} days old`}>
                   lost-1
                 </Token>
               )}
-              {Array.from({ length: written }, (_, i) => i + 1)
-                .filter((n) => !deleted.includes(n))
-                .map((n) => (
-                  <Token
-                    key={n}
-                    id={`load-${n}`}
-                    {...(committed
-                      ? { word: 'in the table' }
-                      : { state: 'waiting', word: `${50 - n * 10} minutes old` })}
-                  >
-                    load-{n}
-                  </Token>
-                ))}
+              {BACKFILL.filter((f) => !deleted.includes(f.name)).map((f) => (
+                <Token
+                  key={f.name}
+                  id={f.name}
+                  {...(committed
+                    ? { word: 'in the table' }
+                    : { state: 'waiting', word: `${f.days} day${f.days === 1 ? '' : 's'} old` })}
+                >
+                  {f.name}
+                </Token>
+              ))}
             </Place>
             <div className="boxes">
               <Place
-                name="Running load"
+                name="Running backfill"
                 kind="process"
                 empty="has ended"
                 {...(committed && { word: 'committed' })}
               >
-                {!committed && <Token id="plan">will commit load-1, load-2, load-3</Token>}
+                {!committed && <Token id="plan">will commit fill-1, fill-2, fill-3</Token>}
               </Place>
-              <Place name="Query on the table" kind="process" empty="does not see the load yet">
+              <Place name="Query on the table" kind="process" empty="does not see the backfill yet">
                 {read && (
                   <Token
                     id="read"
@@ -274,7 +274,7 @@ export function OrphanCleanup() {
                       ? { state: 'failed', word: 'file not found' }
                       : { word: 'works' })}
                   >
-                    reads load-1, load-2, load-3
+                    reads fill-1, fill-2, fill-3
                   </Token>
                 )}
               </Place>
@@ -284,9 +284,9 @@ export function OrphanCleanup() {
             sim={sim}
             label="Act"
             actions={[
-              { label: 'Clean up: older than 3 days', event: { type: 'clean-days' } },
-              { label: 'Clean up: older than 1 minute', event: { type: 'clean-minute' } },
-              { label: 'The load commits', event: { type: 'commit' } },
+              { label: 'Clean up: older than 3 days', event: { type: 'clean', days: 3 } },
+              { label: 'Clean up: older than 7 days', event: { type: 'clean', days: 7 } },
+              { label: 'The backfill commits', event: { type: 'commit' } },
             ]}
           />
         </>

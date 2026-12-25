@@ -125,7 +125,9 @@ export default function IcebergPruning() {
                 </div>
                 <p className="viz__note">
                   Example data: 12 events a day, 4 in a full file. The manifests hold the ranges you
-                  see; the rows are only in the data files.
+                  see; the rows are only in the data files. By default, rewrite_data_files skips a
+                  group with fewer than 5 small files (min-input-files). The groups here are smaller
+                  only to fit the picture.
                 </p>
               </>
             }

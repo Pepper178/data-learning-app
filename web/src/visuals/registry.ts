@@ -590,9 +590,9 @@ export const registry = {
       'A 200 GB table is overwritten every night. Without expiry the storage grows by 200 GB a night, 6 TB after 30 nights, while a query still reads 200 GB. Daily expiry of snapshots older than 5 days holds it at 1 TB, and time travel reaches back only that far.',
   },
   'iceberg-orphan-cleanup': {
-    title: 'Orphan cleanup during a running load',
+    title: 'Orphan cleanup during a slow backfill',
     description:
-      'A running load has written three files that no metadata lists yet, and an old orphan is a week old. Cleaning up files older than 3 days deletes only the old orphan. Cleaning up files older than 1 minute deletes the files of the running load as well; its commit still succeeds, and queries then fail because the files are missing.',
+      'A backfill has been writing files for 5 days that no metadata lists yet, and an old orphan is 10 days old. Cleaning up files older than 7 days deletes only the orphan. Cleaning up files older than 3 days deletes two files of the backfill as well; its commit still succeeds, and queries then fail because the files are missing.',
   },
   'iceberg-branch-publish': {
     title: 'Write to a branch, then move main',
@@ -615,9 +615,9 @@ export const registry = {
       'The content of three kinds of delete. A position delete file lists a data file and row positions. A deletion vector is one bitmap of positions for one data file. An equality delete file holds only a key, such as order_id 42, which readers must compare with the rows of every older file that may hold it.',
   },
   'iceberg-merge-upsert': {
-    title: 'MERGE needs one source row per key',
+    title: 'MERGE needs one source row per target row',
     description:
-      'The source holds two events for customer 7 and one for customer 9. The MERGE fails, because one target row matches two source rows, and nothing is committed. After keeping the latest event per key, the MERGE updates customer 7 and inserts customer 9 in one commit.',
+      'A stock count holds one row per warehouse and product, but the MERGE compares only the product. It fails, because one target row matches the counts of both warehouses, and nothing is committed. Once the ON clause compares the warehouse too, the MERGE updates two rows and inserts one in one commit.',
   },
   'iceberg-compaction': {
     title: 'Compaction is one more commit',
@@ -632,22 +632,22 @@ export const registry = {
   'iceberg-two-catalogs': {
     title: 'Two catalogs, two pointers',
     description:
-      'Spark commits through a REST catalog, and Trino reads the same table through a separate JDBC catalog. Each Spark commit moves only the REST pointer, so Trino keeps reading old data without any error. After Trino is connected to the REST catalog it reads the newest snapshot.',
+      'The payments table is registered in Hive Metastore and in a REST catalog. Flink commits through the first, Spark through the second, and every commit succeeds. Each catalog moves only its own pointer, so each shows the rows of one engine, and neither shows all rows written. When Flink moves to REST, the rows it committed through Hive Metastore stay behind.',
   },
   'iceberg-two-appends': {
-    title: 'Two appends at the same moment',
+    title: 'Two jobs on different files',
     description:
-      'Two jobs have written their files and both expect main at snapshot 10. The first request moves main to 11. The second is refused with 409, finds no conflict, builds its commit on 11 and gets snapshot 12. The rows of both are in the table.',
+      'A compaction of 5 December and a delete in 1 December have written their files, and both expect main at snapshot 10. The first request moves main to 11. The second is refused with 409. Its job finds that the files it replaces are still there, builds its commit on 11 and gets snapshot 12.',
   },
   'iceberg-format-versions': {
-    title: 'The oldest reader sets the limit',
+    title: 'Which format version fits every reader',
     description:
-      'A table in format v2 is read by all three engines. After an upgrade to v3, the two engines with a new library still read it, and the reporting tool with an old library fails with an unsupported version, because the format version is the first thing a reader checks.',
+      'Four example readers of the shipments table: Spark and Trino read up to format v3, Flink up to v2, and an export script only v1. With all four in use, the table must stay at v1. Without the script v2 with delete files is possible, and without Flink as well v3 with deletion vectors.',
   },
   'iceberg-column-ids': {
     title: 'Old files, read by column id',
     description:
-      'One old data file with columns 1, 2 and 3. After amount is renamed to total, reading by id still finds its value and reading by name finds nothing. After segment is dropped and added again it has id 4: by id it is null, and by name the dropped values would wrongly come back.',
+      'One old data file in which the loader filled first_name and last_name the wrong way round. After the two names are swapped in the schema, reading by id gives the right names, and reading by name gives the wrong ones again. After segment is dropped and added again it has id 5: by id it is null, and by name the dropped value would wrongly come back.',
   },
   'lakehouse-maintenance': {
     title: 'Which files each maintenance job touches',
@@ -660,9 +660,9 @@ export const registry = {
       'A query goes from the engine to the REST catalog, which names a metadata file, to the Iceberg metadata, which names 40 data files, to MinIO, which holds them. Swapping Trino for DuckDB changes only the top layer: the catalog, the metadata and the files stay where they are.',
   },
   'lakehouse-medallion-rebuild': {
-    title: 'Repair silver from bronze',
+    title: 'Which layers to build again',
     description:
-      'Bronze holds three raw events, and order 1 changed from 20 to 35. A bug in the silver job keeps the first event of each order, so gold shows a revenue of 70 instead of 85. Fixing the code changes no table. Rebuilding silver from bronze corrects the order, and rebuilding gold corrects the revenue.',
+      'Bronze holds three raw events of two payments, and silver one row per payment, one of them refunded. The gold job counts the refunded payment as well, so revenue is 70 instead of 20. Fixing the code changes no table. Rebuilding silver changes nothing, because it was right. Rebuilding gold from silver corrects the revenue.',
   },
   'lakehouse-table-health': {
     title: 'From a number to a job',

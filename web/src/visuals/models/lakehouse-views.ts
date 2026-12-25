@@ -44,57 +44,59 @@ export const LAYER_WALK: Machine<LayerState, LayerEvent> = {
 
 // ---------- Bronze, silver, gold ----------
 
-export interface Event {
-  order: number
+export interface Payment {
+  id: number
   amount: number
-  at: string
+  status: 'paid' | 'refunded'
 }
 export interface MedallionState {
-  /** The job code: the bug keeps the first event of an order instead of the last. */
+  /** The gold job: the bug counts every payment, refunded ones as well. */
   fixed: boolean
-  silver: readonly Event[]
+  silverRuns: number
+  goldRuns: number
   gold: number
 }
 export type MedallionEvent = { type: 'fix' } | { type: 'silver' } | { type: 'gold' }
 
-export const BRONZE: readonly Event[] = [
-  { order: 1, amount: 20, at: '09:00' },
-  { order: 2, amount: 50, at: '09:05' },
-  { order: 1, amount: 35, at: '09:10' },
-]
-export const silverOf = (fixed: boolean): Event[] =>
-  BRONZE.filter(
-    (e) => !BRONZE.some((o) => o.order === e.order && (fixed ? o.at > e.at : o.at < e.at)),
-  ).sort((a, b) => a.order - b.order)
-export const revenue = (rows: readonly Event[]) => rows.reduce((n, e) => n + e.amount, 0)
-export const RIGHT = revenue(silverOf(true))
+export const BRONZE = [
+  { at: '09:00', id: 1, status: 'paid', amount: 20 },
+  { at: '09:05', id: 2, status: 'paid', amount: 50 },
+  { at: '09:10', id: 2, status: 'refunded', amount: 50 },
+] as const
+/** One row per payment, with its newest status. */
+export const SILVER: readonly Payment[] = BRONZE.filter(
+  (e) => !BRONZE.some((o) => o.id === e.id && o.at > e.at),
+)
+export const revenue = (fixed: boolean) =>
+  SILVER.filter((p) => !fixed || p.status === 'paid').reduce((n, p) => n + p.amount, 0)
+export const RIGHT = revenue(true)
 
 export const MEDALLION: Machine<MedallionState, MedallionEvent> = {
-  initial: { fixed: false, silver: silverOf(false), gold: revenue(silverOf(false)) },
+  initial: { fixed: false, silverRuns: 0, goldRuns: 0, gold: revenue(false) },
   intro:
-    'Order 1 was changed from 20 to 35. A bug in the silver job keeps the first event of each order, so gold is wrong too.',
+    'The dashboard shows too much revenue: the gold job also counts refunded payments. Which tables must be built again?',
   step: (s, event) => {
     switch (event.type) {
       case 'fix':
         if (s.fixed) return null
         return {
           state: { ...s, fixed: true },
-          note: 'The code now keeps the last event of each order. The tables have not changed yet.',
+          note: 'The code now counts only paid payments. The tables have not changed yet.',
         }
-      case 'silver': {
-        const silver = silverOf(s.fixed)
-        if (revenue(silver) === revenue(s.silver)) return null
+      case 'silver':
+        if (s.silverRuns > 0) return null
         return {
-          state: { ...s, silver },
-          note: 'Silver is rebuilt from bronze, which still has every raw event. The source was not asked. Gold still shows the old sum.',
+          state: { ...s, silverRuns: 1 },
+          note: 'The same two rows come out: silver was right all along. This work was not needed, and gold has not changed.',
         }
-      }
       case 'gold': {
-        const gold = revenue(s.silver)
-        if (gold === s.gold) return null
+        if (s.gold === RIGHT || (!s.fixed && s.goldRuns > 0)) return null
+        const gold = revenue(s.fixed)
         return {
-          state: { ...s, gold },
-          note: `Gold is rebuilt from silver: revenue is ${gold}, and the dashboard is right again.`,
+          state: { ...s, gold, goldRuns: s.goldRuns + 1 },
+          note: s.fixed
+            ? `Gold is built again from the layer below it: revenue is ${gold}, and the dashboard is right.`
+            : `The job still has its bug, so the same input gives ${gold} again.`,
         }
       }
     }

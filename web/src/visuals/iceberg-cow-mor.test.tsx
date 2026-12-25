@@ -181,17 +181,18 @@ describe('small views of the Learn steps', () => {
     expect(await seriousViolations(container)).toEqual([])
   })
 
-  test('MERGE fails on a duplicate key and works after deduplication', async () => {
+  test('MERGE fails while a target row matches twice and works with the full key', async () => {
     const user = userEvent.setup()
     const { container } = render(<MergeUpsert />)
     await user.click(button('MERGE'))
-    expect(place('Target: customers').getByText('customer 7: Can Tho')).toBeInTheDocument()
-    expect(screen.getAllByText('same key twice')).toHaveLength(2)
+    expect(place('Target: stock').getByText('North pen: 52')).toBeInTheDocument()
+    expect(screen.getAllByText('two for one row')).toHaveLength(2)
     expect(button('MERGE')).toHaveAttribute('aria-disabled', 'true')
-    await user.click(button('Keep the latest event per key'))
+    await user.click(button('Compare the warehouse too'))
     await user.click(button('MERGE'))
-    expect(place('Target: customers').getByText('customer 7: Hanoi')).toBeInTheDocument()
-    expect(place('Target: customers').getByText('inserted')).toBeInTheDocument()
+    expect(place('Target: stock').getByText('North pen: 40')).toBeInTheDocument()
+    expect(place('Target: stock').getByText('South pen: 15')).toBeInTheDocument()
+    expect(place('Target: stock').getByText('inserted')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 
