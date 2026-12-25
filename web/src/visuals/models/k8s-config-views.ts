@@ -25,7 +25,7 @@ export const CONFIG: Machine<ConfigState, ConfigEvent> = {
   step(s, e) {
     switch (e.type) {
       case 'change': {
-        const map = s.map === 500 ? 1000 : 500
+        const map = s.map + 500 // always a value that no pod has seen
         return {
           state: { ...s, map },
           note: `The ConfigMap in etcd now says ${map}. No pod was restarted, and no container has seen the new value yet.`,

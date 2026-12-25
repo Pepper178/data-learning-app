@@ -211,7 +211,7 @@ export function K8sJobRetries() {
               {...(result === 'Failed'
                 ? { state: 'failed', word: 'Job Failed' }
                 : result === 'Complete'
-                  ? { state: 'active', word: 'Job Complete' }
+                  ? { word: 'Job Complete' }
                   : { word: 'Job active' })}
             >
               {Array.from({ length: failed }, (_, i) => (
@@ -225,8 +225,8 @@ export function K8sJobRetries() {
                   id={`pod-${failed}`}
                   rev={result}
                   {...(result === 'Complete'
-                    ? { state: 'active', word: 'Completed' }
-                    : { word: 'Running' })}
+                    ? { word: 'Completed' }
+                    : { state: 'active', word: 'Running' })}
                 >
                   pod {failed + 1}
                   {failed > 0 && `, after a wait of ${delay(failed)} s`}
