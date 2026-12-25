@@ -1,10 +1,11 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const PORT = 4173
+const SLOT = Number(process.env.E2E_SLOT ?? 0) * 10
+const PORT = 4173 + SLOT
 // The visuals gallery (/dev/visuals) exists only in the dev server.
-const DEV_PORT = 5174
+const DEV_PORT = 5174 + SLOT
 // A build with a fixture final-test bank (e2e/fixtures/final-content.ts).
-const FINAL_PORT = 4175
+const FINAL_PORT = 4175 + SLOT
 // The full stack (Caddy, Keycloak, API) for the sign-in tests: scripts/e2e-auth.sh.
 const STACK_URL = process.env.STACK_URL ?? 'http://localhost:8080'
 
