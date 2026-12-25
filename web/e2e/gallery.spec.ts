@@ -1040,8 +1040,9 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'paid' })).toBeVisible()
   },
   'spark-tuning-knobs': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: '44 GB', exact: true }))
-    await page.keyboard.press('Space')
+    await focusByTab(page, figure.getByRole('radio', { name: '4 GB', exact: true }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowDown')
+    await expect(figure.getByRole('radio', { name: '44 GB', exact: true })).toBeChecked()
     await focusByTab(page, figure.getByRole('button', { name: 'Lock in', exact: true }))
     await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('button', { name: 'Run the job', exact: true }))
@@ -1057,8 +1058,9 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'good fit' })).toBeVisible()
   },
   'expectations-flow': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { name: '5', exact: true }))
-    await page.keyboard.press('Space')
+    await focusByTab(page, figure.getByRole('radio', { name: '0', exact: true }))
+    for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowDown')
+    await expect(figure.getByRole('radio', { name: '5', exact: true })).toBeChecked()
     await focusByTab(page, figure.getByRole('button', { name: 'Lock in', exact: true }))
     await page.keyboard.press('Enter')
     await focusByTab(page, figure.getByRole('button', { name: 'Forward', exact: true }))
