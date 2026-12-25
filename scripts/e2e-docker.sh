@@ -9,9 +9,11 @@ cd "$(dirname "$0")/.."
 
 PW_VERSION=$(node -p "require('./web/node_modules/@playwright/test/package.json').version")
 IMAGE="mcr.microsoft.com/playwright:v${PW_VERSION}-noble"
-PORT=4173
-DEV_PORT=5174
-FINAL_PORT=4175
+# E2E_SLOT=1, 2, … shifts the ports, so runs in different worktrees do not collide.
+SLOT="${E2E_SLOT:-0}"
+PORT=$((4173 + SLOT * 10))
+DEV_PORT=$((5174 + SLOT * 10))
+FINAL_PORT=$((4175 + SLOT * 10))
 
 pnpm --filter web build >/dev/null
 pnpm --filter web exec vite preview --port "$PORT" --strictPort >/dev/null 2>&1 &
@@ -31,6 +33,6 @@ for url in "http://localhost:$PORT" "http://localhost:$DEV_PORT/dev/visuals" \
 done
 
 docker run --rm --network host --ipc host \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp -e E2E_SLOT="$SLOT" \
   -v "$PWD:/work" -w /work/web \
   "$IMAGE" node node_modules/@playwright/test/cli.js test "$@"
