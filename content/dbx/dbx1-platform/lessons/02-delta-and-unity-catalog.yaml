@@ -27,6 +27,7 @@ steps:
 
       A reader takes the latest commit and reads only the files that are live in it, so a
       half-finished write is never seen: the commit either exists or it does not.
+    diagram: delta-commit-files
     check:
       level: 1
       type: single
@@ -65,6 +66,7 @@ steps:
       workspaces, it marks the changed rows as deleted in a small side file, and `OPTIMIZE` or
       `REORG TABLE ... APPLY (PURGE)` rewrites the files later. Either way, data that older
       versions need stays on storage, which is what makes them readable.
+    diagram: delta-update-files
     check:
       level: 1
       type: single
@@ -97,6 +99,7 @@ steps:
 
       **RESTORE** does not delete the later versions. It makes a new commit whose files are
       those of the version you name, so the history still shows the mistake and the fix.
+    diagram: delta-timestamp-version
     check:
       level: 2
       type: single
@@ -131,6 +134,7 @@ steps:
       version any more. Recent Databricks runtimes also block time travel to
       versions beyond the retention threshold even before VACUUM runs. Predictive
       optimization can run VACUUM for you.
+    diagram: delta-vacuum-window
     check:
       level: 2
       type: single
@@ -167,6 +171,7 @@ steps:
       deletes them after a `DROP TABLE` once the recovery period ends, 7 days by default
       (`UNDROP TABLE` brings it back within that time). An **external** table points at a
       path you manage; dropping it removes only the metadata, and the files stay.
+    diagram: uc-three-levels
     check:
       level: 2
       type: single

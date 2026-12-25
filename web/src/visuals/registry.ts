@@ -917,7 +917,32 @@ export const registry = {
   'delta-log-versions': {
     title: 'A Delta table, version by version',
     description:
-      'Step through four commits to an orders table without deletion vectors: a create with three files, an insert, an update that rewrites one file and a bad DELETE that drops two. Each commit is a JSON file in _delta_log that adds and removes data files; removed files stay on storage. Then choose to read the latest version, read VERSION AS OF 1, or RESTORE to version 1, with or without a VACUUM 8 days later. Without VACUUM, version 1 reads 4,000 orders and RESTORE makes version 4; after VACUUM the files of version 1 are gone and both fail. The SQL for each step is marked.',
+      'The _delta_log folder and the data files of an orders table without deletion vectors. Four commits follow: a create with three files, an insert, an update that writes one file again, and a mistaken DELETE that takes half the orders out. The live files of a version are every add minus every remove up to it, listed for each version. A checkpoint sums up the log so far; a reader starts there and replays only later commits, but it cannot use a checkpoint newer than the version it wants. The learner predicts what VERSION AS OF 1 returns. RESTORE to version 1 adds version 4 with the old files. VACUUM 8 days later deletes the files that are not in the latest version, and then version 1 cannot be read or restored. A writer that dies before its commit leaves a file on storage that no version lists.',
+  },
+  'delta-commit-files': {
+    title: 'Open a commit',
+    description:
+      'Choose one of three commits of orders and read its JSON: add and remove lines with file names. Version 1 has three live files. Version 2 joins two small files into one, so two files are removed and two are live.',
+  },
+  'delta-update-files': {
+    title: 'One changed row, two ways to write it',
+    description:
+      'An UPDATE of one order in a file of 1,000 rows. Without deletion vectors the whole file is written again. With deletion vectors the old row is marked as deleted in a small side file and only the changed row is written.',
+  },
+  'delta-timestamp-version': {
+    title: 'A timestamp picks a version',
+    description:
+      'Four commits between 08:10 and 12:05. A slider sets the timestamp of a TIMESTAMP AS OF query, and the newest version committed at or before that time is read.',
+  },
+  'delta-vacuum-window': {
+    title: 'What VACUUM may delete',
+    description:
+      'Three files left the table 3, 12 and 25 days ago. A slider sets the retention from 7 to 30 days: VACUUM deletes the files that left longer ago than that and keeps the others.',
+  },
+  'uc-three-levels': {
+    title: 'From catalog to files',
+    description:
+      'Choose a managed table, an external table or a managed volume and follow its name from catalog to schema to object. A table shows where its files are and what happens to them after a drop: managed files are deleted after the recovery period, external files stay.',
   },
   'dbx-compute-chooser': {
     title: 'Which compute for which workload',
