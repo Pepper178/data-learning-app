@@ -18,7 +18,7 @@ steps:
       - **SELECT** on the table (or on a parent).
 
       SELECT alone is not enough: without the two USE privileges the table cannot be
-      reached. Writing needs **MODIFY** plus the same two USE privileges.
+      reached. Writing needs **MODIFY** as well as SELECT and the two USE privileges.
 
       ```sql
       GRANT USE CATALOG ON CATALOG main
@@ -207,7 +207,7 @@ steps:
       - title: Reading and writing
         items:
           - 'Read: USE CATALOG + USE SCHEMA + SELECT'
-          - 'Write: USE CATALOG + USE SCHEMA + MODIFY'
+          - 'Write: the read privileges + MODIFY'
           - BROWSE shows metadata without data
       - title: Inheritance
         items:

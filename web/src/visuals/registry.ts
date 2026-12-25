@@ -2100,7 +2100,7 @@ export const registry = {
   'grants-task-needs': {
     title: 'What each task needs',
     description:
-      'Reading needs USE CATALOG, USE SCHEMA and SELECT; adding rows needs MODIFY instead of SELECT; finding the table in search needs only BROWSE.',
+      'Reading needs USE CATALOG, USE SCHEMA and SELECT; adding rows needs MODIFY as well; finding the table in search needs only BROWSE.',
   },
   'grants-flow-down': {
     title: 'A catalog grant covers later objects',

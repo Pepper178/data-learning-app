@@ -20,9 +20,10 @@ export const TASKS: Record<Task, { label: string; needs: [string, string][]; not
     needs: [
       ['catalog main', 'USE CATALOG'],
       ['schema main.sales', 'USE SCHEMA'],
+      ['table orders', 'SELECT'],
       ['table orders', 'MODIFY'],
     ],
-    note: 'The same two USE privileges, and MODIFY on the table.',
+    note: 'Everything a reader needs, and MODIFY on the table too.',
   },
   browse: {
     label: 'Find it in search',
