@@ -1640,9 +1640,24 @@ export const registry = {
       'Six payments flow into a silver streaming table with the expectation amount > 0; p2 is -5 and p4 is NULL, so both fail. With no ON VIOLATION clause all six are written and the failures are counted. With DROP ROW the two bad rows are removed before writing and the drop count is recorded. With FAIL UPDATE the update stops and rolls back, so nothing is written. The SQL constraint is shown.',
   },
   'lakeflow-job-dag': {
-    title: 'A Lakeflow job run, task by task',
+    title: 'A job run through its task graph',
     description:
-      'A six-task job: ingest (pipeline task), count (notebook that sets task value n), has_rows (If/else n > 0), per_region (For each over eu, us, apac on the true branch), refresh_dash (dashboard task) and alert_on_fail (Run if At least one failed, after ingest and refresh_dash). When all goes well, alert_on_fail is excluded. If ingest fails with no retry, the four tasks after it are Upstream failed, alert_on_fail runs, and a repair re-runs ingest and everything after it; with one retry, ingest succeeds on the second attempt. With no new rows, has_rows is false, per_region and refresh_dash are excluded and nothing fails. If the dashboard fails, a repair re-runs only refresh_dash and alert_on_fail. The task settings are shown as YAML.',
+      'Five tasks drawn as a graph: ingest (pipeline), clean (notebook), checks (Python script), daily_kpis (SQL) and refresh_dash (dashboard). Step through the run: a task starts only when every task it depends on has succeeded, and daily_kpis and checks run side by side because no path joins them. Make daily_kpis depend on checks and the run gets longer. Choose serverless, one shared job cluster or a cluster per task, and the start-up time changes. Make a running task fail and only the tasks that need it become Upstream failed.',
+  },
+  'job-task-types': {
+    title: 'The work picks the task type',
+    description:
+      'Choose what a step has to run (a notebook, a .py file, another job or a dashboard) and read the task type and its YAML.',
+  },
+  'job-depends-on': {
+    title: 'One edge changes what runs together',
+    description:
+      'Tasks extract, validate and publish. When publish depends on validate it waits for it; when it depends on extract it starts at the same time as validate.',
+  },
+  'sql-task-run': {
+    title: 'A SQL file on a warehouse',
+    description:
+      'A SQL task runs a file of three statements on a SQL warehouse, one after another in file order.',
   },
   'job-params-timeouts': {
     title: 'Parameters, a timeout and the on-call inbox',

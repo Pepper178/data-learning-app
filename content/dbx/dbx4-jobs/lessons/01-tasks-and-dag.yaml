@@ -23,6 +23,7 @@ steps:
       - **Run Job**: starts another job in the workspace.
 
       Control-flow tasks, **If/else** and **For each**, come in the next lesson.
+    diagram: job-task-types
     check:
       level: 1
       type: single
@@ -62,6 +63,7 @@ steps:
 
       By default a task runs only if **all** its upstream tasks succeeded. Other Run if
       conditions come in the next lesson.
+    diagram: job-depends-on
     check:
       level: 2
       type: single
@@ -100,6 +102,7 @@ steps:
               path: ../src/daily_kpis.sql
             warehouse_id: ${var.warehouse_id}
       ```
+    diagram: sql-task-run
     check:
       level: 2
       type: single
@@ -121,8 +124,8 @@ steps:
   - part: see
     title: Watch a job run through its graph
     body: >-
-      This job ingests orders, counts the new rows, branches on the count, loops over regions
-      and refreshes a dashboard. Pick what happens and read each task's state.
+      This job ingests orders, cleans them, runs checks and daily numbers, and refreshes a
+      dashboard. Step through the run, change the graph or the compute, and make a task fail.
     visual: lakeflow-job-dag
 
   - part: check
