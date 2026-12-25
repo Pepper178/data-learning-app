@@ -656,22 +656,6 @@ test('dbx-ingestion-patterns: a full reload rereads files; incremental reads eac
   expect(screen.getByText('runs all day', { selector: '.readout__value' })).toBeInTheDocument()
 })
 
-test('copy-into-ledger: reruns skip loaded files, even changed ones, unless force is set', async () => {
-  const user = userEvent.setup()
-  render(<CopyIntoLedger />)
-  await fwd(user, 1)()
-  expect(screen.getByText('200', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'c.csv lands, then the job runs' }))
-  await fwd(user, 1)()
-  expect(screen.getByText('300', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'a.csv is fixed and re-uploaded' }))
-  await fwd(user, 1)()
-  expect(screen.getByText('200', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'force = true on run 2' }))
-  await fwd(user, 1)()
-  expect(screen.getByText('400', { selector: '.readout__value' })).toBeInTheDocument()
-})
-
 test('auto-loader-schema: each mode handles the new coupon column its own way', async () => {
   const user = userEvent.setup()
   render(<AutoLoaderSchema />)

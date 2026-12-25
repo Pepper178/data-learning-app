@@ -24,6 +24,7 @@ steps:
       It records which files it has loaded into the table. Run it again and it skips them,
       loading only files that are new. That makes it **idempotent**: a retry after a failure,
       or a second run by mistake, does not duplicate rows.
+    diagram: copy-into-run-twice
     check:
       level: 1
       type: single
@@ -55,6 +56,7 @@ steps:
       `FILEFORMAT` names the format: CSV, JSON, AVRO, ORC, PARQUET, TEXT or BINARYFILE. You
       can also pick files with `FILES = ('a.csv', 'b.csv')` (up to 1,000 names) or
       `PATTERN = '2026-12-*.csv'`.
+    diagram: copy-into-format-options
     check:
       level: 2
       type: single
@@ -92,6 +94,7 @@ steps:
 
       Until the first COPY INTO has loaded data, the table cannot take INSERT INTO or MERGE
       INTO.
+    diagram: copy-into-empty-table
     check:
       level: 2
       type: single
@@ -129,6 +132,7 @@ steps:
       ```
 
       This example assumes the table keeps a `_source_file` column filled at load time.
+    diagram: copy-into-repair
     check:
       level: 2
       type: single
@@ -148,10 +152,10 @@ steps:
           why: That happens only with force; a normal run skips the file.
 
   - part: see
-    title: Two runs of a COPY INTO job
+    title: The record behind COPY INTO
     body: >-
-      Run 1 loads two files. Choose what happens before run 2, and whether run 2 sets force,
-      then step through both runs.
+      Run the job, let the partner upload new and corrected files, and watch which names the
+      record knows. Then repair the wrong rows, with and without force.
     visual: copy-into-ledger
 
   - part: check
