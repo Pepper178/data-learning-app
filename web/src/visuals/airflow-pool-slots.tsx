@@ -119,7 +119,7 @@ function SlotScene({ limits, s, still }: { limits: Limits; s: SlotState; still: 
   ).length
   return (
     <Scene still={still}>
-      <Place name="Runs in the metadata database" kind="store" stack>
+      <Place name="Runs and their tasks" kind="store" stack>
         {RUNS.map((r) => {
           const left = waitingOf(s, r.id)
           const isActive = active(limits, s, r.id)
@@ -132,7 +132,7 @@ function SlotScene({ limits, s, still }: { limits: Limits; s: SlotState; still: 
               state={left > 0 ? 'waiting' : 'idle'}
               word={
                 !isActive
-                  ? 'run queued'
+                  ? 'run not created yet'
                   : left > 0
                     ? `${left} scheduled`
                     : s.running[r.id] > 0
@@ -418,6 +418,7 @@ export function AirflowPriorityWeights() {
   const [raised, setRaised] = useState(false)
   const rows = weights(rule, raised ? 10 : 1)
   const top = Math.max(...rows.map((r) => r.total))
+  const equal = rows.every((r) => r.total === top)
   return (
     <VisualFrame id="airflow-priority-weights">
       {() => (
@@ -447,7 +448,7 @@ export function AirflowPriorityWeights() {
                   <td>
                     <strong>{r.total}</strong>
                   </td>
-                  <td>{r.total === top ? '▶ first' : ''}</td>
+                  <td>{equal ? 'equal' : r.total === top ? '▶ first' : ''}</td>
                 </tr>
               ))}
             </tbody>
