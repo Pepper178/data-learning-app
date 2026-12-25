@@ -2597,3 +2597,22 @@ ol.box__chips {
     justify-content: flex-start;
   }
 }
+
+/* de6-spark: blocks inside a shuffle file, runs of rows, row groups. */
+.seg {
+  display: inline-block;
+  padding: 0 var(--s1);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--panel);
+}
+
+.choice:has(+ .scene) {
+  margin-bottom: var(--s3);
+}
+
+.seg.is-on {
+  border-color: var(--em-ink);
+  background: var(--st-active);
+  font-weight: 700;
+}

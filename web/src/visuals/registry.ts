@@ -257,7 +257,32 @@ export const registry = {
   'spark-partition-sizing': {
     title: 'Sizing shuffle partitions',
     description:
-      'One shuffle of 6 GB (a daily run) or 600 GB (a backfill) on 200 cores. A slider sets spark.sql.shuffle.partitions from 50 to 20,000 and shows the data per task, the number of waves, and whether tasks are too small or likely to spill. AQE coalescing merges small partitions on the daily run but cannot split the 3 GB tasks of a backfill with 200 partitions.',
+      'A driver, two executors with two cores each, and their local disks run one shuffle. Four map tasks hash the customer of each row and write one shuffle file each, grouped by partition. The driver then plans the reduce tasks, which fetch their partitions from every file, four at a time. On a daily run of 320 MB, AQE merges 16 partitions of 20 MB into 6 tasks. In a backfill of 16 GB, too few partitions give each task more than its memory and it spills; AQE cannot split them, only a higher spark.sql.shuffle.partitions can. Losing an executor also loses the shuffle files on its disk, so those map tasks run again.',
+  },
+  'spark-input-splits': {
+    title: 'How files become scan tasks',
+    description:
+      'A 600 MB Parquet file is cut every 128 MB and gives 5 scan tasks. A gzip file of the same size cannot be cut and gives one task. 150 files of 1 MB each count as 5 MB because of the open cost, and are packed into 6 tasks.',
+  },
+  'spark-hash-partitions': {
+    title: 'The same rows in 2, 4 or 8 partitions',
+    description:
+      'Sixteen rows, 8 GB in all, are placed by hash(customer_id) mod the number of shuffle partitions. With 2 partitions each task gets 4 GB and spills, with 8 partitions each gets 1 GB and fits in memory.',
+  },
+  'spark-coalesce': {
+    title: 'repartition moves rows, coalesce glues partitions',
+    description:
+      'A join left four uneven partitions. repartition(2) shuffles the rows into two even partitions and the join still runs as 4 tasks. coalesce(2) glues neighbours together without a shuffle, but the join then runs as 2 tasks, and with coalesce(1) as a single task.',
+  },
+  'spark-aqe-replan': {
+    title: 'What AQE does with measured sizes',
+    description:
+      'Shuffle partitions as measured, and the tasks that run. Small neighbours are merged. Partitions that are all too big stay as they are. One huge join partition is split between the outputs of the map tasks. When the other join side turns out to be 6 MB, the join becomes a broadcast join.',
+  },
+  'spark-filter-first': {
+    title: 'Filter before the shuffle',
+    description:
+      'Six clicks and three orders are joined and only purchases are kept. With the filter after the join all six clicks cross the network; with the filter before it only one does. The result is the same.',
   },
   'spark-join-strategy': {
     title: 'How Spark picks a join strategy',

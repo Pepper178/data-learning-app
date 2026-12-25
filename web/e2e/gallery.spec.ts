@@ -453,12 +453,15 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: '730 of 730' })).toBeVisible()
   },
   'spark-partition-sizing': async (page, figure) => {
-    const slider = figure.getByRole('slider')
-    await focusByTab(page, slider)
-    await page.keyboard.press('ArrowRight')
-    await page.keyboard.press('ArrowRight')
-    await expect(slider).toHaveAttribute('aria-valuetext', '4,000')
-    await expect(figure.locator('.readout__value', { hasText: 'too small' })).toBeVisible()
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 2)
+    await press('Skip')
+    await press('Forward', 5)
+    await expect(figure.locator('.readout__value', { hasText: '60 MB' })).toBeVisible()
+    await expect(figure.locator('.stepper__caption')).toContainText('after 2 waves')
   },
   'spark-join-strategy': async (page, figure) => {
     const slider = figure.getByRole('slider')
