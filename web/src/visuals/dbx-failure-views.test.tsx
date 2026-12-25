@@ -9,7 +9,7 @@ import { importedVersion, partitionFate, REASONS } from './models/dbx-failure-vi
 
 test('the small views of the failures lesson', async () => {
   expect(importedVersion(true, true).from).toBe('notebook')
-  expect([1, 3, 7].map(partitionFate)).toEqual(['fits', 'spills', 'out of memory'])
+  expect([1, 4, 5, 7].map(partitionFate)).toEqual(['fits', 'fits', 'spills', 'out of memory'])
   for (const r of Object.values(REASONS)) expect(r.code.length).toBeLessThanOrEqual(32)
   const user = userEvent.setup()
   const { container } = render(

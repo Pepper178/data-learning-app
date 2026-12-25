@@ -35,5 +35,5 @@ export const partitions = (hot: number) => [1, 1, hot, 1]
 
 export function partitionFate(gb: number) {
   if (gb > TASK_MEMORY * 1.5) return 'out of memory'
-  return gb > TASK_MEMORY / 2 ? 'spills' : 'fits'
+  return gb > TASK_MEMORY ? 'spills' : 'fits'
 }

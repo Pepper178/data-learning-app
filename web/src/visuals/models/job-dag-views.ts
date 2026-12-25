@@ -33,9 +33,9 @@ export const WORK: Record<Work, { label: string; type: string; yaml: string[]; n
 }
 
 export const STATEMENTS = [
-  'CREATE OR REPLACE TABLE kpi_day',
+  'CREATE OR REPLACE TABLE kpi_day …',
   'DELETE FROM kpi_day WHERE n = 0',
-  'GRANT SELECT ON TABLE kpi_day',
+  'GRANT SELECT ON kpi_day TO sales',
 ] as const
 
 export interface SqlState {
