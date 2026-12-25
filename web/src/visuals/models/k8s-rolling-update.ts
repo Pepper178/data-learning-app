@@ -56,7 +56,8 @@ export type Event =
   | { type: 'probe' }
   | { type: 'deadline' }
 
-export const podName = (p: Pod) => `${p.version}-${'abcdefghijklmnopqrstuvwxyz'[p.id % 26]}`
+export const podName = (p: Pod) =>
+  `${p.version}-${'abcdefghijklmnopqrstuvwxyz'[p.id % 26]}${p.id < 26 ? '' : Math.floor(p.id / 26)}`
 export const podIp = (p: Pod) => `10.244.${(p.id % 3) + 1}.${p.id + 10}`
 
 /** The pods a ReplicaSet counts: those marked for deletion no longer belong to its number. */

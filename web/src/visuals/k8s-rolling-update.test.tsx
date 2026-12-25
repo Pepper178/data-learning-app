@@ -16,14 +16,16 @@ import {
   leastReady,
   DEFAULTS,
   mostPods,
+  podName,
   REPLICAS,
   rollout,
   type Event,
 } from './models/k8s-rolling-update'
-import { DRAIN, quarter } from './models/k8s-service-views'
+import { DRAIN, PROBES, quarter } from './models/k8s-service-views'
 import type { PredictEvent } from './models/predict-once'
 
 type Any = Event | PredictEvent
+const POD = { version: 'v2', ready: true, deleting: false } as const
 const SKIP: Any = { type: 'predict', value: null }
 
 /** Every state from here until nobody can act. */
@@ -107,6 +109,14 @@ describe('small models', () => {
     }
     expect(stateOf(DRAIN, history).pods.every((p) => p.node === 3)).toBe(true)
   })
+})
+
+test('pod names stay different after many rollouts', () => {
+  expect(new Set(Array.from({ length: 60 }, (_, id) => podName({ ...POD, id }))).size).toBe(60)
+})
+
+test('a startup probe holds off liveness; it does not promise that nothing restarts', () => {
+  expect(PROBES.intro).not.toContain('nothing can restart')
 })
 
 const button = (name: string) => screen.getByRole('button', { name })

@@ -82,7 +82,7 @@ export type ProbeEvent = { type: 'startup' } | { type: 'readiness' } | { type: '
 export const PROBES: Machine<ProbeState, ProbeEvent> = {
   initial: { started: false, ready: false, restarts: 0 },
   intro:
-    'The app loads its data for a minute. Until the startup probe has succeeded once, the other two probes do not run, so nothing can restart the pod for being slow.',
+    'The app loads its data for a minute. Until the startup probe has succeeded once, the other two probes do not run, so liveness cannot restart the container for being slow.',
   step(s, e) {
     if (e.type === 'startup')
       return s.started
