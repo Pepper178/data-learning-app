@@ -18,6 +18,8 @@ export interface Memory {
   cachedKept: number
   evicted: number
   execution: number
+  /** Unified memory that neither tasks nor cached blocks use now. */
+  free: number
   perTask: number
   spillPerTask: number
 }
@@ -34,14 +36,16 @@ export function memory(heapGb: number, cores: number, cached: boolean): Memory {
   const freeWithCache = Math.max(0, unified - Math.min(wanted, unified))
   const execution = Math.min(demand, maxExecution)
   const evicted = Math.max(0, execution - freeWithCache)
+  const cachedKept = Math.min(wanted, unified) - evicted
   const perTask = execution / cores
   return {
     unified,
     user,
     protectedStorage,
-    cachedKept: Math.min(wanted, unified) - evicted,
+    cachedKept,
     evicted,
     execution,
+    free: Math.max(0, unified - cachedKept - execution),
     perTask,
     spillPerTask: Math.max(0, NEED_PER_TASK_GB - perTask),
   }

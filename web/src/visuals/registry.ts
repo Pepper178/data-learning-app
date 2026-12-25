@@ -102,7 +102,7 @@ export const registry = {
   'spark-memory-spill': {
     title: 'Executor memory and spill',
     description:
-      'One executor heap split into 300 MB reserved, user memory, and the unified region shared by execution and cached data. Sliders set the heap from 4 to 32 GB and the cores from 1 to 8. Each running task gets a share of execution memory; a sort that needs 2 GB spills the rest to disk. Caching 3 GB of customers takes part of the region, and execution can evict cached blocks only down to the protected half.',
+      'One executor heap split into 300 MB reserved, user memory, and the unified region shared by execution, cached data and free space. Sliders set the heap from 4 to 32 GB and the cores from 1 to 8. Each running task gets a share of execution memory; a sort that needs 2 GB spills the rest to disk. Caching 3 GB of customers takes part of the region, and execution can evict cached blocks only down to the protected half.',
   },
   'spark-small-files': {
     title: 'Why partitionBy writes so many files',

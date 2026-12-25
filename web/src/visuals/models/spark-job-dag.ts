@@ -16,11 +16,14 @@ export interface DagState {
 }
 
 const LINES = [
-  { code: 'orders = spark.read.parquet("orders/")', plan: 'Scan parquet orders' },
-  { code: '  .filter(F.col("status") == "paid")', plan: 'Filter status = paid' },
-  { code: '  .select("country", "total")', plan: 'Project country, total' },
-  { code: '  .groupBy("country").agg(F.sum("total"))', plan: 'Aggregate by country' },
-  { code: '  .show(5)', plan: '' },
+  { code: 'orders = spark.read.parquet(\n    "orders/")', plan: 'Scan parquet orders' },
+  { code: 'paid = orders.filter(\n    F.col("status") == "paid")', plan: 'Filter status = paid' },
+  { code: 'small = paid.select(\n    "country", "total")', plan: 'Project country, total' },
+  {
+    code: 'sums = (small.groupBy("country")\n    .agg(F.sum("total")))',
+    plan: 'Aggregate by country',
+  },
+  { code: 'sums.show(5)', plan: '' },
 ] as const
 
 export const STEPS = LINES.length

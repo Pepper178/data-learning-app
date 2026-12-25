@@ -25,6 +25,7 @@ export default function SparkMemorySpill() {
     { name: 'user', gb: m.user, cls: 'sw-cat-1' },
     { name: 'cached', gb: m.cachedKept, cls: 'sw-cat-2' },
     { name: 'execution', gb: m.execution, cls: 'sw-cat-3' },
+    { name: 'free', gb: m.free, cls: 'sw-off' },
   ]
 
   return (
