@@ -40,6 +40,13 @@ describe('iceberg-pruning model', () => {
     expect(opened({ type: 'sort' }, { type: 'rewrite' })).toBe(1)
   })
 
+  // rewrite_data_files defaults to binpack, which joins files and does not sort them.
+  test('a rewrite that sorts says that it needs the sort strategy', () => {
+    const note = (...events: PruneEvent[]) => run(MACHINE, events).at(-1)?.note
+    expect(note({ type: 'sort' }, { type: 'rewrite' })).toContain("strategy => 'sort'")
+    expect(note({ type: 'hours' }, { type: 'rewrite' })).not.toContain('strategy')
+  })
+
   test('an hour filter reads the whole daily partition, or one hourly file', () => {
     const hour: PruneEvent = { type: 'ask', query: 'hour' }
     expect(toOpen(after(hour))).toHaveLength(3)

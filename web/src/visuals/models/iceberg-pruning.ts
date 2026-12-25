@@ -2,7 +2,7 @@
 // https://iceberg.apache.org/spec/ ("Scan Planning", "Manifest Lists", "Partition Evolution"),
 // https://iceberg.apache.org/docs/latest/partitioning/ and
 // https://iceberg.apache.org/docs/latest/spark-procedures/ (rewrite_data_files writes with the
-// current partition spec: output-spec-id).
+// current partition spec: output-spec-id; it sorts only with strategy => 'sort').
 //
 // Simplified on purpose: 12 rows a day, 4 rows in a full file, one manifest per write, and
 // short names. The manifest list stores each manifest's partition range; it is drawn in the
@@ -260,7 +260,7 @@ function step(s: PruneState, event: PruneEvent) {
             m === old ? layOut(DEC_5, s.spec, s.sorted, version) : m,
           ),
         },
-        note: `rewrite_data_files writes 5 Dec again with the current settings: a partition per ${s.spec === 'days' ? 'day' : 'hour'}, ${s.sorted ? 'sorted by user_id' : 'not sorted'}. Look at the new ranges.`,
+        note: `rewrite_data_files${s.sorted ? " with strategy => 'sort'" : ''} writes 5 Dec again with the current settings: a partition per ${s.spec === 'days' ? 'day' : 'hour'}, ${s.sorted ? 'sorted by user_id' : 'not sorted'}. Look at the new ranges.`,
       }
     }
     case 'write':
