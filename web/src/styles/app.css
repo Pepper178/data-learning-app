@@ -2794,3 +2794,69 @@ ol.box__chips {
   stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
 }
+
+/* op4-kubernetes: CronJob runs on a time axis. */
+.k8s-tl__rows {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k8s-tl__text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--s2);
+  font-size: var(--t-dense);
+}
+
+.k8s-tl__track {
+  position: relative;
+  display: block;
+  height: 16px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--field);
+}
+
+.k8s-tl__row.is-missed .k8s-tl__track {
+  border: 1px dashed var(--ink);
+}
+
+.k8s-tl__bar {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  min-width: 2px;
+  border: 2px solid var(--em-ink);
+  border-radius: 2px;
+  background: var(--st-active);
+}
+
+.is-stopped .k8s-tl__bar {
+  border-color: var(--pk-ink);
+  background: var(--st-failed);
+}
+
+.k8s-tl__due,
+.k8s-tl__now {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  border-left: 1px solid var(--soft);
+}
+
+.k8s-tl__now {
+  border-left: 2px solid var(--ink);
+}
+
+.k8s-tl__axis {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin: var(--s1) 0 0;
+  color: var(--soft);
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
+}

@@ -87,13 +87,13 @@ questions:
     level: 2
     type: single
     prompt: >-
-      An hourly CronJob with `concurrencyPolicy: Forbid` takes 90 minutes one day. What happens
-      to the run due at the next hour?
-    hint: Forbid means no overlap.
+      An hourly CronJob has `concurrencyPolicy: Forbid` and `startingDeadlineSeconds: 600`. One
+      day a run takes 90 minutes. What happens to the run due at the next hour?
+    hint: Forbid means no overlap. How late may a run still start?
     options:
       - text: It is skipped while the old run goes on
         correct: true
-        why: Forbid skips a run when the previous one is still running.
+        why: Forbid starts nothing next to the old run, and afterwards it is over 10 minutes late.
       - text: It starts next to the old run as usual
         correct: false
         why: That is Allow.
@@ -102,7 +102,7 @@ questions:
         why: That is Replace.
       - text: It waits and starts as soon as it can
         correct: false
-        why: Forbid skips it; it does not queue it.
+        why: Only without the deadline. It would start 30 minutes late; 10 are allowed.
 
   - id: rwo-two-nodes
     level: 3

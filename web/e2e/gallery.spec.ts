@@ -629,6 +629,32 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await press('airflow-worker to postgres')
     await expect(figure.getByText('connected', { exact: false }).first()).toBeVisible()
   },
+  'k8s-statefulset-volumes': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 6)
+    await press('Delete the newest running pod')
+    await press('Skip')
+    await press('Forward', 3)
+    await expect(figure.getByText('attached to node-3')).toBeVisible()
+  },
+  'k8s-cronjob-concurrency': async (page, figure) => {
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await focusByTab(page, figure.getByRole('radio', { name: 'Allow' }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByRole('radio', { name: 'Forbid' })).toBeChecked()
+    await press('Forward')
+    await press('Skip')
+    await press('Forward', 3)
+    await expect(figure.getByText(/started late at 03:40/)).toBeVisible()
+    await press('Stop the CronJob controller')
+    await expect(figure.getByText(/controller ✕ down/)).toBeVisible()
+  },
   'ds-replication-lag': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'Async' }))
     await page.keyboard.press('ArrowRight')

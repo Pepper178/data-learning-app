@@ -14,6 +14,7 @@ steps:
       - `backoffLimit` (default **6**): failed tries before the Job is marked failed; retries
         wait longer each time.
       - `activeDeadlineSeconds`: fail the whole Job after this long, whatever is running.
+    diagram: k8s-job-retries
     check:
       level: 1
       type: single
@@ -45,6 +46,7 @@ steps:
 
       Each slice must be **idempotent**: a retried pod for day 12 must replace day 12's output,
       not append to it.
+    diagram: k8s-indexed-job
     check:
       level: 2
       type: single
@@ -74,11 +76,13 @@ steps:
       decides:
 
       - **Allow** (default): start another, so runs can overlap.
-      - **Forbid**: skip the new run.
+      - **Forbid**: do not start the new run while the old one is active. When the old one ends,
+        the latest missed run may still start, late.
       - **Replace**: stop the old run and start the new one.
 
       `startingDeadlineSeconds` sets how late a missed run may still start. Keep finished Jobs
       in check with `successfulJobsHistoryLimit` (3) and `failedJobsHistoryLimit` (1).
+    diagram: k8s-starting-deadline
     check:
       level: 2
       type: single
@@ -89,7 +93,7 @@ steps:
       options:
         - text: concurrencyPolicy Forbid on the CronJob
           correct: true
-          why: A new run is skipped while the old one still runs.
+          why: No new run starts while the old one still runs.
         - text: A lower backoffLimit on the Job template
           correct: false
           why: It limits retries, not overlapping runs.
@@ -110,6 +114,7 @@ steps:
       - CronJobs keep only the history limits above.
 
       Ship logs to a central store first, so cleanup does not remove the only copy.
+    diagram: k8s-job-history
     check:
       level: 2
       type: single
@@ -134,8 +139,9 @@ steps:
   - part: see
     title: Overlapping CronJob runs
     body: >-
-      An hourly CronJob usually runs 20 minutes. Make one run slow, pick a concurrency policy,
-      and see which runs start, are skipped or are stopped.
+      An hourly CronJob usually runs 20 minutes. Tonight one run is slow. Pick a concurrency
+      policy and move through the night on a time axis: which runs start beside it, start
+      late, are stopped, or never start? Then stop the CronJob controller for a while.
     visual: k8s-cronjob-concurrency
 
   - part: check
@@ -163,23 +169,23 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          A CronJob shows no new Jobs for two days. Its events say `Cannot determine if job needs
-          to be started: too many missed start times`. The controller was down for a while. What
-          do you set?
+          The control plane was down from Friday to Monday 09:40. As soon as it is back, the hourly
+          `stock-report` CronJob starts its 09:00 run, 40 minutes late, in the middle of working
+          hours. A run that late is useless. What do you set?
         hint: How late may a missed run start?
         options:
           - text: startingDeadlineSeconds, to skip old misses
             correct: true
-            why: With a deadline, only misses within it are counted, so the CronJob recovers.
+            why: With a deadline of 600, a run that is more than 10 minutes late is not started.
           - text: concurrencyPolicy Forbid on the CronJob
             correct: false
-            why: It handles overlap, not missed schedules.
+            why: It handles overlap. No other run was active, so the late run still starts.
           - text: A higher backoffLimit on the Job template
             correct: false
-            why: No Job was created, so retries are not involved.
+            why: It counts failed tries. This run did not fail; it started too late.
           - text: A shorter schedule interval for the CronJob
             correct: false
-            why: More schedules would mean even more misses.
+            why: The latest missed run would still start as soon as the controller is back.
 
       - level: 4
         type: single

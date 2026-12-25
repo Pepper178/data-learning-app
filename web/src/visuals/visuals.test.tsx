@@ -221,14 +221,6 @@ function readout(label: string): string | null | undefined {
     ?.textContent
 }
 
-test('k8s-cronjob-concurrency: Forbid skips, Allow overlaps', async () => {
-  const user = userEvent.setup()
-  render(<K8sCronjobConcurrency />)
-  expect(readout('most runs at once')).toBe('2')
-  await user.click(screen.getByRole('radio', { name: 'Forbid' }))
-  expect(readout('runs skipped')).toBe('2')
-})
-
 test('ds-request-path: stopping silo breaks dashboards and dbt but not the Airflow UI', async () => {
   const user = userEvent.setup()
   render(<DsRequestPath />)

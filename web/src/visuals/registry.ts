@@ -865,9 +865,29 @@ export const registry = {
       'A StatefulSet pg with three replicas. The controller creates pg-1 only when pg-0 is ready, and pg-2 only when pg-1 is ready. Scaling down removes the highest number first. The claims data-pg-1 and data-pg-2 stay and are used again after scaling up.',
   },
   'k8s-cronjob-concurrency': {
-    title: 'CronJob concurrency policies',
+    title: 'When one run is still going',
     description:
-      'An hourly CronJob that usually takes 20 minutes has one slow run at 01:00 lasting 3 hours. With Allow the next runs overlap it; with Forbid the 02:00 and 03:00 runs are skipped; with Replace the slow run is stopped unfinished and later runs go ahead.',
+      'A simulation of an hourly CronJob on a time axis from 01:00 to 06:00. Runs take 20 minutes, but the 01:00 run takes 160. With Allow the 02:00 and 03:00 runs start beside it. With Forbid nothing starts while it is active; when it ends at 03:40, the 03:00 run starts late and the 02:00 run never does. With Replace it is stopped unfinished at 02:00. A starting deadline of 10 minutes prevents late starts. You can also stop the CronJob controller: when it is back, only the latest missed run is started.',
+  },
+  'k8s-job-retries': {
+    title: 'Each retry is a new pod',
+    description:
+      'Job load-rates has backoffLimit 3. Each failure leaves a failed pod and leads to a new one after 10, 20 and 40 seconds. The fourth failure is over the limit, and the Job is Failed. One success makes it Complete.',
+  },
+  'k8s-indexed-job': {
+    title: 'The index stays with its slice',
+    description:
+      'An Indexed Job with 6 completions and a parallelism of 2. When an index finishes, the next one starts, and never more than two run. When a pod crashes, a new pod gets the same index and starts that slice again.',
+  },
+  'k8s-starting-deadline': {
+    title: 'Late, or not at all',
+    description:
+      'A daily CronJob is due at 02:00 in Ho Chi Minh City, which is 19:00 UTC, with startingDeadlineSeconds 1800. If its controller is back up to 30 minutes late, the run still starts. Later than that the run is skipped until the next day.',
+  },
+  'k8s-job-history': {
+    title: 'What the history limits keep',
+    description:
+      'A nightly CronJob keeps its last 3 succeeded Jobs and its last failed Job. When one more of a kind finishes, the oldest of that kind is deleted together with its pod and log.',
   },
   'k8s-rolling-update': {
     title: 'A rolling update, pod by pod',
