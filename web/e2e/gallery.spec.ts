@@ -170,9 +170,9 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await press('Read the table')
     await expect(figure.getByRole('status')).toContainText('Result: 6 files')
     await press('Compact data files')
-    await expect(figure.getByText('data file is gone')).toHaveCount(2)
+    await expect(figure.getByText('data file is gone', { exact: true })).toHaveCount(2)
     await press('Clean up delete files')
-    await expect(figure.getByText('data file is gone')).toHaveCount(0)
+    await expect(figure.getByText('data file is gone', { exact: true })).toHaveCount(0)
   },
   'iceberg-rewrite-or-record': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'Copy-on-write' }))
@@ -280,7 +280,7 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
   'lakehouse-commit-budget': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'One order' }))
     await page.keyboard.press('ArrowRight')
-    await expect(figure.getByText('18,000')).toBeVisible()
+    await expect(figure.getByText('18,000', { exact: true })).toBeVisible()
   },
   'pg-mvcc-snapshots': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { checked: true }))
