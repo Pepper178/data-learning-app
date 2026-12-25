@@ -2,12 +2,19 @@
 // timetables. Checked against Airflow 3.4: a plain cron string is a CronTriggerTimetable
 // with a zero-length interval; interval=timedelta(days=1) gives the 24 hours before the
 // run; CronDataIntervalTimetable runs once its interval is over.
+// Both classes require a timezone.
 export type Timetable = 'cron' | 'cron-interval' | 'data-interval'
 
 export const CODE: Record<Timetable, string> = {
   cron: 'schedule="0 2 * * *"',
-  'cron-interval': 'schedule=CronTriggerTimetable("0 2 * * *", interval=timedelta(days=1))',
-  'data-interval': 'schedule=CronDataIntervalTimetable("0 2 * * *")',
+  'cron-interval': [
+    'schedule=CronTriggerTimetable(',
+    '    "0 2 * * *", timezone="UTC",',
+    '    interval=timedelta(days=1))',
+  ].join('\n'),
+  'data-interval': ['schedule=CronDataIntervalTimetable(', '    "0 2 * * *", timezone="UTC")'].join(
+    '\n',
+  ),
 }
 
 export interface Run {

@@ -230,7 +230,8 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          A daily DAG uses `CronTriggerTimetable("0 2 * * *", interval=timedelta(days=1))`. The run
+          A daily DAG uses
+          `CronTriggerTimetable("0 2 * * *", timezone="UTC", interval=timedelta(days=1))`. The run
           that started at 02:00 on 9 Dec loaded orders of 8 Dec only. A teammate expected 9 Dec.
           Who is right?
         hint: Which window ends at the run time?
