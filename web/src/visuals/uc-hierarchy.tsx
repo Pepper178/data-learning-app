@@ -58,30 +58,32 @@ function Tree({ s }: { s: NameState }) {
             {node(catalog, catalog, 'catalog')}
             {isOpen(catalog) && (
               <ul>
-                {Object.entries(TREE[catalog]).map(([schema, objects]) => {
-                  const id = `${catalog}.${schema}`
-                  return (
-                    <li key={schema}>
-                      {node(id, schema, 'schema')}
-                      {isOpen(id) && (
-                        <ul>
-                          {objects.length === 0 && <li className="uc-tree__leaf">no objects</li>}
-                          {objects.map(([name, kind]) => (
-                            <li
-                              key={name}
-                              className={`uc-tree__leaf${path === `${id}.${name}` && s.found ? ' is-on' : ''}`}
-                            >
-                              {kind} {name}
-                              {path === `${id}.${name}` && s.found && (
-                                <span className="state-word"> ▶ read</span>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  )
-                })}
+                {Object.entries<readonly (readonly [string, string])[]>(TREE[catalog]).map(
+                  ([schema, objects]) => {
+                    const id = `${catalog}.${schema}`
+                    return (
+                      <li key={schema}>
+                        {node(id, schema, 'schema')}
+                        {isOpen(id) && (
+                          <ul>
+                            {objects.length === 0 && <li className="uc-tree__leaf">no objects</li>}
+                            {objects.map(([name, kind]) => (
+                              <li
+                                key={name}
+                                className={`uc-tree__leaf${path === `${id}.${name}` && s.found ? ' is-on' : ''}`}
+                              >
+                                {kind} {name}
+                                {path === `${id}.${name}` && s.found && (
+                                  <span className="state-word"> ▶ read</span>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    )
+                  },
+                )}
               </ul>
             )}
           </li>
