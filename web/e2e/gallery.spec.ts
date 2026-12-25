@@ -283,15 +283,26 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByText('18,000', { exact: true })).toBeVisible()
   },
   'pg-mvcc-snapshots': async (page, figure) => {
-    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await focusByTab(page, figure.getByRole('radio', { name: 'Read Committed' }))
     await page.keyboard.press('ArrowRight')
     await expect(figure.getByRole('radio', { name: 'Repeatable Read' })).toBeChecked()
-    const forward = figure.getByRole('button', { name: 'Forward' })
-    await focusByTab(page, forward)
-    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
-    await expect(
-      figure.locator('.readout__value', { hasText: 'serialization error' }),
-    ).toBeVisible()
+    await press('A: SELECT')
+    await press('B: UPDATE')
+    await press('B: COMMIT')
+    await press('Skip')
+    await press('A: SELECT')
+    await expect(figure.getByRole('status')).toContainText('Result: qty = 10')
+    await press('A: UPDATE')
+    await expect(figure.getByRole('region', { name: 'Session A' })).toContainText('error 40001')
+  },
+  'pg-snapshot-judge': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }).first())
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText('801 is in the running list')).toBeVisible()
   },
   'pg-vacuum-horizon': async (page, figure) => {
     const press = async (name: string) => {
