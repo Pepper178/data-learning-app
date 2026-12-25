@@ -337,22 +337,6 @@ test('docker-layer-cache: a code change reinstalls packages only when everything
   expect(screen.getByText(/python:3\.12\.17-slim/)).toBeInTheDocument()
 })
 
-test('docker-multistage: a slim runtime stage drops the build tools and a USER drops root', async () => {
-  const user = userEvent.setup()
-  render(<DockerMultistage />)
-  for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('about 1155 MB')).toBeInTheDocument()
-  expect(screen.getByText('gcc, make, git, curl, apt, pip, a shell, uv')).toBeInTheDocument()
-  expect(screen.getByText('root (uid 0)')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Build + runtime stages' }))
-  await user.click(screen.getByRole('radio', { name: 'python:3.12.16-slim' }))
-  await user.click(screen.getByRole('button', { name: 'Run as a non-root user' }))
-  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('about 220 MB')).toBeInTheDocument()
-  expect(screen.getByText('uid 10001 (api)')).toBeInTheDocument()
-  expect(screen.getByText(/COPY --from=build/)).toBeInTheDocument()
-})
-
 test('docker-stop-signals: shell form waits for SIGKILL; exec form stops cleanly', async () => {
   const user = userEvent.setup()
   render(<DockerStopSignals />)

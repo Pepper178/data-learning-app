@@ -1005,9 +1005,29 @@ export const registry = {
       'Pick a Dockerfile order and what changed since the last build. The build walks the instructions: unchanged steps are CACHED until the first one whose input changed, and every step after it runs again. The Dockerfile beside it marks the current instruction.',
   },
   'docker-multistage': {
-    title: 'What ships in the final image',
+    title: 'Layer by layer, and what ships',
     description:
-      'Choose one stage or a build stage plus a runtime stage, a full or slim runtime base image, and whether the process runs as a non-root user. Step through to see what ends up in the image, its rough size, the tools left for an attacker and the user the app runs as, with the Dockerfile line for each step marked.',
+      'A simulation of a Docker build. You choose one stage or a build and a runtime stage, the full or slim base, and how the build gets a login for a private package index: copied in and removed later, or as a secret mount. Each instruction adds a layer to its stage. COPY --from takes only /app/.venv into the runtime stage. In the finished image, listing /root in a container shows no login. Opening every layer finds it when there is one stage and the file was copied, because the later rm only hides it. With two stages it stayed in the build stage, and with a secret mount it was never in a layer.',
+  },
+  'docker-stage-copy': {
+    title: 'The path decides what ships',
+    description:
+      'A website is built with node and served by Caddy. When COPY --from takes /app/dist, the last stage has 53 MB. When it takes /app, the packages and the source code come along and it has 537 MB.',
+  },
+  'docker-base-contents': {
+    title: 'What comes with the base image',
+    description:
+      'Four Python images. Full has glibc, a shell, apt and build tools in about 1 GB. Slim has no build tools. Alpine uses musl and apk. Distroless has no shell and no package manager, so docker exec with sh fails.',
+  },
+  'docker-uid-mount': {
+    title: 'The host sees a number',
+    description:
+      'A folder of the host is mounted into a container, and its files belong to user 0. A process without a USER line is number 0 as well and can read and write both files. As user 10001 it can only read the file that everybody may read.',
+  },
+  'docker-cache-mount': {
+    title: 'A cache that is not in the image',
+    description:
+      'Two builds of an app with 60 packages, where one package changes between them. With a cache mount the second build downloads one package and the layer holds only the installed packages. With a plain RUN it downloads all 60 again, and the downloads stay in the layer.',
   },
   'docker-stop-signals': {
     title: 'What docker stop does to PID 1',
