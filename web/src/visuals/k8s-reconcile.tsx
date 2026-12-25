@@ -1,18 +1,24 @@
 import { CodePanel } from './kit/CodePanel'
 import { Readout } from './kit/controls'
 import { Inspector, type Fact } from './kit/Inspector'
+import { MiniSim } from './kit/MiniSim'
 import { Predict } from './kit/Predict'
 import { Place, Scene, Token, type PartState } from './kit/Scene'
 import { SimColumns } from './kit/SimColumns'
 import { SimActions, SimPlayer } from './kit/SimControls'
+import { startAt } from './kit/sim'
 import { useSim, type Sim } from './kit/useSim'
 import { VisualFrame } from './kit/VisualFrame'
 
 import {
   actorOf,
+  APP,
+  BARE,
   code,
   counted,
   duration,
+  endpoints,
+  FILE_REPLICAS,
   LOST,
   machine,
   NODES,
@@ -50,7 +56,15 @@ function writer(sim: ClusterSim, p: Pod): string {
   return actor === null || actor === 'you' ? 'request' : actor
 }
 
-function Store({ sim }: { sim: ClusterSim }) {
+interface StoreProps {
+  sim: ClusterSim
+  /** Leave out the node's row, for scenes where every node is healthy. */
+  nodes?: boolean
+  /** What else to show of each pod. */
+  detail?: (p: Pod) => string
+}
+
+function Store({ sim, nodes = true, detail }: StoreProps) {
   const s = sim.state
   return (
     <Place name="etcd" kind="store" stack>
@@ -68,21 +82,23 @@ function Store({ sim }: { sim: ClusterSim }) {
         <Token
           key={p.name}
           id={`pod-${p.name}`}
-          rev={[p.node, p.phase, p.ready, p.deleting].join()}
+          rev={[p.node, p.phase, p.ready, p.deleting, p.app, p.owned].join()}
           from={writer(sim, p)}
           {...podState(p)}
         >
-          Pod <strong>{p.name}</strong> · {p.node ?? 'no node'} ·
+          Pod <strong>{p.name}</strong> · {detail?.(p) ?? p.node ?? 'no node'} ·
         </Token>
       ))}
-      <Token
-        id="node-2-object"
-        rev={s.ready}
-        from="node-controller"
-        {...(s.ready === 'Unknown' && { state: 'failed', word: 'tainted unreachable' })}
-      >
-        Node node-2 · Ready = <strong>{s.ready}</strong>
-      </Token>
+      {nodes && (
+        <Token
+          id="node-2-object"
+          rev={s.ready}
+          from="node-controller"
+          {...(s.ready === 'Unknown' && { state: 'failed', word: 'tainted unreachable' })}
+        >
+          Node node-2 · Ready = <strong>{s.ready}</strong>
+        </Token>
+      )}
     </Place>
   )
 }
@@ -267,6 +283,203 @@ export default function K8sReconcile() {
             ]}
           />
         </SimColumns>
+      )}
+    </VisualFrame>
+  )
+}
+
+// Small views for the Learn steps: the same model, started where the step is.
+
+const STEADY: readonly ClusterEvent[] = [
+  { type: 'apply' },
+  { type: 'sync-deployment' },
+  { type: 'sync-replicaset' },
+  { type: 'schedule' },
+  { type: 'run-containers' },
+  { type: 'report-status' },
+]
+const SETTLE_BARE: readonly ClusterEvent[] = [
+  { type: 'run-bare-pod' },
+  { type: 'schedule' },
+  { type: 'run-containers' },
+  { type: 'report-status' },
+]
+
+/** Whoever has work acts; with nothing to do the button is unavailable. */
+const nextAction = (sim: ClusterSim) => ({
+  label: 'Let the cluster react',
+  event: machine.next(sim.state) ?? ({ type: 'sync-replicaset' } as const),
+})
+
+const createMachine = startAt(
+  machine,
+  STEADY.slice(0, 2),
+  'The wish for 3 replicas is stored, and no pod exists. Each part below does one job. Try them: who can act first?',
+)
+
+/** Learn step 1: three actors, each writing or starting one thing. */
+export function K8sCreatePods() {
+  const sim = useSim(createMachine)
+  const report: ClusterEvent = { type: 'report-status' }
+  return (
+    <VisualFrame id="k8s-create-pods">
+      {({ reducedMotion }) => (
+        <>
+          <Scene still={reducedMotion}>
+            <Store sim={sim} nodes={false} />
+            <div className="boxes">
+              {NODES.map((node) => (
+                <NodeBox key={node} sim={sim} node={node} />
+              ))}
+            </div>
+          </Scene>
+          <MiniSim
+            sim={sim}
+            label="Let one part act"
+            actions={[
+              { label: 'ReplicaSet controller', event: { type: 'sync-replicaset' } },
+              { label: 'Scheduler', event: { type: 'schedule' } },
+              {
+                label: sim.can(report) ? 'Kubelets report' : 'Kubelets',
+                event: sim.can(report) ? report : { type: 'run-containers' },
+              },
+            ]}
+          />
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+const ownerMachine = startAt(
+  machine,
+  [...STEADY, ...SETTLE_BARE],
+  `Three pods belong to the ReplicaSet; ${BARE} was created by hand. Delete one of each and compare. A replacement gets a new name and IP.`,
+)
+
+/** Learn step 2: only a pod with an owner is replaced. */
+export function K8sPodOwners() {
+  const sim = useSim(ownerMachine)
+  const detail = (p: Pod) =>
+    `${p.owned ? 'owner: ReplicaSet' : 'no owner'} · ${p.ip ?? 'no IP yet'}`
+  return (
+    <VisualFrame id="k8s-pod-owners">
+      {({ reducedMotion }) => (
+        <>
+          <Scene still={reducedMotion}>
+            <Store sim={sim} nodes={false} detail={detail} />
+            <Watcher sim={sim} actor="replicaset-controller">
+              {`wanted ${sim.state.replicaSet}, found ${counted(sim.state).length}`}
+            </Watcher>
+          </Scene>
+          <MiniSim
+            sim={sim}
+            label="Try it"
+            actions={[
+              { label: `Delete an ${APP} pod`, event: { type: 'delete-pod' } },
+              { label: `Delete ${BARE}`, event: { type: 'delete-pod', pod: BARE } },
+              nextAction(sim),
+            ]}
+          />
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+const labelMachine = startAt(
+  machine,
+  STEADY,
+  `A ReplicaSet and a Service both select app=${APP}. Change one pod's label and see who loses sight of it.`,
+)
+
+/** Learn step 3: one label, two selectors. */
+export function K8sLabelSelector() {
+  const sim = useSim(labelMachine)
+  const s = sim.state
+  return (
+    <VisualFrame id="k8s-label-selector">
+      {({ reducedMotion }) => (
+        <>
+          <Scene still={reducedMotion}>
+            <Store sim={sim} nodes={false} detail={(p) => `app=${p.app}`} />
+            <div className="boxes">
+              <Watcher sim={sim} actor="replicaset-controller">
+                {`selects app=${APP}: wanted ${s.replicaSet}, found ${counted(s).length}`}
+              </Watcher>
+              <Place name="Service endpoints" stack empty="no endpoints">
+                {endpoints(s).map((p) => (
+                  <Token key={p.name} id={`endpoint-${p.name}`} from={`pod-${p.name}`}>
+                    {p.ip} · {p.name}
+                  </Token>
+                ))}
+              </Place>
+            </div>
+          </Scene>
+          <MiniSim
+            sim={sim}
+            label="Try it"
+            actions={[
+              { label: 'Change a label', event: { type: 'relabel', on: true } },
+              { label: 'Change it back', event: { type: 'relabel', on: false } },
+              nextAction(sim),
+            ]}
+          />
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+const driftMachine = startAt(
+  machine,
+  STEADY,
+  'The file in Git and the live object agree on 3 replicas. Scale by hand, then apply the file again.',
+)
+
+/** Learn step 4: a command changes the live object, never the file. */
+export function K8sGitDrift() {
+  const sim = useSim(driftMachine)
+  const s = sim.state
+  const drift = s.deployment !== FILE_REPLICAS
+  return (
+    <VisualFrame id="k8s-git-drift">
+      {({ reducedMotion }) => (
+        <>
+          <Scene still={reducedMotion}>
+            <div className="boxes">
+              <Place name="Git" kind="store" stack>
+                <Token id="file">
+                  orders-api.yaml · replicas <strong>{FILE_REPLICAS}</strong>
+                </Token>
+              </Place>
+              <Place name="etcd" kind="store" stack>
+                <Token
+                  id="deployment"
+                  rev={s.deployment ?? 0}
+                  from={sim.event?.type === 'apply' ? 'file' : 'deployment'}
+                  {...(drift && { state: 'waiting', word: 'differs from Git' })}
+                >
+                  Deployment {APP} · replicas <strong>{s.deployment}</strong>
+                </Token>
+              </Place>
+            </div>
+            <div className="boxes">
+              {NODES.map((node) => (
+                <NodeBox key={node} sim={sim} node={node} />
+              ))}
+            </div>
+          </Scene>
+          <MiniSim
+            sim={sim}
+            label="Try it"
+            actions={[
+              { label: 'kubectl scale: one more', event: { type: 'scale', by: 1 } },
+              { label: 'kubectl apply -f', event: { type: 'apply' } },
+              nextAction(sim),
+            ]}
+          />
+        </>
       )}
     </VisualFrame>
   )

@@ -208,6 +208,38 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.getByText(/Result: After about 6 minutes/)).toBeVisible()
     await expect(figure.locator('.stepper__caption')).toContainText('Wanted 3, ready 3')
   },
+  'k8s-create-pods': async (page, figure) => {
+    for (const name of ['ReplicaSet controller', 'Scheduler', 'Kubelets', 'Kubelets report']) {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await expect(figure.locator('.stepper__caption')).toContainText('Wanted 3, ready 3')
+  },
+  'k8s-pod-owners': async (page, figure) => {
+    for (const name of [
+      'Delete psql-client',
+      'Delete an orders-api pod',
+      'Let the cluster react',
+    ]) {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await expect(figure.locator('.stepper__caption')).toContainText('3 wanted, 2 found')
+  },
+  'k8s-label-selector': async (page, figure) => {
+    for (const name of ['Change a label', 'Let the cluster react']) {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await expect(figure.locator('.stepper__caption')).toContainText('releases b4x2k')
+  },
+  'k8s-git-drift': async (page, figure) => {
+    for (const name of ['kubectl scale: one more', 'kubectl apply -f']) {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await expect(figure.locator('.stepper__caption')).toContainText('the earlier scaling is undone')
+  },
   'k8s-network-policy': async (page, figure) => {
     const deny = figure.getByRole('button', { name: 'Deny all ingress' })
     await focusByTab(page, deny)

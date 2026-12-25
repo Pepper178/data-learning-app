@@ -44,6 +44,12 @@ export const loaders = {
   'iceberg-concurrent-commit': () => import('./iceberg-concurrent-commit.tsx'),
   'lakehouse-maintenance': () => import('./lakehouse-maintenance.tsx'),
   'k8s-reconcile': () => import('./k8s-reconcile.tsx'),
+  'k8s-create-pods': () =>
+    import('./k8s-reconcile.tsx').then((m) => ({ default: m.K8sCreatePods })),
+  'k8s-pod-owners': () => import('./k8s-reconcile.tsx').then((m) => ({ default: m.K8sPodOwners })),
+  'k8s-label-selector': () =>
+    import('./k8s-reconcile.tsx').then((m) => ({ default: m.K8sLabelSelector })),
+  'k8s-git-drift': () => import('./k8s-reconcile.tsx').then((m) => ({ default: m.K8sGitDrift })),
   'k8s-requests-limits': () => import('./k8s-requests-limits.tsx'),
   'k8s-statefulset-volumes': () => import('./k8s-statefulset-volumes.tsx'),
   'k8s-cronjob-concurrency': () => import('./k8s-cronjob-concurrency.tsx'),
