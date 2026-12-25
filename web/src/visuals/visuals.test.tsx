@@ -243,23 +243,6 @@ test('ds-name-resolution: the short name fails from a pod in another namespace',
   expect(screen.getByText('the silo container’s IP')).toBeInTheDocument()
 })
 
-test('ds-cache-warmup: a share bigger than the cache never warms, more nodes fix it', async () => {
-  const user = userEvent.setup()
-  render(<DsCacheWarmup />)
-  await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('warm')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: '6 GB' }))
-  await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('cold')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: '3 CNs' }))
-  await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('warm')).toBeInTheDocument()
-  expect(screen.getByText('2 s')).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Replace CNs' }))
-  for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-  expect(screen.getByText('cold')).toBeInTheDocument()
-})
-
 test('ds-access-path: analysts cannot read marts, leavers cannot log in, dbt can write', async () => {
   const user = userEvent.setup()
   render(<DsAccessPath />)

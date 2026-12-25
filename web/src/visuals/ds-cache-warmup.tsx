@@ -1,107 +1,446 @@
 import { useState } from 'react'
 
+import { MiniView } from './ds-parts'
 import { CodePanel } from './kit/CodePanel'
-import { Choice, Readout } from './kit/controls'
-import { StepPlayer } from './kit/StepPlayer'
+import { Choice, Readout, Slider } from './kit/controls'
+import { MiniSim } from './kit/MiniSim'
+import { Place, Scene, Token } from './kit/Scene'
+import { SimColumns } from './kit/SimColumns'
+import { SimActions, SimPlayer } from './kit/SimControls'
+import { useSim } from './kit/useSim'
 import { VisualFrame } from './kit/VisualFrame'
+import {
+  assigned,
+  capacity,
+  code,
+  currentLines,
+  FILE_GB,
+  FILES,
+  machine,
+  type CacheGb,
+  type CacheState,
+} from './models/ds-cache-warmup'
+import {
+  FILE_SIZES_MB,
+  grow,
+  hitRate,
+  PARALLEL,
+  PLAN_S,
+  POINTER,
+  scale,
+  scan,
+  SCAN_GB,
+  SPLITS,
+  TABLETS,
+  type Kind,
+  type PointerEvent,
+  type PointerState,
+} from './models/ds-storage-views'
+import { PredictOnce } from './predict-once'
 
-import { runs, SCAN_GB, type CacheGb, type Cns, type Event } from './models/ds-cache-warmup'
+function Cluster({ s, slots, still }: { s: CacheState; slots: number; still: boolean }) {
+  return (
+    <Scene still={still}>
+      <Place name="Object storage, Silo" kind="store">
+        {FILES.map((f, i) => (
+          <Token key={f} id={`s3-${i}`}>
+            {f}, {FILE_GB} GB
+          </Token>
+        ))}
+      </Place>
+      <div className="boxes boxes--3">
+        {s.nodes.map((n, cn) => (
+          <Place
+            key={cn}
+            name={`CN ${cn + 1}`}
+            kind="process"
+            stack
+            empty={slots === 0 ? 'no cache' : 'cache is empty'}
+            {...(n.read
+              ? {
+                  state: 'active' as const,
+                  word: `reads ${FILES[n.read.file]} from ${n.read.hit ? 'its cache' : 'Silo'}`,
+                }
+              : {
+                  word: `for ${assigned(s.nodes.length, cn)
+                    .map((f) => FILES[f])
+                    .join(', ')}`,
+                })}
+          >
+            {n.cache.map((f, i) => (
+              <Token
+                key={f}
+                id={`cn${cn}-${f}`}
+                from={`s3-${f}`}
+                {...(n.read?.file === f
+                  ? { state: 'active' as const, word: n.read.hit ? 'hit' : 'kept' }
+                  : i === 0 && n.cache.length === slots
+                    ? { state: 'waiting' as const, word: 'next to go' }
+                    : {})}
+              >
+                {FILES[f]}
+              </Token>
+            ))}
+          </Place>
+        ))}
+      </div>
+    </Scene>
+  )
+}
 
-const CNS = [
-  { value: '1', label: '1 CN' },
-  { value: '3', label: '3 CNs' },
-] as const
+function Runs({ s }: { s: CacheState }) {
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <caption>Finished runs{s.runs.length === 0 && ': none yet'}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Run</th>
+            <th scope="col">CNs</th>
+            <th scope="col">Cached</th>
+            <th scope="col">Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {s.runs.map((r, i) => (
+            <tr key={i}>
+              <th scope="row">{i + 1}</th>
+              <td>{r.cns}</td>
+              <td>{r.hits} of 4</td>
+              <td>{r.seconds} s</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function Warmup({ cacheGb, still }: { cacheGb: CacheGb; still: boolean }) {
+  const [m] = useState(() => machine(cacheGb))
+  const sim = useSim(m)
+  const { s } = sim.state
+  return (
+    <SimColumns
+      side={
+        <>
+          <CodePanel
+            label="Query and settings"
+            lines={code(cacheGb)}
+            current={currentLines(cacheGb, sim.event)}
+          />
+          <Runs s={s} />
+          <p className="viz__note">
+            Example speeds per node: 6 s for a file from Silo, 1.5 s from the local disk. A run
+            takes as long as its busiest node. StarRocks really caches small blocks, not whole
+            files.
+          </p>
+        </>
+      }
+    >
+      <Cluster s={s} slots={capacity(cacheGb)} still={still} />
+      <SimPlayer sim={sim} />
+      <PredictOnce sim={sim} />
+      <SimActions
+        sim={sim}
+        label="Scale compute, between two runs"
+        actions={[
+          { label: 'Add a CN', event: { type: 'add' } },
+          { label: 'Remove a CN', event: { type: 'remove' } },
+        ]}
+      />
+      <SimActions
+        sim={sim}
+        label="Break it, between two runs"
+        actions={[
+          { label: 'Restart the CNs', event: { type: 'restart' } },
+          { label: 'Replace the CNs', event: { type: 'replace' } },
+        ]}
+      />
+    </SimColumns>
+  )
+}
+
 const CACHES = [
   { value: '0', label: 'none' },
   { value: '6', label: '6 GB' },
   { value: '24', label: '24 GB' },
 ] as const
-const EVENTS = [
-  { value: 'none', label: 'Nothing' },
-  { value: 'restart', label: 'Restart CNs' },
-  { value: 'new-node', label: 'Replace CNs' },
-] as const
-
-const CODE = [
-  'CREATE STORAGE VOLUME def_volume TYPE = S3',
-  '  LOCATIONS = ("s3://starrocks-data/")',
-  '  PROPERTIES ("aws.s3.endpoint" = "http://silo:9000");',
-  '# cn.conf: the local data cache lives here',
-  'storage_root_path = ${STARROCKS_HOME}/storage',
-  '# compose.yml: that directory is a named volume',
-  '  - starrocks-cn-cache:/opt/starrocks/cn/storage',
-  'SELECT order_status, count(*) FROM marts.fct_orders',
-  "WHERE order_date >= '2026-01-01' GROUP BY 1;",
-]
 
 export default function DsCacheWarmup() {
-  const [cns, setCns] = useState<Cns>(1)
-  const [cacheGb, setCacheGb] = useState<CacheGb>(24)
-  const [event, setEvent] = useState<Event>('none')
-  const [step, setStep] = useState(0)
-  const all = runs({ cns, cacheGb, event })
-  const run = all[step] ?? all[0]
-  if (!run) return null
-  const reset = () => setStep(0)
-
+  const [cache, setCache] = useState<'0' | '6' | '24'>('6')
   return (
     <VisualFrame id="ds-cache-warmup">
+      {({ reducedMotion }) => (
+        <>
+          <Choice
+            label="Cache per compute node"
+            options={CACHES}
+            value={cache}
+            onChange={setCache}
+          />
+          <Warmup key={cache} cacheGb={Number(cache) as CacheGb} still={reducedMotion} />
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+// ---------- Small views for the Learn steps ----------
+
+const KINDS = [
+  { value: 'nothing', label: 'Shared-nothing' },
+  { value: 'data', label: 'Shared-data' },
+] as const
+
+function Grow({ kind, still }: { kind: Kind; still: boolean }) {
+  const [m] = useState(() => grow(kind))
+  const sim = useSim(m)
+  const { nodes, moved } = sim.state
+  const newest = kind === 'nothing' ? `copies ${moved} GB` : 'works at once'
+  return (
+    <>
+      <Scene still={still}>
+        {kind === 'data' && (
+          <Place name="Object storage" kind="store">
+            <Token id="all">all {TABLETS} tablets</Token>
+          </Place>
+        )}
+        <div className="boxes boxes--3">
+          {Array.from({ length: nodes }, (_, i) => (
+            <Place key={i} name={`Node ${i + 1}`} kind="process">
+              <Token
+                id={`node-${i}`}
+                rev={nodes}
+                {...(i === nodes - 1 &&
+                  nodes > 2 && {
+                    state: kind === 'nothing' ? ('waiting' as const) : ('new' as const),
+                    word: newest,
+                  })}
+              >
+                {kind === 'nothing' ? 'stores' : 'reads'} {TABLETS / nodes} tablets
+              </Token>
+            </Place>
+          ))}
+        </div>
+      </Scene>
+      <MiniSim
+        sim={sim}
+        label="Do"
+        actions={[{ label: 'Add a node', event: { type: 'add' as const } }]}
+      />
+    </>
+  )
+}
+
+/** Learn step 1: what moves when a node joins. */
+export function DsSharedNothing() {
+  const [kind, setKind] = useState<Kind>('nothing')
+  return (
+    <VisualFrame id="ds-shared-nothing">
+      {({ reducedMotion }) => (
+        <>
+          <Choice label="The engine" options={KINDS} value={kind} onChange={setKind} />
+          <Grow key={kind} kind={kind} still={reducedMotion} />
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+const seconds = (s: number) => `${Math.round(s * 10) / 10} s`
+
+function TimeBars({ parts }: { parts: readonly { name: string; s: number; hot: boolean }[] }) {
+  return (
+    <ul className="bars">
+      {parts.map((p) => (
+        <li key={p.name} className="bar-row">
+          <span className="bar-row__name">{p.name}</span>
+          <span className="bar-row__track" aria-hidden="true">
+            {p.s > 0 && (
+              <span
+                className={`bar-row__fill${p.hot ? ' is-hot' : ''}`}
+                style={{ width: `${(p.s / 45) * 100}%` }}
+              />
+            )}
+          </span>
+          <span className="bar-row__value">{seconds(p.s)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const fileSize = (i: number) => {
+  const mb = FILE_SIZES_MB[i] ?? 1
+  return mb < 1 ? `${mb * 1024} KB` : `${mb} MB`
+}
+
+/** Learn step 2: the same bytes in more and more requests. */
+export function DsObjectRequests() {
+  const [index, setIndex] = useState(1)
+  const r = scan(FILE_SIZES_MB[index] ?? 1)
+  return (
+    <VisualFrame id="ds-object-requests">
       {() => (
         <>
           <div className="controls">
-            <Choice
-              label="Compute nodes"
-              options={CNS}
-              value={String(cns) as '1' | '3'}
-              onChange={(v) => {
-                setCns(Number(v) as Cns)
-                reset()
-              }}
-            />
-            <Choice
-              label="Cache per CN"
-              options={CACHES}
-              value={String(cacheGb) as '0' | '6' | '24'}
-              onChange={(v) => {
-                setCacheGb(Number(v) as CacheGb)
-                reset()
-              }}
-            />
-            <Choice
-              label="Before run 3"
-              options={EVENTS}
-              value={event}
-              onChange={(v) => {
-                setEvent(v)
-                reset()
-              }}
+            <Slider
+              label="Size of each file of a 4 GB table"
+              min={0}
+              max={FILE_SIZES_MB.length - 1}
+              value={index}
+              onChange={setIndex}
+              format={fileSize}
             />
           </div>
-          <StepPlayer
-            captions={all.map((r) => `Run ${r.n}: ${r.note}`)}
-            step={step}
-            onStep={setStep}
+          <TimeBars
+            parts={[
+              { name: 'Waiting', s: r.waiting, hot: r.waiting > r.transfer },
+              { name: 'Transfer', s: r.transfer, hot: false },
+            ]}
           />
-          <ol className="box__chips" aria-label="Runs so far">
-            {all.slice(0, step + 1).map((r) => (
-              <li key={r.n} className={`chip chip--wrap ${r.warm ? 'cat-1' : 'cat-3'}`}>
-                Run {r.n}: {r.seconds} s, {r.fromCacheGb} GB from cache, {r.fromS3Gb} GB from S3
-              </li>
-            ))}
-          </ol>
-          <CodePanel
-            label="Storage volume, cache location and the query"
-            lines={CODE}
-            current={run.warm ? [4, 6] : [2]}
+          <p className="stepper__caption" aria-live="polite">
+            Files of {fileSize(index)}: at least {r.files.toLocaleString('en-US')} requests.{' '}
+            {r.waiting > r.transfer
+              ? 'Most of the time is spent waiting for answers to start.'
+              : 'Most of the time is spent on moving bytes, as it should be.'}
+          </p>
+          <p className="viz__note">
+            Example: {PARALLEL} requests at a time, 40 ms until each one answers, 1 GB/s in total.
+          </p>
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+/** Learn step 3: files in the bucket are not the table until the pointer moves. */
+export function DsCatalogPointer() {
+  return (
+    <MiniView<PointerState, PointerEvent>
+      id="ds-catalog-pointer"
+      machine={POINTER}
+      label="Do"
+      actions={(s) => [
+        s.written > s.current
+          ? { label: 'Spark commits', event: { type: 'commit' } }
+          : { label: 'Spark writes files', event: { type: 'write' } },
+        { label: 'StarRocks queries', event: { type: 'query' } },
+      ]}
+    >
+      {({ state: s }) => (
+        <>
+          <div className="boxes">
+            <Place name="Polaris" kind="store">
+              <Token id="pointer" rev={s.current}>
+                fct_orders is <strong>v{s.current}</strong>
+              </Token>
+            </Place>
+            <Place name="Silo" kind="store" stack>
+              {[s.written - 1, s.written].map((v) => (
+                <Token
+                  key={v}
+                  id={`v${v}`}
+                  {...(v > s.current
+                    ? { state: 'stale' as const, word: 'not in the table' }
+                    : v === s.current
+                      ? { state: 'active' as const, word: 'current' }
+                      : { word: 'older' })}
+                >
+                  v{v}.metadata.json
+                </Token>
+              ))}
+            </Place>
+          </div>
+          <Place name="StarRocks" kind="process" empty="has not asked yet">
+            {s.read !== null && (
+              <Token id="read" rev={s.read} from="pointer">
+                last query read v{s.read}
+              </Token>
+            )}
+          </Place>
+        </>
+      )}
+    </MiniView>
+  )
+}
+
+/** Learn step 4: how much of a scan must be warm. */
+export function DsHitRate() {
+  const [percent, setPercent] = useState(90)
+  const r = hitRate(percent)
+  const total = r.cache + r.remote
+  return (
+    <VisualFrame id="ds-hit-rate">
+      {() => (
+        <>
+          <div className="controls">
+            <Slider
+              label="Share of the scan found in the cache"
+              min={0}
+              max={100}
+              step={10}
+              value={percent}
+              onChange={setPercent}
+              format={(v) => `${v}%`}
+            />
+          </div>
+          <TimeBars
+            parts={[
+              { name: 'Cache', s: r.cache, hot: false },
+              { name: 'Silo', s: r.remote, hot: r.remote > r.cache },
+            ]}
           />
+          <p className="stepper__caption" aria-live="polite">
+            {SCAN_GB} GB take {seconds(total)}.{' '}
+            {percent === 100
+              ? 'Everything is warm: this is as fast as it gets.'
+              : percent === 0
+                ? 'Everything is cold, as in the first run.'
+                : `The ${100 - percent}% that is missing from the cache costs ${Math.round((r.remote / total) * 100)}% of the time.`}
+          </p>
+          <p className="viz__note">Example: 2 GB/s from the local disk, 0.5 GB/s from Silo.</p>
+        </>
+      )}
+    </VisualFrame>
+  )
+}
+
+/** Learn step 5: more nodes finish sooner for about the same node time. */
+export function DsScaleCompute() {
+  const [nodes, setNodes] = useState(2)
+  const r = scale(nodes)
+  const one = scale(1)
+  const faster = Math.round((one.seconds / r.seconds) * 10) / 10
+  const dearer = Math.round((r.nodeSeconds / one.nodeSeconds) * 100) - 100
+  return (
+    <VisualFrame id="ds-scale-compute">
+      {() => (
+        <>
+          <div className="controls">
+            <Slider label="Compute nodes" min={1} max={16} value={nodes} onChange={setNodes} />
+          </div>
           <div className="readouts">
-            <Readout value={`${run.seconds} s`} label={`run ${run.n} (${SCAN_GB} GB scanned)`} />
+            <Readout value={`${r.seconds} s`} label="until the report is ready" />
+            <Readout value={`${r.nodeSeconds} s`} label="node time you pay for" />
             <Readout
-              value={run.warm ? 'warm' : 'cold'}
-              label="cache"
-              tone={run.warm ? 'good' : 'neutral'}
+              value={String(r.idle)}
+              label="nodes with nothing to read"
+              tone={r.idle > 0 ? 'bad' : 'neutral'}
             />
           </div>
+          <p className="stepper__caption" aria-live="polite">
+            {nodes === 1
+              ? `One node reads all ${SPLITS} files, one after the other.`
+              : r.idle > 0
+                ? `There are only ${SPLITS} files to share out. More than ${SPLITS} nodes no longer help.`
+                : `${nodes} nodes share ${SPLITS} files. The report is ready ${faster} times sooner than with one node, for ${dearer}% more node time.`}
+          </p>
+          <p className="viz__note">
+            Example: 30 s per file and {PLAN_S} s to plan the query. An engine can split a large
+            file between nodes; this example does not.
+          </p>
         </>
       )}
     </VisualFrame>

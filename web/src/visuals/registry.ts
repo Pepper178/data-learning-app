@@ -975,9 +975,34 @@ export const registry = {
       'A laptop, a pod in namespace airflow on the Kubernetes platform and a container of the Compose edition each look up three names: silo, silo.storage and the public host. Each lookup is shown step by step with the resolver setting it comes from. From the pod, silo fails because Silo lives in namespace storage, silo.storage finds the Service, and the public host is rewritten by CoreDNS to Traefik inside the cluster. In Compose, silo works, silo.storage does not exist, and for curl data.localhost points back at the calling container. From the laptop only the public host resolves.',
   },
   'ds-cache-warmup': {
-    title: 'Compute apart from storage, with a local cache',
+    title: 'Four files, a small cache and more nodes',
     description:
-      "One StarRocks query scans 12 GB of fct_orders files in object storage and runs four times. Choose one or three compute nodes, the local cache per node (none, 6 GB or 24 GB) and what happens before run 3. The first run is cold and reads object storage; later runs are warm when each node's share fits its cache. With one node and a 6 GB cache the 12 GB scan evicts itself and never hits, while three nodes split it into 4 GB shares that fit. A restart keeps the cache, which is on a volume; replacing the nodes starts cold again. Example speeds: 0.5 GB/s from object storage and 2 GB/s from the cache per node.",
+      'A StarRocks query reads four files of 3 GB from object storage, again and again. Compute nodes keep the files they read in a local cache and evict the one used longest ago. With one node and a 6 GB cache, two files fit: the scan evicts each file just before it is needed again, so every run is cold. With 24 GB the second run is warm. Adding a compute node copies no data: the node only takes over some of the files, each share fits a cache, and later runs are warm. A restart keeps the cache, because it is on a volume. Replaced nodes start with an empty cache, but no data is lost.',
+  },
+  'ds-shared-nothing': {
+    title: 'A third node joins',
+    description:
+      'Twelve tablets of 50 GB. In a shared-nothing engine a new node needs its share on its own disk: 200 GB are copied to the third node before it helps much. In a shared-data engine the tablets stay in object storage, and the new node reads its share at once.',
+  },
+  'ds-object-requests': {
+    title: 'The same bytes in more requests',
+    description:
+      'A 4 GB table in files of 128 KB, 1 MB, 16 MB or 128 MB. The transfer always takes 4 seconds. The waiting depends on the number of requests: 32,768 small files wait 41 seconds in total, 32 large ones almost nothing.',
+  },
+  'ds-catalog-pointer': {
+    title: 'The pointer in the catalog',
+    description:
+      'Spark writes data files and a new metadata file to Silo. Polaris still points to the old metadata file, so StarRocks keeps reading the old version. When Spark commits, Polaris moves the pointer in one step and the next query reads the new version.',
+  },
+  'ds-hit-rate': {
+    title: 'What a few cold files cost',
+    description:
+      'A 20 GB scan with a share of it in the local cache. All warm, it takes 10 seconds. With 90% warm it takes 13 seconds, and the missing tenth is 31% of the time. All cold, it takes 40 seconds.',
+  },
+  'ds-scale-compute': {
+    title: 'More nodes, about the same bill',
+    description:
+      'A report reads 12 files of 30 seconds each. With more compute nodes it is ready sooner, while the node time you pay for grows only a little when the files divide evenly. With more than 12 nodes some have nothing to read.',
   },
   'ds-replication-lag': {
     title: 'WAL on its way to a replica',

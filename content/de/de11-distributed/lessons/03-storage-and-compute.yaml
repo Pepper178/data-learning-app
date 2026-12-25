@@ -21,6 +21,7 @@ steps:
       CREATE STORAGE VOLUME def_volume TYPE = S3
         LOCATIONS = ("s3://starrocks-data/");
       ```
+    diagram: ds-shared-nothing
     check:
       level: 1
       type: single
@@ -56,6 +57,7 @@ steps:
       ```bash
       mc ls silo/warehouse/marts/fct_orders/data/ | head -3
       ```
+    diagram: ds-object-requests
     check:
       level: 2
       type: single
@@ -93,6 +95,7 @@ steps:
 
       StarRocks, Spark or a notebook can all use the same tables through it. The catalog is
       small but critical: when it is down, nobody can find the current table version.
+    diagram: ds-catalog-pointer
     check:
       level: 2
       type: single
@@ -129,6 +132,7 @@ steps:
       LRU-style policies), so it never gets warm; StarRocks may also skip caching scans that
       read a whole table. And a cache on the node's own volume survives a restart, but a brand new node
       starts cold.
+    diagram: ds-hit-rate
     check:
       level: 2
       type: single
@@ -162,6 +166,7 @@ steps:
 
       Each node scans a share of the files, so more nodes means more parallel reads and more
       cache in total. You pay for compute only while it runs; storage grows alone.
+    diagram: ds-scale-compute
     check:
       level: 2
       type: single
@@ -186,8 +191,8 @@ steps:
   - part: see
     title: Warm up a cache
     body: >-
-      Run the same query four times. Change the cache size, the number of compute nodes, and
-      what happens to the nodes before run 3.
+      Run the same query again and again, file by file, and watch what each cache keeps and evicts.
+      Change the cache size, add or remove compute nodes, or replace them.
     visual: ds-cache-warmup
 
   - part: check
