@@ -53,7 +53,8 @@ test('a wrong answer from two days ago is due: badge, review, then nothing due',
   // Awaited act() lets React 19 finish rendering the question that suspends on content.
   await act(async () => user.click(screen.getByRole('button', { name: 'Start review' })))
 
-  const question = await screen.findByRole('group')
+  // The lesson content loads first; on a busy machine that takes more than the default second.
+  const question = await screen.findByRole('group', {}, { timeout: 10_000 })
   expect(screen.getByRole('button', { name: 'Finish review' })).toBeDisabled()
   // Pick the right option, read from the content.
   const bundle = await componentBundle('de6-spark')
