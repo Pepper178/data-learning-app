@@ -24,7 +24,7 @@ export const MV: Machine<MvState, MvEvent> = {
       ? null
       : {
           state: { ...s, stored: s.silver },
-          note: `REFRESH computes the result again and stores ${s.silver}.`,
+          note: `REFRESH brings the stored result up to date with silver: ${s.silver}.`,
         }
   },
   next: () => null,

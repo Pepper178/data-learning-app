@@ -100,7 +100,7 @@ export function StreamAppend() {
                 {s.rows} rows
               </Token>
               <Token id="read" rev={s.read}>
-                last refresh read {s.read} files
+                last refresh read {s.read} {s.read === 1 ? 'file' : 'files'}
               </Token>
             </Place>
           </Scene>

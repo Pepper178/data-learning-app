@@ -43,6 +43,7 @@ describe('small views of bronze to silver, reshaping and gold objects', () => {
     expect(mv).toEqual({ silver: 120, stored: 100 })
     const st = stateOf(STREAM, run(STREAM, [{ type: 'file' }, { type: 'refresh', full: false }]))
     expect(st).toMatchObject({ rows: 3, read: 1 })
+    expect(MV.step(mv, { type: 'refresh' })?.note).toMatch(/up to date with silver: 120/)
   })
 
   test.each(Object.entries(VIEWS))('%s renders without serious axe issues', async (_, View) => {
@@ -56,5 +57,10 @@ describe('small views of bronze to silver, reshaping and gold objects', () => {
     await user.click(button('A sale arrives'))
     await user.click(button('REFRESH'))
     expect(view.queryByText('behind')).not.toBeInTheDocument()
+    view.unmount()
+    const stream = render(<StreamAppend />)
+    await user.click(button('A file lands'))
+    await user.click(button('REFRESH'))
+    expect(stream.getByText('last refresh read 1 file')).toBeInTheDocument()
   })
 })
