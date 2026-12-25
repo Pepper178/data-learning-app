@@ -397,7 +397,7 @@ test('airflow-data-intervals and airflow-xcom-size explain their choices', async
   const user = userEvent.setup()
   render(<AirflowXcomSize />)
   await user.click(screen.getByRole('radio', { name: 'The rows' }))
-  expect(readout('metadata DB per day')).toBe('28.8 GB')
+  expect(readout('metadata DB per day')).toBe('4.8 GB')
   render(<AirflowDataIntervals />)
   expect(screen.getAllByText(/\(empty\)/)).toHaveLength(4)
 })

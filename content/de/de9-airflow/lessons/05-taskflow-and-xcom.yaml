@@ -53,8 +53,8 @@ steps:
       By default XComs are stored in the **metadata database**. They are meant for small
       values: a path, a row count, an id list.
 
-      - Returning a 2 GB DataFrame puts 2 GB into the database, slows the scheduler and the UI,
-        and can fail outright.
+      - Returning a 200 MB DataFrame puts it into the database on every run and slows the
+        scheduler and the UI. A 2 GB one fails: Postgres refuses a value that large.
       - Write the data to object storage or a table, and pass its **path** or **name**.
       - A custom **XCom backend** can store values in object storage, but the habit of passing
         references still holds.

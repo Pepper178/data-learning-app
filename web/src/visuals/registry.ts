@@ -137,7 +137,7 @@ export const registry = {
   'airflow-xcom-size': {
     title: 'What XCom puts into the metadata database',
     description:
-      'An hourly extract task returns a path, a row count, a list of 300 ids or 4 million rows. A path or count is a few bytes per run; the ids a few kB; the rows about 1.2 GB per run and 29 GB a day in the metadata database.',
+      'An hourly extract task returns a path, a row count, a list of 300 ids or 4 million rows. A path or count is a few bytes per run; the ids a few kB; the rows about 200 MB per run and 4.8 GB a day in the metadata database, close to the size that Postgres refuses.',
   },
   'airflow-sensor-slots': {
     title: 'Worker slots held by waiting sensors',
