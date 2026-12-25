@@ -11,7 +11,9 @@ export interface LayoutReport {
  * rendered smaller than 13 px. Visually hidden text is skipped.
  */
 export function layoutReport(figure: Locator): Promise<LayoutReport> {
-  return figure.evaluate((root) => {
+  return figure.evaluate(async (root) => {
+    // Measure resting places, not tokens on their way (visuals/kit/Scene).
+    await Promise.allSettled(root.getAnimations({ subtree: true }).map((a) => a.finished))
     const EPS = 0.5
     type Box = { left: number; right: number; top: number; bottom: number; label: string }
     const hit = (a: Box, b: Box) =>
@@ -25,7 +27,7 @@ export function layoutReport(figure: Locator): Promise<LayoutReport> {
       a.top >= b.top - EPS &&
       a.bottom <= b.bottom + EPS
     const hidden = (el: Element | null) =>
-      !!el?.closest('.visually-hidden, [hidden], option') ||
+      !!el?.closest('.visually-hidden, [hidden], option, details:not([open]) > :not(summary)') ||
       (el instanceof HTMLElement &&
         el.offsetParent === null &&
         getComputedStyle(el).position !== 'fixed')
