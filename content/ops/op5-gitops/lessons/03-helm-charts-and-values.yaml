@@ -28,6 +28,7 @@ steps:
 
       `version` in `Chart.yaml` is the chart's own version; `appVersion` is the app it ships
       by default. You change the app by changing values, not templates.
+    diagram: helm-render-holes
     check:
       level: 1
       type: single
@@ -64,6 +65,7 @@ steps:
 
       In Argo CD, `valueFiles` are applied in the order listed, so put the most specific file
       (the environment's) last.
+    diagram: helm-merge-rules
     check:
       level: 2
       type: single
@@ -100,6 +102,7 @@ steps:
 
       Lint and render do not catch a **misspelled value key**: `image.tags` is kept and simply
       never read. Only a chart with a `values.schema.json` that forbids unknown keys rejects it.
+    diagram: helm-gate-catches
     check:
       level: 2
       type: single
@@ -137,6 +140,7 @@ steps:
       ```
 
       On an upgrade, diff the chart's `values.yaml`: a renamed key silently drops your override.
+    diagram: helm-renamed-key
     check:
       level: 1
       type: single
@@ -178,6 +182,7 @@ steps:
       ```
 
       This layout is taken from the public platform-infra repository.
+    diagram: helm-values-ref
     check:
       level: 2
       type: single
