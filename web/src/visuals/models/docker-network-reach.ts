@@ -48,7 +48,7 @@ export function addresses({ net }: Settings) {
   return {
     subnet: `${prefix}.0.0/16`,
     bridge: `${prefix}.0.1`,
-    bridgeName: net === 'default' ? 'docker0' : 'backend',
+    bridgeName: net === 'default' ? 'docker0' : 'of network backend',
     postgres: `${prefix}.0.2`,
     api: `${prefix}.0.3`,
   }
@@ -273,6 +273,7 @@ export function networkMachine(settings: Settings): Machine<Asked<State>, Event 
       'Five connections, one at a time. Press Forward and watch two things: where the packet is, and which addresses it carries.',
     step(s, e): Outcome<State> | null {
       if (e.type === 'send') {
+        if (s.caller === e.caller && s.at === 0) return null
         const goal = GOAL[e.caller]
         return {
           state: {

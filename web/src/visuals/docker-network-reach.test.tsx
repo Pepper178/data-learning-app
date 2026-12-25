@@ -73,6 +73,12 @@ describe('docker-network-reach model', () => {
     }
   })
 
+  test('pressing the same caller twice at the start does nothing', () => {
+    const m = networkMachine({ net: 'user', publish: 'all', ufw: true })
+    const sent = m.step(m.initial, { type: 'send', caller: 'api' })?.state ?? m.initial
+    expect(m.step(sent, { type: 'send', caller: 'api' })).toBeNull()
+  })
+
   test('the compose file fits the panel', () => {
     for (const s of ALL) for (const l of code(s)) expect(l.length, l).toBeLessThanOrEqual(34)
   })
@@ -81,6 +87,15 @@ describe('docker-network-reach model', () => {
 describe('small models', () => {
   test('DNS always has the address redis has now', () => {
     for (const s of reachable(DNS, DNS_EVENTS)) expect([null, s.ip]).toContain(s.looked)
+  })
+
+  test('the address changes only because another container took the free one', () => {
+    // Docker gives out the first free address, so a recreate alone often keeps it.
+    const moved = DNS.step(DNS.initial, { type: 'recreate' })
+    expect(moved?.note).toContain('another container has taken 172.20.0.2')
+    expect(DNS.step(moved?.state ?? DNS.initial, { type: 'saved' })?.note).toContain(
+      'belongs to another container',
+    )
   })
 
   test('cloudflared does not see postgres', () => {
@@ -128,6 +143,13 @@ describe('docker-network-reach visuals', () => {
     press('Laptop', 'Skip', 'Forward', 'Forward')
     expect(place('2. ufw, for the VM itself').getByText('ends here')).toBeInTheDocument()
     expect(place('Laptop, 192.168.1.50').getByText('no answer, then a timeout')).toBeInTheDocument()
+  })
+
+  test('docker-proxy listens where the port is published', () => {
+    render(<DockerNetworkReach />)
+    expect(place('docker-proxy').getByText('listens on 0.0.0.0:5432')).toBeInTheDocument()
+    pick('127.0.0.1:5432:5432')
+    expect(place('docker-proxy').getByText('listens on 127.0.0.1:5432')).toBeInTheDocument()
   })
 
   test('the default bridge has no names, an internal network no way out', () => {

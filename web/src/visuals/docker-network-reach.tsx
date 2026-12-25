@@ -181,7 +181,7 @@ function Path({ settings, still }: { settings: Settings; still: boolean }) {
           {packet('caller')}
           {packet('pypi')}
         </Place>
-        <p className="viz__stage">The kernel of the VM, {VM}</p>
+        <p className="viz__stage">Inside the VM, {VM}</p>
         <div className="boxes boxes--3">
           <Place name="1. Docker's address rules" stack empty="none for this container">
             {published(settings) && (
@@ -204,7 +204,11 @@ function Path({ settings, still }: { settings: Settings; still: boolean }) {
             {packet('ufw')}
           </Place>
           <Place name="docker-proxy" kind="process" stack empty="not running: no published port">
-            {published(settings) && <Token id="proxy">listens on 127.0.0.1:5432</Token>}
+            {published(settings) && (
+              <Token id="proxy">
+                {`listens on ${settings.publish === 'all' ? '0.0.0.0' : '127.0.0.1'}:5432`}
+              </Token>
+            )}
             {packet('proxy')}
           </Place>
         </div>
@@ -337,7 +341,7 @@ export function DockerPortsLine() {
     >
       <CodePanel label="compose.yaml, service grafana" lines={[f.yaml]} />
       <CodePanel label="docker ps, column PORTS" lines={[f.ps]} />
-      <Place name="Ways in to port 3000 of the container" stack>
+      <Place name="Ports of the VM that lead to port 3000 of the container" stack>
         {door('loopback', 'From the VM itself', f.loopback)}
         {door('vm', 'From other machines', f.vm)}
       </Place>
