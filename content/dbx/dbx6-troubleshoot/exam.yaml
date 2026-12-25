@@ -201,9 +201,9 @@ questions:
       run ALTER TABLE ... CLUSTER BY (customer_id). Queries barely improve. What is next?
     hint: ALTER does not rewrite.
     options:
-      - text: Run OPTIMIZE so data is clustered by the new key
+      - text: Run OPTIMIZE FULL to regroup by the new key
         correct: true
-        why: OPTIMIZE applies the new keys to the data.
+        why: A plain OPTIMIZE leaves files with the old key; FULL regroups them.
       - text: Partition the table by customer_id as well
         correct: false
         why: Partitioning cannot be combined with clustering.
@@ -212,7 +212,7 @@ questions:
         why: ZORDER cannot be used with liquid clustering.
       - text: Drop and recreate the table with the new key
         correct: false
-        why: Not needed; OPTIMIZE does it in place.
+        why: Not needed; OPTIMIZE FULL does it in place.
 
   - level: 4
     type: single

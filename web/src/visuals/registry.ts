@@ -1951,7 +1951,7 @@ export const registry = {
   'liquid-clustering': {
     title: 'What a query reads, and how OPTIMIZE changes it',
     description:
-      'main.sales.orders as files of four example rows, each with the smallest and largest day and customer. A query skips a file whose range cannot hold the value it asks for. With no keys there is one file per day, so a customer filter reads all four. ALTER TABLE ... CLUSTER BY sets the keys and rewrites nothing. OPTIMIZE regroups unclustered rows by the keys, so the same query reads fewer files. After a change of keys a plain OPTIMIZE leaves the already clustered files as they are; OPTIMIZE FULL regroups them. New small writes arrive unclustered until the next OPTIMIZE. With two keys each query skips about half the files.',
+      'main.sales.orders as files of four example rows, each with the smallest and largest day and customer. A query skips a file whose range cannot hold the value it asks for. The table has the key customer_id, but each day was a small, unclustered write, so a customer filter reads all four. OPTIMIZE regroups unclustered rows by the key, so the same query reads one file. ALTER TABLE ... CLUSTER BY changes the keys and rewrites nothing. After a change of keys a plain OPTIMIZE leaves the already clustered files as they are; OPTIMIZE FULL regroups them. New small writes stay unclustered until the next OPTIMIZE; rows written while the table has no keys need OPTIMIZE FULL. With two keys each query skips about half the files.',
   },
   'skipping-minmax': {
     title: 'Skipping files by min and max',

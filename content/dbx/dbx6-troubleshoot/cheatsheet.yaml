@@ -17,7 +17,7 @@ cards:
   - title: Liquid clustering
     items:
       - '`CLUSTER BY (up to 4 cols)`; not with PARTITIONED BY or ZORDER'
-      - '`ALTER TABLE ... CLUSTER BY` changes keys without rewrite; OPTIMIZE applies them'
+      - '`ALTER TABLE ... CLUSTER BY` changes keys without rewrite; OPTIMIZE FULL regroups old files'
       - '`CLUSTER BY AUTO` needs predictive optimization'
   - title: Predictive optimization
     items:

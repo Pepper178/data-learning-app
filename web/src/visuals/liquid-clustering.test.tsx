@@ -24,6 +24,7 @@ const alter = (keys: 'customer_id' | 'order_date' | 'both' | null): ClusterEvent
 })
 const optimize: ClusterEvent = { type: 'optimize', full: false }
 const full: ClusterEvent = { type: 'optimize', full: true }
+const insert: ClusterEvent = { type: 'insert' }
 const EVENTS: ClusterEvent[] = [
   alter('customer_id'),
   alter('order_date'),
@@ -31,7 +32,7 @@ const EVENTS: ClusterEvent[] = [
   alter(null),
   optimize,
   full,
-  { type: 'insert' },
+  insert,
 ]
 const rows = (s: ClusterState) =>
   s.files
@@ -42,15 +43,32 @@ const rows = (s: ClusterState) =>
 describe('liquid-clustering model', () => {
   test('ALTER rewrites nothing; OPTIMIZE regroups; plain OPTIMIZE keeps old keys', () => {
     const start = after()
-    expect(after(alter('customer_id')).files).toBe(start.files)
-    const clustered = after(alter('customer_id'), optimize)
+    expect(after(alter('order_date')).files).toBe(start.files)
+    const clustered = after(optimize)
     expect(filesRead(start.files, 'customer_id')).toBe(4)
     expect(filesRead(clustered.files, 'customer_id')).toBe(1)
     expect(filesRead(clustered.files, 'order_date')).toBe(4)
-    const changed = after(alter('customer_id'), optimize, alter('order_date'), optimize)
+    const changed = after(optimize, alter('order_date'), optimize)
     expect(changed.files.map((f) => f.id)).toEqual(clustered.files.map((f) => f.id))
-    const redone = after(alter('customer_id'), optimize, alter('order_date'), full)
+    const redone = after(optimize, alter('order_date'), full)
     expect(filesRead(redone.files, 'order_date')).toBe(1)
+  })
+
+  test('rows written while the table had no keys wait for OPTIMIZE FULL', () => {
+    const on = after(optimize, alter(null), insert, alter('customer_id'))
+    const plain = CLUSTER.step(on, optimize)
+    expect(plain?.state.files).toBe(on.files)
+    expect(plain?.note).toMatch(/f9, f10 were written while the table had no keys/)
+    const all = CLUSTER.step(on, full)?.state
+    expect(all?.files.every((f) => f.by === 'customer_id')).toBe(true)
+    // The four files already clustered by the current key are not rewritten.
+    expect(all?.removed).toBe(6)
+  })
+
+  test('a query that reads every file does not claim that others are skipped', () => {
+    const note = (s: ClusterState) => CLUSTER.step(s, { type: 'query', column: 'order_date' })?.note
+    expect(note(after())).toMatch(/1 of 4 files\. The others are skipped/)
+    expect(note(after(optimize))).toMatch(/4 of 4 files\. No range rules a file out/)
   })
 
   test('two keys help both queries, neither as much as one key', () => {
@@ -83,7 +101,7 @@ describe('liquid-clustering model', () => {
     expect(s.inserted).toBe(true)
     expect(filesRead(s.files, 'customer_id')).toBeGreaterThan(0)
     for (const e of EVENTS) {
-      const history = send(MACHINE, run(MACHINE, [alter('customer_id')]), e)
+      const history = send(MACHINE, run(MACHINE, [optimize]), e)
       expect(() => playThrough(MACHINE, history)).not.toThrow()
     }
   })
@@ -100,8 +118,6 @@ describe('liquid-clustering visuals', () => {
   test('set keys, optimize, change keys', async () => {
     const user = userEvent.setup()
     const { container } = render(<LiquidClustering />)
-    expect(readout('files read')).toBe('4 of 4')
-    await user.click(button('customer_id'))
     expect(readout('files read')).toBe('4 of 4')
     await user.click(button('OPTIMIZE'))
     expect(readout('files read')).toBe('1 of 4')
