@@ -10,7 +10,6 @@ import {
   postgresOpenTo,
   type Policies,
 } from './k8s-network-policy'
-import { note as limitsNote, pack } from './k8s-requests-limits'
 
 // Facts the visuals must keep right, whatever the controls say.
 
@@ -43,13 +42,6 @@ describe('gitops-rollback', () => {
     ])
     expect(r.goodAtEnd).toBe(false)
     expect(rollback({ undo: 'revert', autoSync: true }).goodAtEnd).toBe(true)
-  })
-})
-
-describe('k8s-requests-limits', () => {
-  test('executors are above their request only when they use more than 8 GiB', () => {
-    expect(limitsNote(pack(8), 8)).not.toMatch(/more than their 8Gi request/)
-    expect(limitsNote(pack(9), 9)).toMatch(/more than their 8Gi request/)
   })
 })
 

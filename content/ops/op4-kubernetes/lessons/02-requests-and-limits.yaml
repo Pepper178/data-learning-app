@@ -18,6 +18,7 @@ steps:
         requested capacity covers it. Actual use does not matter for placement.
       - At run time, **limits** cap the container. Over the CPU limit it is **throttled**
         (slowed). Over the memory limit it is **OOMKilled** (exit code 137).
+    diagram: k8s-limit-effects
     check:
       level: 1
       type: single
@@ -50,6 +51,7 @@ steps:
 
       Set requests near **normal use** (check `kubectl top pods` and metrics over days), and
       limits for the peak you accept.
+    diagram: k8s-paper-full
     check:
       level: 2
       type: single
@@ -72,7 +74,7 @@ steps:
           why: The count is right; the requests are too high.
 
   - part: learn
-    title: QoS classes decide who goes first
+    title: QoS classes and who is evicted first
     body: |
       From requests and limits Kubernetes gives each pod a **QoS class**:
 
@@ -80,9 +82,11 @@ steps:
       - **Burstable**: some requests or limits set, but not all equal.
       - **BestEffort**: nothing set.
 
-      When a node runs short of memory, the kubelet **evicts** pods: BestEffort first, then
-      Burstable pods using more than they requested. Guaranteed pods go last. Give critical
+      When a node runs short of memory, the kubelet **evicts** pods that use more than they
+      requested, the largest excess first. BestEffort pods requested nothing, so they are usually
+      first. Pods within their requests go last, and a Guaranteed pod always is. Give critical
       pods (databases, the Airflow scheduler) Guaranteed resources.
+    diagram: k8s-eviction-order
     check:
       level: 2
       type: single
@@ -93,10 +97,10 @@ steps:
       options:
         - text: They were BestEffort, evicted before the others
           correct: true
-          why: Pods with no requests or limits are evicted first under memory pressure.
+          why: They requested nothing, so all the memory they used was above their request.
         - text: Notebook pods are always evicted before others
           correct: false
-          why: Eviction order follows QoS class, not the workload type.
+          why: Eviction looks at memory use above the request, not at the workload type.
         - text: Postgres held a lock that protected its node
           correct: false
           why: Postgres survived because it was Guaranteed.
@@ -114,6 +118,7 @@ steps:
         them.
       - **Pod anti-affinity**: keep replicas on different nodes, so one node failure does not
         take them all.
+    diagram: k8s-node-rules
     check:
       level: 2
       type: single
@@ -136,10 +141,12 @@ steps:
           why: It keeps them apart per node, but web pods still fill the big nodes first.
 
   - part: see
-    title: Pack pods onto a node
+    title: Pack pods onto two nodes
     body: >-
-      A 48 GiB node runs Guaranteed Postgres, two Burstable Spark executors and a BestEffort
-      notebook. Raise the executors' memory use and see who is evicted and who is OOMKilled.
+      Five pods wait for a node. Watch the scheduler place them by their requests, and see why
+      one stays Pending while both nodes are half idle. Then push a pod over its CPU limit, over
+      its memory limit, or let the notebook fill a node, and see who is throttled, OOMKilled or
+      evicted.
     visual: k8s-requests-limits
 
   - part: check
@@ -239,7 +246,7 @@ steps:
       - title: QoS
         items:
           - 'Guaranteed: requests = limits everywhere'
-          - 'Eviction order: BestEffort, Burstable over requests, Guaranteed'
+          - 'Evicted first: furthest above its request, so usually BestEffort'
       - title: Placement
         items:
           - 'nodeSelector and affinity attract'

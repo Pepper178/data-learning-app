@@ -260,6 +260,14 @@ export const loaders = {
     import('./k8s-reconcile.tsx').then((m) => ({ default: m.K8sLabelSelector })),
   'k8s-git-drift': () => import('./k8s-reconcile.tsx').then((m) => ({ default: m.K8sGitDrift })),
   'k8s-requests-limits': () => import('./k8s-requests-limits.tsx'),
+  'k8s-limit-effects': () =>
+    import('./k8s-requests-limits.tsx').then((m) => ({ default: m.K8sLimitEffects })),
+  'k8s-paper-full': () =>
+    import('./k8s-requests-limits.tsx').then((m) => ({ default: m.K8sPaperFull })),
+  'k8s-eviction-order': () =>
+    import('./k8s-requests-limits.tsx').then((m) => ({ default: m.K8sEvictionOrder })),
+  'k8s-node-rules': () =>
+    import('./k8s-requests-limits.tsx').then((m) => ({ default: m.K8sNodeRules })),
   'k8s-statefulset-volumes': () => import('./k8s-statefulset-volumes.tsx'),
   'k8s-cronjob-concurrency': () => import('./k8s-cronjob-concurrency.tsx'),
   'k8s-rolling-update': () => import('./k8s-rolling-update.tsx'),
