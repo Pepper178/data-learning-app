@@ -1918,6 +1918,20 @@ export const registry = {
     description:
       'Seven steps of one change. The Git folder starts on main, in step with the remote. You create feature/clean-dates from main in the Git dialog, edit clean_orders.py so it shows as changed, then Commit & Push with a message, which puts the branch on the remote. The pull request is opened in the Git provider, where CI and review run, and a reviewer merges it there. Back in the Git folder you switch to main and Pull. The same steps are shown as git commands.',
   },
+  'git-notebook-parts': {
+    title: 'What of a notebook is committed',
+    description: "The code of a source-format notebook is committed; a cell's output rows are not.",
+  },
+  'git-switch-files': {
+    title: 'Switching changes the files',
+    description:
+      'A file that exists only on the feature branch leaves the folder when you switch to main and returns when you switch back.',
+  },
+  'git-merge-pull': {
+    title: 'Merge, then pull',
+    description:
+      'After a pull request is merged on the provider, the Git folder keeps the old file until you press Pull.',
+  },
   'bundle-targets': {
     title: 'Which value a variable gets',
     description:
