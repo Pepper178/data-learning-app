@@ -852,7 +852,7 @@ export const registry = {
   'k8s-secret-readers': {
     title: 'Two ways to read a Secret',
     description:
-      'A stolen backup of etcd and a developer with kubectl. Without protection both get the base64 text and can decode it. Encryption at rest makes the backup unreadable, but the API server still decrypts for the developer. RBAC stops the developer, but not the reader of an unencrypted backup.',
+      'A stolen backup of etcd and a developer with kubectl. Without protection the backup shows the password as plain text, and the developer gets base64 text that anyone can decode. Encryption at rest makes the backup unreadable, but the API server still decrypts for the developer. RBAC stops the developer, but not the reader of an unencrypted backup.',
   },
   'k8s-claim-binding': {
     title: 'From claim to disk',

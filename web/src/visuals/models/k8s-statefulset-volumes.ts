@@ -71,10 +71,9 @@ const list = (names: readonly string[]) => names.join(' and ')
 /** Names the controller still has to create, in order. */
 function missing(s: State): string[] {
   if (s.setup.kind === 'Deployment')
-    return Array.from(
-      { length: Math.max(0, s.replicas - s.pods.length) },
-      (_, i) => `kafka-${SUFFIX[(s.made + i) % SUFFIX.length]}`,
-    )
+    return SUFFIX.map((_, i) => `kafka-${SUFFIX[(s.made + i) % SUFFIX.length]}`)
+      .filter((name) => !s.pods.some((p) => p.name === name))
+      .slice(0, Math.max(0, s.replicas - s.pods.length))
   // Ordered: the lowest free number, and only when every pod before it runs.
   for (let i = 0; i < s.replicas; i++) {
     const pod = s.pods.find((p) => p.name === `kafka-${i}`)
@@ -317,7 +316,7 @@ export const cluster = (setup: Setup): Machine<Asked<State>, Event | PredictEven
   predictOnce<State, Event>(
     {
       initial: initial(setup),
-      intro: `You apply a ${setup.kind} with ${MEMBERS} Kafka members. Press Forward until both have started, then delete a pod and see what its replacement finds.`,
+      intro: `You apply a ${setup.kind} with ${MEMBERS} Kafka members. Press Forward until nothing more happens, then delete a pod and see what its replacement finds.`,
       step,
       next,
     },

@@ -2,7 +2,7 @@
 // https://kubernetes.io/docs/concepts/configuration/configmap/ (mounted files follow after the
 // kubelet sync, environment variables need a restart),
 // .../docs/concepts/configuration/secret/ and .../docs/tasks/administer-cluster/encrypt-data/
-// (base64, stored unencrypted by default, the k8s:enc: prefix; API reads are decrypted),
+// (base64 in the API, plain text in etcd by default, the k8s:enc: prefix; API reads are decrypted),
 // .../docs/concepts/storage/persistent-volumes/ (binding, reclaim policy Delete for dynamic
 // volumes), .../docs/concepts/workloads/controllers/statefulset/ (ordered start and stop).
 // Names, sizes and the password are example values.
@@ -57,7 +57,7 @@ export const ENCODED = btoa(PLAIN)
 
 /** What is on the disk of etcd. */
 export const stored = (encrypted: boolean) =>
-  encrypted ? 'k8s:enc:secretbox:v1:key1:…' : `password: ${ENCODED}`
+  encrypted ? 'k8s:enc:secretbox:v1:key1:…' : `password: ${PLAIN}`
 
 export function terminal(allowed: boolean): string[] {
   const ask = ['kubectl get secret mail-relay \\', '  -o jsonpath={.data.password}']
@@ -70,7 +70,7 @@ export function secretNote(encrypted: boolean, allowed: boolean): string {
   if (allowed && encrypted)
     return 'A stolen copy of etcd is now useless. The API server decrypts for everyone who may get the Secret, so this developer still reads the password.'
   if (allowed)
-    return 'Base64 only changes the letters. The developer and anyone with a copy of etcd can turn it back.'
+    return 'etcd holds the password as plain text. kubectl shows it in base64, which only changes the letters: the developer turns it back with one command.'
   if (encrypted)
     return 'Both ways are closed: the API server refuses the developer, and the copy of etcd is encrypted.'
   return 'The API server refuses the developer, but anyone with a copy of etcd, such as a backup, still reads the password.'
@@ -88,7 +88,7 @@ export type ClaimEvent =
 export const CLAIM: Machine<ClaimState, ClaimEvent> = {
   initial: { claim: 'none', pod: false },
   intro:
-    'StorageClass fast-ssd can make disks, and none exists yet. Create a claim, then a pod that uses it. Afterwards delete them in either order you like.',
+    'StorageClass fast-ssd can make disks, and none exists yet. Create a claim, then a pod that uses it. Afterwards delete the pod, and then the claim.',
   step(s, e) {
     switch (e.type) {
       case 'claim':
@@ -150,9 +150,21 @@ export const ORDER: Machine<OrderState, OrderEvent> = {
         ? null
         : {
             state: { ...s, replicas: e.to },
-            note: `replicas is now ${e.to}. ${e.to < s.pods.length ? 'The controller will remove the highest number first.' : 'The controller will add the missing numbers in order.'}`,
+            note: `replicas is now ${e.to}. ${
+              e.to < s.pods.length
+                ? 'The controller will remove the highest number first.'
+                : e.to > s.pods.length
+                  ? 'The controller will add the missing numbers in order.'
+                  : 'That many pods exist, so there is nothing to add or remove.'
+            }`,
           }
     const last = s.pods.at(-1)
+    // Too many: the highest number goes, ready or not (processCondemned in stateful_set_control.go).
+    if (s.pods.length > s.replicas && last)
+      return {
+        state: { ...s, pods: s.pods.slice(0, -1) },
+        note: `pg-${last.id} has the highest number, so it stops first. Its claim data-pg-${last.id} stays.`,
+      }
     if (last && !last.ready)
       return {
         state: { ...s, pods: s.pods.map((p) => ({ ...p, ready: true })) },
@@ -170,11 +182,6 @@ export const ORDER: Machine<OrderState, OrderEvent> = {
         note: `The controller creates pg-${id} ${old ? `and finds its old claim data-pg-${id}: the member returns with its data` : `and its claim data-pg-${id}`}. It waits until this pod is ready.`,
       }
     }
-    if (s.pods.length > s.replicas && last)
-      return {
-        state: { ...s, pods: s.pods.slice(0, -1) },
-        note: `pg-${last.id} has the highest number, so it stops first. Its claim data-pg-${last.id} stays.`,
-      }
     return null
   },
   next: () => ({ type: 'work' }),
