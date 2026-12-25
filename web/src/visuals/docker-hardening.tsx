@@ -203,7 +203,7 @@ export function DockerSocketProxy() {
       id="docker-socket-proxy"
       controls={
         <Choice
-          label="A dashboard talks to Docker through"
+          label="Traefik, a web router, finds services through"
           options={ACCESS}
           value={access}
           onChange={setAccess}
@@ -215,7 +215,7 @@ export function DockerSocketProxy() {
           : 'The proxy holds the socket and passes on only requests that read. The host is safe, but reading still shows the environment of every container.'
       }
     >
-      <Place name="Requests from the dashboard" kind="process" stack>
+      <Place name="Requests from Traefik" kind="process" stack>
         {REQUESTS.map((r) => {
           const ok = allowed(access, r.method)
           return (
