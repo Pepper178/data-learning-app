@@ -1665,9 +1665,28 @@ export const registry = {
       'summary() of five amounts shows count, min, the 25th percentile and max. A minimum of -40 points at bad data; filtering to positive amounts removes it.',
   },
   'spark-tuning-knobs': {
-    title: 'Tuning a join and a group by',
+    title: 'Change one setting, run, compare',
     description:
-      'A 40 GB orders table joins a 20 MB customers table, then a group by shuffles 4 GB. Choose spark.sql.autoBroadcastJoinThreshold (off, the 10 MB default, or 32 MB), spark.sql.shuffle.partitions (8, the default 200, or 8000) and whether Adaptive Query Execution is on. At 32 MB customers is broadcast and orders is not shuffled; otherwise a sort-merge join shuffles 44 GB in all. 8 partitions give tasks of gigabytes that spill to disk; 8000 give tiny tasks, which AQE merges toward 64 MB. A teaching model, not a benchmark.',
+      'A join of 40 GB of orders with 60 MB of customers, then a group by. Running it records data shuffled, the largest task and a verdict. A broadcast threshold above 60 MB removes the join shuffle. AQE merges small shuffle partitions toward 64 MB. When one customer has 8 GB of orders, AQE splits that partition in the shuffle join if it is large enough against the median; without it one task spills.',
+  },
+  'read-the-stage': {
+    title: 'Median and max of the tasks',
+    description:
+      'Task metrics of two slow stages. One has a single task far above the median; the other has large tasks that all spill.',
+  },
+  'task-size': {
+    title: 'Data per task',
+    description: '30 GB of shuffle divided by the number of shuffle partitions.',
+  },
+  'driver-pull': {
+    title: 'Where the rows go',
+    description:
+      'collect() brings every part to the driver memory; writing a table keeps the rows with the executors and storage.',
+  },
+  'under-threshold': {
+    title: 'Under or over the broadcast threshold',
+    description:
+      'Three join sides of 8, 30 and 4000 MB. Each threshold value shows which are broadcast and which are shuffled at planning time.',
   },
   'gold-object-chooser': {
     title: 'Which gold object for which need',

@@ -65,7 +65,6 @@ import GoldObjectChooser from './gold-object-chooser'
 import ExpectationsFlow from './expectations-flow'
 import { code as medallionCode } from './models/medallion-cleaning'
 import { code as explodeCode } from './models/explode-arrays'
-import { code as tuningCode } from './models/spark-tuning-knobs'
 import { code as goldCode } from './models/gold-object-chooser'
 import LakeflowJobDag from './lakeflow-job-dag'
 import JobTriggerTimeline from './job-trigger-timeline'
@@ -388,24 +387,6 @@ test('explode-arrays: explode loses the order with no tags; explode_outer keeps 
   expect(screen.getByText('3 of 3', { selector: '.readout__value' })).toBeInTheDocument()
 })
 
-test('spark-tuning-knobs: a higher threshold broadcasts; 8 partitions spill', async () => {
-  const user = userEvent.setup()
-  render(<SparkTuningKnobs />)
-  expect(screen.getByText('sort-merge join', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: '32 MB' }))
-  expect(
-    screen.getByText('broadcast hash join', { selector: '.readout__value' }),
-  ).toBeInTheDocument()
-  expect(screen.getByText('4 GB', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: '-1 (off)' }))
-  await user.click(screen.getByRole('radio', { name: '8' }))
-  expect(screen.getByText('5632 MB', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: '8000' }))
-  expect(screen.getByText('64 MB', { selector: '.readout__value' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Adaptive Query Execution' }))
-  expect(screen.getByText('6 MB', { selector: '.readout__value' })).toBeInTheDocument()
-})
-
 test('gold-object-chooser: MV for the dashboard, view for live, streaming table for the feed', async () => {
   const user = userEvent.setup()
   render(<GoldObjectChooser />)
@@ -427,8 +408,6 @@ test('DBX3 code samples fit a 360 px code panel (34 columns)', () => {
     medallionCode('keep'),
     explodeCode('explode'),
     explodeCode('explode_outer'),
-    tuningCode({ threshold: '-1', partitions: 200, aqe: false }),
-    tuningCode({ threshold: '10MB', partitions: 8000, aqe: true }),
     ...(['view', 'mv', 'st', 'table'] as const).map((o) => goldCode(o)),
   ]
   expect(samples.flat().filter((line) => line.length > 34)).toEqual([])

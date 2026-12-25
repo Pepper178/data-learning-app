@@ -580,6 +580,11 @@ export const loaders = {
   'count-kinds': () => import('./dedupe-views.tsx').then((m) => ({ default: m.CountKinds })),
   'profile-check': () => import('./dedupe-views.tsx').then((m) => ({ default: m.ProfileCheck })),
   'spark-tuning-knobs': () => import('./spark-tuning-knobs.tsx'),
+  'read-the-stage': () => import('./tuning-views.tsx').then((m) => ({ default: m.ReadTheStage })),
+  'task-size': () => import('./tuning-views.tsx').then((m) => ({ default: m.TaskSize })),
+  'driver-pull': () => import('./tuning-views.tsx').then((m) => ({ default: m.DriverPull })),
+  'under-threshold': () =>
+    import('./tuning-views.tsx').then((m) => ({ default: m.UnderThreshold })),
   'gold-object-chooser': () => import('./gold-object-chooser.tsx'),
   'expectations-flow': () => import('./expectations-flow.tsx'),
   'rule-per-row': () => import('./expectation-views.tsx').then((m) => ({ default: m.RulePerRow })),
