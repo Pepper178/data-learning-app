@@ -156,3 +156,8 @@ describe('small views for the Learn steps', () => {
       for (const line of f.lines) expect(line.length).toBeLessThanOrEqual(34)
   })
 })
+
+test('the catalog URL stays in one piece when the shell joins the lines', () => {
+  const command = FACTS.pointer.lines.slice(0, 2).join('\n').replace('\\\n', '')
+  expect(command).toBe('$ curl "$CATALOG/namespaces/marts/tables/fct_orders"')
+})

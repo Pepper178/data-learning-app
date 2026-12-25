@@ -25,7 +25,7 @@ export const FACTS = {
     service: 'polaris',
     lines: [
       '$ curl "$CATALOG/namespaces/\\',
-      '  marts/tables/fct_orders"',
+      'marts/tables/fct_orders"',
       '{"metadata-location":',
       '  "…/v42.metadata.json", …}',
     ],
