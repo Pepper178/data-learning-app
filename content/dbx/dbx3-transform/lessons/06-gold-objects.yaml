@@ -10,6 +10,7 @@ source:
 steps:
   - part: learn
     title: Views store a query
+    diagram: view-reads
     body: |
       A **view** stores only its query. Each read runs the query on the current data, so a
       view is always up to date and takes no storage, but a heavy view is heavy on every
@@ -43,6 +44,7 @@ steps:
 
   - part: learn
     title: Materialized views store results
+    diagram: mv-refresh
     body: |
       A **materialized view** (MV) stores the results of its query in Unity Catalog and
       **refreshes** them: on a schedule, when its sources change, or on demand. Databricks
@@ -80,6 +82,7 @@ steps:
 
   - part: learn
     title: Streaming tables append new data
+    diagram: stream-append
     body: |
       A **streaming table** processes only **new** rows on each refresh and appends them.
       It suits sources that grow by appending: files landing in a folder, a Kafka topic,
@@ -114,6 +117,7 @@ steps:
 
   - part: learn
     title: Plain tables, and choosing
+    diagram: job-rerun
     body: |
       A **table** holds whatever a job writes into it, with `INSERT`, `MERGE` or
       `CREATE OR REPLACE TABLE ... AS`. You own the schedule and the logic, which gives full
