@@ -39,7 +39,7 @@ outline:
       - Size shuffle partitions so tasks are neither tiny nor spilling
       - Choose between repartition and coalesce
       - Explain what AQE changes at run time and what it cannot fix
-    visuals: [spark-partition-sizing]
+    visuals: [spark-hash-partitions, spark-coalesce, spark-partition-sizing]
   - id: de6-spark/04-joins
     title: Join strategies
     goals:

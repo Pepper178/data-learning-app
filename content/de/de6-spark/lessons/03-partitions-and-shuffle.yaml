@@ -16,6 +16,7 @@ steps:
         in one task.
       - Unsplittable files, such as one big `.csv.gz`, are read by a single task however large
         they are.
+    diagram: spark-input-splits
     check:
       level: 1
       type: single
@@ -51,6 +52,7 @@ steps:
       A common rule of thumb: aim for roughly 100–200 MB of shuffle data per task, and at least
       as many tasks as cores. Divide the shuffle write size shown in the Spark UI by that
       target to get a starting count.
+    diagram: spark-hash-partitions
     check:
       level: 2
       type: single
@@ -85,6 +87,7 @@ steps:
 
       Use `coalesce` to cut many small output files at the very end. Use `repartition` when you
       need even partitions or more parallelism.
+    diagram: spark-coalesce
     check:
       level: 2
       type: single
@@ -121,6 +124,7 @@ steps:
       AQE cannot split a partition that is evenly too big, and it does not fix a skewed
       aggregation. So set `spark.sql.shuffle.partitions` high enough for your biggest run and
       let AQE merge it down on small days.
+    diagram: spark-aqe-replan
     check:
       level: 2
       type: single
@@ -155,6 +159,7 @@ steps:
       - **Broadcast** a small side instead of shuffling both sides (lesson 4).
       - **Reuse partitioning**: if data is already partitioned by a key, a later step on the
         same key may skip a new shuffle; check for a missing `Exchange` in the plan.
+    diagram: spark-filter-first
     check:
       level: 2
       type: single
@@ -179,8 +184,8 @@ steps:
   - part: see
     title: Size the shuffle
     body: >-
-      Pick a daily run or a backfill, move the partition count, and turn AQE coalescing on.
-      Watch the data per task and when AQE can and cannot help.
+      Pick a daily run or a backfill, change the partition count, and switch AQE on or off.
+      Follow the rows through the shuffle files, and see when AQE can and cannot help.
     visual: spark-partition-sizing
 
   - part: check

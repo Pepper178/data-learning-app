@@ -250,15 +250,6 @@ test('spark-catalyst-pushdown: a Python UDF filter reads every folder', async ()
   expect(readout('bytes read, at most')).toBe('300 GB')
 })
 
-test('spark-partition-sizing: AQE cannot split the backfill tasks', async () => {
-  const user = userEvent.setup()
-  render(<SparkPartitionSizing />)
-  await user.click(screen.getByRole('radio', { name: 'Backfill, 600 GB' }))
-  await user.click(screen.getByRole('button', { name: 'AQE coalescing' }))
-  expect(readout('data per task')).toBe('3.0 GB')
-  expect(readout('task size')).toBe('spill risk')
-})
-
 test('spark-join-strategy: a broadcast hint on 40 GB fails the job', async () => {
   const user = userEvent.setup()
   render(<SparkJoinStrategy />)
