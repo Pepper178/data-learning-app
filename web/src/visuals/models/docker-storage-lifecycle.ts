@@ -47,6 +47,9 @@ export interface Event {
 }
 
 const ANONYMOUS_NAMES = ['f37ff873…', '9c0142be…', 'b2d8a650…', '71e5c39d…', 'e80f16a4…']
+/** Names that look random, however many volumes the learner leaves behind. */
+const volumeName = (n: number) =>
+  ANONYMOUS_NAMES[n] ?? `${(Math.imul(n, 0x9e3779b1) >>> 0).toString(16).padStart(8, '0')}…`
 export const MAX_UPLOADS = 6
 
 export function code(storage: Storage): string[] {
@@ -123,7 +126,7 @@ function create(storage: Storage, s: State): State {
           : [
               ...s.anonymous,
               {
-                name: ANONYMOUS_NAMES[s.anonymous.length] ?? `volume ${id}`,
+                name: volumeName(s.made),
                 files: [],
                 container: id,
               },
@@ -145,7 +148,7 @@ const WHERE: Record<Storage, string> = {
   layer: 'Nothing is mounted there, so the file goes to the writable layer of this container',
   named: 'The folder is the volume, so the file is outside the container',
   bind: 'The folder is a folder of the host, so the file is outside the container',
-  tmpfs: 'The folder is in memory, and the file is never written to a disk',
+  tmpfs: 'The folder is in memory, so the file goes there and not into a layer',
   anonymous:
     'The image declares a VOLUME there, so Docker made a volume without a name, and the file goes there',
 }
@@ -190,7 +193,7 @@ function apply(storage: Storage, s: State, type: Act): Outcome<State> | null {
         ? null
         : {
             state: { ...s, container: { ...c, memory: [] } },
-            note: `The process stops and starts in the same container, so the writable layer stays. A reboot of the VM does the same.${storage === 'tmpfs' ? ` Memory is emptied on every stop: the app sees no uploads now.` : ''}`,
+            note: `The process stops and starts in the same container, so the writable layer stays. A reboot of the VM does not delete the container either.${storage === 'tmpfs' ? ` Memory is emptied on every stop: the app sees no uploads now.` : ''}`,
           }
     case 'recreate': {
       if (!c) return null
@@ -251,14 +254,14 @@ function apply(storage: Storage, s: State, type: Act): Outcome<State> | null {
       const stay = s.anonymous.filter((v) => v !== mine)
       return {
         state: { ...s, container: null, named: null, anonymous: stay },
-        note: `${c ? 'The container is deleted, and -v' : 'There is no container left, but -v'} ${
+        note: `${c ? 'The container is deleted, with its writable layer, and -v' : 'There is no container left, but -v'} ${
           storage === 'named'
             ? `also deletes the volume uploads${(s.named?.length ?? 0) > 0 ? ` with ${uploads(s.named?.length ?? 0)}. Only a backup brings them back` : ''}`
             : storage === 'anonymous'
               ? `also deletes the volume attached to it.${stay.length > 0 ? ' Volumes left behind earlier stay' : ' Nothing is left'}`
               : storage === 'bind'
                 ? 'deletes volumes. A bind mount is not a volume: the host folder stays'
-                : 'has no volume to delete'
+                : `has no volume to delete. ${had === 0 ? 'There were no uploads to lose' : `${uploads(had)} went with it`}`
         }.`,
       }
     }
