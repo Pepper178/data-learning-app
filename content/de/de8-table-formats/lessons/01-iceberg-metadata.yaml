@@ -16,6 +16,7 @@ steps:
 
       A **table format** such as Apache Iceberg keeps the list of files, the schema and the
       partitioning in **metadata files**, so engines never list folders.
+    diagram: iceberg-folder-listing
     check:
       level: 1
       type: single
@@ -51,6 +52,7 @@ steps:
 
       A reader follows the pointer down the tree and uses the statistics to skip files before
       opening any of them.
+    diagram: iceberg-tree-walk
     check:
       level: 2
       type: single
@@ -84,6 +86,7 @@ steps:
 
       Step 3 is atomic. Readers see the old version or the new one, never half. A failed job
       leaves unreferenced files behind; they are invisible and are cleaned up later.
+    diagram: iceberg-pointer-swap
     check:
       level: 2
       type: single
@@ -119,6 +122,7 @@ steps:
       ```
 
       They answer "how many small files?" or "who wrote last night?" without touching data.
+    diagram: iceberg-metadata-tables
     check:
       level: 2
       type: single

@@ -38,6 +38,13 @@ export const loaders = {
   'airflow-sensor-slots': () => import('./airflow-sensor-slots.tsx'),
   'airflow-pool-slots': () => import('./airflow-pool-slots.tsx'),
   'iceberg-commit': () => import('./iceberg-commit.tsx'),
+  'iceberg-folder-listing': () =>
+    import('./iceberg-commit.tsx').then((m) => ({ default: m.FolderView })),
+  'iceberg-tree-walk': () => import('./iceberg-commit.tsx').then((m) => ({ default: m.TreeWalk })),
+  'iceberg-pointer-swap': () =>
+    import('./iceberg-commit.tsx').then((m) => ({ default: m.PointerSwap })),
+  'iceberg-metadata-tables': () =>
+    import('./iceberg-commit.tsx').then((m) => ({ default: m.MetadataTables })),
   'iceberg-pruning': () => import('./iceberg-pruning.tsx'),
   'iceberg-snapshot-expiry': () => import('./iceberg-snapshot-expiry.tsx'),
   'iceberg-cow-mor': () => import('./iceberg-cow-mor.tsx'),

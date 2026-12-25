@@ -179,6 +179,26 @@ export const registry = {
     description:
       'Writers, a query, the catalog with its one pointer, and object storage with metadata.json files, manifest lists, manifests and data files. A writer writes 40 data files, a manifest, a manifest list and a new metadata.json; no query reads any of them until the catalog swaps its pointer in one atomic update. A query that is already running keeps the snapshot it started with. When two writers race, the second swap is refused because the pointer has moved: that writer keeps its data files and manifest, writes a new manifest list and metadata.json on the new version, and swaps again, so both appends are in the table. You can kill a writer at any step before its swap: queries notice nothing, and its files stay in storage as orphans.',
   },
+  'iceberg-folder-listing': {
+    title: 'A query that lists a folder',
+    description:
+      'A job replaces one day of orders in a plain folder: it deletes two old files, then writes two new ones. A count that lists the folder between those steps finds 200, 0, 100 and again 200 rows, because a listing shows whatever files exist at that moment.',
+  },
+  'iceberg-tree-walk': {
+    title: 'From the table name to the data files',
+    description:
+      'A query for one day follows names down the Iceberg tree: the catalog names the metadata.json file, that names the current manifest list, and the list names three manifests with the days each one holds. Two manifests are skipped, and the third names the 40 data files to open out of 2,465.',
+  },
+  'iceberg-pointer-swap': {
+    title: 'The moment of the swap',
+    description:
+      'All files of an append are written, and the catalog still points at 00003.json while a query runs. The swap moves the pointer to 00004-a.json. The running query keeps reading its 2,400 files; a query started afterwards reads 2,440.',
+  },
+  'iceberg-metadata-tables': {
+    title: 'Metadata tables are the tree as rows',
+    description:
+      'Three queries with their output. orders.snapshots comes from metadata.json and shows what each commit added. orders.manifests comes from the current manifest list. orders.files comes from the manifests, here counted per day. None of them opens a data file.',
+  },
   'iceberg-pruning': {
     title: 'How partitions and sort order skip files',
     description:
