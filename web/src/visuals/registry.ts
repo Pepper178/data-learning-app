@@ -535,9 +535,24 @@ export const registry = {
       'A downstream task with two upstream tasks. Each upstream can end as success, failed or skipped, and the downstream trigger rule can be all_success, all_done, one_failed, none_failed, none_failed_min_one_success or always. The result shows whether the downstream task runs, is skipped or becomes upstream_failed.',
   },
   'airflow-xcom-size': {
-    title: 'What XCom puts into the metadata database',
+    title: 'A return value travels to the next task',
     description:
-      'An hourly extract task returns a path, a row count, a list of 300 ids or 4 million rows. A path or count is a few bytes per run; the ids a few kB; the rows about 200 MB per run and 4.8 GB a day in the metadata database, close to the size that Postgres refuses.',
+      'extract runs on worker 1 and returns a path, 300 ids, or a DataFrame with 4 or 40 million rows. The value is turned into JSON and the API server stores it in a row of the table xcom in the metadata database; load on worker 2 reads that row. With 4 million rows an hour the table grows by 4.8 GB a day. A 2 GB value is refused by Postgres and extract fails. With the object storage backend, values above a threshold become a file and the row holds only its path. If worker 1 is killed before the value is stored, extract must run again; if worker 2 is killed, load reads the stored value again.',
+  },
+  'airflow-taskflow-call': {
+    title: 'What a task call returns',
+    description:
+      'The line n = count_rows() is run when the file is parsed. It gives a placeholder, not a number, and check(n) makes the dependency from count_rows to check. In a run, count_rows returns 1250, and check receives the real number.',
+  },
+  'airflow-pass-reference': {
+    title: 'The data, or the path to it',
+    description:
+      'A task handles 1,000 to 1 million payments. If it returns the rows, the XCom row in the database grows with the data, up to 60 MB. If it writes them to object storage and returns the path, the row stays at 32 bytes.',
+  },
+  'airflow-connection-lookup': {
+    title: 'Where Airflow finds a connection',
+    description:
+      'The connection postgres_orders can be defined in Vault, in an environment variable and in the metadata database. Airflow asks them in that order, uses the first one that knows the id and does not ask the rest. If none knows it, the task fails.',
   },
   'airflow-sensor-slots': {
     title: 'Who holds a slot while a sensor waits',

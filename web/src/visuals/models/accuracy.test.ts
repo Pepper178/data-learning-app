@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 
-import { BYTES, note as xcomNote } from './airflow-xcom-size'
 import { run as syncWaves } from './argocd-sync-waves'
 import { simulate as replication } from './ds-replication-lag'
 import { loop } from './gitops-reconcile-loop'
@@ -44,13 +43,6 @@ describe('gitops-rollback', () => {
     ])
     expect(r.goodAtEnd).toBe(false)
     expect(rollback({ undo: 'revert', autoSync: true }).goodAtEnd).toBe(true)
-  })
-})
-
-describe('airflow', () => {
-  test('every XCom in the example fits one Postgres JSONB string', () => {
-    for (const bytes of Object.values(BYTES)) expect(bytes).toBeLessThan(268_435_455)
-    expect(xcomNote('rows')).toContain('4.8 GB a day')
   })
 })
 
