@@ -240,9 +240,7 @@ export function K8sSecretReaders() {
               <Token
                 id="etcd"
                 rev={String(encrypted)}
-                {...(encrypted
-                  ? { word: 'unreadable' }
-                  : { state: 'failed', word: 'can be decoded' })}
+                {...(encrypted ? { word: 'unreadable' } : { state: 'failed', word: 'plain text' })}
               >
                 {stored(encrypted)}
               </Token>
@@ -297,7 +295,7 @@ export function K8sClaimBinding() {
             sim={sim}
             label="Try it"
             actions={[
-              s.claim === 'none' || s.pod
+              s.claim === 'none'
                 ? { label: 'Create the claim', event: { type: 'claim' } as const }
                 : { label: 'Delete the claim', event: { type: 'unclaim' } as const },
               s.pod

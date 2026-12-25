@@ -54,6 +54,17 @@ describe('k8s-statefulset-volumes model', () => {
     expect(shared.s.pods.filter((p) => p.status === 'running')).toHaveLength(1)
   })
 
+  test('the random names of a Deployment stay different, however often it is scaled', () => {
+    const setup: Setup = { kind: 'Deployment', volume: 'claim' }
+    let events: Any[] = settle(setup).map((h) => h.event)
+    for (let i = 0; i < 10; i++)
+      for (const to of [1, 2] as const) {
+        events = settle(setup, [...events, { type: 'scale', to }]).map((h) => h.event)
+        const names = stateOf(cluster(setup), run(cluster(setup), events)).s.pods.map((p) => p.name)
+        expect(new Set(names).size).toBe(names.length)
+      }
+  })
+
   test('the disk follows the pod to another node', () => {
     const setup: Setup = { kind: 'StatefulSet', volume: 'claim' }
     const before = settle(setup)
@@ -105,12 +116,20 @@ describe('k8s-statefulset-volumes model', () => {
 })
 
 describe('small models', () => {
-  test('base64 can be turned back, encryption at rest hides it in etcd only', () => {
+  test('kubectl shows base64, etcd holds plain text until it is encrypted', () => {
     expect(atob(ENCODED)).toBe(PLAIN)
-    expect(stored(false)).toContain(ENCODED)
-    expect(stored(true)).not.toContain(ENCODED)
+    expect(stored(false)).toContain(PLAIN)
+    expect(stored(false)).not.toContain(ENCODED)
+    expect(stored(true)).not.toContain(PLAIN)
     for (const line of [...terminal(true), ...terminal(false)])
       expect(line.length).toBeLessThanOrEqual(34)
+  })
+
+  test('scaling says what the controller will do, and removes a pod that is not ready too', () => {
+    const one = { type: 'scale', to: 1 } as const
+    expect(run(ORDER, [one]).at(-1)?.note).toContain('nothing to add or remove')
+    const starting = run(ORDER, [{ type: 'work' }, one, { type: 'work' }])
+    expect(stateOf(ORDER, starting).pods.map((p) => p.id)).toEqual([0])
   })
 
   test('a StatefulSet never has two members starting at once', () => {
@@ -184,7 +203,9 @@ describe('k8s-statefulset-volumes visuals', () => {
     const { container } = render(<K8sClaimBinding />)
     press('Create the claim')
     expect(screen.getByText('no disk')).toBeInTheDocument()
-    press('Create the pod', 'Delete the pod')
+    press('Create the pod')
+    expect(button('Delete the claim')).toHaveAttribute('aria-disabled', 'true')
+    press('Delete the pod')
     expect(screen.getByText('Bound')).toBeInTheDocument()
     press('Delete the claim')
     expect(screen.getByText('no disk')).toBeInTheDocument()
