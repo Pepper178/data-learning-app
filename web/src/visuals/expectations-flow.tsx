@@ -84,7 +84,7 @@ function FlowScene({ s, still }: { s: FlowState; still: boolean }) {
       <Place name="Event log" kind="store" stack empty="no counts recorded">
         {committed && (
           <>
-            {RULES.map((rule) => (
+            {RULES.filter((rule) => s.actions[rule] !== 'fail').map((rule) => (
               <Token key={rule} id={rule}>
                 {rule}: {failures(s, rule)} failed
               </Token>

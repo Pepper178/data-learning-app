@@ -75,8 +75,14 @@ describe('expectations-flow visual', () => {
     expect(readout('update')).toBe('failed')
     expect(readout('rows added')).toBe('0')
     await user.click(button('Fix the source rows'))
+    expect(
+      screen.getByText(/This update starts over/, { selector: '.stepper__caption' }),
+    ).toBeVisible()
     for (let i = 0; i < 7; i++) await user.click(button('Forward'))
     expect(readout('rows added')).toBe('6')
+    // The docs promise counts for warn and drop rules only.
+    expect(screen.getByText('has_id: 0 failed')).toBeInTheDocument()
+    expect(screen.queryByText('positive_amt: 0 failed')).not.toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 
