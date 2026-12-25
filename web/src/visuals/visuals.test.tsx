@@ -1,5 +1,5 @@
 import { Readout } from './kit/controls'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test } from 'vitest'
 
@@ -211,15 +211,6 @@ test('parquet-explorer: random order reads far more than sorted', async () => {
   const after = screen.getAllByText(/ (KB|MB)$/, { selector: '.readout__value' })[0]?.textContent
   expect(after).not.toBe(before)
 })
-
-async function forward(user: ReturnType<typeof userEvent.setup>, times: number) {
-  for (let i = 0; i < times; i++) await user.click(screen.getByRole('button', { name: 'Forward' }))
-}
-
-function readout(label: string): string | null | undefined {
-  return screen.getByText(label, { selector: '.readout__label' }).previousElementSibling
-    ?.textContent
-}
 
 test('ds-request-path: stopping silo breaks dashboards and dbt but not the Airflow UI', async () => {
   const user = userEvent.setup()
