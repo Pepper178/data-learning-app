@@ -1419,6 +1419,31 @@ export const registry = {
     description:
       'The orders-api chart gets values from its own values.yaml, then values/base, then values/dev, as listed in the Argo CD Application. Choose what the dev file sets: the image tag, a misspelled image.tags key, or an env list; and whether the dev file is listed first. Step through the layers and see the image tag, memory request and env variables after each one: later files win, maps merge key by key, lists are replaced whole, and a key the templates never read changes nothing.',
   },
+  'helm-render-holes': {
+    title: 'Values fill the holes',
+    description:
+      'A template has two holes, for replicas and for the image tag of geo-api. A slider and a choice set the values, and the rendered manifest shows them in place of the holes. The template never changes.',
+  },
+  'helm-merge-rules': {
+    title: 'Map, list and null',
+    description:
+      'A staging values file goes on top of the chart defaults. A new key in the map labels joins the old ones. A new list args replaces the old list whole. A null deletes the default key tier.',
+  },
+  'helm-gate-catches': {
+    title: 'Three gates, three kinds of mistake',
+    description:
+      'A missing brace is stopped by helm lint. The text three for replicas passes lint and is stopped by kubeconform. A memory value of 5Mi in place of 512Mi passes both, and only a person who reads the rendered diff can see it.',
+  },
+  'helm-renamed-key': {
+    title: 'An upgrade renames a key',
+    description:
+      'Version 2.8.0 of a chart reads the key logLevel, version 3.0.0 reads log.level. With the old key in your values file, the new chart ignores your value warn and renders its default info, without an error. After you use the new key, warn is rendered again.',
+  },
+  'helm-values-ref': {
+    title: 'Where a values path starts',
+    description:
+      'An entry that starts with $values is looked up from the root of the repository and finds values/dev/airflow.yaml. The same path without $values starts in the chart folder, where no such file exists, so the render fails. The entry values.yaml finds the defaults of the chart.',
+  },
   'kustomize-overlays': {
     title: 'Building an overlay from a base',
     description:
