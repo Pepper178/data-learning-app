@@ -14,6 +14,7 @@ steps:
         image and resources; a pod takes seconds to start.
 
       Airflow 3 can run several executors at once, and a task picks one with `executor=`.
+    diagram: airflow-executor-place
     check:
       level: 1
       type: single
@@ -47,6 +48,7 @@ steps:
 
       Tasks waiting on a limit stay in `scheduled`. Raising one limit does nothing while
       another is full.
+    diagram: airflow-lowest-limit
     check:
       level: 2
       type: single
@@ -77,6 +79,7 @@ steps:
       Use pools for **what you share**, not for Airflow itself: a source database that allows
       10 connections, a rate-limited API, a licence count. Pools cap across all DAGs, which
       per-DAG limits cannot do.
+    diagram: airflow-pool-turns
     check:
       level: 2
       type: single
@@ -107,6 +110,7 @@ steps:
 
       Raise `priority_weight` on the DAG that must finish first, such as the finance report
       due at 07:00, so it wins the slots when the queue is long.
+    diagram: airflow-priority-weights
     check:
       level: 2
       type: single
@@ -131,8 +135,8 @@ steps:
   - part: see
     title: Fill the slots and find the limit
     body: >-
-      Start runs of three DAGs that share a Postgres pool of 10 slots. Change the pool size,
-      max_active_tasks and parallelism, and see which limit holds tasks in scheduled.
+      Runs of three DAGs compete for slots, and two of the DAGs share a Postgres pool. Change the
+      limits and the priority, and see which limit holds tasks in `scheduled` at each moment.
     visual: airflow-pool-slots
 
   - part: check

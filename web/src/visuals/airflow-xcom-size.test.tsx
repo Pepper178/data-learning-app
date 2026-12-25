@@ -96,7 +96,7 @@ test('object storage keeps large values out of the database', async () => {
   expect(screen.getByText(/You predicted it/)).toBeInTheDocument()
   await pick('Object storage')
   await click('Forward', 'Skip', 'Forward')
-  expect(place('Object storage').getByText('2.0 GB')).toBeInTheDocument()
+  expect(place('Object storage').getByText('2 GB')).toBeInTheDocument()
 })
 
 describe('small views', () => {

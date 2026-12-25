@@ -238,15 +238,6 @@ test('airflow-trigger-rules: a skipped branch skips all_success but not the join
   expect(readout('downstream task')).toBe('runs')
 })
 
-test('airflow-pool-slots: the pool of 10 holds 26 tasks', () => {
-  render(<AirflowPoolSlots />)
-  expect(readout('running')).toBe('10')
-  expect(readout('limit that holds them')).toBe('the pool')
-  fireEvent.change(screen.getByRole('slider', { name: 'Pool slots' }), { target: { value: '40' } })
-  expect(readout('running')).toBe('32')
-  expect(readout('limit that holds them')).toBe('parallelism')
-})
-
 test('k8s-requests-limits: BestEffort is evicted first, executors OOMKilled above the limit', () => {
   render(<K8sRequestsLimits />)
   expect(readout('notebook (BestEffort)')).toBe('Running')

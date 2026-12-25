@@ -2747,3 +2747,8 @@ ol.box__chips {
 .viz > :is(.scene, .scene-small, .tl) + .code-panel {
   margin-top: var(--s3);
 }
+
+/* Several two-value choices in one row. */
+.controls--tight .ctl {
+  min-width: 0;
+}
