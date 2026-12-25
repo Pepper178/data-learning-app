@@ -729,6 +729,19 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.readout__value', { hasText: 'yes' })).toBeVisible()
     await expect(figure.locator('.code-panel .is-current')).toHaveCount(1)
   },
+  'docker-network-reach': async (page, figure) => {
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await focusByTab(page, figure.getByRole('radio', { name: '5432:5432', exact: true }))
+    await page.keyboard.press('ArrowRight')
+    await press('Laptop')
+    await press('Skip')
+    for (let i = 0; i < 2; i++) await press('Forward')
+    await expect(figure.getByText('no answer, then a timeout').first()).toBeVisible()
+    await expect(figure.getByText(/Result: ufw drops it/)).toBeVisible()
+  },
   'dbx-platform-planes': async (page, figure) => {
     const press = async (name: string) => {
       await focusByTab(page, figure.getByRole('button', { name, exact: true }))

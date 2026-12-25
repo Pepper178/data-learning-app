@@ -19,6 +19,7 @@ steps:
       ```
 
       Compose creates a network per project for you, which is why `postgres` resolves there.
+    diagram: docker-dns-recreate
     check:
       level: 1
       type: single
@@ -53,6 +54,7 @@ steps:
       On Linux, Docker writes its own firewall rules for published ports, and they take effect
       **before** ufw's rules. A `ufw deny 5432` does not close a port Docker published on all
       interfaces. This app publishes one port, Caddy's, and only on `127.0.0.1`.
+    diagram: docker-ports-line
     check:
       level: 1
       type: single
@@ -89,13 +91,15 @@ steps:
       ```
 
       A service joins only the networks it needs. Caddy sits on both `internal` and `edge`;
-      Postgres is on `internal` alone, so nothing outside the stack can open a connection to it.
+      Postgres is on `internal` alone, so no other machine can open a connection to it. Only the
+      VM itself still can, by the container's IP address.
+    diagram: docker-network-membership
     check:
       level: 2
       type: single
       prompt: >-
-        A container on an `internal: true` network must call a payment API on the internet. It
-        times out. What is the right change?
+        A container on an `internal: true` network must call a payment API on the internet. Every
+        call fails. What is the right change?
       hint: Which network gives a route out?
       options:
         - text: Also attach it to a normal network that allows outbound traffic
@@ -126,6 +130,7 @@ steps:
       Work through it in order: does the name resolve, is the port open, does the service
       answer. Compose prefixes network names with the project name, so `internal` becomes
       `learn_internal`.
+    diagram: docker-probe-order
     check:
       level: 2
       type: single
@@ -148,10 +153,10 @@ steps:
           why: Containers on one network reach ports without publishing.
 
   - part: see
-    title: Who can connect
+    title: The path of a packet
     body: >-
-      Put Postgres on a network and choose how its port is published. Five callers try to
-      connect; see who gets through and which compose line decides it.
+      Put Postgres on a network and choose how its port is published. Then follow each connection
+      hop by hop: who looks up the name, who changes an address, and where a packet ends.
     visual: docker-network-reach
 
   - part: check

@@ -1015,9 +1015,29 @@ export const registry = {
       'Choose how CMD is written, whether the app handles SIGTERM and whether tini runs as init. Step through docker stop: which process is PID 1, whether SIGTERM reaches the app, and whether it exits cleanly or is killed after the 10 second grace period, with the matching line marked in the Dockerfile, compose file or app.',
   },
   'docker-network-reach': {
-    title: 'Who can reach the database',
+    title: 'The path of a packet to Postgres',
     description:
-      'Put Postgres on the default bridge, a user-defined network or an internal network, and publish its port on every interface, on 127.0.0.1 or not at all. Five callers try to connect in turn: the api container on the same network, a container on another network, the host, another machine and Postgres itself calling out. Each attempt shows whether it connects and why, with the compose line that decides it marked.',
+      "A simulation of five connections: the api container, a laptop, the VM itself and a container on another network connect to Postgres, and Postgres calls pypi.org. You choose the network, the published port and whether ufw is on, and predict what happens to the laptop. The scene shows where the packet is and which addresses it carries. By name, api needs Docker's DNS, which only networks you create have. For a port published on every address, a rule of Docker changes the target to the container before ufw is asked, so ufw never sees the packet. With 127.0.0.1 the rule does not match the laptop, and ufw drops the packet. An internal network publishes nothing and has no route out. On the way out, the source address is changed to that of the VM.",
+  },
+  'docker-dns-recreate': {
+    title: 'The address moves, the name stays',
+    description:
+      "A worker connects to redis by name and by an address saved in its settings. After redis is recreated it has another address. Docker's DNS gives the new one, so the name still works, while nobody answers at the saved address.",
+  },
+  'docker-ports-line': {
+    title: 'What each part of a ports line opens',
+    description:
+      'Four ways to write a port for Grafana. expose opens nothing on the VM. One number opens a random host port on every address. Two numbers open the first one on every address. With 127.0.0.1 in front the port is open only for programs on the VM itself.',
+  },
+  'docker-network-membership': {
+    title: 'What a service sees from its networks',
+    description:
+      'postgres is on one internal network: it can connect to api, keycloak and caddy, and has no route to the internet. caddy is on two networks and reaches the services on both. cloudflared is on edge only and reaches just caddy and the internet.',
+  },
+  'docker-probe-order': {
+    title: 'Name, port, answer',
+    description:
+      'Two reports that a worker cannot use redis. In one, the name resolves, the port is open, and redis itself answers that a password is missing. In the other the name does not resolve, so the containers do not share a network and testing the port makes no sense yet.',
   },
   'docker-storage-lifecycle': {
     title: 'What survives a restart, a recreate and a down',
