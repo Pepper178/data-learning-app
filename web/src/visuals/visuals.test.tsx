@@ -255,13 +255,11 @@ test('airflow-pool-slots: the pool of 10 holds 26 tasks', () => {
   expect(readout('limit that holds them')).toBe('parallelism')
 })
 
-test('airflow-data-intervals and airflow-xcom-size explain their choices', async () => {
+test('airflow-xcom-size: rows fill the database', async () => {
   const user = userEvent.setup()
   render(<AirflowXcomSize />)
   await user.click(screen.getByRole('radio', { name: 'The rows' }))
   expect(readout('metadata DB per day')).toBe('4.8 GB')
-  render(<AirflowDataIntervals />)
-  expect(screen.getAllByText(/\(empty\)/)).toHaveLength(4)
 })
 
 test('k8s-requests-limits: BestEffort is evicted first, executors OOMKilled above the limit', () => {

@@ -495,9 +495,34 @@ export const registry = {
       'The scheduler is killed while load runs. load still ends as success in the metadata database, but report is not scheduled. A new scheduler reads the rows, sees that load is success, and schedules report.',
   },
   'airflow-data-intervals': {
-    title: 'Runs and their data intervals',
+    title: 'When runs start and which days they cover',
     description:
-      'Four daily runs of an orders load at 02:00 with three timetables. A plain cron string in Airflow 3 runs at 02:00 with a zero-length interval, so it loads nothing by interval. Adding interval of one day covers the 24 hours before each run. The data-interval timetable runs each interval once it is over, a day later.',
+      'The daily DAG orders_daily has a start date of 1 December 02:00 and is switched on at 09:00 on 4 December. A time axis shows every run as a bar for its data interval and a pointer for the moment it started. Without catchup, only the latest planned run is created; with catchup, every missed run is. A plain cron string gives runs with an interval of zero length, which succeed and load nothing. With interval of one day, or with the data-interval timetable, each run covers the 24 hours before it. You can pause the DAG so that days are missed, let days pass, and backfill 1 to 4 December, which creates runs only for dates that have none.',
+  },
+  'airflow-run-interval': {
+    title: 'The interval belongs to the run',
+    description:
+      'An hourly run of clickstream covers 10:00 to 11:00 on 5 December. Its task starts on time, 40 minutes late, or again next month. The database keeps the same data interval, so the worker sends the same query each time.',
+  },
+  'airflow-trigger-interval': {
+    title: 'How far back a run looks',
+    description:
+      'A run starts at 06:00 on 5 December. With an interval of 1 hour, 6 hours or 1 day, its window ends at 06:00 and opens that much earlier. The logical date equals the start of the window.',
+  },
+  'airflow-clock-change': {
+    title: '02:30 on nights when clocks change',
+    description:
+      'The schedule 30 2 * * * in Europe/Paris on three nights. On a normal night the run starts at 02:30. In spring 02:30 does not exist and the run starts at 03:30. In autumn 02:30 comes twice and one run starts, the second time. In UTC the run always starts at 02:30 UTC.',
+  },
+  'airflow-backfill-behavior': {
+    title: 'Which dates a backfill runs again',
+    description:
+      'Five dates of inventory_daily: two succeeded, one failed, one has no run and one is still running. With none, only the date without a run gets one. With failed, the failed date does too. With completed, the successful dates do as well. The running one is left alone.',
+  },
+  'airflow-schedule-guess': {
+    title: 'A clock guesses, an asset knows',
+    description:
+      'A slider sets when the inventory export is ready. A load on cron at 02:00 reads an unfinished file whenever the export is later than that. A load scheduled on the asset starts when the export task has succeeded.',
   },
   'airflow-idempotent-rerun': {
     title: 'Rerunning an append and an idempotent load',

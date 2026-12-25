@@ -2596,3 +2596,154 @@ ol.box__chips {
 .legend:has(+ .scene) {
   margin-bottom: var(--s3);
 }
+
+/* de9-airflow: spans on a time axis (Timeline), and slots over time (SlotGrid). */
+.tl__axis {
+  display: grid;
+  grid-template-columns: repeat(var(--tl-columns), minmax(0, 1fr));
+  color: var(--soft);
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl__rows {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tl__name {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--s2);
+  font-size: var(--t-dense);
+}
+
+.tl__text,
+.tl__key {
+  font-size: var(--t-meta);
+}
+
+.tl__key {
+  margin: var(--s2) 0 0;
+  color: var(--soft);
+}
+
+/* One line per column, so a bar can be read against the axis. */
+.tl__track {
+  position: relative;
+  height: 18px;
+  margin-top: var(--s1);
+  border: solid var(--line);
+  border-width: 1px 0;
+  background: linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 /
+    calc(100% / var(--tl-columns)) 100%;
+}
+
+.tl__bar {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  background: var(--cat-2);
+}
+
+.tl__bar.is-new,
+.tl__bar.is-active {
+  border-color: var(--em-ink);
+  background: var(--st-active);
+}
+
+.tl__bar.is-waiting {
+  border-style: dashed;
+  background: var(--st-waiting);
+}
+
+.tl__bar.is-failed {
+  border-color: var(--pk-ink);
+  background: var(--st-failed);
+}
+
+.tl__bar.is-stale {
+  border-color: var(--soft);
+  border-style: dashed;
+  background: transparent;
+}
+
+.tl__mark {
+  position: absolute;
+  top: 1px;
+  border: solid transparent;
+  border-width: 7px 0 7px 9px;
+  border-left-color: var(--ink);
+}
+
+/* Now, in every row. */
+.tl.has-now .tl__track::after {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: var(--tl-now);
+  border-left: 2px dashed var(--em-ink);
+  content: '';
+}
+
+.viz .table caption {
+  text-align: left;
+}
+
+.slot-grid {
+  width: 100%;
+  margin-top: var(--s3);
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.slot-grid caption {
+  padding-bottom: var(--s2);
+  font-weight: 700;
+  text-align: left;
+}
+
+.slot-grid :is(th, td) {
+  height: 28px;
+  padding: 2px 1px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 400;
+  text-align: center;
+}
+
+.slot-grid tr > :first-child {
+  width: 5.2em;
+  padding-inline: 0 var(--s1);
+  border-left: 0;
+  text-align: left;
+}
+
+.slot-grid td.is-active {
+  background: var(--st-active);
+}
+
+.slot-grid td.is-waiting {
+  border-style: dashed;
+  border-color: var(--ink);
+  background: var(--st-waiting);
+}
+
+.slot-grid td.is-failed {
+  background: var(--st-failed);
+}
+
+/* Air between a table, a timeline or a code panel and what stands next to it. */
+.viz > :is(.controls, .choice, .code-panel, .tl) + :is(.scene-small, .scene, .tl, .slot-grid),
+.scene + :is(.tl, .slot-grid),
+.viz > :is(.scene, .scene-small, .tl) + .code-panel {
+  margin-top: var(--s3);
+}

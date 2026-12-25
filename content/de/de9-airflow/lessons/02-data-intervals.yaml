@@ -15,6 +15,7 @@ steps:
 
       A task that loads `WHERE created_at >= start AND created_at < end` loads the same rows
       whether it runs on time, a day late, or again next month.
+    diagram: airflow-run-interval
     check:
       level: 1
       type: single
@@ -51,6 +52,7 @@ steps:
 
       Airflow 2 used data-interval schedules by default, so old DAGs may load a different window
       after an upgrade.
+    diagram: airflow-trigger-interval
     check:
       level: 2
       type: single
@@ -84,6 +86,7 @@ steps:
         spring. Schedule in UTC or pick times outside the shift.
 
       Store and filter timestamps in UTC; convert only for display.
+    diagram: airflow-clock-change
     check:
       level: 2
       type: single
@@ -123,6 +126,7 @@ steps:
       In Airflow 3 the scheduler runs backfills, with their own run limit. `--reprocess-behavior`
       chooses which runs to create: only missing ones (`none`, the default), also failed ones
       (`failed`), or all (`completed`).
+    diagram: airflow-backfill-behavior
     check:
       level: 2
       type: single
@@ -156,6 +160,7 @@ steps:
 
       If the data is late more than now and then, a time-based schedule guesses; an asset or a
       sensor waits for the real event.
+    diagram: airflow-schedule-guess
     check:
       level: 2
       type: single
@@ -180,8 +185,8 @@ steps:
   - part: see
     title: Line up runs and their data intervals
     body: >-
-      Pick a schedule and a timetable, then step through four days. Watch when each run starts
-      and which slice of `orders` its interval covers.
+      Pick a timetable, switch the DAG on and let days pass. Watch when each run starts and which
+      slice of `orders` its interval covers. Then pause the DAG, miss a few days and repair them.
     visual: airflow-data-intervals
 
   - part: check
