@@ -17,6 +17,7 @@ steps:
 
       The cost: the small table must fit in the driver's memory and in every executor's
       memory.
+    diagram: spark-broadcast-join
     check:
       level: 1
       type: single
@@ -50,6 +51,7 @@ steps:
       each side.
 
       It is Spark's default for big equi-joins (`spark.sql.join.preferSortMergeJoin` is true).
+    diagram: spark-sort-merge-walk
     check:
       level: 2
       type: single
@@ -86,6 +88,7 @@ steps:
         side. With two big sides, it can run for days.
 
       If a plan shows a nested loop join on big tables, look for a missing equality condition.
+    diagram: spark-loop-join
     check:
       level: 2
       type: single
@@ -118,6 +121,7 @@ steps:
       year may broadcast 5 GB today and run executors out of memory. AQE also switches a
       sort-merge join to broadcast at run time when the measured size is small enough, so many
       hints are no longer needed.
+    diagram: spark-join-hints
     check:
       level: 2
       type: single
@@ -155,6 +159,7 @@ steps:
       ```python
       payments.groupBy("order_id").count().filter("count > 1").show(5)
       ```
+    diagram: spark-duplicate-keys
     check:
       level: 2
       type: single
@@ -179,8 +184,8 @@ steps:
   - part: see
     title: How Spark picks a strategy
     body: >-
-      Join the 2 TB `orders` table with smaller tables of growing size. Watch the strategy and
-      the bytes moved, then force a broadcast with a hint.
+      Join the 2 TB `orders` table with smaller tables of growing size. Watch which rows move
+      and how they meet, then force a strategy with a hint and add a duplicate key.
     visual: spark-join-strategy
 
   - part: check

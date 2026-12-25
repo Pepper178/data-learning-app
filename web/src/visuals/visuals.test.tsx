@@ -250,17 +250,6 @@ test('spark-catalyst-pushdown: a Python UDF filter reads every folder', async ()
   expect(readout('bytes read, at most')).toBe('300 GB')
 })
 
-test('spark-join-strategy: a broadcast hint on 40 GB fails the job', async () => {
-  const user = userEvent.setup()
-  render(<SparkJoinStrategy />)
-  expect(readout('join strategy')).toBe('BroadcastHashJoin')
-  const slider = screen.getByRole('slider', { name: 'Smaller side' })
-  fireEvent.change(slider, { target: { value: '3' } })
-  expect(readout('join strategy')).toBe('SortMergeJoin')
-  await user.click(screen.getByRole('button', { name: 'broadcast() hint' }))
-  expect(readout('join strategy')).toBe('job fails')
-})
-
 test('spark-memory-spill: caching takes memory from the sorts', async () => {
   const user = userEvent.setup()
   render(<SparkMemorySpill />)

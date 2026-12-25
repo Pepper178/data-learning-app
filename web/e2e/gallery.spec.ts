@@ -464,10 +464,18 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(figure.locator('.stepper__caption')).toContainText('after 2 waves')
   },
   'spark-join-strategy': async (page, figure) => {
-    const slider = figure.getByRole('slider')
-    await focusByTab(page, slider)
-    await page.keyboard.press('End')
-    await expect(figure.locator('.readout__value', { hasText: 'SortMergeJoin' })).toBeVisible()
+    await focusByTab(page, figure.getByRole('radio', { name: 'vip_customers, 5 MB' }))
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    const press = async (name: string, times = 1) => {
+      await focusByTab(page, figure.getByRole('button', { name }))
+      for (let i = 0; i < times; i++) await page.keyboard.press('Enter')
+    }
+    await press('Forward', 2)
+    await press('Skip')
+    await press('Forward')
+    await expect(figure.locator('.stepper__caption')).toContainText('walks both sorted lists')
+    await expect(figure.getByText(/Result: 4 rows/)).toBeVisible()
   },
   'spark-memory-spill': async (page, figure) => {
     const toggle = figure.getByRole('button', { name: 'Cache customers' })
