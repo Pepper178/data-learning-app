@@ -20,6 +20,7 @@ steps:
       ```
 
       `needs:` makes a job wait for another and skips it when that one fails.
+    diagram: ci-job-order
     check:
       level: 1
       type: single
@@ -56,6 +57,7 @@ steps:
 
       `strict: true` is the up-to-date rule. This app's own `main` uses it: a fix that had
       passed CI could not merge until it was rebased onto the newer `main` and tested again.
+    diagram: ci-up-to-date
     check:
       level: 2
       type: single
@@ -92,6 +94,7 @@ steps:
 
       A tag like `latest` or `prod` can be moved; a SHA tag names one build, and a digest is
       fixed by content.
+    diagram: ci-rebuild-digest
     check:
       level: 2
       type: single
@@ -131,6 +134,7 @@ steps:
       ```
 
       Give the token only what each job needs. Pull requests from forks get no secrets.
+    diagram: ci-action-pin
     check:
       level: 1
       type: single
@@ -168,6 +172,7 @@ steps:
 
       With pull delivery, CI's last step is a pull request that changes a tag in Git. No
       cluster credential ever sits in CI.
+    diagram: ci-push-pull
     check:
       level: 2
       type: single

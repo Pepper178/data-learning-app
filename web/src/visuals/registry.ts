@@ -1384,6 +1384,31 @@ export const registry = {
     description:
       'Choose which check fails (none, lint, test or scan), whether main requires the checks, and whether each environment deploys the image CI built or rebuilds it. Step through lint, test, build, scan, the merge, staging and production: jobs after a failure are skipped, a failure blocks the merge only when checks are required, a rebuilt image is not the one that was tested, and with build once a skipped build leaves no image to deploy. The matching workflow line is marked.',
   },
+  'ci-job-order': {
+    title: 'Jobs in a row or side by side',
+    description:
+      'The jobs lint, test, build and scan take between 20 seconds and 3 minutes. With needs they run in a row, and a failed lint stops the rest after 20 seconds. Without needs they all start at once: a green result comes earlier, but every job uses runner time even when lint fails.',
+  },
+  'ci-up-to-date': {
+    title: 'A green check on an old main',
+    description:
+      'PR 7 renamed a function and is merged. PR 8 still calls the old name, and its tests passed on the old main. Without the up-to-date rule it can be merged, and main turns red. With the rule the merge is blocked until the branch is updated. Then the test fails in the pull request, and the call can be fixed first.',
+  },
+  'ci-rebuild-digest': {
+    title: 'The same commit, another image',
+    description:
+      'The base image can be updated between two builds of the same commit. Each build gets its own digest, and a later one can hold another libssl version than the build that was tested.',
+  },
+  'ci-action-pin': {
+    title: 'What a pin points at',
+    description:
+      'A workflow uses an action by the tag v2 or by a full commit SHA. When someone moves the tag to another commit, the next run by tag executes code nobody reviewed. A run by SHA still executes the reviewed commit.',
+  },
+  'ci-push-pull': {
+    title: 'Where the cluster credential sits',
+    description:
+      'With push delivery, CI runs helm upgrade and holds the credential for the cluster. With pull delivery, CI opens a pull request, Argo CD in the cluster reads Git and applies it, and the credential never leaves the cluster.',
+  },
   'gitops-reconcile-loop': {
     title: 'Git, Argo CD and the cluster',
     description:
