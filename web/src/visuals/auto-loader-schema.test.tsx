@@ -60,6 +60,19 @@ describe('auto-loader-schema model', () => {
     expect(after('failOnNewColumns', ...stuck, { type: 'remove' }, go).rows).toHaveLength(1)
   })
 
+  test('the notes and the question name the files that bring coupon', () => {
+    const note = (...events: LoaderEvent[]) => run(MACHINES.failOnNewColumns, events).at(-1)?.note
+    expect(note(land, land, go)).toMatch(/^2\.json has a new column/)
+    expect(note(land, land, land, go)).toMatch(/^2\.json and 3\.json have a new column/)
+    // The second file with coupon is a new stop, not a restart on the file that was removed.
+    expect(note(land, go, land, go, { type: 'remove' }, land, go)).toMatch(/^3\.json has/)
+    const saved = run(MACHINES.addNewColumns, [land, land, go]).at(-1)?.note
+    expect(saved).toMatch(/^2\.json has a column/)
+    const removed: LoaderEvent[] = [land, land, go, { type: 'remove' }, go, land]
+    const { question } = stateOf(MACHINES.failOnNewColumns, run(MACHINES.failOnNewColumns, removed))
+    expect(question?.text).toMatch(/3\.json/)
+  })
+
   test.each(MODES)('%s: each file is loaded at most once, and only none loses a value', (mode) => {
     const seen = new Set<string>()
     const visit = (events: LoaderEvent[]) => {
@@ -71,6 +84,7 @@ describe('auto-loader-schema model', () => {
       expect(new Set(s.rows.map((r) => r.name)).size).toBe(s.rows.length)
       expect(s.rows.map((r) => r.name)).toEqual(s.loaded)
       if (mode !== 'none') expect(lostCoupon(s)).toBe(0)
+      playThrough(MACHINES[mode], history)
       for (const line of code(s)) expect(line.length).toBeLessThanOrEqual(34)
       if (events.length < 7)
         for (const e of EVENTS)
