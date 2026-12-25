@@ -249,14 +249,14 @@ export function SparkCoalesce() {
         <>
           <Scene still={reducedMotion}>
             <Place
-              name="Join stage"
+              name="Aggregation stage"
               {...(s.op && {
                 state: 'active' as const,
                 word: s.moved ? 'then a shuffle' : 'same stage',
               })}
             >
-              <Token id="join" rev={s.joinTasks}>
-                the join runs as <strong>{plural(s.joinTasks, 'task')}</strong>
+              <Token id="aggregation" rev={s.tasks}>
+                the aggregation runs as <strong>{plural(s.tasks, 'task')}</strong>
               </Token>
             </Place>
             <div className="boxes">
@@ -274,7 +274,7 @@ export function SparkCoalesce() {
           <MiniSim
             sim={sim}
             label="Call one"
-            actions={(['repartition(2)', 'coalesce(2)', 'coalesce(1)'] as const).map((op) => ({
+            actions={(['repartition(2)', 'coalesce(2)', 'repartition(6)'] as const).map((op) => ({
               label: op,
               event: op,
             }))}
@@ -336,25 +336,24 @@ export function SparkAqeReplan() {
   )
 }
 
-const CLICKS = [
-  { id: 4, purchase: false },
-  { id: 12, purchase: true },
-  { id: 16, purchase: false },
-  { id: 7, purchase: false },
-  { id: 5, purchase: false },
-  { id: 8, purchase: false },
+const PAYMENTS = [
+  { id: 4, failed: false },
+  { id: 12, failed: true },
+  { id: 16, failed: false },
+  { id: 7, failed: false },
+  { id: 5, failed: false },
+  { id: 8, failed: false },
 ] as const
-const ORDERS = [12, 5, 8] as const
 type FilterPlace = 'late' | 'early'
 const FILTER_CODE: Record<FilterPlace, string[]> = {
-  late: ['(clicks', '  .join(orders, "customer_id")', '  .filter(only_purchases))'],
-  early: ['(clicks', '  .filter(only_purchases)', '  .join(orders, "customer_id"))'],
+  late: ['(payments', '  .join(customers, "customer_id")', '  .filter(only_failed))'],
+  early: ['(payments', '  .filter(only_failed)', '  .join(customers, "customer_id"))'],
 }
 
 /** Learn step 5: the same result with fewer rows on the network. */
 export function SparkFilterFirst() {
   const [place, setPlace] = useState<FilterPlace>('late')
-  const crossing = CLICKS.filter((c) => place === 'late' || c.purchase)
+  const crossing = PAYMENTS.filter((c) => place === 'late' || c.failed)
   return (
     <VisualFrame id="spark-filter-first">
       {() => (
@@ -369,49 +368,49 @@ export function SparkFilterFirst() {
             onChange={setPlace}
           />
           <CodePanel
-            label="only_purchases: a nondeterministic UDF"
+            label="only_failed: a nondeterministic UDF"
             lines={FILTER_CODE[place]}
             current={place === 'late' ? 2 : 1}
           />
           <div className="scene">
             <div className="boxes">
-              <Place name="Scan of clicks">
-                {CLICKS.map((c) => (
+              <Place name="Scan of payments">
+                {PAYMENTS.map((c) => (
                   <Token
                     key={c.id}
-                    id={`click-${c.id}`}
+                    id={`payment-${c.id}`}
                     {...(!crossing.includes(c) && { state: 'stale', word: 'dropped' })}
                   >
-                    {keyName(c.id)} {c.purchase ? 'purchase' : 'view'}
+                    {keyName(c.id)} {c.failed ? 'failed' : 'paid'}
                   </Token>
                 ))}
               </Place>
               <Place
                 name="Shuffle"
-                word={`${crossing.length + ORDERS.length} rows cross the network`}
+                word={`${crossing.length + PAYMENTS.length} rows cross the network`}
               >
                 <Token id="moved">
-                  clicks{' '}
+                  payments{' '}
                   {crossing.map((c) => (
                     <Segment key={c.id}>{keyName(c.id)}</Segment>
                   ))}
                 </Token>
-                <Token id="orders">
-                  orders{' '}
-                  {ORDERS.map((c) => (
-                    <Segment key={c}>{keyName(c)}</Segment>
+                <Token id="customers">
+                  customers{' '}
+                  {PAYMENTS.map((c) => (
+                    <Segment key={c.id}>{keyName(c.id)}</Segment>
                   ))}
                 </Token>
               </Place>
               <Place name="Result">
-                <Token id="result">c12 purchase, with its order</Token>
+                <Token id="result">c12 failed, with its customer</Token>
               </Place>
             </div>
           </div>
           <p className="stepper__caption" aria-live="polite">
             {place === 'late'
-              ? 'All 6 clicks are written, sent and read again, and then 5 of them are thrown away.'
-              : 'The filter runs in the scan stage, so only 1 click crosses the network. The result is the same.'}
+              ? 'All 6 payments are written, sent and read again, and then 5 of them are thrown away.'
+              : 'The filter runs in the scan stage, so only 1 payment crosses the network. The result is the same.'}
           </p>
           <p className="viz__note">
             Catalyst makes this move for you when it can. A filter that compares columns of both

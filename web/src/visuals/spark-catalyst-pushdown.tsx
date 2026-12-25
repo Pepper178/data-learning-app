@@ -12,13 +12,14 @@ import { useSim, type Sim } from './kit/useSim'
 import { VisualFrame } from './kit/VisualFrame'
 
 import {
-  AGENTS,
   ANSWERS,
   BLOCKERS,
   catalystMachine,
   code,
   COUNTRIES,
   DAYS,
+  domainOf,
+  EMAILS,
   EXPLAIN,
   fate,
   FILES,
@@ -347,10 +348,10 @@ export function SparkPythonUdf() {
   const sim = useSim(udfMachine)
   const at = sim.state
   const inPython = at === 'sent' || at === 'tagged'
-  const rows = AGENTS.map((agent, i) => (
+  const rows = EMAILS.map((email, i) => (
     <Token key={i} id={`row ${i}`}>
-      {agent}
-      {(at === 'tagged' || at === 'back') && ` → ${agent === 'Mobi' ? 'True' : 'False'}`}
+      {email}
+      {(at === 'tagged' || at === 'back') && ` → ${domainOf(email)}`}
     </Token>
   ))
   return (
@@ -382,7 +383,7 @@ export function SparkPythonUdf() {
           </Scene>
           <MiniSim<UdfPlace, UdfEvent>
             sim={sim}
-            label="Tag mobile users with a UDF"
+            label="Get the domain of each email with a UDF"
             actions={[
               { label: 'Send the batch', event: 'send' },
               { label: 'Run the function', event: 'run' },

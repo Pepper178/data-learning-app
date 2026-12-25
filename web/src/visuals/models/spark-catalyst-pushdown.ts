@@ -284,21 +284,21 @@ export const BLOCKERS: Record<
   },
   upper: {
     label: 'Function',
-    code: ['orders.filter(', '  F.upper("country") == "VN")'],
-    pushed: 'IsNotNull(country)',
+    code: ['orders.filter(', '  F.lower("status") == "paid")'],
+    pushed: 'IsNotNull(status)',
     works: false,
-    fix: 'The files hold no min and max of upper(country). Store a clean column and filter on that.',
+    fix: 'The files hold no min and max of lower(status). Store a clean column and filter on that.',
   },
   udf: {
     label: 'Python UDF',
-    code: ['orders.filter(', '  is_vn(F.col("country")))'],
+    code: ['orders.filter(', '  is_paid(F.col("status")))'],
     pushed: 'none',
     works: false,
-    fix: 'Catalyst cannot see what the function does. Use F.col("country") == "VN".',
+    fix: 'Catalyst cannot see what the function does. Use F.col("status") == "paid".',
   },
   cache: {
     label: 'After cache()',
-    code: ['orders.cache().filter(', '  F.col("country") == "VN")'],
+    code: ['orders.cache().filter(', '  F.col("status") == "paid")'],
     pushed: 'none for this filter',
     works: false,
     fix: 'The cache stores all of orders first, so the files were read without the filter. Filter first, then cache.',
@@ -309,12 +309,14 @@ export const BLOCKERS: Record<
 
 export type UdfPlace = 'jvm' | 'sent' | 'tagged' | 'back'
 export type UdfEvent = 'send' | 'run' | 'return'
-export const AGENTS = ['Mobi', 'Desktop', 'Mobi', 'Tablet'] as const
+export const EMAILS = ['an@shop.vn', 'bo@mail.com', 'chi@shop.vn', 'dee@post.de'] as const
+/** What the learner's function returns. */
+export const domainOf = (email: string) => email.split('@')[1] ?? ''
 const UDF_STEPS: Record<UdfEvent, { from: UdfPlace; to: UdfPlace; note: string }> = {
   send: {
     from: 'jvm',
     to: 'sent',
-    note: 'The executor writes the user_agent column as an Arrow batch and sends it to another process. The task waits.',
+    note: 'The executor writes the email column as an Arrow batch and sends it to another process. The task waits.',
   },
   run: {
     from: 'sent',
@@ -324,7 +326,7 @@ const UDF_STEPS: Record<UdfEvent, { from: UdfPlace; to: UdfPlace; note: string }
   return: {
     from: 'tagged',
     to: 'back',
-    note: 'The answers travel back and are joined to the rows. F.col("user_agent").contains("Mobi") gives the same answers without leaving the executor.',
+    note: 'The answers travel back and are joined to the rows. F.regexp_extract("email", "@(.+)", 1) gives the same answers without leaving the executor.',
   },
 }
 export const udfMachine: Machine<UdfPlace, UdfEvent> = {

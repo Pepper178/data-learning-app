@@ -158,7 +158,7 @@ export function SparkRoles() {
             <Place
               name="Driver, 2 GB of memory"
               kind="process"
-              {...(asked === 'collect' && { state: 'failed' as const, word: 'out of memory' })}
+              {...(asked === 'toPandas' && { state: 'failed' as const, word: 'out of memory' })}
             >
               <Token id="plan">the plan</Token>
               {asked &&
@@ -183,12 +183,12 @@ export function SparkRoles() {
               <Token id="manager">started the 2 executors, sees no rows</Token>
             </Place>
           </Scene>
-          <MiniSim<ResultState, 'count' | 'collect'>
+          <MiniSim<ResultState, 'count' | 'toPandas'>
             sim={sim}
             label="Call an action"
             actions={[
-              { label: 'orders.count()', event: 'count' },
-              { label: 'orders.collect()', event: 'collect' },
+              { label: 'payments.count()', event: 'count' },
+              { label: 'payments.toPandas()', event: 'toPandas' },
             ]}
           />
         </>
@@ -302,7 +302,7 @@ export function SparkTaskRetry() {
                 : { word: over === 'ok' ? 'complete' : 'active' })}
             >
               <Token id="line">
-                Tasks: {over === 'ok' ? 200 : 199}/200
+                Tasks: {over === 'ok' ? 48 : 47}/48
                 {failures > 0 && ` (${failures} failed)`}
               </Token>
             </Place>

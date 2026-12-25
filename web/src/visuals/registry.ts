@@ -22,7 +22,7 @@ export const registry = {
   'spark-partitions-tasks': {
     title: 'Partitions, tasks and waves',
     description:
-      'A slider sets 1 to 12 partitions on 4 cores. Each partition is one task, tasks run in waves of 4, and cores without a task in the last wave are marked idle.',
+      'A slider sets 1 to 12 partitions on 3 cores. Each partition is one task, tasks run in waves of 3, and cores without a task in the last wave are marked idle.',
   },
   'spark-stage-shuffle': {
     title: 'A shuffle starts a new stage',
@@ -32,7 +32,7 @@ export const registry = {
   'spark-skew-task-bars': {
     title: 'One slow task holds the stage',
     description:
-      'A slider moves time from 0 to 9 minutes. Tasks 1 to 3 read about 40 MB each and end after 6 seconds; task 0 reads 6.2 GB and runs for 9 minutes. Three cores are idle, and the next stage waits until task 0 is done.',
+      'A slider moves time from 0 to 6 minutes. Tasks 1 to 3 read about 40 MB each and end after 6 seconds; task 0 reads 6.2 GB and runs for 6 minutes. Three cores are idle, and the next stage waits until task 0 is done.',
   },
   'spark-hot-key': {
     title: 'One key, one partition',
@@ -47,12 +47,12 @@ export const registry = {
   'spark-skew-fixes': {
     title: 'Which fix comes first?',
     description:
-      'Four skewed steps: a join with 5 MB, a join with 40 GB, a left join with many null keys, and collect_list per key. For each one, the four fixes are rated and the first one to try is marked: broadcast, AQE, split off the null keys, or a salt.',
+      'Four skewed steps: a join with 200 MB, a join with 40 GB, a left join with many null keys, and collect_list per key. For each one, the four fixes are rated and the first one to try is marked: broadcast, AQE, split off the null keys, or a salt.',
   },
   'spark-salting': {
     title: 'Salting a hot key',
     description:
-      'A slider sets 1, 2, 4 or 8 salt values. Eight orders of customer c12 spread from one partition over more, by the hash of customer and salt, and the customer row is copied once per salt value so every order finds its match.',
+      'A slider sets 1, 2 or 4 salt values. Eight orders of customer c12 spread from one partition over more, by the hash of customer and salt, and the customer row is copied once per salt value so every order finds its match.',
   },
   'parquet-explorer': {
     title: 'How a Parquet reader skips most of a file',
@@ -262,7 +262,7 @@ export const registry = {
   'spark-roles': {
     title: 'Who holds the rows?',
     description:
-      'A driver with 2 GB of memory, two executors with two partitions of 900 MB each, and the cluster manager, which only started the executors. With count, each task sends one number to the driver. With collect, all rows go to the driver and it runs out of memory.',
+      'A driver with 2 GB of memory, two executors with two partitions of 900 MB each, and the cluster manager, which only started the executors. With count, each task sends one number to the driver. With toPandas, all rows go to the driver and it runs out of memory.',
   },
   'spark-lazy-plan': {
     title: 'An error waits for the action',
@@ -272,12 +272,12 @@ export const registry = {
   'spark-job-stages': {
     title: 'Count the shuffles, get the stages',
     description:
-      'Three queries on 2 TB of orders. Filter and write is one stage with 16,384 tasks. A groupBy adds a second stage with 200 tasks. A join and a groupBy make four stages.',
+      'Three queries on 2 TB of orders. Filter and write is one stage with 16,384 tasks. A distinct adds a second stage with 200 tasks. A join and a groupBy make four stages.',
   },
   'spark-task-retry': {
     title: 'A failed task is tried again',
     description:
-      'Task 37 of a stage with 200 tasks. The learner lets its attempts fail or succeed. After a success the Stages tab shows 200/200 with the number of failed attempts; the fourth failure aborts the job.',
+      'Task 37 of a stage with 48 tasks. The learner lets its attempts fail or succeed. After a success the Stages tab shows 48/48 with the number of failed attempts; the fourth failure aborts the job.',
   },
   'spark-code-place': {
     title: 'Whose variable is it?',
@@ -312,7 +312,7 @@ export const registry = {
   'spark-python-udf': {
     title: 'Rows travel to Python and back',
     description:
-      'An executor sends a batch of rows to a separate Python worker, waits while the function runs once per row, and gets the answers back. A built-in function would do the same without the trip.',
+      'An executor sends a batch of email addresses to a separate Python worker, waits while the function runs once per row, and gets the answers back. A built-in function would do the same without the trip.',
   },
   'spark-partition-sizing': {
     title: 'Sizing shuffle partitions',
@@ -332,7 +332,7 @@ export const registry = {
   'spark-coalesce': {
     title: 'repartition moves rows, coalesce glues partitions',
     description:
-      'A join left four uneven partitions. repartition(2) shuffles the rows into two even partitions and the join still runs as 4 tasks. coalesce(2) glues neighbours together without a shuffle, but the join then runs as 2 tasks, and with coalesce(1) as a single task.',
+      'An aggregation left four uneven partitions. repartition(2) shuffles the rows into two even partitions and the aggregation still runs as 4 tasks. coalesce(2) glues neighbours together without a shuffle, but the aggregation then runs as 2 tasks. repartition(6) shuffles the rows into six partitions.',
   },
   'spark-aqe-replan': {
     title: 'What AQE does with measured sizes',
@@ -342,7 +342,7 @@ export const registry = {
   'spark-filter-first': {
     title: 'Filter before the shuffle',
     description:
-      'Six clicks and three orders are joined and only purchases are kept. With the filter after the join all six clicks cross the network; with the filter before it only one does. The result is the same.',
+      'Six payments are joined with their customers and only failed payments are kept. With the filter after the join all six payments cross the network; with the filter before it only one does. The result is the same.',
   },
   'spark-join-strategy': {
     title: 'How Spark picks a join strategy',

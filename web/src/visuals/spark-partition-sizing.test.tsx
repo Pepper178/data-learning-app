@@ -6,7 +6,7 @@ import {
   code,
   config,
   INPUT,
-  JOINED_ROWS,
+  GROUPED_ROWS,
   prediction,
   replan,
   reshapeMachine,
@@ -35,10 +35,10 @@ describe('spark-partition-sizing model', () => {
   })
 
   test('repartition and coalesce keep every row', () => {
-    for (const op of ['repartition(2)', 'coalesce(2)', 'coalesce(1)'] as const) {
+    for (const op of ['repartition(2)', 'coalesce(2)', 'repartition(6)'] as const) {
       const s = reshapeMachine.step(reshapeMachine.initial, op)?.state
-      expect(new Set(s?.partitions.flat()).size).toBe(JOINED_ROWS)
-      expect(s?.joinTasks).toBe(op === 'repartition(2)' ? 4 : s?.partitions.length)
+      expect(new Set(s?.partitions.flat()).size).toBe(GROUPED_ROWS)
+      expect(s?.tasks).toBe(op === 'coalesce(2)' ? 2 : 4)
     }
   })
 
@@ -104,11 +104,13 @@ describe('small views', () => {
   })
   test('spark-coalesce: one call at a time', async () => {
     const { container } = render(<SparkCoalesce />)
-    press('coalesce(1)')
-    expect(place('Join stage').getByText('1 task')).toBeInTheDocument()
+    press('coalesce(2)')
+    expect(place('Aggregation stage').getByText('2 tasks')).toBeInTheDocument()
     expect(button('repartition(2)')).toHaveAttribute('aria-disabled', 'true')
     press('Reset', 'repartition(2)')
-    expect(place('Join stage').getByText('4 tasks')).toBeInTheDocument()
+    expect(place('Aggregation stage').getByText('4 tasks')).toBeInTheDocument()
+    press('Reset', 'repartition(6)')
+    expect(place('Partition 5').getByText('r6')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
   test('spark-aqe-replan', async () => {
@@ -119,9 +121,9 @@ describe('small views', () => {
   })
   test('spark-filter-first', async () => {
     const { container } = render(<SparkFilterFirst />)
-    expect(place('Shuffle').getByText('9 rows cross the network')).toBeInTheDocument()
+    expect(place('Shuffle').getByText('12 rows cross the network')).toBeInTheDocument()
     pick('Before the join')
-    expect(place('Shuffle').getByText('4 rows cross the network')).toBeInTheDocument()
+    expect(place('Shuffle').getByText('7 rows cross the network')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 })
