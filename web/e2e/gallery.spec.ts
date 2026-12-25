@@ -86,11 +86,32 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await expect(rg7).toHaveAttribute('aria-pressed', 'true')
   },
   'pg-page-layout': async (page, figure) => {
-    const forward = figure.getByRole('button', { name: 'Forward' })
-    await focusByTab(page, forward)
-    for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
-    await expect(figure.getByText(/Step 4 of 4/)).toBeVisible()
-    await expect(figure.getByText('2 → 4')).toBeVisible()
+    const press = async (name: string) => {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await press('UPDATE product 7')
+    await expect(figure.getByText('live, heap-only')).toBeVisible()
+    await press('CREATE INDEX on qty')
+    await press('UPDATE product 8')
+    await expect(figure.locator('.stepper__caption')).toContainText('not a HOT update')
+    await press('VACUUM')
+    await expect(figure.getByText('line pointer 5')).toBeVisible()
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await page.keyboard.press('ArrowLeft')
+    await expect(figure.getByRole('radio', { name: '100 (default)' })).toBeChecked()
+    await press('UPDATE product 7')
+    await expect(figure.getByRole('region', { name: 'Page 1' })).toContainText('product 7')
+  },
+  'pg-tuple-width': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('slider'))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.locator('.readout__value', { hasText: '185' })).toBeVisible()
+  },
+  'pg-toast': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('radio', { checked: true }))
+    await page.keyboard.press('ArrowRight')
+    await expect(figure.getByText(/must fetch all chunks/)).toBeVisible()
   },
   'pg-wal-checkpoint': async (page, figure) => {
     const press = async (name: string) => {

@@ -25,7 +25,6 @@ import K8sRollingUpdate from './k8s-rolling-update'
 import K8sNetworkPolicy from './k8s-network-policy'
 import K8sPodDebug from './k8s-pod-debug'
 import ParquetExplorer from './parquet-explorer'
-import PgPageLayout from './pg-page-layout'
 import PgWalCheckpoint from './pg-wal-checkpoint'
 import { registry } from './registry'
 import SparkShuffle from './spark-shuffle'
@@ -107,7 +106,6 @@ const real = [
   ['spark-shuffle', SparkShuffle],
   ['spark-skew-sim', SparkSkewSim],
   ['parquet-explorer', ParquetExplorer],
-  ['pg-page-layout', PgPageLayout],
   ['pg-wal-checkpoint', PgWalCheckpoint],
   ['spark-job-dag', SparkJobDag],
   ['spark-catalyst-pushdown', SparkCatalystPushdown],
@@ -230,18 +228,6 @@ function readout(label: string): string | null | undefined {
   return screen.getByText(label, { selector: '.readout__label' }).previousElementSibling
     ?.textContent
 }
-
-test('pg-page-layout: an update leaves a dead tuple that vacuum turns into a redirect', async () => {
-  const user = userEvent.setup()
-  render(<PgPageLayout />)
-  expect(readout('free on the page')).toBe('8,168 B')
-  await forward(user, 2)
-  expect(readout('dead tuples')).toBe('1')
-  expect(readout('free on the page')).toBe('7,672 B')
-  await forward(user, 2)
-  expect(readout('dead tuples')).toBe('0')
-  expect(screen.getByText('2 → 4')).toBeInTheDocument()
-})
 
 test('spark-job-dag: nothing runs until the action', async () => {
   const user = userEvent.setup()
