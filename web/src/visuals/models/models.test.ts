@@ -13,7 +13,7 @@ import {
   SIZES,
   totalBytes,
 } from './parquet-explorer'
-import { CAPTIONS, COUNTRIES, OWNER, PARTIAL_COUNT, partialCounts, ROWS } from './spark-shuffle'
+import { CAPTIONS, COUNTRIES, ownerOf, PARTIAL_COUNT, partialCounts, ROWS } from './spark-shuffle'
 
 describe('spark-shuffle model', () => {
   test('24 rows become 16 partial counts with the same totals', () => {
@@ -26,7 +26,7 @@ describe('spark-shuffle model', () => {
   })
 
   test('every country has exactly one reduce task', () => {
-    for (const c of COUNTRIES) expect([0, 1, 2]).toContain(OWNER[c])
+    for (const c of COUNTRIES) expect([0, 1, 2]).toContain(ownerOf(c))
   })
 
   test('captions use the computed numbers', () => {

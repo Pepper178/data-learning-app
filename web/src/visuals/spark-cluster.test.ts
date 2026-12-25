@@ -6,6 +6,7 @@ import {
   CORES_EACH,
   clusterMachine,
   EXECUTORS,
+  formatMb,
   partitionSizes,
   reducePlan,
   reduces,
@@ -25,6 +26,12 @@ test('the hash is the one Spark 4.3.0 prints for SELECT hash(...)', () => {
   expect(hash(null)).toBe(42)
   expect([0, 1, 2].map((salt) => hash(salt, hash(12)))).toEqual([-1057720493, 608897043, 313778019])
   expect([1, 2, 3, 4, 5, 6].map((k) => partitionOf(k, 16))).toEqual([3, 6, 3, 14, 2, 9])
+})
+
+test('a size under 1 MB is not shown as 0', () => {
+  expect(formatMb(0.4)).toBe('410 KB')
+  expect(formatMb(0)).toBe('0 MB')
+  expect(formatMb(5)).toBe('5 MB')
 })
 
 describe('AQE sizes', () => {

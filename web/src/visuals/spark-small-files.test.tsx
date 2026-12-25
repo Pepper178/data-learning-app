@@ -93,6 +93,15 @@ const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name 
 const place = (name: string) => within(screen.getByRole('region', { name }))
 const readout = (label: string) => screen.getByText(label).previousElementSibling?.textContent
 
+test('static: failing before the delete is not explained as an empty table', () => {
+  const c: WriteConfig = { shape: 'as-is', mode: 'static' }
+  const m = writeMachine(c)
+  const shaped = send(m, [], { type: 'go' })
+  const s = stateOf(m, send(m, send(m, shaped, SKIP), { type: 'fail' }))
+  expect(daysIn(s)).toHaveLength(OLD_DAYS.length)
+  expect(prediction(c, s).why).toMatch(/failed before the delete/)
+})
+
 describe('spark-small-files visual', () => {
   test('static: a failure after the delete leaves an empty table', async () => {
     const { container } = render(<SparkSmallFiles />)

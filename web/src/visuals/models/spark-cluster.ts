@@ -79,6 +79,7 @@ export type ClusterEvent =
   | { type: 'predict'; value: string | null }
 
 export function formatMb(mb: number): string {
+  if (mb > 0 && mb < 1) return `${Math.round(mb * 1_024)} KB`
   return mb >= 1_024 ? `${Number((mb / 1_024).toFixed(1))} GB` : `${Math.round(mb)} MB`
 }
 export const list = (names: readonly string[]) =>
@@ -250,7 +251,7 @@ function lose(s: ClusterState): Step {
           ? `The driver puts ${list(stopped)} back on its list, to run elsewhere.`
           : open
             ? 'No task or shuffle file was on it. The job goes on with half the cores.'
-            : 'All results are written already, so nothing has to run again.'),
+            : 'All tasks are done, so nothing has to run again.'),
   }
 }
 

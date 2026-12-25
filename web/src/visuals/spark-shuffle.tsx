@@ -7,7 +7,7 @@ import { VisualFrame } from './kit/VisualFrame'
 import {
   CAPTIONS,
   COUNTRIES,
-  OWNER,
+  ownerOf,
   PARTIAL_COUNT,
   partials,
   PARTITIONS,
@@ -68,7 +68,7 @@ export default function SparkShuffle() {
           <p className="viz__stage">Stage 2 · reduce tasks</p>
           <div className="boxes boxes--3">
             {REDUCERS.map((r) => {
-              const keys = COUNTRIES.filter((c) => OWNER[c] === r)
+              const keys = COUNTRIES.filter((c) => ownerOf(c) === r)
               return (
                 <section key={r} className="box" aria-label={`Reduce task ${r}`}>
                   <h4 className="box__title">{narrow ? `Reduce ${r}` : `Reduce task ${r}`}</h4>
