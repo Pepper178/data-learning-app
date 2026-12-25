@@ -1121,6 +1121,11 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('ArrowRight')
     await expect(figure.getByRole('radio', { name: 'Slowly slower', exact: true })).toBeChecked()
     await expect(figure.locator('.readout__value', { hasText: 'steady trend' })).toBeVisible()
+    await focusByTab(page, figure.getByRole('button', { name: 'Skip' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'Forward' }))
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+    await expect(figure.getByText(/times the usual input rows/).first()).toBeVisible()
   },
   'liquid-clustering': async (page, figure) => {
     await focusByTab(page, figure.getByRole('radio', { name: 'No layout', exact: true }))
