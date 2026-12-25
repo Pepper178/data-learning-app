@@ -748,6 +748,13 @@ export const loaders = {
   'grants-two-groups': () =>
     import('./uc-grant-inheritance.tsx').then((m) => ({ default: m.TwoGroups })),
   'row-filter-mask': () => import('./row-filter-mask.tsx'),
+  'abac-tag-policies': () => import('./abac-tag-policies.tsx'),
+  'abac-policy-readers': () =>
+    import('./abac-tag-policies.tsx').then((m) => ({ default: m.PolicyReaders })),
+  'abac-policy-rights': () =>
+    import('./abac-tag-policies.tsx').then((m) => ({ default: m.PolicyRights })),
+  'abac-hand-and-policy': () =>
+    import('./abac-tag-policies.tsx').then((m) => ({ default: m.HandAndPolicy })),
   'filters-own-rows': () =>
     import('./row-filter-mask.tsx').then((m) => ({ default: m.OwnTickets })),
   'filters-card-mask': () => import('./row-filter-mask.tsx').then((m) => ({ default: m.CardMask })),

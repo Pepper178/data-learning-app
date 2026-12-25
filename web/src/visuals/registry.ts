@@ -2038,6 +2038,26 @@ export const registry = {
     description:
       'SELECT * on a customers table with a row filter on region and a mask on email, run by a member of admins, eu_analysts, us_analysts or sales_team. Each step checks one stored row: the filter function returns true or false for this reader, and for a kept row the mask function returns the real email or three stars. Rows with false never reach the result. You can drop or set the filter and the mask.',
   },
+  'abac-tag-policies': {
+    title: 'ABAC policies: tags, inheritance and conflicts',
+    description:
+      'A catalog main with schemas crm and hr, each table with an email column. A column mask policy on the catalog or on schema crm matches columns tagged pii, so it covers every tagged column below it, also in tables created later once their column is tagged. Admins are excluded. When two policies with different functions match the same column for the same reader, the query is blocked with an error. The policy SQL is shown.',
+  },
+  'abac-policy-readers': {
+    title: 'Who a policy applies to',
+    description:
+      'TO account users EXCEPT admins: an analyst and a job service principal get the masked value, an admin gets the real one.',
+  },
+  'abac-policy-rights': {
+    title: 'Who may create a policy',
+    description:
+      'CREATE POLICY on schema main.crm works only with MANAGE (or ownership) of the schema and EXECUTE on the mask function.',
+  },
+  'abac-hand-and-policy': {
+    title: 'A hand-set mask and a policy',
+    description:
+      'Set a mask by hand on a column and add a policy with another function that matches it: the query is blocked.',
+  },
   'filters-own-rows': {
     title: 'A filter on current_user()',
     description:
