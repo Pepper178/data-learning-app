@@ -1213,6 +1213,16 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await page.keyboard.press('Enter')
     await expect(figure.getByRole('region', { name: 'main.crm' })).toContainText('query blocked')
   },
+  'bundle-deploy-state': async (page, figure) => {
+    await focusByTab(page, figure.getByRole('button', { name: 'bundle deploy', exact: true }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByRole('region', { name: 'Jobs in the workspace' })).toContainText('101')
+    await focusByTab(page, figure.getByRole('button', { name: 'Rename the job key' }))
+    await page.keyboard.press('Enter')
+    await focusByTab(page, figure.getByRole('button', { name: 'bundle deploy', exact: true }))
+    await page.keyboard.press('Enter')
+    await expect(figure.getByRole('region', { name: 'Jobs in the workspace' })).toContainText('102')
+  },
 }
 
 const ids = Object.keys(flows)
