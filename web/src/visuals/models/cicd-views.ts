@@ -22,12 +22,15 @@ export interface JobRun {
   result: 'passed' | 'failed' | 'skipped'
 }
 
+/** `needs` puts lint, test and build in a row. scan always needs the image that build makes. */
 export function schedule(needs: boolean, fails: Fails) {
   let clock = 0
   let broken = false
   const jobs = JOBS.map(({ name, seconds }): JobRun => {
-    if (broken && needs) return { name, from: clock, to: clock, result: 'skipped' }
-    const from = needs ? clock : 0
+    const waits = needs || name === 'scan'
+    if (needs ? broken : name === 'scan' && fails === 'build')
+      return { name, from: clock, to: clock, result: 'skipped' }
+    const from = waits ? clock : 0
     const to = from + seconds
     clock = to
     if (name === fails) broken = true

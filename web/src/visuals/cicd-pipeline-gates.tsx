@@ -130,7 +130,7 @@ export function CiJobOrder() {
         <>
           <div className="controls">
             <Choice label="What fails" options={FAIL_OPTIONS} value={fails} onChange={setFails} />
-            <Toggle label="needs: the job before" pressed={needs} onChange={setNeeds} />
+            <Toggle label="needs: one after another" pressed={needs} onChange={setNeeds} />
           </div>
           <Scene still={reducedMotion}>
             <Place name="One CI run, minutes and seconds" stack>
@@ -153,7 +153,7 @@ export function CiJobOrder() {
             time used: {time(used)}.{' '}
             {needs
               ? 'In a row, a failure stops everything after it.'
-              : 'Side by side the answer can come earlier, but every job runs and is paid for.'}
+              : 'Side by side the answer can come earlier, but jobs that have started run on and cost time. scan still needs the image of build.'}
           </p>
         </>
       )}
