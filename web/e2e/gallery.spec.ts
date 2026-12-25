@@ -607,6 +607,12 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await press('describe pod')
     await press('logs --previous')
     await expect(figure.getByText(/KeyError/)).toBeVisible()
+    // The output is right under the commands, not below the player.
+    const buttons = await figure.getByRole('button', { name: 'get events' }).boundingBox()
+    const output = await figure.locator('.code-panel').boundingBox()
+    if (!buttons || !output) throw new Error('commands or output not on screen')
+    expect(output.y - (buttons.y + buttons.height)).toBeGreaterThanOrEqual(0)
+    expect(output.y - (buttons.y + buttons.height)).toBeLessThan(40)
     await press('Add the missing setting')
     await expect(figure.locator('.stepper__caption')).toContainText('Solved')
   },

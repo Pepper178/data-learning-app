@@ -4,7 +4,6 @@ import { CodePanel } from './kit/CodePanel'
 import { Choice } from './kit/controls'
 import { MiniSim } from './kit/MiniSim'
 import { Place, Scene, Token, type PartState } from './kit/Scene'
-import { SimColumns } from './kit/SimColumns'
 import { SimActions, SimPlayer } from './kit/SimControls'
 import { useSim } from './kit/useSim'
 import { VisualFrame } from './kit/VisualFrame'
@@ -62,18 +61,8 @@ function DebugCase({ id, still }: { id: CaseId; still: boolean }) {
     ? [s.screen.command, ...(s.screen.lines.length > 0 ? s.screen.lines : ['# prints nothing'])]
     : ['# no command yet']
   return (
-    <SimColumns
-      side={
-        <>
-          <CodePanel
-            label="Terminal, output shortened"
-            lines={lines}
-            {...(s.screen && { current: 0 })}
-          />
-          <p className="viz__note">Names, times and values are examples.</p>
-        </>
-      }
-    >
+    // One column: the output belongs right under the command that printed it.
+    <div className="sim-columns">
       <Scene still={still}>
         <Place name="What you know about the pod" stack>
           {STAGES.map((stage) => (
@@ -94,6 +83,13 @@ function DebugCase({ id, still }: { id: CaseId; still: boolean }) {
           { label: 'get events', event: { type: 'run', command: 'events' } },
         ]}
       />
+      <div className="k8s-terminal">
+        <CodePanel
+          label="Terminal, output shortened"
+          lines={lines}
+          {...(s.screen && { current: 0 })}
+        />
+      </div>
       <SimPlayer sim={sim} />
       <PredictOnce sim={sim} />
       <SimActions
@@ -104,7 +100,8 @@ function DebugCase({ id, still }: { id: CaseId; still: boolean }) {
           event: { type: 'fix', fix } as const,
         }))}
       />
-    </SimColumns>
+      <p className="viz__note">Names, times and values are examples.</p>
+    </div>
   )
 }
 

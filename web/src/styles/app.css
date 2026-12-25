@@ -2860,3 +2860,9 @@ ol.box__chips {
   font-size: var(--t-meta);
   font-variant-numeric: tabular-nums;
 }
+
+/* op4-kubernetes: room for the longest command output, so the player below stays in place. */
+.k8s-terminal code {
+  display: block;
+  min-height: 8lh;
+}
