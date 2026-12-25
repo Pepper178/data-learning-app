@@ -36,6 +36,12 @@ describe('job-repair-run model', () => {
     }
   })
 
+  test('a task can be opened before the run', () => {
+    const opened = MACHINE.step(MACHINE.initial, { type: 'open', task: 'convert' })
+    expect(opened?.note).toMatch('has not run yet')
+    expect(opened && MACHINE.next(opened.state)).toEqual({ type: 'run' })
+  })
+
   test('Forward traces to the broken task, fixes it and repairs', () => {
     for (const [broken, count] of [
       ['load_fx', 4],

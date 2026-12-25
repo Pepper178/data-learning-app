@@ -125,7 +125,7 @@ function step(s: RepairState, event: RepairEvent) {
       }
     }
     case 'open':
-      if (s.runs === 0 || event.task === s.opened) return null
+      if (event.task === s.opened) return null
       return {
         state: { ...s, opened: event.task },
         note: `${event.task}: ${detail(s, event.task)}`,
