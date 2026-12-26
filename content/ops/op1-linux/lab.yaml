@@ -1,0 +1,186 @@
+image: ubuntu:noble-20261214
+steps:
+  - title: 'Pin the image and start one container'
+    purpose: 'Start one unprivileged Ubuntu 24.04 container with a 100 MB memory disk at /lab and a tiny one with few inodes at /small. All later steps run inside it. systemd does not run in this container, so services and timers are not part of this lab.'
+    command: |
+      docker pull -q ubuntu:noble-20261214 > /dev/null
+      docker run -d --name learn-lab-op1-linux-box --tmpfs /lab:size=100m \
+        --tmpfs /small:size=10m,nr_inodes=20 ubuntu:noble-20261214 sleep infinity > /dev/null
+      docker exec learn-lab-op1-linux-box grep PRETTY_NAME /etc/os-release
+      docker exec learn-lab-op1-linux-box ls -l /bin/sh
+    expected: |-
+      PRETTY_NAME="Ubuntu 24.04.5 LTS"
+      lrwxrwxrwx 1 root root 4 Mar 31  2024 /bin/sh -> dash
+
+  - title: 'Names, inodes and links'
+    purpose: 'Make a hard link and a symbolic link, then remove the first name. The hard link still reads the data; the symbolic link dangles. Your inode numbers may differ.'
+    command: |
+      docker exec -i learn-lab-op1-linux-box bash <<'EOF'
+      cd /lab
+      echo "order 1" > orders.csv
+      ln orders.csv copy.csv
+      ln -s orders.csv latest
+      ls -i orders.csv copy.csv latest
+      stat -c '%h links: %n' orders.csv
+      rm orders.csv
+      cat copy.csv
+      cat latest 2>&1 || true
+      rm copy.csv latest
+      EOF
+    expected: |-
+      2 copy.csv
+      3 latest
+      2 orders.csv
+      2 links: orders.csv
+      order 1
+      cat: latest: No such file or directory
+
+  - title: 'A deleted file that still takes space'
+    purpose: 'Hold a 60 MB log open, delete it, and compare df with du. Then free the space through /proc without closing the file.'
+    command: |
+      docker exec -i learn-lab-op1-linux-box bash <<'EOF'
+      cd /lab
+      head -c 60M /dev/zero > etl.log
+      exec 3<> etl.log
+      rm etl.log
+      echo "du: $(du -sh /lab | cut -f1)"
+      echo "df: $(df -h --output=used /lab | tail -1 | tr -d ' ')"
+      ls -l /proc/$$/fd/3 | sed 's/.*-> //'
+      : > /proc/$$/fd/3
+      echo "df after truncate: $(df -h --output=used /lab | tail -1 | tr -d ' ')"
+      exec 3>&-
+      EOF
+    expected: |-
+      du: 0
+      df: 60M
+      /lab/etl.log (deleted)
+      df after truncate: 0
+
+  - title: 'Run out of inodes'
+    purpose: 'Fill /small with empty files until it refuses, although it holds no data.'
+    command: |
+      docker exec -i learn-lab-op1-linux-box bash <<'EOF'
+      cd /small
+      for i in $(seq 1 30); do touch "f$i" || break; done
+      df -i /small
+      df -h /small
+      rm -f /small/f*
+      EOF
+    expected: |-
+      touch: cannot touch 'f20': No space left on device
+      Filesystem     Inodes IUsed IFree IUse% Mounted on
+      tmpfs              20    20     0  100% /small
+      Filesystem      Size  Used Avail Use% Mounted on
+      tmpfs            10M     0   10M   0% /small
+
+  - title: 'A shared folder with setgid'
+    purpose: 'Create two users in group etl and a folder where new files belong to the group and stay group-writable.'
+    command: |
+      docker exec -i learn-lab-op1-linux-box bash <<'EOF'
+      groupadd etl
+      useradd -m -G etl loader
+      useradd -m -G etl ana
+      mkdir /lab/shared
+      chgrp etl /lab/shared
+      chmod 2770 /lab/shared
+      su loader -c 'umask 007; echo row > /lab/shared/a.csv'
+      su ana -c 'echo row2 >> /lab/shared/a.csv && cat /lab/shared/a.csv'
+      stat -c '%A %U:%G %n' /lab/shared /lab/shared/a.csv
+      EOF
+    expected: |-
+      row
+      row2
+      drwxrws--- root:etl /lab/shared
+      -rw-rw---- loader:etl /lab/shared/a.csv
+
+  - title: 'Break it: a directory blocks the path'
+    purpose: 'Take the group away from the folder. The file is unchanged, yet loader cannot read it. The command fails on purpose.'
+    command: |
+      docker exec -i learn-lab-op1-linux-box bash <<'EOF'
+      chgrp root /lab/shared
+      su loader -c 'cat /lab/shared/a.csv'
+      EOF
+    expected: |-
+      cat: /lab/shared/a.csv: Permission denied
+    fails: true
+
+  - title: 'Fix it: find the step that fails'
+    purpose: 'namei shows the mode of every part of the path. Give the folder back to etl.'
+    command: |
+      docker exec -i learn-lab-op1-linux-box bash <<'EOF'
+      namei -l /lab/shared/a.csv
+      chgrp etl /lab/shared
+      su loader -c 'cat /lab/shared/a.csv'
+      EOF
+    expected: |-
+      f: /lab/shared/a.csv
+      drwxr-xr-x root   root /
+      drwxrwxrwt root   root lab
+      drwxrws--- root   root shared
+      -rw-rw---- loader etl  a.csv
+      row
+      row2
+
+  - title: 'Exit codes and pipefail'
+    purpose: 'A failing first command is hidden by the last one until pipefail is on. The sh of Ubuntu, dash, does not know the option.'
+    command: |
+      docker exec -i learn-lab-op1-linux-box bash <<'EOF'
+      false | wc -l
+      echo "status: $?"
+      set -o pipefail
+      false | wc -l
+      echo "status with pipefail: $?"
+      sh -c 'set -o pipefail' 2>&1 || true
+      EOF
+    expected: |-
+      0
+      status: 0
+      0
+      status with pipefail: 1
+      sh: 1: set: Illegal option -o pipefail
+
+  - title: 'TERM runs the cleanup, KILL does not'
+    purpose: 'The loader removes its lock file on TERM. Send TERM to one copy and KILL to another.'
+    command: |
+      docker exec -i learn-lab-op1-linux-box bash <<'EOF'
+      cd /lab
+      cat > load.sh <<'END'
+      #!/bin/bash
+      trap 'rm -f etl.lock; exit 143' TERM
+      touch etl.lock
+      while true; do sleep 0.2; done
+      END
+      for sig in TERM KILL; do
+        bash load.sh & pid=$!
+        sleep 1
+        kill -$sig "$pid"
+        wait "$pid" 2>/dev/null
+        echo "$sig: status $?, lock: $(ls etl.lock 2>/dev/null || echo gone)"
+        rm -f etl.lock
+      done
+      EOF
+    expected: |-
+      TERM: status 143, lock: gone
+      KILL: status 137, lock: etl.lock
+
+  - title: 'One copy at a time with flock'
+    purpose: 'While one run holds the lock, a second run gives up at once. After the first ends, the lock is free.'
+    command: |
+      docker exec -i learn-lab-op1-linux-box bash <<'EOF'
+      cd /lab
+      flock -n etl.lock sleep 2 &
+      sleep 0.5
+      flock -n etl.lock echo "second run" || echo "skipped: lock is held"
+      wait
+      flock -n etl.lock echo "third run works" 
+      EOF
+    expected: |-
+      skipped: lock is held
+      third run works
+
+  - title: 'Clean up'
+    purpose: 'Remove the container that this lab made.'
+    command: |
+      docker rm -f learn-lab-op1-linux-box
+    expected: |-
+      learn-lab-op1-linux-box
