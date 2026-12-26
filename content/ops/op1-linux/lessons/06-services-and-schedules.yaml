@@ -1,0 +1,311 @@
+id: op1-linux/06-services-and-schedules
+title: Services and schedules
+minutes: 20
+source: { id: tlcl, sections: ['Processes', 'Writing your first script'] }
+steps:
+  - part: learn
+    title: A service is a unit file
+    body: |
+      **systemd** starts and watches services from **unit** files. You reload after an edit,
+      then start the service and enable it for boot.
+
+      ```ini
+      [Service]
+      User=loader
+      ExecStart=/usr/bin/python3 /opt/etl/load.py
+      Restart=on-failure
+      RestartSec=5
+      ```
+
+      ```bash
+      sudo systemctl daemon-reload
+      sudo systemctl enable --now etl.service
+      ```
+
+      `enable` sets it to start at boot; `start` runs it now.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You ran `systemctl start etl` and it works, but after a reboot it is not running. What is
+        missing?
+      hint: Start and boot are separate.
+      options:
+        - text: The unit was started but never enabled
+          correct: true
+          why: enable links it into boot.
+        - text: The unit file was never daemon-reloaded
+          correct: false
+          why: It started, so systemd had read it.
+        - text: The service has no Restart line set yet
+          correct: false
+          why: Restart concerns a running service.
+        - text: The loader must be run with the sudo tool
+          correct: false
+          why: systemd runs it as the User it is told.
+
+  - part: learn
+    title: Requiring is not ordering
+    body: |
+      `Requires=` and `Wants=` say that another unit should be started too. They do **not** set an
+      order: both start at the same time. `After=` sets the order and pulls nothing in.
+
+      ```ini
+      [Unit]
+      Requires=postgresql.service
+      After=postgresql.service
+      ```
+
+      With `Requires=`, a failure of the other unit to start can stop yours; `Wants=` is weaker.
+      "Started" is not always "ready" for connections.
+    diagram: linux-unit-order
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A unit has `Requires=postgresql.service` but no `After=`. At boot the loader sometimes
+        fails to connect. Why?
+      hint: What does Requires alone promise?
+      options:
+        - text: Both units are started at the same time
+          correct: true
+          why: Add After= to wait for the other start.
+        - text: Requires= starts the loader before boot
+          correct: false
+          why: It does not move a unit to an earlier time.
+        - text: Requires= only works for timer units
+          correct: false
+          why: It works for services too.
+        - text: Postgres ignores units that need it
+          correct: false
+          why: It has no say in this.
+
+  - part: learn
+    title: Restart and the start limit
+    body: |
+      `Restart=no` is the default. `on-failure` restarts after a non-zero exit, a crash signal or
+      a timeout; `always` also after a clean exit. A `systemctl stop` is never restarted.
+
+      By default, more than **5 starts in 10 s** are refused and the unit goes to `failed`.
+      After fixing the cause, clear it and read the log:
+
+      ```bash
+      sudo systemctl reset-failed etl
+      journalctl -u etl -n 50 --since "1 hour ago"
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A service with `Restart=on-failure` exits with status 0 after an empty input file. What
+        does systemd do?
+      hint: Is 0 a failure?
+      options:
+        - text: It leaves the service stopped
+          correct: true
+          why: A clean exit is not a failure.
+        - text: It restarts it straight away
+          correct: false
+          why: Only always and on-success would.
+        - text: It marks the unit as failed
+          correct: false
+          why: Status 0 is success.
+        - text: It restarts it up to 5 times
+          correct: false
+          why: There is no restart at all.
+
+  - part: learn
+    title: cron runs with a small environment
+    body: |
+      A user crontab line has five time fields, then the command. On Ubuntu, cron runs it with
+      `/bin/sh` (which is **dash**), a `PATH` of just `/usr/bin:/bin`, your home as the start
+      folder and no settings from your shell profile.
+
+      ```text
+      30 2 * * * cd /opt/etl && ./load.sh >> /var/log/etl.log 2>&1
+      ```
+
+      A `%` in the line means a newline, so write `\%` in `date +\%F`. Use full paths.
+    diagram: linux-cron-env
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A script runs by hand but in cron says `uv: command not found`. `uv` lives in
+        `~/.local/bin`. Why?
+      hint: Which PATH does cron use?
+      options:
+        - text: cron's PATH does not include `~/.local/bin`
+          correct: true
+          why: Use the full path or set PATH.
+        - text: cron cannot run programs written by users
+          correct: false
+          why: It runs any program the user may run.
+        - text: The job runs as root and loses its home
+          correct: false
+          why: A user crontab runs as that user.
+        - text: cron waits for a terminal before it runs uv
+          correct: false
+          why: cron has no terminal.
+
+  - part: learn
+    title: Timers and overlapping runs
+    body: |
+      A systemd **timer** starts a service on a schedule. `Persistent=true` runs a missed job
+      after a reboot. While the service is still running, a new timer tick does not start a
+      second copy.
+
+      cron has no such guard. Use `flock` so only one copy runs:
+
+      ```bash
+      flock -n /run/lock/etl.lock /opt/etl/load.sh
+      ```
+
+      `-n` gives up at once if the lock is taken; the lock ends with the process.
+    diagram: linux-flock
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A cron job every 5 minutes sometimes takes 12 minutes, and two copies write the same
+        file. What is the smallest fix?
+      hint: Let one run at a time.
+      options:
+        - text: Wrap the command in `flock -n` on a lock file
+          correct: true
+          why: The later run exits instead of overlapping.
+        - text: Start the job with `nohup` in the crontab line
+          correct: false
+          why: It does not stop a second copy.
+        - text: Run the job with `nice` to make it take less
+          correct: false
+          why: Speed does not prevent overlap.
+        - text: Set `set -e` at the top of the load script
+          correct: false
+          why: It only stops on errors.
+
+  - part: see
+    title: Crash a service and hit the start limit
+    body: >-
+      Pick a restart policy and how the loader ends, then let systemd react. Watch the count of
+      starts in the 10 second window.
+    visual: linux-service-restart
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `systemctl status etl` shows `failed (Result: start-limit-hit)`. You fixed the config,
+          but `systemctl start` refuses. What do you run first?
+        hint: Clear the counter.
+        options:
+          - text: '`systemctl reset-failed etl`'
+            correct: true
+            why: It flushes the start counter.
+          - text: '`systemctl daemon-reexec` now'
+            correct: false
+            why: It restarts systemd itself, which is not needed.
+          - text: '`systemctl enable etl` again'
+            correct: false
+            why: Enabling only concerns boot.
+          - text: '`journalctl --vacuum-time=1s`'
+            correct: false
+            why: That deletes logs, not the limit.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A cron script worked by hand, fails at 02:00 and leaves no trace. The line is
+          `0 2 * * * /opt/etl/run.sh`. What do you change first?
+        hint: You cannot fix what you cannot see.
+        options:
+          - text: Append `>> etl.log 2>&1` to the line
+            correct: true
+            why: The next run records its error.
+          - text: Change the time to run every minute
+            correct: false
+            why: That repeats a failure you cannot read.
+          - text: Run the job as root in `/etc/crontab`
+            correct: false
+            why: It gives more power without a cause.
+          - text: Add `set -x` to your own `.bashrc`
+            correct: false
+            why: cron does not read it.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A service uses `Restart=always` and `RestartSec=100ms`. The database password was
+          changed, so it exits at once. After a few seconds it stays `failed`. Why?
+        hint: Count the starts.
+        options:
+          - text: It hit the limit of 5 starts in 10 s
+            correct: true
+            why: Fast failures use up the burst quickly.
+          - text: always does not cover error exits
+            correct: false
+            why: It covers every exit.
+          - text: RestartSec is ignored below 1 second
+            correct: false
+            why: The value is used as written.
+          - text: systemd gives up after one failed run
+            correct: false
+            why: The policy restarts it until the limit.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `etl.service` has `After=network.target` and `Requires=postgresql.service`. It fails
+          at boot with "connection refused", then works by hand. What is missing?
+        hint: Ordering is its own setting.
+        options:
+          - text: '`After=postgresql.service` in `[Unit]`'
+            correct: true
+            why: It orders the start after Postgres.
+          - text: '`Wants=network.target` in `[Unit]`'
+            correct: false
+            why: That does not order Postgres.
+          - text: '`User=postgres` in the `[Service]`'
+            correct: false
+            why: The user has no effect on order.
+          - text: '`Restart=no` in the `[Service]` part'
+            correct: false
+            why: It would remove the retry too.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A 02:00 load must run once, also if the server was off at 02:00, and never twice at
+          once. Which setup fits best?
+        hint: Think about a missed run.
+        options:
+          - text: A systemd timer with `Persistent=true`
+            correct: true
+            why: It catches up, and a running service is not started again.
+          - text: A crontab line with `@reboot` added to it
+            correct: false
+            why: It runs at every boot, missed or not.
+          - text: A cron line at 02:00 with `flock -n` on it
+            correct: false
+            why: It does not catch up after downtime.
+          - text: A service with `Restart=always` and sleep
+            correct: false
+            why: The loop drifts and reruns the load.
+
+  - part: recap
+    cards:
+      - title: Units
+        items:
+          - '`enable` = at boot; `start` = now; reload after edits'
+          - 'Requires= pulls in; After= orders; use both'
+      - title: Restart
+        items:
+          - 'on-failure skips clean exits; stop is never restarted'
+          - '5 starts in 10 s, then `reset-failed`'
+          - '`journalctl -u name`'
+      - title: Schedules
+        items:
+          - 'cron: dash, short PATH, `%` escaped'
+          - 'timer: `Persistent=true`; no second copy'
+          - '`flock -n lockfile command`'
