@@ -229,13 +229,18 @@ export const CODE = [
   '  AND s.sold_on >= d.valid_from',
   '  AND s.sold_on < d.valid_to',
 ]
-export const code = (keyed: boolean) =>
-  keyed
-    ? [...CODE, 'ON CONFLICT (sale_id)', '  DO NOTHING;']
-    : [...CODE.slice(0, -1), '  AND s.sold_on < d.valid_to;']
+/** The load as it ran: the broken variant joins the current row instead of the dated one. */
+export function code(keyed: boolean, current = false): string[] {
+  const join = current ? [...CODE.slice(0, 6), "  AND d.valid_to = 'infinity'"] : CODE
+  if (keyed) return [...join, 'ON CONFLICT (sale_id)', '  DO NOTHING;']
+  return [...join.slice(0, -1), `${join.at(-1) ?? ''};`]
+}
 
-export const lines = (type: string | undefined): number[] =>
-  type === 'next' ? [4, 5, 6, 7] : type === 'rerun' ? [0, 8, 9] : []
+export function lines(type: string | undefined, s: LateState): number[] {
+  if (type === 'rerun') return s.keyed ? [0, 8, 9] : [0]
+  if (type === 'current') return [4, 5, 6]
+  return type === 'next' && QUEUE[s.done - 1]?.kind === 'sale' ? [4, 5, 6, 7] : []
+}
 
 // Small views for the Learn steps.
 

@@ -93,7 +93,7 @@ const base: Machine<StarState, StarEvent> = {
         if (!s.facts.some((f) => f.customerKey === 1)) return null
         return {
           state: s,
-          note: 'ERROR: update or delete on table "dim_customer" violates foreign key constraint on table "fact_sales". A referenced member stays.',
+          note: 'ERROR: update or delete on table "dim_customer" violates foreign key constraint "fact_sales_customer_key_fkey" on table "fact_sales". A referenced member stays.',
         }
       }
     }

@@ -24,7 +24,7 @@ export default function ModelNormalize() {
       sim={sim}
       tables={normalTables(s)}
       codeLabel={s.split ? 'After the split' : 'Wide table'}
-      code={normalCode(s)}
+      code={normalCode(s, sim.event?.type === 'move')}
       current={normalLines(sim.event?.type)}
       stats={[
         { value: String(n), label: 'cities stored for Ana', tone: n > 1 ? 'bad' : 'good' },

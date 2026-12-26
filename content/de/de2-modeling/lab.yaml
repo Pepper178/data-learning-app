@@ -1,0 +1,180 @@
+image: postgres:17.12-alpine
+steps:
+  - title: 'Start a pinned Postgres'
+    purpose: 'Run Postgres 17.12 with no published port and wait until it accepts connections.'
+    command: |
+      docker run -d --name learn-lab-de2-pg -e POSTGRES_PASSWORD=lab postgres:17.12-alpine > /dev/null
+      until docker exec learn-lab-de2-pg pg_isready -q -h 127.0.0.1; do sleep 1; done
+      docker exec learn-lab-de2-pg psql -U postgres -tAc 'SHOW server_version'
+    expected: |-
+      17.12
+
+  - title: 'Build a small star'
+    purpose: 'Create a date dimension, a type 2 customer dimension, a product dimension and a fact table.'
+    command: |
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 -q <<'SQL'
+      CREATE TABLE dim_date AS
+        SELECT d::date AS day, extract(isodow FROM d) >= 6 AS weekend
+        FROM generate_series('2026-06-01'::timestamp,
+                             '2026-06-30', '1 day') AS d;
+      ALTER TABLE dim_date ADD PRIMARY KEY (day);
+
+      CREATE TABLE dim_customer (
+        customer_key bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        customer_id  bigint NOT NULL,
+        city         text   NOT NULL,
+        valid_from   date   NOT NULL,
+        valid_to     date   NOT NULL DEFAULT 'infinity');
+
+      CREATE TABLE dim_product (
+        product_key bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        sku text NOT NULL UNIQUE);
+
+      CREATE TABLE fact_sales (
+        sale_id      text PRIMARY KEY,
+        sold_on      date NOT NULL REFERENCES dim_date,
+        customer_key bigint NOT NULL REFERENCES dim_customer,
+        product_key  bigint NOT NULL REFERENCES dim_product,
+        amount       numeric(10,2) NOT NULL);
+
+      INSERT INTO dim_customer (customer_id, city, valid_from)
+        VALUES (42, 'Lyon', '2026-01-01'), (43, 'Porto', '2026-01-01');
+      INSERT INTO dim_product (sku) VALUES ('lamp'), ('mug');
+      SQL
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 -c 'SELECT count(*) AS days FROM dim_date'
+    expected: |2-
+       days
+      ------
+         30
+      (1 row)
+
+  - title: 'Load a type 2 change'
+    purpose: 'Customer 42 moves on June 10: close the old row and add the new one in one transaction.'
+    command: |
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 -q <<'SQL'
+      BEGIN;
+      UPDATE dim_customer SET valid_to = '2026-06-10'
+        WHERE customer_id = 42 AND valid_to = 'infinity';
+      INSERT INTO dim_customer (customer_id, city, valid_from)
+        VALUES (42, 'Paris', '2026-06-10');
+      COMMIT;
+      SQL
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 -c 'SELECT * FROM dim_customer ORDER BY customer_key'
+    expected: |2-
+       customer_key | customer_id | city  | valid_from |  valid_to
+      --------------+-------------+-------+------------+------------
+                  1 |          42 | Lyon  | 2026-01-01 | 2026-06-10
+                  2 |          43 | Porto | 2026-01-01 | infinity
+                  3 |          42 | Paris | 2026-06-10 | infinity
+      (3 rows)
+
+  - title: 'Load sales as of their date'
+    purpose: 'Each sale looks up the version valid on its day. Run the load twice: the second run adds nothing.'
+    command: |
+      cat > load.sql <<'SQL'
+      INSERT INTO fact_sales
+      SELECT s.sale_id, s.sold_on, c.customer_key, p.product_key, s.amount
+      FROM (VALUES ('S1', date '2026-06-02', 42, 'lamp', 60),
+                   ('S2', date '2026-06-12', 42, 'mug',  15),
+                   ('S3', date '2026-06-13', 43, 'lamp', 60))
+             AS s (sale_id, sold_on, customer_id, sku, amount)
+      JOIN dim_customer c
+        ON c.customer_id = s.customer_id
+       AND s.sold_on >= c.valid_from AND s.sold_on < c.valid_to
+      JOIN dim_product p USING (sku)
+      ON CONFLICT (sale_id) DO NOTHING;
+      SQL
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 < load.sql
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 < load.sql
+    expected: |-
+      INSERT 0 3
+      INSERT 0 0
+
+  - title: 'Report revenue by city'
+    purpose: 'Join each sale to the version valid on its day. The total equals the 135 that was sold.'
+    command: |
+      cat > report.sql <<'SQL'
+      SELECT c.city, sum(f.amount) AS revenue
+      FROM fact_sales f
+      JOIN dim_customer v USING (customer_key)
+      JOIN dim_customer c
+        ON c.customer_id = v.customer_id
+       AND f.sold_on >= c.valid_from AND f.sold_on < c.valid_to
+      GROUP BY c.city ORDER BY c.city;
+      SQL
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 < report.sql
+    expected: |2-
+       city  | revenue
+      -------+---------
+       Lyon  |   60.00
+       Paris |   15.00
+       Porto |   60.00
+      (3 rows)
+
+  - title: 'Break it: add an overlapping version'
+    purpose: 'A careless rerun adds a version with no check. The same report now counts a sale twice.'
+    command: |
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 -q <<'SQL'
+      INSERT INTO dim_customer (customer_id, city, valid_from)
+        VALUES (42, 'Nice', '2026-06-11');
+      SQL
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 < report.sql
+    expected: |2-
+       city  | revenue
+      -------+---------
+       Lyon  |   60.00
+       Nice  |   15.00
+       Paris |   15.00
+       Porto |   60.00
+      (4 rows)
+
+  - title: 'The constraint refuses dirty data'
+    purpose: 'Try to add an exclusion constraint. It fails, because overlapping rows are already there.'
+    command: |
+      cat > guard.sql <<'SQL'
+      CREATE EXTENSION IF NOT EXISTS btree_gist;
+      ALTER TABLE dim_customer
+        ADD CONSTRAINT no_overlap EXCLUDE USING gist
+        (customer_id WITH =, daterange(valid_from, valid_to) WITH &&);
+      SQL
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 -q < guard.sql
+    expected: |-
+      ERROR:  could not create exclusion constraint "no_overlap"
+      DETAIL:  Key (customer_id, daterange(valid_from, valid_to))=(42, [2026-06-10,infinity)) conflicts with key (customer_id, daterange(valid_from, valid_to))=(42, [2026-06-11,infinity)).
+    fails: true
+
+  - title: 'Repair, then add the constraint'
+    purpose: 'Delete the bad row, which no sale points to, then add the constraint and check the report.'
+    command: |
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 -c "DELETE FROM dim_customer WHERE city = 'Nice'"
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 -q < guard.sql
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 < report.sql
+    expected: |-
+      DELETE 1
+      NOTICE:  extension "btree_gist" already exists, skipping
+       city  | revenue
+      -------+---------
+       Lyon  |   60.00
+       Paris |   15.00
+       Porto |   60.00
+      (3 rows)
+
+  - title: 'The same mistake is now blocked'
+    purpose: 'Repeat the careless insert. Postgres rejects it.'
+    command: |
+      docker exec -i learn-lab-de2-pg psql -U postgres -v ON_ERROR_STOP=1 -q <<'SQL'
+      INSERT INTO dim_customer (customer_id, city, valid_from)
+        VALUES (42, 'Nice', '2026-06-11');
+      SQL
+    expected: |-
+      ERROR:  conflicting key value violates exclusion constraint "no_overlap"
+      DETAIL:  Key (customer_id, daterange(valid_from, valid_to))=(42, [2026-06-11,infinity)) conflicts with existing key (customer_id, daterange(valid_from, valid_to))=(42, [2026-06-10,infinity)).
+    fails: true
+
+  - title: 'Clean up'
+    purpose: 'Remove the lab container and the files.'
+    command: |
+      docker rm -f -v learn-lab-de2-pg
+      rm load.sql report.sql guard.sql
+    expected: |-
+      learn-lab-de2-pg
