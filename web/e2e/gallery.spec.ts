@@ -37,6 +37,12 @@ async function focusByTab(page: Page, target: Locator, max = 400) {
   throw new Error(`Never reached ${target.toString()} by Tab`)
 }
 
+/** Presses a named button of one figure with the keyboard. */
+const buttonPress = (page: Page, figure: Locator) => async (name: string) => {
+  await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+  await page.keyboard.press('Enter')
+}
+
 /** Drive each visual with the keyboard only and check that it reacts. */
 const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
   'spark-shuffle': async (page, figure) => {
@@ -1230,6 +1236,58 @@ const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
     await focusByTab(page, figure.getByRole('button', { name: 'bundle deploy', exact: true }))
     await page.keyboard.press('Enter')
     await expect(figure.getByRole('region', { name: 'Jobs in the workspace' })).toContainText('102')
+  },
+  'model-normalize': async (page, figure) => {
+    const press = buttonPress(page, figure)
+    await press('Move Ana to Paris')
+    await expect(figure.getByRole('status')).toContainText('Result: 2')
+    await press('Repair all copies')
+    await press('Split the table')
+    await expect(figure.getByRole('region', { name: 'customers' })).toContainText('Paris')
+  },
+  'model-grain-fanout': async (page, figure) => {
+    const press = buttonPress(page, figure)
+    await press('Join payments too')
+    await expect(figure.getByRole('status')).toContainText('Result: 250')
+    await press('Pre-aggregate')
+    await expect(figure.locator('.stepper__caption')).toContainText('nothing is copied')
+  },
+  'model-star-query': async (page, figure) => {
+    const press = buttonPress(page, figure)
+    for (let i = 0; i < 3; i++) await press('Load next line')
+    await press('Run the report')
+    await expect(figure.getByRole('status')).toContainText('Result: 100')
+    await press('Add unknown member')
+    await press('Run the report')
+    await expect(figure.locator('.stepper__caption')).toContainText('125 of 125')
+  },
+  'model-scd2': async (page, figure) => {
+    const press = buttonPress(page, figure)
+    await press('Load a sale')
+    await press('Customer moves')
+    await press('Load a sale')
+    await press('Run the report')
+    await expect(figure.getByRole('status')).toContainText('Result: 100')
+    await press('Add the constraint')
+    await press('Insert an overlap')
+    await expect(figure.locator('.stepper__caption')).toContainText('refused')
+  },
+  'model-fact-types': async (page, figure) => {
+    const press = buttonPress(page, figure)
+    await press('Place an order')
+    await press('Pay')
+    await press('Ship')
+    await expect(figure.getByRole('status')).toContainText('Result: 1')
+    await press('End the day')
+    await press('Retry the daily job')
+    await expect(figure.getByRole('region', { name: 'periodic: stock' })).toContainText('copy')
+  },
+  'model-late-arrivals': async (page, figure) => {
+    const press = buttonPress(page, figure)
+    for (let i = 0; i < 5; i++) await press('Load next record')
+    await expect(figure.getByRole('status')).toContainText('Result: Lyon')
+    await press('Rerun the sales load')
+    await expect(figure.locator('.stepper__caption')).toContainText('skips every row')
   },
 }
 

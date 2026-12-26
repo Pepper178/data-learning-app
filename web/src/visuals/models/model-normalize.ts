@@ -194,11 +194,13 @@ export function normalTables(s: NormalState): TableData[] {
   ]
 }
 
-export function normalCode(s: NormalState): string[] {
+/** `ran`: the move has just happened, so show the city it wrote, not the next one. */
+export function normalCode(s: NormalState, ran = false): string[] {
+  const city = ran ? (s.split ? s.customers[0]?.city : s.orders.at(1)?.city) : target(s)
   return s.split
     ? [
         'UPDATE customers',
-        `  SET city = '${target(s)}'`,
+        `  SET city = '${city}'`,
         '  WHERE customer_id = 1;',
         'DELETE FROM orders',
         '  WHERE order_id = 103;',
@@ -207,7 +209,7 @@ export function normalCode(s: NormalState): string[] {
       ]
     : [
         'UPDATE orders_wide',
-        `  SET city = '${target(s)}'`,
+        `  SET city = '${city}'`,
         '  WHERE order_id = 102;',
         'DELETE FROM orders_wide',
         '  WHERE order_id = 103;',

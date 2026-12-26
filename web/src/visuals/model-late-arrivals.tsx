@@ -25,8 +25,8 @@ function Sim({ keyed, onKeyed }: { keyed: boolean; onKeyed: (k: boolean) => void
       chooser={<Toggle label="Unique sale_id" pressed={keyed} onChange={onKeyed} />}
       tables={lateTables(s)}
       codeLabel="Load of one sale"
-      code={code(keyed)}
-      current={lines(sim.event?.type)}
+      code={code(keyed, sim.event?.type === 'current')}
+      current={lines(sim.event?.type, s)}
       stats={[
         { value: String(source(s)), label: 'euros sold in the source' },
         {
