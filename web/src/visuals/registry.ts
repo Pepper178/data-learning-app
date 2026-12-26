@@ -2367,6 +2367,26 @@ export const registry = {
     description:
       'Stock added across warehouses is right, stock added across days is wrong, and the average of two margin rates differs from the rate of the totals.',
   },
+  'model-star-query': {
+    title: 'A star schema load and report',
+    description:
+      'Order lines with source ids are loaded into a fact table by looking up surrogate keys. A customer that is not in the dimension gets a NULL key, and the report by city silently misses that money. Adding an unknown member row brings it back. A dimension row that facts use cannot be deleted.',
+  },
+  'model-surrogate-key': {
+    title: 'Source ids that clash',
+    description:
+      'Two systems both have a customer 7. Joining on the source id counts one sale twice; joining on a warehouse key does not.',
+  },
+  'model-date-dim': {
+    title: 'Group by calendar words',
+    description:
+      'Sales joined to a date dimension and grouped by weekend, month or company holiday.',
+  },
+  'model-star-shapes': {
+    title: 'Star and snowflake',
+    description:
+      'The same report on a wide product dimension with one join, and on a normalized one with three.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
