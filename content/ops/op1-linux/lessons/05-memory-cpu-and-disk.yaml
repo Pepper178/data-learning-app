@@ -13,7 +13,7 @@ steps:
       $ nproc
       4
       $ uptime
-      load average: 12.10, 6.02, 2.40
+      02:14:09 up 12 days, 1 user, load average: 12.10, 6.02, 2.40
       ```
 
       Compare it with the number of cores, and look at whether it is rising or falling. A high
@@ -48,8 +48,8 @@ steps:
 
       ```console
       $ free -h
-                total   used   free  buff/cache  available
-      Mem:        15Gi  4.0Gi  300Mi        11Gi       10Gi
+                total   used   free  shared  buff/cache  available
+      Mem:     15Gi  4.7Gi  300Mi    20Mi        10Gi       10Gi
       ```
 
       Read **available**: an estimate of what new programs can get without swapping.
@@ -84,7 +84,7 @@ steps:
 
       ```console
       $ sudo journalctl -k | grep -i "out of memory"
-      Out of memory: Killed process 4211 (python3) ...
+      ... kernel: Out of memory: Killed process 4211 (python3) total-vm:...
       ```
 
       A program that was killed this way shows status 137 and gets no chance to clean up.

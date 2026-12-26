@@ -91,12 +91,12 @@ questions:
 
   - level: 2
     type: single
-    prompt: 'A cron line is `0 3 * * * date +%F >> /tmp/d.log`. The log shows a wrong result. Why?'
+    prompt: 'A cron line is `0 3 * * * date +%F >> /tmp/d.log`. The job runs, but `/tmp/d.log` is never written. Why?'
     hint: 'Which character is special in crontab?'
     options:
       - text: 'An unescaped `%` is treated as a newline'
         correct: true
-        why: "Write `\\%F`."
+        why: "The command ends at `%`, so even `>>` is cut off. Write `\\%F`."
       - text: 'cron cannot append any output to a file'
         correct: false
         why: 'Redirection works in the shell cron starts.'
@@ -127,7 +127,7 @@ questions:
 
   - level: 3
     type: single
-    prompt: "`df -h /var` is at 100%. `du` finds 5 GB of 50 GB used. A logger was restarted by nobody since yesterday's log cleanup. What frees the space?"
+    prompt: "`df -h /var` is at 100%. `du` finds 5 GB of 50 GB used. The logger has not been restarted since yesterday's log cleanup. What frees the space?"
     hint: 'Who still has the files?'
     options:
       - text: 'Signal the logger to reopen files'
@@ -163,7 +163,7 @@ questions:
 
   - level: 4
     type: single
-    prompt: 'A job dies with status 143 after `timeout 1h load.sh`. The job has no error message. What happened?'
+    prompt: 'A job runs as `timeout --preserve-status 1h load.sh` and ends with status 143 and no error message. What happened?'
     hint: '143 minus 128.'
     options:
       - text: 'The timeout sent SIGTERM at the hour'
@@ -199,7 +199,7 @@ questions:
 
   - level: 4
     type: single
-    prompt: '`systemctl status` says `Result: start-limit-hit`, and `journalctl` shows `ModuleNotFoundError` five times in a row. What is the cause to fix?'
+    prompt: '`journalctl -u etl` shows `ModuleNotFoundError` five times in a row, then `Start request repeated too quickly`. What is the cause to fix?'
     hint: 'The limit is a symptom.'
     options:
       - text: "The missing module in the service's Python"
@@ -235,10 +235,10 @@ questions:
 
   - level: 5
     type: single
-    prompt: 'A loader hangs in state `D` on a dead NFS mount. It must not block the other jobs. What do you do?'
+    prompt: 'A loader hangs in state `D`, and the kernel log shows I/O errors on the local disk it writes to. What do you do?'
     hint: 'Signals will not help yet.'
     options:
-      - text: 'Repair the mount, then check the job'
+      - text: 'Repair the disk, then check the job'
         correct: true
         why: 'The wait ends when I/O answers.'
       - text: 'Send `kill -9` in a loop until it goes away'
@@ -249,7 +249,7 @@ questions:
         why: 'It uses no CPU while in D.'
       - text: 'Restart the loader from a second shell'
         correct: false
-        why: 'The first stays and the mount is still dead.'
+        why: 'The first stays and the disk is still broken.'
 
   - level: 5
     type: single

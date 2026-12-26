@@ -119,9 +119,9 @@ steps:
   - part: learn
     title: You can run out of inodes
     body: |
-      On `ext4`, the number of inodes is fixed when the filesystem is made. Every file, directory
-      and symbolic link uses one, even an empty file. Millions of tiny files can use them all while
-      much of the disk is still free.
+      On `ext4`, the number of inodes is set when the filesystem is made; only growing it
+      adds more. Every file, directory and symbolic link uses one, even an empty file. Millions of
+      tiny files can use them all while much of the disk is still free.
 
       ```console
       $ df -i /data
@@ -164,8 +164,8 @@ steps:
       - level: 3
         type: single
         prompt: >-
-          A nightly job keeps `tar`-ing `/srv/etl/current`, a symbolic link to the latest release
-          folder. The archive is 100 bytes. What happened?
+          A nightly job runs `tar -czf app.tgz current`, where `current` is a symbolic link to the
+          latest release folder. The archive is about 100 bytes. What happened?
         hint: What did tar store?
         options:
           - text: tar stored the link itself; use `-h` to follow it
