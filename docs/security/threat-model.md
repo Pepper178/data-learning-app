@@ -1,6 +1,6 @@
 # Threat model — Pepper Learn
 
-Checked 2026-12-06 against release `main` (task 10).
+Checked 2026-12-06 against release `main` (task 10); updated 2026-12-26 after the second round.
 STRIDE per entry point; every threat maps to the control that answers it and where it is
 verified (test id from [findings.md](findings.md) § Checklist, or CI job).
 
@@ -71,6 +71,9 @@ Networks: `internal` (no internet: api, postgres), `egress` (keycloak, backup, b
 | I | Leaks in errors / logs | Generic errors, validation errors without input echo; JSON logs without IPs, tokens, emails | IN-7, ER-1, PR-3, test_basics.py |
 | I | `/api/metrics`, `/docs` exposure | Docs disabled; Caddy 404s `/api/metrics`; API refuses proxied metrics requests | AC-8, test_basics.py |
 | D | Big or nested bodies; floods | 256 KB body cap, JSON depth error = 400; per-user 120/min and per-IP 300/min limits with the real client IP | IN-1, IN-2, F-01 regression in e2e-auth.sh |
+| D | One user's burst uses up the database pool | At most 4 requests per user at once, refused before a connection is taken | F-09, test_concurrency.py |
+| I | A request during deletion brings the account back | Requests of one user run one at a time; the "deleted" mark is checked after the wait | F-08, test_concurrency.py |
+| I | Learner data in error logs | Database errors are logged without values | F-12, test_error_logs.py |
 | T | Delete another learner's account | `DELETE /me` deletes only the token's `sub`; the Keycloak user id is checked to be a UUID before it goes into a URL | test_delete.py, test_keycloak_admin.py |
 | T | Delete from a stolen or left-open session | `DELETE /me` needs `auth_time` at most 10 min old (else 403 `reauth_required`; the app asks GitHub again in a popup); the app also asks to type `delete` | test_delete.py |
 | E | Act as admin | No admin role for learners. The API's own Keycloak client `api-admin` can only manage users (see § Account deletion) | apply-realm.sh |
@@ -80,7 +83,7 @@ Networks: `internal` (no internet: api, postgres), `egress` (keycloak, backup, b
 | Threat | Example | Control | Verified |
 |---|---|---|---|
 | S | Password guessing | No local registration; GitHub only; brute-force detection (10 failures) | config review |
-| S | Open redirect / code theft via `redirect_uri` | Redirect URIs limited to the app origin; PKCE S256 required | AU-5, AU-6, AU-7 |
+| S | Open redirect / code theft via `redirect_uri` | Redirect URIs limited to the three sign-in pages; PKCE S256 required | AU-5, AU-6, AU-7, F-11 |
 | S | Session fixation | Keycloak issues a new session on sign-in; auth session cookie HttpOnly + Secure | CF-3 |
 | T | CSRF on sign-in forms | `session_code`/`tab_id` one-time values (ZAP false positive) | exception ZAP 10202 |
 | R | Who signed in when | Keycloak login error events in logs (with client IP, rotated) | PR-3 note |

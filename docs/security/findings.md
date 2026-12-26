@@ -155,3 +155,112 @@ No high or critical findings.
 For the scans, the local stack temporarily had: password grant on client `web`, 1 h access
 tokens, API rate limits lifted, users `pt-a`/`pt-b`. All reverted on 2026-12-06 after the
 scans (lifespan 300 s, password grant off, users and their API rows deleted, default limits).
+
+---
+
+# Second round (2026-12-26)
+
+Tested before merging the data modeling and Linux lessons, with extra attention to what is new
+since the first round: in-app account deletion, the sign-in popup and final tests. Active tests
+ran against the local stack only, with test accounts `pt-a` and `pt-b`. The public site got a
+few read-only requests. No real learner data was touched.
+
+## Findings
+
+| ID | Title | Severity (CVSS 3.1) | Status |
+|---|---|---|---|
+| F-08 | A request that overlaps `DELETE /me` can create the account row again | Medium 4.2 `AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:N` | **Fixed** PR #69, retest pass |
+| F-09 | One signed-in user can use up the database connections and slow everyone | Medium 4.3 `AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:L` | **Fixed** PR #69, retest pass |
+| F-10 | A date near year 1 or 9999 gives a 500 | Medium 4.3 `AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:L` | **Fixed** PR #69, retest pass |
+| F-11 | Sign-in may return to any page of the site, and to `http://localhost:8080` | Low 3.1 `AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N` | **Fixed** PR #69, retest pass |
+| F-12 | Database errors write the submitted values to the API log | Low 2.2 `AV:N/AC:H/PR:H/UI:N/S:U/C:L/I:N/A:N` | **Fixed** PR #69, retest pass |
+| F-13 | Simultaneous requests of one user give a 500 | Low 3.1 `AV:N/AC:H/PR:L/UI:N/S:U/C:N/I:N/A:L` | **Fixed** PR #69, retest pass |
+
+No high or critical findings.
+
+### F-08 Deleted account comes back
+
+- Cause: the API checks the "deleted" mark, then creates the user row if it is missing. A request
+  that ran both steps while a deletion was not yet committed saw no mark, waited for the
+  deletion, then inserted the row again, with the learner's name and email.
+- Impact: personal data stays after the learner was told it is gone. Nobody else can see it.
+- Fix: one request per user at a time (`pg_advisory_xact_lock` on the subject, in
+  `current_user`), so the late request sees the mark and gets 401.
+- Regression: `test_concurrency.py`, GET and PUT during a deletion.
+
+### F-09 One user slows everyone
+
+- Cause: every request held one of the pool's 10 connections, however many one user had open.
+  The per-minute limit did not help, because a burst stays below it.
+- Impact: a burst of 40 large saves delayed another user's request by 13 s. With the lock of F-08
+  alone it was worse (30 s, then a 500), which this test caught before release.
+- Fix: at most 4 requests per user at once; more get 429 before they take a connection. The web
+  app already retries a 429 by itself.
+- Retest: the other user's slowest request took 1.2 s during the same burst.
+- Remaining: a large save costs about a second of CPU, so several accounts together can still
+  slow the API. The per-address limit and Cloudflare stay the control for that.
+- Regression: `test_concurrency.py`, burst test.
+
+### F-10 Extreme dates
+
+- Steps: `PUT /api/progress` with `at: 0001-01-01T00:00:00+14:00`. Postgres stored a value that
+  Python cannot read back, so the request failed. Nothing was saved (rolled back). The next
+  request on the same connection sometimes got a 502.
+- Fix: dates are clamped to 2000-2100. They are not refused, so one wrong clock cannot stop sync.
+- Regression: `test_extreme_dates.py`.
+
+### F-11 Sign-in return addresses
+
+- The client allowed `/*` on the public address and on the development address. No page forwards
+  to another site, so this was not usable by itself; it was wider than needed.
+- Fix: exactly `/signin-callback`, `/signin-popup` and `/silent-renew`; sign-out returns to `/`.
+  With an https public address the development address is left out. `apply-realm.sh` sets this
+  on every deploy.
+- Regression: `scripts/e2e-auth.sh`, step "Sign-in return addresses (F-11)".
+
+### F-12 Values in error logs
+
+- SQLAlchemy added the statement's parameters to the error text. The public site's logs of the
+  last 7 days held no such error, no email and no token.
+- Fix: `hide_parameters=True`. Regression: `test_error_logs.py`.
+
+### F-13 Simultaneous requests
+
+- Two tabs or devices saving at once could collide on a unique key: one got a 500. Nothing was
+  corrupted; the app sent it again later. Fixed by the lock of F-08.
+
+## Checklist, second round
+
+| Area | Result |
+|---|---|
+| Access to another user's data: progress, export, review, same final-attempt id, user ids in body or query | Pass |
+| No token, token in cookie, query or Basic; other verbs; method override | Pass |
+| Forged tokens: `none`, changed `sub` or `auth_time`, HS256 with the public key, `jku`, `jwk`, path in `kid`, id and refresh tokens as access token | Pass (401) |
+| Deletion without a recent sign-in | Pass (403); real deletion covered by the browser test |
+| `redirect_uri`, `post_logout_redirect_uri`, missing or plain PKCE, implicit flow, client registration, self-registration, password reset, tokens of other clients | Pass after F-11 |
+| Keycloak admin, master realm and metrics from the tunnel's address: more than 30 path tricks (dot segments, double and encoded slashes, `;` parameters, case) and 7 header tricks | Pass (none reached) |
+| Host header poisoning, CRLF in the path, markup and template code in the path | Pass |
+| Hostile input: 3 MB body, chunked over the limit, deep nesting, NaN, huge numbers, NUL, invalid UTF-8 | Pass after F-10 |
+| Races: 12 imports, 12 answers, deletion | Pass after F-08 and F-13 |
+| CORS from another origin | Pass |
+| Containers on the VM: non-root, read-only, no capabilities, no new privileges, limits, no Docker socket; only port 22 open beyond loopback | Pass |
+| Public site, read-only: headers, blocked paths, no source maps, TLS 1.0 and 1.1 refused, http to https | Pass |
+| Logs of 7 days: no emails, no tokens | Pass |
+
+## Automated scans, second round
+
+| Scan | Target | Result |
+|---|---|---|
+| gitleaks (full history) | repo | 0 leaks |
+| pnpm audit, pip-audit | lockfiles | 0 vulnerabilities |
+| Semgrep p/default + OWASP | repo | 0 errors; warnings reviewed: patterns from our own constants, checked Keycloak URL, release age set in `pnpm-workspace.yaml` |
+| Trivy, repository | repo | only "no HEALTHCHECK" (LOW; health checks are in Compose) |
+| Trivy, 6 released images | 37dbc14 | 0 fixable high or critical; new unfixed ones in Debian packages reviewed in `security/exceptions.md` |
+| CodeQL | pull request | pass |
+| sqlmap (level 3, risk 2) | local, `/api/answers` and `/api/progress` | nothing injectable |
+| ZAP full active scan, web app | local | 0 medium or higher; low: cross-origin isolation headers (left out on purpose: the sign-in popup needs its opener) |
+| ZAP full active scan, sign-in pages | local | mediums only 10202 and 10055, both accepted in `security/exceptions.md`; 0 new |
+| ZAP API scan, signed in | local | 0 medium or higher; about 6,000 hostile requests, no 500 |
+
+For the scans the local stack had password sign-in, longer tokens and no request limits. The
+stack and its data were removed afterwards.
