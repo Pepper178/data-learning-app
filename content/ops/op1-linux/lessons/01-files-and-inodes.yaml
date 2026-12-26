@@ -1,0 +1,279 @@
+id: op1-linux/01-files-and-inodes
+title: Files, paths, inodes and links
+minutes: 18
+source:
+  {
+    id: tlcl,
+    sections: ['Exploring the system', 'Manipulating files and directories', 'Storage media'],
+  }
+steps:
+  - part: learn
+    title: A name points to an inode
+    body: |
+      A file is stored as an **inode**: its owner, mode, size, times and the location of its data.
+      The name is not in the inode. A **directory** is a table of names, and each entry points to
+      an inode number.
+
+      ```console
+      $ ls -li /srv/etl/in
+      531 -rw-r----- 1 loader etl 4096 Dec 26 02:00 orders.csv
+      ```
+
+      `531` is the inode, and `1` is the **link count**: how many names point to it. A path is read
+      one directory at a time. `mv` inside one filesystem only changes names; the data stays put.
+    diagram: linux-name-lookup
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A 40 GB `orders.csv` is renamed with `mv` to another folder on the same filesystem. It
+        returns at once. Why?
+      hint: What has to change on disk?
+      options:
+        - text: Only directory entries change; the data stays where it is
+          correct: true
+          why: The new name points to the same inode, so no data is copied.
+        - text: The file is copied in the background after mv has returned
+          correct: false
+          why: Nothing is copied later; mv inside one filesystem just renames.
+        - text: The page cache holds the 40 GB and writes it to the new place
+          correct: false
+          why: No data is moved at all, so there is nothing to write out.
+        - text: mv compresses the data first, which makes the copy very short
+          correct: false
+          why: mv does not compress; the inode and its data stay as they were.
+
+  - part: learn
+    title: Hard links and symbolic links
+    body: |
+      A **hard link** is one more name for the same inode. All names are equal, and the data stays
+      while at least one name is left. It cannot cross filesystems or point to a directory.
+
+      A **symbolic link** is a small file that holds a path. It is followed at the moment of use,
+      so it can cross filesystems, and it can **dangle** when the target is gone.
+
+      ```bash
+      ln    in/orders.csv archive/orders.csv   # hard link
+      ln -s releases/v42 current               # symbolic link
+      ```
+
+      Deploys switch a `current` symlink to point at a new release folder.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `latest.csv` is a symbolic link to `orders-25.csv`. A cleanup job removes `orders-25.csv`.
+        What does the next `cat latest.csv` do?
+      hint: What does the link store?
+      options:
+        - text: It fails, because the stored path no longer leads anywhere
+          correct: true
+          why: A symbolic link holds a path; with the target name gone it dangles.
+        - text: It prints the old data, which the link has kept alive
+          correct: false
+          why: Only a hard link or an open file keeps the data alive.
+        - text: It prints nothing and exits with success, as on an empty file
+          correct: false
+          why: Opening a dangling link returns an error, not an empty file.
+        - text: It creates a new empty file with the name the link holds
+          correct: false
+          why: Reading does not create files; writing through the link would.
+
+  - part: learn
+    title: rm removes a name, not the data
+    body: |
+      `rm` calls **unlink**: it removes one name and lowers the link count. The space is freed only
+      when the count is 0 **and** no process still has the file open.
+
+      That is why a disk can stay full after you delete a huge log. `df` asks the filesystem how
+      many blocks are used. `du` adds up files it can reach by name, so it cannot see this one.
+
+      ```bash
+      sudo lsof +L1                  # open files with 0 names
+      sudo ls -l /proc/4211/fd       # ... -> /var/log/etl.log (deleted)
+      ```
+
+      Make the process reopen or restart, or truncate the file through `/proc/PID/fd/N`.
+    diagram: linux-link-count
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `/var` is 98% full. You delete a 30 GB log, but `df` still shows 98% while `du` shows 30 GB
+        less. What is most likely?
+      hint: Who might still be holding the file?
+      options:
+        - text: A process still has the deleted log open, so it keeps its blocks
+          correct: true
+          why: The name is gone, so du misses it; the blocks stay in use until it is closed.
+        - text: The df command reads a cached value that is refreshed once a day
+          correct: false
+          why: df asks the filesystem each time you run it.
+        - text: The rm command moved the log into a hidden recycle folder
+          correct: false
+          why: rm removes the name; there is no recycle folder in the shell.
+        - text: The journal keeps a full copy of every file that was removed
+          correct: false
+          why: The filesystem journal records changes, not copies of deleted files.
+
+  - part: learn
+    title: You can run out of inodes
+    body: |
+      On `ext4`, the number of inodes is fixed when the filesystem is made. Every file, directory
+      and symbolic link uses one, even an empty file. Millions of tiny files can use them all while
+      much of the disk is still free.
+
+      ```console
+      $ df -i /data
+      Filesystem      Inodes   IUsed  IFree IUse% Mounted on
+      /dev/sdb1      6553600 6553600      0  100% /data
+      ```
+
+      Writes then fail with `No space left on device`. Delete or pack the small files.
+    diagram: linux-inode-full
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A loader fails with `No space left on device`. `df -h` shows 40% used. What do you check
+        next?
+      hint: Disk blocks are not the only limit.
+      options:
+        - text: Inode use, with `df -i` on the same filesystem
+          correct: true
+          why: All inodes can be taken by small files while blocks are still free.
+        - text: Free memory, with `free -h` on the same machine
+          correct: false
+          why: This error comes from the filesystem, not from RAM.
+        - text: Open sockets, with `ss -tan` on the loader host
+          correct: false
+          why: Sockets do not make a write return this error.
+        - text: The mode of the folder, with `ls -ld` on that path
+          correct: false
+          why: A mode problem gives `Permission denied`, a different error.
+
+  - part: see
+    title: Links, names and a file held open
+    body: >-
+      A loader writes `orders.csv`. Add links, remove names and keep the file open. Watch the link
+      count, `du` and `df`, and find the moment the space comes back.
+    visual: linux-inode-links
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A nightly job keeps `tar`-ing `/srv/etl/current`, a symbolic link to the latest release
+          folder. The archive is 100 bytes. What happened?
+        hint: What did tar store?
+        options:
+          - text: tar stored the link itself; use `-h` to follow it
+            correct: true
+            why: By default tar saves a symbolic link as a link, not the files behind it.
+          - text: tar compressed the folder so well that little is left
+            correct: false
+            why: A release folder cannot shrink to 100 bytes; only the link was saved.
+          - text: tar failed on the link and kept the header of the file
+            correct: false
+            why: It succeeds; saving a link is normal and prints no error.
+          - text: tar skipped the files because they were open in a job
+            correct: false
+            why: Open files are still read by tar; they are not skipped.
+
+      - level: 3
+        type: single
+        prompt: >-
+          Before a risky rewrite of `orders.csv`, a script runs `ln orders.csv orders.bak`. The
+          rewrite uses `>`. Afterwards `orders.bak` holds the new data too. Why?
+        hint: How many inodes are there?
+        options:
+          - text: Both names point to one inode, and `>` rewrote its data
+            correct: true
+            why: A hard link is not a copy; truncating and writing changes the shared inode.
+          - text: The backup was made after the rewrite had already started
+            correct: false
+            why: The order in the script is ln first, then the rewrite.
+          - text: The kernel updates each hard link when the file is saved
+            correct: false
+            why: There is nothing to update; there is just one inode with two names.
+          - text: The `>` sends its output to all files that share a prefix
+            correct: false
+            why: Redirection writes to the one path you name.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Disk alerts fire on the log volume. `sudo lsof +L1` shows `loader` (PID 4211) holding a
+          25 GB deleted `etl.log` on fd 3. The loader must keep running. What frees the space?
+        hint: The file still has a handle you can reach.
+        options:
+          - text: 'Truncate it: `sudo sh -c ": > /proc/4211/fd/3"`'
+            correct: true
+            why: That opens the same file through the process's handle and cuts it to 0 bytes.
+          - text: 'Remove it once more: `sudo rm -f /var/log/etl.log`'
+            correct: false
+            why: The name is already gone, so there is nothing left to remove.
+          - text: 'Clear the page cache: `echo 3 > /proc/sys/vm/drop_caches`'
+            correct: false
+            why: Dropping caches frees RAM, not disk blocks held by an open file.
+          - text: 'Run `sync` so the deletion is written to the disk at last'
+            correct: false
+            why: The deletion is complete; the open handle is what holds the blocks.
+
+      - level: 4
+        type: single
+        prompt: >-
+          An export writes 5 million 200-byte JSON files per day to `/data`. A week later writes
+          fail, `df -h` shows 30% used, `df -i` shows 100%. What is the lasting fix?
+        hint: What runs out, and how could you use less of it?
+        options:
+          - text: Batch the records into fewer, larger files
+            correct: true
+            why: Each file costs one inode, so fewer files means far fewer inodes.
+          - text: Compress each small file on its own with gzip
+            correct: false
+            why: A compressed file still uses one inode.
+          - text: Move the files into many more subdirectories
+            correct: false
+            why: Directories use inodes too, so this makes it worse.
+          - text: Raise the block size limit of the export user
+            correct: false
+            why: Block limits are not what ran out here.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Readers open `/srv/feed/products.csv` all day. A job replaces it hourly. Readers must see
+          the old file or the new one, never half of one. What should the job do?
+        hint: Which operation swaps a name in one step?
+        options:
+          - text: Write a temp file beside it, then `mv` it over the name
+            correct: true
+            why: A rename within one filesystem replaces the name atomically; open readers keep the old inode.
+          - text: Truncate the file and write the new data into the same inode
+            correct: false
+            why: Readers can see an empty or partial file while it is being written.
+          - text: Delete the file, then copy the new one into the same place
+            correct: false
+            why: Between the two steps the name is missing, and the copy is not instant.
+          - text: Write a temp file in `/tmp`, then `mv` it over the name
+            correct: false
+            why: If `/tmp` is another filesystem, mv copies, and readers can see part of the file.
+
+  - part: recap
+    cards:
+      - title: Names and inodes
+        items:
+          - A directory maps names to inodes; the name is not in the inode
+          - '`ls -li` shows inode number and link count'
+          - 'Rename in one filesystem = atomic swap of a name'
+      - title: Links
+        items:
+          - 'Hard link: second name, same inode, same filesystem'
+          - 'Symbolic link: stored path; may cross filesystems and dangle'
+      - title: Disk full
+        items:
+          - 'Space returns when link count is 0 and no process holds the file'
+          - 'df > du: look for deleted open files (`lsof +L1`)'
+          - 'Space left but writes fail: `df -i`'

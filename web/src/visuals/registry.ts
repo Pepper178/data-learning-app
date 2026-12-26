@@ -2447,6 +2447,26 @@ export const registry = {
     description:
       'A new column with a constant default, one with a volatile default that rewrites the table, and a NOT NULL column without a default, which Postgres refuses.',
   },
+  'linux-inode-links': {
+    title: 'Links, names and a file held open',
+    description:
+      'A loader writes etl.log, a 30 GB file (example) with inode 531. You add a hard link and a symbolic link, open the file from the loader, remove names, close it or truncate it through /proc. The link count, df and du change with each step: du stops counting the file when the last name is gone, df only when the loader also closes it. A symbolic link dangles once in/etl.log is removed.',
+  },
+  'linux-name-lookup': {
+    title: 'A path is read one directory at a time',
+    description:
+      'Choose a path to the same data: the file, a hard link in another directory, or a symbolic link. The directory tables read on the way are listed; all three end at inode 531.',
+  },
+  'linux-link-count': {
+    title: 'The link count goes down with each rm',
+    description:
+      'Two names point to inode 531. Removing one leaves the data readable through the other. Removing both, with no open file, frees the blocks.',
+  },
+  'linux-inode-full': {
+    title: 'Which runs out first, blocks or inodes?',
+    description:
+      'A 100 GB ext4 filesystem with default settings is filled with files of 1 KB, 4 KB, 16 KB or 1 MB. With small files all inodes are used while much space is free; with large files the blocks run out first.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
