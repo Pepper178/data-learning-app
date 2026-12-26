@@ -4,13 +4,13 @@ import { expect, test } from 'vitest'
 import { seriousViolations } from '../test/axe'
 import { reachable, toEnd } from '../test/reachable'
 import ModelNormalize, { ModelConstraintGuard, ModelFdCheck, ModelNfSteps } from './model-normalize'
-import { cities, dependency, machine, normalCode, type NormalEvent } from './models/model-normalize'
+import { cities, dependency, machine, normalCode } from './models/model-normalize'
 
 const events = (['move', 'fix', 'split', 'delete', 'add'] as const).map((type) => ({ type }))
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
 test('a split table never disagrees, and every path ends', () => {
-  const all = reachable<typeof machine.initial, NormalEvent>(machine, events)
+  const all = reachable(machine, events)
   for (const a of all) {
     if (a.s.split) expect(cities(a.s)).toHaveLength(1)
     for (const line of normalCode(a.s)) expect(line.length).toBeLessThanOrEqual(34)

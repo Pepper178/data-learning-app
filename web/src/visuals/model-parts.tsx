@@ -97,7 +97,7 @@ interface MiniViewProps<S, E> {
   id: string
   sim: Sim<S, E>
   label: string
-  actions: SimActionsProps<S, E>['actions']
+  actions: SimActionsProps<S, NoInfer<E>>['actions']
   tables: readonly TableData[]
   code?: readonly string[]
 }
@@ -133,8 +133,8 @@ interface SimViewProps<S, E> {
   current: readonly number[]
   stats: readonly Stat[]
   note: string
-  actions: SimActionsProps<Asked<S>, E | PredictEvent>['actions']
-  breaks: SimActionsProps<Asked<S>, E | PredictEvent>['actions']
+  actions: SimActionsProps<Asked<S>, NoInfer<E> | PredictEvent>['actions']
+  breaks: SimActionsProps<Asked<S>, NoInfer<E> | PredictEvent>['actions']
 }
 
 /** The layout of every See simulation in this component. */
