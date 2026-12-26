@@ -68,7 +68,7 @@ const base: Machine<NormalState, NormalEvent> = {
           note:
             cities(next).length > 1
               ? `The tool updates order 102 only. Ana now lives in ${cities(next).join(' and ')}: an update anomaly.`
-              : `Order 102 now reads ${city}. It was Ana's one order, so nothing disagrees.`,
+              : `Order 102 now reads ${city}, the same as order 101. The copies agree by luck: the tool still wrote one row.`,
         }
       }
       case 'fix': {
@@ -103,8 +103,8 @@ const base: Machine<NormalState, NormalEvent> = {
               city: s.orders.find((o) => o.customer === id)?.city ?? '',
             })),
             moved: false,
-            wrote: 0,
-            changed: [],
+            wrote: ids.length,
+            changed: ids,
           },
           note: 'The city depends on customer_id, so it moves to a customers table. Orders keep only the id.',
         }
@@ -170,10 +170,10 @@ export function normalTables(s: NormalState): TableData[] {
     return [
       table(
         'orders_wide',
-        ['order_id', 'customer', 'city'],
+        ['order_id', 'customer_id', 'name', 'city'],
         s.orders.map((o) =>
           row(
-            [o.id, nameOf(o.customer), o.city],
+            [o.id, o.customer, nameOf(o.customer), o.city],
             split && o.customer === 1 ? 'failed' : state(o.id),
             split && o.customer === 1 ? 'disagrees' : state(o.id) && 'changed',
           ),
@@ -213,7 +213,7 @@ export function normalCode(s: NormalState, ran = false): string[] {
         '  WHERE order_id = 102;',
         'DELETE FROM orders_wide',
         '  WHERE order_id = 103;',
-        'INSERT INTO orders_wide (customer)',
+        'INSERT INTO orders_wide (name)',
         "  VALUES ('Cleo');",
       ]
 }
@@ -339,7 +339,7 @@ export interface GuardState {
   error: string | null
 }
 
-export type GuardEvent = { type: 'orphan' | 'negative' | 'email' | 'good' }
+export type GuardEvent = { type: 'orphan' | 'negative' | 'missing' | 'good' }
 
 export const guard: Machine<GuardState, GuardEvent> = {
   initial: { orders: [[1, 10, 25]], error: null },
@@ -352,8 +352,10 @@ export const guard: Machine<GuardState, GuardEvent> = {
       )
     if (e.type === 'negative')
       return refuse('new row for relation "orders" violates check constraint "orders_total_check"')
-    if (e.type === 'email')
-      return refuse('duplicate key value violates unique constraint "customers_email_key"')
+    if (e.type === 'missing')
+      return refuse(
+        'null value in column "customer_id" of relation "orders" violates not-null constraint',
+      )
     const id = s.orders.length + 1
     return {
       state: { orders: [...s.orders, [id, 11, 40]], error: null },
@@ -364,11 +366,7 @@ export const guard: Machine<GuardState, GuardEvent> = {
 }
 
 export const guardTables = (s: GuardState): TableData[] => [
-  table(
-    'customers',
-    ['customer_id', 'email'],
-    [row([10, 'ana@example.com']), row([11, 'bo@example.com'])],
-  ),
+  table('customers', ['customer_id', 'name'], [row([10, 'Ana']), row([11, 'Bo'])]),
   table(
     'orders',
     ['order_id', 'customer_id', 'total'],
@@ -383,7 +381,7 @@ export const GUARD_CODE = [
   '-- negative total',
   'INSERT INTO orders',
   '  VALUES (2, 11, -5);',
-  '-- same email',
-  'INSERT INTO customers',
-  "  VALUES (12, 'ana@example.com');",
+  '-- no customer',
+  'INSERT INTO orders',
+  '  VALUES (2, NULL, 40);',
 ]

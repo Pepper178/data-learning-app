@@ -86,7 +86,7 @@ const base: Machine<StarState, StarEvent> = {
             facts: s.facts.map((f) => (f.customerKey === null ? { ...f, customerKey: 0 } : f)),
             asked: false,
           },
-          note: `Row 0, "Unknown", is added to dim_customer.${moved ? ' The fact with NULL now points to it.' : ''}`,
+          note: `Row 0, "Unknown", is added to dim_customer.${moved ? ' An UPDATE then points the NULL fact to it.' : ''}`,
         }
       }
       case 'delete': {
@@ -198,47 +198,47 @@ export function keys(k: KeyKind): Case {
     code: natural
       ? [
           'SELECT sum(amount) FROM fact',
-          'JOIN dim USING (customer_id);',
-          "-- two customers are '7'",
+          'JOIN dim USING (product_id);',
+          '-- the source reused id 7',
         ]
-      : ['SELECT sum(amount) FROM fact', 'JOIN dim USING (customer_key);'],
+      : ['SELECT sum(amount) FROM fact', 'JOIN dim USING (product_key);'],
     tables: [
       table(
         'dim',
         natural
-          ? ['customer_id', 'source', 'name']
-          : ['customer_key', 'customer_id', 'source', 'name'],
+          ? ['product_id', 'name', 'sold in']
+          : ['product_key', 'product_id', 'name', 'sold in'],
         natural
           ? [
-              row([7, 'shop', 'Ana'], 'failed', 'same id'),
-              row([7, 'outlet', 'Raj'], 'failed', 'same id'),
+              row([7, 'lamp', 2024], 'failed', 'same id'),
+              row([7, 'rug', 2026], 'failed', 'same id'),
             ]
-          : [row([1, 7, 'shop', 'Ana']), row([2, 7, 'outlet', 'Raj'])],
+          : [row([1, 7, 'lamp', 2024]), row([2, 7, 'rug', 2026])],
       ),
       table(
         'fact',
-        [natural ? 'customer_id' : 'customer_key', 'amount'],
+        [natural ? 'product_id' : 'product_key', 'amount'],
         [row([natural ? 7 : 1, 30])],
       ),
       table('result', ['sum'], [natural ? row([60], 'failed', 'doubled') : row([30])]),
     ],
     note: natural
-      ? 'Two dimension rows match the sale, so it counts twice and belongs to nobody for sure.'
-      : 'Each row has its own warehouse key. The source id stays as a plain column.',
+      ? 'The source gave a retired id to a new product. The lamp sale matches both rows and counts twice.'
+      : 'Each product has its own warehouse key. The source id stays as a plain column.',
   }
 }
 
-export type DateAsk = 'weekend' | 'month' | 'holiday'
+export type DateAsk = 'weekend' | 'month' | 'fiscal'
 
 const DAYS = [
-  ['20260501', 'May', 'Fri', 'no', 'yes', 80],
-  ['20260502', 'May', 'Sat', 'yes', 'no', 50],
-  ['20260504', 'May', 'Mon', 'no', 'no', 70],
-  ['20260601', 'Jun', 'Mon', 'no', 'no', 30],
+  ['20260501', 'May', 'Fri', 'no', 'Q4', 80],
+  ['20260502', 'May', 'Sat', 'yes', 'Q4', 50],
+  ['20260504', 'May', 'Mon', 'no', 'Q4', 70],
+  ['20260601', 'Jun', 'Mon', 'no', 'Q1', 30],
 ] as const
 
 export function dates(a: DateAsk): Case {
-  const column = a === 'month' ? 'month' : a === 'weekend' ? 'weekend' : 'holiday'
+  const column = a === 'month' ? 'month' : a === 'weekend' ? 'weekend' : 'fiscal_q'
   const at = a === 'month' ? 1 : a === 'weekend' ? 3 : 4
   const sums = new Map<string, number>()
   for (const d of DAYS) sums.set(d[at], (sums.get(d[at]) ?? 0) + d[5])
@@ -262,8 +262,8 @@ export function dates(a: DateAsk): Case {
       ),
     ],
     note:
-      a === 'holiday'
-        ? 'May 1 is a holiday in this example company. No date function knows that.'
+      a === 'fiscal'
+        ? 'The fiscal year of this example company starts on June 1. No date function knows that.'
         : 'The words come from the calendar table, so every report agrees on them.',
   }
 }
@@ -275,38 +275,38 @@ export function shape(k: Shape): Case {
   return {
     code: star
       ? [
-          'SELECT p.department, sum(f.amount)',
+          'SELECT m.country, sum(f.amount)',
           'FROM fact_sales f',
-          'JOIN dim_product p',
-          '  USING (product_key)',
+          'JOIN dim_merchant m',
+          '  USING (merchant_key)',
           'GROUP BY 1;',
         ]
       : [
-          'SELECT d.department, sum(f.amount)',
+          'SELECT k.country, sum(f.amount)',
           'FROM fact_sales f',
-          'JOIN dim_product p',
-          '  USING (product_key)',
-          'JOIN category c',
-          '  USING (category_id)',
-          'JOIN department d',
-          '  USING (dept_id)',
+          'JOIN dim_merchant m',
+          '  USING (merchant_key)',
+          'JOIN city c',
+          '  USING (city_id)',
+          'JOIN country k',
+          '  USING (country_id)',
           'GROUP BY 1;',
         ],
     tables: star
       ? [
           table(
-            'dim_product',
-            ['product', 'category', 'department'],
-            [row(['lamp', 'Light', 'Home']), row(['bulb', 'Light', 'Home'])],
+            'dim_merchant',
+            ['merchant', 'city', 'country'],
+            [row(['Lumo', 'Ghent', 'Belgium']), row(['Nest', 'Ghent', 'Belgium'])],
           ),
         ]
       : [
-          table('dim_product', ['product', 'category_id'], [row(['lamp', 3]), row(['bulb', 3])]),
-          table('category', ['category_id', 'name', 'dept_id'], [row([3, 'Light', 1])]),
-          table('department', ['dept_id', 'department'], [row([1, 'Home'])]),
+          table('dim_merchant', ['merchant', 'city_id'], [row(['Lumo', 3]), row(['Nest', 3])]),
+          table('city', ['city_id', 'city', 'country_id'], [row([3, 'Ghent', 1])]),
+          table('country', ['country_id', 'country'], [row([1, 'Belgium'])]),
         ],
     note: star
-      ? 'One join. The words repeat in a small table, which costs little.'
-      : 'Three joins for the same answer. Each word is stored once.',
+      ? 'One join. The country is written on every merchant row.'
+      : 'Three joins for the same answer. The country is written once.',
   }
 }

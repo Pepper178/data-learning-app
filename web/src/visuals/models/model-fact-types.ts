@@ -103,9 +103,17 @@ const base: Machine<FactState, FactEvent> = {
       case 'retry': {
         const last = s.snapshots.at(-1)
         if (!last || s.retried) return null
+        // The job reads the inventory of now, which may have moved on since the first run.
         return {
-          state: { ...s, snapshots: [...s.snapshots, last], retried: true },
-          note: `The job for ${d(last.day)} runs again. With no key, a second row is added and the sum for that day doubles.`,
+          state: {
+            ...s,
+            snapshots: [...s.snapshots, { day: last.day, stock: s.stock }],
+            retried: true,
+          },
+          note:
+            s.stock === last.stock
+              ? `The job for ${d(last.day)} runs again. With no key, a second row is added and the sum for that day doubles.`
+              : `The job for ${d(last.day)} runs again. With no key, a second row is added, and it holds the ${s.stock} lamps of now, not the ${last.stock} of that evening.`,
         }
       }
     }
@@ -177,25 +185,29 @@ export function factTables(s: FactState): TableData[] {
 export const CODE = [
   '-- order, payment, shipment',
   'INSERT INTO fact_events ...;',
+  '-- a new order also gets its row',
+  'INSERT INTO fact_order_pipeline',
+  '  ...;',
+  '-- a payment or shipment fills it',
   'UPDATE fact_order_pipeline',
   '  SET paid_at = ...  -- or ship',
   '-- end of day',
-  'INSERT INTO fact_stock_daily',
-  '  SELECT day, product_id, qty',
-  '  FROM inventory;',
+  'INSERT INTO fact_inventory_daily',
+  "  SELECT :'day', product_id,",
+  '    qty_on_hand FROM inventory;',
   '-- promotion',
   'INSERT INTO fact_promotion ...;',
 ]
 
 export const lines = (type: string | undefined): number[] =>
   type === 'place'
-    ? [1]
+    ? [1, 3, 4]
     : type === 'pay' || type === 'ship'
-      ? [1, 2, 3]
+      ? [1, 6, 7]
       : type === 'close' || type === 'retry'
-        ? [5, 6, 7]
+        ? [9, 10, 11]
         : type === 'promote'
-          ? [9]
+          ? [13]
           : []
 
 // Small views for the Learn steps.
@@ -206,85 +218,80 @@ export function snapshotGap(src: StockSource): Case {
   const moves = src === 'moves'
   return {
     code: moves
-      ? ['SELECT qty_change', 'FROM fact_stock_moves', "WHERE day = 'May 3';"]
-      : ['SELECT qty_on_hand', 'FROM fact_inventory_daily', "WHERE day = 'May 3';"],
+      ? [
+          'SELECT sum(qty_change)',
+          'FROM fact_stock_moves',
+          "WHERE moved_at < '2026-05-04';",
+          '-- all rows up to May 3',
+        ]
+      : ['SELECT qty_on_hand', 'FROM fact_inventory_daily', "WHERE day = '2026-05-03';"],
     tables: [
       moves
         ? table(
             'fact_stock_moves',
-            ['day', 'change'],
-            [row(['May 1', '+20']), row(['May 2', '-4']), row(['May 4', '-1'])],
+            ['moved_at', 'qty_change'],
+            [
+              row(['May 1', '+20'], 'active', 'read'),
+              row(['May 2', '-4'], 'active', 'read'),
+              row(['May 3', '-1'], 'active', 'read'),
+            ],
           )
         : table(
             'fact_inventory_daily',
-            ['day', 'on hand'],
-            [
-              row(['May 1', 20]),
-              row(['May 2', 16]),
-              row(['May 3', 16], 'active', 'asked'),
-              row(['May 4', 15]),
-            ],
+            ['day', 'qty_on_hand'],
+            [row(['May 1', 20]), row(['May 2', 16]), row(['May 3', 15], 'active', 'read')],
           ),
-      moves ? table('result', ['change'], [], '0 rows') : table('result', ['on hand'], [row([16])]),
+      table('result', [moves ? 'sum' : 'qty_on_hand'], [row([15])]),
     ],
     note: moves
-      ? 'No movement, no row. The stock on May 3 needs a sum of all earlier rows.'
-      : 'The level is written every day, so the answer is one row.',
+      ? 'The level has to be added up from the first movement on.'
+      : 'The level was stored that evening, so one row holds the answer.',
   }
 }
 
-export type Lag = 'avg' | 'open'
+export type Lag = 'pay' | 'ship'
 
 export function lag(k: Lag): Case {
-  const rows = table(
-    'pipeline on May 9',
-    ['order', 'paid', 'shipped'],
-    [
-      row([201, 'May 1', 'May 2']),
-      row([202, 'May 2', 'May 5']),
-      row(
-        [203, 'May 3', 'NULL'],
-        k === 'open' ? 'active' : 'stale',
-        k === 'open' ? 'open' : 'skipped',
-      ),
-    ],
-  )
-  return k === 'avg'
-    ? {
-        code: ['SELECT avg(shipped - paid)', 'FROM pipeline;'],
-        tables: [rows, table('result', ['days'], [row([2])])],
-        note: 'The average of 1 and 3 days. Order 203, waiting 6 days, is not in it.',
-      }
-    : {
-        code: [
-          "SELECT order_id, date '2026-05-09'",
-          '  - paid AS days FROM pipeline',
-          'WHERE shipped IS NULL;',
+  const pay = k === 'pay'
+  return {
+    code: pay
+      ? ['SELECT', '  round(avg(paid - placed), 1)', 'FROM pipeline;']
+      : ['SELECT', '  round(avg(shipped - paid), 1)', 'FROM pipeline;'],
+    tables: [
+      table(
+        'pipeline',
+        ['order', 'placed', 'paid', 'shipped'],
+        [
+          row([201, 'May 1', 'May 1', 'May 2']),
+          row([202, 'May 2', 'May 2', 'May 5']),
+          row([203, 'May 3', 'May 6', 'May 8']),
         ],
-        tables: [rows, table('result', ['order', 'days'], [row([203, 6], 'failed', 'stuck')])],
-        note: 'Ask for the open ones too: they are where the problem is.',
-      }
+      ),
+      table('result', ['days'], [row([pay ? '1.0' : '2.0'])]),
+    ],
+    note: pay
+      ? 'The lags are 0, 0 and 3 days. Both dates sit on one row, so no join is needed.'
+      : 'The lags are 1, 3 and 2 days. Any two milestones can be subtracted the same way.',
+  }
 }
 
-export type Coverage = 'sales' | 'factless'
+export type Coverage = 'day' | 'courier'
 
 export function factless(c: Coverage): Case {
-  const sales = c === 'sales'
   return {
-    code: sales
-      ? ['SELECT product FROM fact_sales;', '-- only what sold']
-      : ['SELECT product FROM fact_promotion', 'EXCEPT', 'SELECT product FROM fact_sales;'],
+    code: [`SELECT ${c}, count(*) AS shifts`, 'FROM fact_courier_shift', `GROUP BY ${c};`],
     tables: [
-      table('fact_promotion', ['product'], [row(['lamp']), row(['pan']), row(['rug'])]),
-      table('fact_sales', ['product', 'amount'], [row(['lamp', 60])]),
-      sales
-        ? table('result', ['product'], [row(['lamp'])])
-        : table(
-            'result',
-            ['product'],
-            [row(['pan'], 'failed', 'no sale'), row(['rug'], 'failed', 'no sale')],
-          ),
+      table(
+        'fact_courier_shift',
+        ['day', 'courier'],
+        [row(['May 1', 'Ada']), row(['May 1', 'Max']), row(['May 2', 'Ada'])],
+      ),
+      table(
+        'result',
+        [c, 'shifts'],
+        c === 'day' ? [row(['May 1', 2]), row(['May 2', 1])] : [row(['Ada', 2]), row(['Max', 1])],
+      ),
     ],
-    note: sales ? 'The pan and the rug appear nowhere.' : 'What was promoted minus what sold.',
+    note: 'The table holds keys and no number. Counting its rows is the measure.',
   }
 }

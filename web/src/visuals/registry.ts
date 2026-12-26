@@ -2350,7 +2350,7 @@ export const registry = {
   'model-constraint-guard': {
     title: 'Constraints refuse bad rows',
     description:
-      'A customers and an orders table. An order for a missing customer, a negative total and a repeated email each fail with the Postgres error.',
+      'A customers and an orders table. An order for a missing customer, a negative total and an order with no customer each fail with the Postgres error.',
   },
   'model-grain-fanout': {
     title: 'Fan-out when two grains meet',
@@ -2373,19 +2373,19 @@ export const registry = {
       'Order lines with source ids are loaded into a fact table by looking up surrogate keys. A customer that is not in the dimension gets a NULL key, and the report by city silently misses that money. Adding an unknown member row brings it back. A dimension row that facts use cannot be deleted.',
   },
   'model-surrogate-key': {
-    title: 'Source ids that clash',
+    title: 'A source id used twice',
     description:
-      'Two systems both have a customer 7. Joining on the source id counts one sale twice; joining on a warehouse key does not.',
+      'The source gave the id of a retired lamp to a new rug. Joining on the source id counts the lamp sale twice; joining on a warehouse key does not.',
   },
   'model-date-dim': {
     title: 'Group by calendar words',
     description:
-      'Sales joined to a date dimension and grouped by weekend, month or company holiday.',
+      'Sales joined to a date dimension and grouped by weekend, month or fiscal quarter.',
   },
   'model-star-shapes': {
     title: 'Star and snowflake',
     description:
-      'The same report on a wide product dimension with one join, and on a normalized one with three.',
+      'The same report on a wide merchant dimension with one join, and on a normalized one with three.',
   },
   'model-scd2': {
     title: 'A customer moves: type 1 and type 2',
@@ -2403,9 +2403,9 @@ export const registry = {
       'Two versions meet on one day. A half-open condition matches one version; BETWEEN matches both.',
   },
   'model-scd-merge': {
-    title: 'Close and insert, with a crash',
+    title: 'Close and insert inside a transaction',
     description:
-      'A load closes the old row and crashes before the insert. Without BEGIN readers see no current row; with BEGIN they still see the old one.',
+      'A load closes the old row and inserts the new one after BEGIN. Two tables compare what the load sees with what readers see. Readers keep the old row until COMMIT and never see work that is rolled back.',
   },
   'model-fact-types': {
     title: 'What each fact table stores',
@@ -2413,18 +2413,19 @@ export const registry = {
       'One lamp order is placed, paid and shipped over some days. The event table gains a row each time, the order pipeline updates one row, the daily stock snapshot gains a row each evening and the promotion table holds keys only. Retrying the daily job without a key adds a copy.',
   },
   'model-snapshot-gap': {
-    title: 'Stock on a day with no movement',
-    description: 'The movement table has no row for the quiet day. The daily snapshot has one.',
+    title: 'Stock on one day, two ways',
+    description:
+      'From movements, the stock of May 3 is a sum over every earlier row. From the daily snapshot it is one row.',
   },
   'model-milestone-lag': {
     title: 'Lags on the order pipeline',
     description:
-      'Three paid orders, one not shipped. The average skips it; a second query finds it.',
+      'Three orders with placed, paid and shipped dates on one row each. Subtracting two dates gives the average time from placed to paid, or from paid to shipped.',
   },
   'model-factless': {
-    title: 'Promoted but not sold',
+    title: 'Count rows that hold no number',
     description:
-      'Three promoted products and one sale. Only the promotion table lets a query name the two that did not sell.',
+      'A table of courier shifts holds a day and a courier, and no measure. Counting its rows gives the shifts per day or per courier.',
   },
   'model-late-arrivals': {
     title: 'Records that arrive out of order',
@@ -2434,7 +2435,7 @@ export const registry = {
   'model-upsert-load': {
     title: 'A file is sent again',
     description:
-      'A corrected payments file is loaded a second time: a plain insert copies rows, DO NOTHING loses the correction, DO UPDATE applies it once.',
+      'A corrected payments file is loaded over the first one: DO NOTHING loses the correction, DO UPDATE applies it once.',
   },
   'model-conformed': {
     title: 'Compare two facts on one dimension',
@@ -2442,9 +2443,9 @@ export const registry = {
       'Sales and returns joined by category. With separate category lists the rows do not match; with a shared dimension they do.',
   },
   'model-add-column': {
-    title: 'Schema changes and readers',
+    title: 'Three ways to add a column',
     description:
-      'A new column with a constant default, one with a volatile default, and a rename that breaks an old query.',
+      'A new column with a constant default, one with a volatile default that rewrites the table, and a NOT NULL column without a default, which Postgres refuses.',
   },
 } satisfies Record<string, VisualEntry>
 
