@@ -34,8 +34,13 @@ export const script = (s: Settings): string[] => [
 export const errTarget = (r: Redirect) =>
   r === 'split' ? 'err.log' : r === 'both' ? 'orders.csv' : 'terminal'
 
+/** 128 + 13: the status of a writer ended by SIGPIPE. */
+const SIGPIPE = 141
+
 export function result(s: Settings) {
-  const codes = [Number(s.fails === 'extract'), Number(s.fails === 'transform')] as const
+  // When transform ends part way, the next write of extract meets a pipe with no reader.
+  const first = s.fails === 'extract' ? 1 : s.fails === 'transform' ? SIGPIPE : 0
+  const codes = [first, Number(s.fails === 'transform')] as const
   const status = s.pipefail ? codes[1] || codes[0] : codes[1]
   const stops = s.errexit && status !== 0
   const dirty = errTarget(s.redirect) === 'orders.csv'
@@ -59,7 +64,7 @@ export function pipeline(s: Settings) {
     s.fails === 'none'
       ? 'Both run at once. Rows flow through; transform writes a warning to stderr.'
       : `Both run at once. ${s.fails} fails part way, so only some rows arrive.`,
-    `extract exits ${r.codes[0]}, transform exits ${r.codes[1]}. The pipeline status is ${r.status}${s.pipefail ? ' (pipefail)' : ', from transform alone'}.`,
+    `extract ${r.codes[0] === SIGPIPE ? 'lost its reader: SIGPIPE, 141' : `exits ${r.codes[0]}`}, transform exits ${r.codes[1]}. The pipeline status is ${r.status}${s.pipefail ? ' (pipefail)' : ', from transform alone'}.`,
   ]
   notes.push(
     r.stops

@@ -4,7 +4,8 @@
 // - States R, S, D, T, Z: https://man7.org/linux/man-pages/man1/ps.1.html
 // - Zombies, and adoption by init or a subreaper: https://man7.org/linux/man-pages/man2/wait.2.html
 // - fork and exec: man2/fork.2.html, man2/execve.2.html
-// Some kernel waits are killable; the model shows the plain uninterruptible case.
+// Some kernel waits are killable, such as many NFS waits (TASK_KILLABLE in fs/nfs/inode.c and
+// net/sunrpc/sched.c of Linux 6.8); the model shows the plain uninterruptible case.
 // PIDs and file names are example values.
 import type { Machine } from '../kit/sim'
 import { predictOnce } from './predict-once'
@@ -61,7 +62,7 @@ export function signals(handles: boolean) {
           return p.loader === 'R'
             ? {
                 state: { ...p, loader: 'D', stalled: true },
-                note: 'The network disk stops answering. The loader waits in state D.',
+                note: 'The disk stops answering. The loader waits in state D.',
               }
             : null
         case 'answer':

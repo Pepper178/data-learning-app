@@ -29,6 +29,12 @@ describe('model', () => {
     }
   })
 
+  test('a writer whose reader failed part way ends with SIGPIPE', () => {
+    const s: Settings = { redirect: 'out', fails: 'transform', pipefail: true, errexit: true }
+    expect(result(s).codes).toEqual([141, 1])
+    expect(result(s).status).toBe(1)
+  })
+
   test('statuses and words', () => {
     expect(pipeStatus([1, 1, 0], false)).toBe(0)
     expect(pipeStatus([1, 0, 0], true)).toBe(1)
@@ -44,6 +50,14 @@ describe('views', () => {
     for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'Forward' }))
     expect(screen.getByText('ready/orders.csv')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
+  })
+
+  test('the redirection creates the file before anything runs', () => {
+    render(<LinuxPipelineFds />)
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByRole('button', { name: 'Forward' }))
+    expect(screen.queryByText('no file yet')).toBeNull()
+    expect(screen.getByText('empty')).toBeInTheDocument()
   })
 
   test('small views', async () => {

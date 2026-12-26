@@ -12,8 +12,10 @@ import LinuxServiceRestart, {
 import {
   BURST,
   hitsLimit,
+  INTERVAL,
   lockJob,
   restarts,
+  resultOf,
   service,
   type Settings,
   type UnitEvent,
@@ -54,6 +56,24 @@ describe('model', () => {
     expect(stateOf(m, history).s.active).toBe('running')
   })
 
+  test('the limit keeps the first result, and a later start by hand is accepted', () => {
+    for (const [ending, expected] of [
+      ['error', 'exit-code'],
+      ['kill', 'signal'],
+      ['ok', 'start-limit-hit'],
+    ] as const) {
+      const s: Settings = { policy: 'always', ending, wait: 0.1 }
+      const m = service(s)
+      const state = toEnd(m, m.initial, { type: 'predict', value: null })
+      expect(state.s.active).toBe('limit')
+      expect(resultOf(s, state.s)).toBe(expected)
+      expect(m.step(state, { type: 'start' })?.state.s.active).toBe('limit')
+      const later = m.step(state, { type: 'pass' })
+      expect(later?.state.s.now).toBeCloseTo(state.s.now + INTERVAL)
+      if (later) expect(m.step(later.state, { type: 'start' })?.state.s.active).toBe('running')
+    }
+  })
+
   test('only a lock file outlives a killed job', () => {
     for (const tool of ['touch', 'flock'] as const) {
       const m = lockJob(tool)
@@ -70,7 +90,8 @@ describe('views', () => {
     const { container } = render(<LinuxServiceRestart />)
     press('Skip')
     for (let i = 0; i < 11; i++) press('Forward')
-    expect(screen.getByText('start-limit-hit')).toBeInTheDocument()
+    expect(screen.getByText('refused')).toBeInTheDocument()
+    expect(screen.getByText('exit-code')).toBeInTheDocument()
     expect(await seriousViolations(container)).toEqual([])
   })
 

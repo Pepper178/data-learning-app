@@ -2510,7 +2510,7 @@ export const registry = {
   'linux-process-signals': {
     title: 'Signals, states and a lock file',
     description:
-      'run.sh started load.py, which made a lock file. You stall the network disk, send TERM or KILL, let run.sh wait, or end run.sh. A signal to a process in state D stays pending until the disk answers. Only a TERM handler removes the lock. An ended child is a zombie until its parent waits, and PID 1 adopts a child whose parent ends.',
+      'run.sh started load.py, which made a lock file. You stall the disk, send TERM or KILL, let run.sh wait, or end run.sh. A signal to a process in state D stays pending until the disk answers. Only a TERM handler removes the lock. An ended child is a zombie until its parent waits, and PID 1 adopts a child whose parent ends.',
   },
   'linux-fork-exec': {
     title: 'What the shell does to run one command',
@@ -2528,7 +2528,7 @@ export const registry = {
   'linux-memory-pressure': {
     title: 'Page cache, swap and the OOM killer',
     description:
-      'A 16 GB server (example values) runs Postgres, an API and a loader. You read a big file into the page cache and let the loader grow by 4 GB at a time. The kernel uses free memory, then drops cache, then swaps, then kills the process with the highest score. You can turn swap off or protect Postgres with oom_score_adj.',
+      'A 16 GB server (example values) runs Postgres, an API and a loader. You read a big file into the page cache and let the loader grow by 4 GB at a time. The kernel uses free memory, then drops cache, then swaps, then kills the process with the highest score. You can turn swap off or protect Postgres with oom_score_adj, and both can change which process is killed. The order and the score are simplified.',
   },
   'linux-load-average': {
     title: 'Load average and CPU use',
@@ -2543,7 +2543,7 @@ export const registry = {
   'linux-service-restart': {
     title: 'Restart policies and the start limit',
     description:
-      'etl.service runs a loader that ends after 1 second (example). You choose Restart, how the loader ends and RestartSec. on-failure restarts after exit 1 or SIGKILL, not after exit 0 or SIGTERM; always restarts after every ending. Each start is counted in a 10 second window. With a short RestartSec the sixth start is refused and the unit is failed with start-limit-hit until reset-failed.',
+      'etl.service runs a loader that ends after 1 second (example). You choose Restart, how the loader ends and RestartSec. on-failure restarts after exit 1 or SIGKILL, not after exit 0 or SIGTERM; always restarts after every ending. Each start is counted in a 10 second window. With a short RestartSec the sixth start is refused and the unit stays failed. A start by hand works again after reset-failed, or once the window has passed.',
   },
   'linux-unit-order': {
     title: 'Requirement and order in a unit',
@@ -2553,7 +2553,7 @@ export const registry = {
   'linux-cron-env': {
     title: 'The same line in your shell and in cron',
     description:
-      'Three lines that work in a bash shell and fail from cron: a program outside /usr/bin and /bin, the bash word source, and a relative path.',
+      'Three lines that work in a bash shell and fail from cron: an unescaped percent sign, the bash word source, and a relative path.',
   },
   'linux-flock': {
     title: 'A lock after the job is killed',
