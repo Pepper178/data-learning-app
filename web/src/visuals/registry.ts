@@ -2540,6 +2540,26 @@ export const registry = {
     description:
       'The output of free on a 32 GB server, before and after an application takes 8 GB more. The page cache gives up most of it.',
   },
+  'linux-service-restart': {
+    title: 'Restart policies and the start limit',
+    description:
+      'etl.service runs a loader that ends after 1 second (example). You choose Restart, how the loader ends and RestartSec. on-failure restarts after exit 1 or SIGKILL, not after exit 0 or SIGTERM; always restarts after every ending. Each start is counted in a 10 second window. With a short RestartSec the sixth start is refused and the unit is failed with start-limit-hit until reset-failed.',
+  },
+  'linux-unit-order': {
+    title: 'Requirement and order in a unit',
+    description:
+      'etl.service with neither line, with After= only, or with Requires= and After=. Only Requires= starts postgresql, and only After= makes etl wait for it.',
+  },
+  'linux-cron-env': {
+    title: 'The same line in your shell and in cron',
+    description:
+      'Three lines that work in a bash shell and fail from cron: a program outside /usr/bin and /bin, the bash word source, and a relative path.',
+  },
+  'linux-flock': {
+    title: 'A lock after the job is killed',
+    description:
+      'A lock made by touching a file stays after kill -9 and blocks every later run. A flock lock ends with the process.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
