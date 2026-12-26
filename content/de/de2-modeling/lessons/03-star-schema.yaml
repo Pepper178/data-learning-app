@@ -1,0 +1,348 @@
+id: de2-modeling/03-star-schema
+title: Dimensions and star schemas
+minutes: 18
+source:
+  {
+    id: kimball-techniques,
+    sections:
+      [
+        'Star schemas',
+        'Surrogate keys',
+        'Calendar date dimensions',
+        'Degenerate and role-playing dimensions',
+        'Snowflaked dimensions',
+      ],
+  }
+steps:
+  - part: learn
+    title: Facts in the middle, dimensions around
+    body: |
+      A **star schema** has a fact table of measures and keys, joined to **dimension** tables
+      that describe who, what, where and when. You sum the facts and group by dimension columns.
+
+      ```sql
+      SELECT c.city, sum(f.amount)
+      FROM fact_sales f
+      JOIN dim_customer c USING (customer_key)
+      GROUP BY c.city;
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You design a sales star. Where does the product `category` belong?
+      hint: Do you add it up, or group by it?
+      options:
+        - text: In the product dimension, where you group by it
+          correct: true
+          why: It describes the product and is used to filter and group.
+        - text: In the fact table, beside each sale amount
+          correct: false
+          why: It is not a measure, and copying it to every sale is costly.
+        - text: In the date dimension, next to the sale day
+          correct: false
+          why: A category does not describe a date.
+        - text: In a measure column that is summed by product
+          correct: false
+          why: Category names cannot be summed.
+
+  - part: learn
+    title: Surrogate keys, with the natural key kept
+    body: |
+      A **natural key** comes from the source, such as `customer_id`. A **surrogate key** is a
+      number your warehouse assigns. Facts point to the surrogate.
+
+      That protects you when a source reuses or reformats ids, when two systems clash, and when
+      one customer needs several versions (next lesson). Keep the natural key as a column.
+
+      ```sql
+      CREATE TABLE dim_customer (
+        customer_key bigint GENERATED ALWAYS
+          AS IDENTITY PRIMARY KEY,
+        customer_id  bigint NOT NULL,  -- natural
+        city         text NOT NULL);
+      ```
+    diagram: model-surrogate-key
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A newly bought web shop has its own `customer_id` values that overlap yours. Why do
+        surrogate keys help the warehouse?
+      hint: Who hands out the key that facts use?
+      options:
+        - text: Each customer row gets its own key from the warehouse
+          correct: true
+          why: The two sources keep their ids as columns, and facts never confuse them.
+        - text: The source systems are forced to renumber their ids
+          correct: false
+          why: A warehouse does not change its sources.
+        - text: Overlapping ids are merged into one customer row
+          correct: false
+          why: Equal numbers from two systems are not the same person.
+        - text: Joins stop needing any key once surrogates are added
+          correct: false
+          why: Facts still join to dimensions, now by the surrogate.
+
+  - part: learn
+    title: A date dimension is a calendar table
+    body: |
+      One row per day, with columns such as month, weekday, holiday and fiscal quarter. Reports
+      filter by these words instead of repeating date arithmetic.
+
+      ```sql
+      CREATE TABLE dim_date AS
+      SELECT to_char(d, 'YYYYMMDD')::int AS date_key,
+             d::date AS day,
+             extract(isodow FROM d) >= 6 AS weekend
+      FROM generate_series('2026-01-01'::timestamp,
+             '2026-12-31', '1 day') AS d;
+      ```
+    diagram: model-date-dim
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Reports must exclude company holidays, which change each year. Where do you keep them?
+      hint: What has one row per day?
+      options:
+        - text: As a column in the date dimension
+          correct: true
+          why: It is maintained once and every report can filter on it.
+        - text: As a list inside each report query
+          correct: false
+          why: Copies drift apart and each change edits many reports.
+        - text: As a CHECK rule on the fact table
+          correct: false
+          why: A CHECK would reject sales made on a holiday.
+        - text: As a setting of the server's time zone
+          correct: false
+          why: A time zone knows nothing about company holidays.
+
+  - part: learn
+    title: An unknown member instead of NULL
+    body: |
+      A sale may arrive with a customer you cannot find. A `NULL` key drops it from every inner
+      join, silently. Add one **unknown member** row and point such facts to it.
+
+      ```sql
+      INSERT INTO dim_customer
+        (customer_key, customer_id, city)
+      OVERRIDING SYSTEM VALUE
+      VALUES (0, -1, 'Unknown');
+
+      -- in the load:
+      coalesce(c.customer_key, 0)
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `fact_sales.customer_key` is NULL on 4% of rows. A report joins to `dim_customer` with
+        `JOIN`. What does its total miss?
+      hint: What does NULL equal?
+      options:
+        - text: The sales whose customer key is NULL, about 4%
+          correct: true
+          why: NULL matches nothing, so an inner join removes those rows.
+        - text: Nothing, as NULL keys match the first customer row
+          correct: false
+          why: NULL is not equal to any value.
+        - text: Customers who have no sales, shown as zero
+          correct: false
+          why: That concerns customers without facts, not money.
+        - text: All sales, since one NULL makes the whole sum NULL
+          correct: false
+          why: sum skips nulls, and the join removes the rows first.
+
+  - part: learn
+    title: Role-playing and degenerate dimensions
+    body: |
+      A **role-playing** dimension is one table used in several roles. A shipment has an order
+      date and a delivery date, and both point to `dim_date`:
+
+      ```sql
+      SELECT o.day AS ordered, d.day AS delivered
+      FROM fact_shipments f
+      JOIN dim_date o ON o.date_key = f.order_date_key
+      JOIN dim_date d ON d.date_key = f.delivery_date_key;
+      ```
+
+      A **degenerate** dimension is an id with no attributes left, such as `order_id`. It stays
+      in the fact table, with no table of its own.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `fact_order_lines` stores `order_id`. All order attributes already sit in other
+        dimensions. Should you build `dim_order`?
+      hint: What would the table describe?
+      options:
+        - text: No, keep the id in the fact as it is
+          correct: true
+          why: It groups the lines of an order and has nothing else to describe.
+        - text: Yes, as each id needs a table behind it
+          correct: false
+          why: A table holding only the id adds a join and no information.
+        - text: No, delete the id to make the fact smaller
+          correct: false
+          why: You would lose the link between the lines of one order.
+        - text: Yes, and copy every line measure into it
+          correct: false
+          why: Measures belong in facts at their grain.
+
+  - part: learn
+    title: Star or snowflake
+    body: |
+      A **star** keeps a dimension in one wide table: product, category and department together.
+      A **snowflake** normalizes it into several linked tables.
+
+      Stars need fewer joins and are easier to read. A dimension is small next to the facts, so
+      the repeated text costs little. Snowflake only when a real need, such as a shared
+      hierarchy, is worth the extra joins.
+    diagram: model-star-shapes
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `products` has 5 MB and `fact_sales` 500 GB. A colleague wants to snowflake categories to
+        save space. What do you say?
+      hint: Which table takes the space?
+      options:
+        - text: The saving is tiny, and each query gains a join
+          correct: true
+          why: The facts dominate the size, so the small dimension can stay wide.
+        - text: The saving is large, since facts copy the dimension
+          correct: false
+          why: Facts hold only the key, not the category text.
+        - text: Queries get faster, as smaller tables need no join
+          correct: false
+          why: Snowflaking adds joins.
+        - text: It is required, as stars break first normal form
+          correct: false
+          why: A wide dimension still has one value per cell.
+
+  - part: see
+    title: Load facts, then ask a question
+    body: >-
+      Load three order lines. Each looks up its keys. One customer is not in the dimension; see
+      what the report does, then fix it.
+    visual: model-star-query
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Yesterday's revenue by city is 8% below the payments total. The fact load uses a
+          `LEFT JOIN` to `dim_customer`; new signups load at noon. What fixes the report?
+        hint: What key did new customers get?
+        options:
+          - text: Load unmatched keys as the unknown member
+            correct: true
+            why: The sales then stay in the totals, under Unknown, until corrected.
+          - text: Change the load to an inner join on the key
+            correct: false
+            why: That removes the sales from the fact table entirely.
+          - text: Add an index on customer_key in the fact table
+            correct: false
+            why: An index does not bring back unmatched rows.
+          - text: Round the report totals to whole thousands
+            correct: false
+            why: Rounding hides the gap without finding the sales.
+
+      - level: 3
+        type: single
+        prompt: >-
+          The source changed `product_id` from `P-12` to `SKU-00012`. Facts use `product_key`.
+          What has to change in the warehouse?
+        hint: Who depends on the natural key?
+        options:
+          - text: The natural key in dim_product and its lookup
+            correct: true
+            why: Facts point to the surrogate, so their rows stay as they are.
+          - text: The product key on every row of the fact table
+            correct: false
+            why: The surrogate key did not change.
+          - text: The primary key of the date dimension table
+            correct: false
+            why: Dates are unrelated to product ids.
+          - text: The grain of the fact table and its history
+            correct: false
+            why: One row still means the same thing.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A query joins `fact_shipments` to `dim_date` once, with
+          `ON d.date_key IN (f.order_date_key, f.delivery_date_key)`. Sums are about doubled. Why?
+        hint: How many date rows match one shipment?
+        options:
+          - text: Each shipment matches two date rows and repeats
+            correct: true
+            why: Join the dimension once per role, with a separate alias for each.
+          - text: The date dimension has two rows for every single day
+            correct: false
+            why: A calendar table has one row per day.
+          - text: IN compares text, so the integer keys match twice
+            correct: false
+            why: IN compares the integers as usual.
+          - text: Shipments lack a degenerate dimension on the order
+            correct: false
+            why: An order id would not change how dates match.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Two warehouse loads each assign `customer_key = max(key) + 1`. Some nights the insert
+          fails with a duplicate key. What is the cause?
+        hint: What do both read at the same moment?
+        options:
+          - text: Both read the same max before either one commits
+            correct: true
+            why: Let an identity column or sequence hand out the keys.
+          - text: The identity of Postgres restarts after each night
+            correct: false
+            why: Sequences do not restart by themselves.
+          - text: The natural keys clash between the two source systems
+            correct: false
+            why: The error is about the surrogate key being assigned twice.
+          - text: The primary key index is out of date in one load
+            correct: false
+            why: Indexes are updated in the same transaction.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Merchants have a region hierarchy that 3 dimensions reuse, and finance edits it weekly.
+          Readers want simple queries. What do you choose?
+        hint: Where to edit, and what to read.
+        options:
+          - text: Keep one region source, and build wide dimensions
+            correct: true
+            why: One place is edited, and readers still query a plain star.
+          - text: Let analysts join the region tables in each query
+            correct: false
+            why: Every query then needs the hierarchy joins.
+          - text: Copy the region text by hand into each dimension
+            correct: false
+            why: Hand edits in three places will drift apart.
+          - text: Put the region name on every row of the fact table
+            correct: false
+            why: A rename would rewrite the facts.
+
+  - part: recap
+    cards:
+      - title: Star
+        items:
+          - Facts hold measures and keys
+          - Dimensions hold the words you group by
+      - title: Keys
+        items:
+          - Surrogate key for joins, natural key kept
+          - Unknown member instead of NULL
+      - title: Special dimensions
+        items:
+          - 'Date: one row per day'
+          - 'Role-playing: one table, several aliases'
+          - 'Degenerate: an id kept in the fact'
