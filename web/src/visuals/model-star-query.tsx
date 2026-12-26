@@ -32,7 +32,7 @@ export default function ModelStarQuery() {
           tone: !s.asked ? 'neutral' : gap > 0 ? 'bad' : 'good',
         },
       ]}
-      note="Example rows. dim_product has P1 as key 1 and P2 as key 2."
+      note="Example rows, shown one at a time; the INSERT loads all of staging. dim_product has P1 as key 1 and P2 as key 2."
       actions={[
         { label: 'Load next line', event: { type: 'load' } },
         { label: 'Run the report', event: { type: 'query' } },
@@ -67,7 +67,7 @@ export function ModelDateDim() {
       options={[
         { value: 'weekend', label: 'weekend' },
         { value: 'month', label: 'month' },
-        { value: 'holiday', label: 'holiday' },
+        { value: 'fiscal', label: 'fiscal quarter' },
       ]}
       view={dates}
     />
@@ -78,7 +78,7 @@ export function ModelStarShapes() {
   return (
     <Worked
       id="model-star-shapes"
-      label="Product dimension"
+      label="Merchant dimension"
       options={[
         { value: 'star', label: 'star' },
         { value: 'snowflake', label: 'snowflake' },

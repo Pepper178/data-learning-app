@@ -142,12 +142,19 @@ export function lateMachine(keyed: boolean): Machine<LateState, LateEvent> {
         return apply(s, true)
       }
       if (s.facts.length === 0 || s.rerun) return null
-      const facts = s.keyed ? s.facts : [...s.facts, ...s.facts.slice(0, sourceSales(s))]
+      // The rerun is the dated load, whatever the first load of a sale did.
+      const again = QUEUE.slice(0, s.done).flatMap((i): Fact[] => {
+        const version = i.kind === 'sale' && versionOn(s.dim, i.customer, i.day)
+        return version ? [{ id: i.id, key: version.key, amount: i.amount }] : []
+      })
+      const wrong = again.find((f) => s.facts.some((x) => x.id === f.id && x.key !== f.key))
+      const facts = s.keyed ? s.facts : [...s.facts, ...again]
       return {
         state: { ...s, facts, rerun: true },
         note: s.keyed
-          ? 'The sales are loaded again. ON CONFLICT (sale_id) DO NOTHING skips every row.'
-          : 'The sales are loaded again. Nothing tells them apart, so each is stored twice.',
+          ? 'The sales are loaded again. ON CONFLICT (sale_id) DO NOTHING skips every row.' +
+            (wrong ? ` So ${wrong.id} keeps the wrong city.` : '')
+          : 'The sales are loaded again. Nothing tells them apart, so each is stored once more.',
       }
     },
     next(s) {
@@ -156,8 +163,6 @@ export function lateMachine(keyed: boolean): Machine<LateState, LateEvent> {
     },
   }
 }
-
-const sourceSales = (s: LateState) => QUEUE.slice(0, s.done).filter((i) => i.kind === 'sale').length
 
 const predicted = (keyed: boolean) =>
   predictOnce(lateMachine(keyed), {
@@ -244,22 +249,15 @@ export function lines(type: string | undefined, s: LateState): number[] {
 
 // Small views for the Learn steps.
 
-export type Upsert = 'insert' | 'nothing' | 'update'
+export type Upsert = 'nothing' | 'update'
 
 export function upsert(u: Upsert): Case {
   const second = {
-    insert: [
-      row(['P1', 90]),
-      row(['P2', 15]),
-      row(['P1', 95], 'failed', 'copy'),
-      row(['P2', 15], 'failed', 'copy'),
-    ],
     nothing: [row(['P1', 90], 'failed', 'stale'), row(['P2', 15])],
     update: [row(['P1', 95], 'new', 'corrected'), row(['P2', 15])],
   }[u]
   return {
     code: {
-      insert: ['INSERT INTO fact_pay', 'SELECT * FROM file_v2;'],
       nothing: [
         'INSERT INTO fact_pay',
         'SELECT * FROM file_v2',
@@ -279,9 +277,8 @@ export function upsert(u: Upsert): Case {
       table('fact_pay after', ['pay_id', 'amount'], second),
     ],
     note: {
-      insert: 'file_v1 was loaded before. A plain insert stores every payment again.',
-      nothing: 'No copies, but the correction of P1 from 90 to 95 is lost.',
-      update: 'No copies, and the correction arrives. Running it again changes nothing.',
+      nothing: 'file_v1 had P1 at 90. The row is skipped, so the correction to 95 is lost.',
+      update: 'The correction replaces the 90 from file_v1. Running it again changes nothing.',
     }[u],
   }
 }
@@ -312,36 +309,31 @@ export function conformed(d: Dims): Case {
   }
 }
 
-export type Change = 'constant' | 'volatile' | 'rename'
+export type Change = 'constant' | 'volatile' | 'required'
 
 export function addColumn(c: Change): Case {
+  const [name, one, two] = {
+    constant: ['channel', 'web', 'web'],
+    volatile: ['ref', '9f1c…', '07ab…'],
+    required: ['', '', ''],
+  }[c] as [string, string, string]
   return {
     code: {
       constant: ['ALTER TABLE orders ADD COLUMN', "  channel text DEFAULT 'web';"],
       volatile: ['ALTER TABLE orders ADD COLUMN', '  ref uuid', '  DEFAULT gen_random_uuid();'],
-      rename: ['ALTER TABLE orders', '  RENAME total TO amount;', 'SELECT total FROM orders;'],
+      required: ['ALTER TABLE orders ADD COLUMN', '  channel text NOT NULL;'],
     }[c],
     tables: [
-      c === 'rename'
-        ? table(
-            'old report query',
-            ['result'],
-            [row(['ERROR: column "total" does not exist'], 'failed', 'broken')],
-          )
-        : table(
-            'orders',
-            ['order_id', 'total', c === 'constant' ? 'channel' : 'ref'],
-            [
-              row([1, 40, c === 'constant' ? 'web' : '9f1c…']),
-              row([2, 15, c === 'constant' ? 'web' : '07ab…']),
-            ],
-          ),
+      c === 'required'
+        ? table('orders (unchanged)', ['order_id', 'total'], [row([1, 40]), row([2, 15])])
+        : table('orders', ['order_id', 'total', name], [row([1, 40, one]), row([2, 15, two])]),
     ],
     note: {
       constant:
         'Existing rows read the default. No table rewrite: the value is kept in the catalog.',
       volatile: 'Each row needs its own value, so the whole table is rewritten under a lock.',
-      rename: 'The change is instant, and every query that uses the old name now fails.',
+      required:
+        'ERROR: column "channel" of relation "orders" contains null values. Rows already there have no value, so give a default.',
     }[c],
   }
 }

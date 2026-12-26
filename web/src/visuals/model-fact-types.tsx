@@ -44,7 +44,7 @@ export function ModelSnapshotGap() {
   return (
     <Worked
       id="model-snapshot-gap"
-      label="Stock on a quiet day, from"
+      label="Stock on May 3, from"
       options={[
         { value: 'moves', label: 'movements' },
         { value: 'snapshot', label: 'a snapshot' },
@@ -58,10 +58,10 @@ export function ModelMilestoneLag() {
   return (
     <Worked
       id="model-milestone-lag"
-      label="Ask for"
+      label="Average time from"
       options={[
-        { value: 'avg', label: 'average lag' },
-        { value: 'open', label: 'open orders' },
+        { value: 'pay', label: 'placed to paid' },
+        { value: 'ship', label: 'paid to shipped' },
       ]}
       view={lag}
     />
@@ -72,10 +72,10 @@ export function ModelFactless() {
   return (
     <Worked
       id="model-factless"
-      label="Ask"
+      label="Count shifts by"
       options={[
-        { value: 'sales', label: 'sales alone' },
-        { value: 'factless', label: 'with promotions' },
+        { value: 'day', label: 'day' },
+        { value: 'courier', label: 'courier' },
       ]}
       view={factless}
     />

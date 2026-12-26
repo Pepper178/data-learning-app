@@ -58,7 +58,6 @@ export function ModelUpsertLoad() {
       id="model-upsert-load"
       label="Load the resent file with"
       options={[
-        { value: 'insert', label: 'INSERT' },
         { value: 'nothing', label: 'DO NOTHING' },
         { value: 'update', label: 'DO UPDATE' },
       ]}
@@ -85,11 +84,11 @@ export function ModelAddColumn() {
   return (
     <Worked
       id="model-add-column"
-      label="Schema change"
+      label="Add a column with"
       options={[
         { value: 'constant', label: 'constant default' },
         { value: 'volatile', label: 'volatile default' },
-        { value: 'rename', label: 'rename' },
+        { value: 'required', label: 'NOT NULL, no default' },
       ]}
       view={addColumn}
     />

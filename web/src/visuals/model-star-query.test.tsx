@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 
 import { seriousViolations } from '../test/axe'
 import { reachable, toEnd } from '../test/reachable'
+import { run } from './kit/sim'
 import ModelStarQuery, {
   ModelDateDim,
   ModelStarShapes,
@@ -20,12 +21,23 @@ test('with an unknown member nothing is missing, and every path ends', () => {
   }
 })
 
+test('adding the member says that an update moves the NULL fact', () => {
+  const load = { type: 'load' } as const
+  const last = run(machine, [load, load, load, { type: 'unknown' }]).at(-1)
+  expect(last?.note).toContain('UPDATE')
+})
+
+test('one source id used twice doubles the sale', () => {
+  expect(keys('natural').tables.at(-1)?.rows[0]?.cells).toEqual(['60'])
+  expect(keys('natural').tables[0]?.cols).toContain('product_id')
+})
+
 test('code fits the panel', () => {
   const all = [
     ...code(true),
     ...code(false),
     ...keys('natural').code,
-    ...dates('holiday').code,
+    ...dates('fiscal').code,
     ...shape('snowflake').code,
   ]
   for (const line of all) expect(line.length).toBeLessThanOrEqual(34)

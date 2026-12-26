@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 
 import { seriousViolations } from '../test/axe'
 import { reachable, toEnd } from '../test/reachable'
+import { run } from './kit/sim'
 import ModelScd2, { ModelAsofBoundary, ModelScdMerge, ModelScdTypes } from './model-scd2'
 import {
   boundary,
@@ -37,12 +38,24 @@ test('type 1 moves old sales, type 2 keeps them, and ranges without overlap add 
   }
 })
 
-test('with BEGIN there is always a current row', () => {
-  const all: MergeEvent[] = (['mode', 'close', 'insert', 'crash'] as const).map((type) => ({
+test('a sale that matches two versions fails to load, it does not pick one', () => {
+  const [sale, move, overlap] = events.flatMap((e) =>
+    e.type === 'sale' || e.type === 'move' || e.type === 'overlap' ? [e] : [],
+  )
+  if (!sale || !move || !overlap) throw new Error('missing event')
+  const before = run(machines[2], [sale, move, overlap]).at(-1)?.state
+  if (!before) throw new Error('no state')
+  const out = machines[2].step(before, sale)
+  expect(out?.note).toContain('duplicate key')
+  expect(out?.state.s.sales).toHaveLength(1)
+})
+
+test('readers always see a current row, and the new one after COMMIT', () => {
+  const all: MergeEvent[] = (['close', 'insert', 'commit', 'rollback'] as const).map((type) => ({
     type,
   }))
   for (const s of reachable(merge, all))
-    if (s.tx) expect(visible(s).some((v) => v.to === 'infinity')).toBe(true)
+    expect(visible(s).map((v) => v.city)).toEqual(s.step === 'done' ? ['Lyon', 'Paris'] : ['Lyon'])
   expect(boundary('half').tables[0]?.rows.filter((r) => r.state)).toHaveLength(1)
   expect(boundary('closed').tables[0]?.rows.filter((r) => r.state)).toHaveLength(2)
 })
@@ -67,6 +80,7 @@ test('the simulation and the views render', async () => {
   render(<ModelAsofBoundary />)
   render(<ModelScdMerge />)
   click('Close the old row')
-  click('Crash')
-  expect(screen.getByText('no current row')).toBeInTheDocument()
+  click('Insert the new row')
+  click('Roll back')
+  expect(screen.getByText(/^.*ROLLBACK/, { selector: '.stepper__caption, p' })).toBeInTheDocument()
 })

@@ -78,7 +78,12 @@ export function scdMachine(type: 1 | 2): Machine<ScdState, ScdEvent> {
           const day = DAYS[s.sales.length]
           if (!day || (s.sales.length > 0 && !s.moved)) return null
           const matches = asOf(s.versions, day)
-          const key = matches.at(-1)?.key ?? 0
+          if (matches.length > 1)
+            return {
+              state: s,
+              note: `ERROR: duplicate key value violates unique constraint "fact_sales_pkey". The sale of ${day} matches ${matches.length} versions, so the join returns its sale_id more than once.`,
+            }
+          const key = matches[0]?.key ?? 0
           return {
             state: {
               ...s,
@@ -86,8 +91,8 @@ export function scdMachine(type: 1 | 2): Machine<ScdState, ScdEvent> {
               asked: false,
             },
             note:
-              matches.length > 1
-                ? `The sale of ${day} matches ${matches.length} versions, so the load picks one at random.`
+              s.type === 1
+                ? `The sale of ${day} finds the one row of customer 42 and stores key ${key}.`
                 : `The sale of ${day} finds the version valid that day and stores key ${key}.`,
           }
         }
@@ -149,11 +154,13 @@ export function scdMachine(type: 1 | 2): Machine<ScdState, ScdEvent> {
       }
     },
     next(s) {
+      // No more sales can load over an overlap: the report shows the damage.
+      if (overlaps(s)) return s.sales.length > 0 && !s.asked ? { type: 'report' } : null
       if (s.sales.length === 0) return { type: 'sale' }
       if (!s.moved) return { type: 'move' }
       if (s.sales.length === 1) return { type: 'sale' }
       if (!s.asked) return { type: 'report' }
-      if (s.type === 2 && !s.guarded && !overlaps(s)) return { type: 'guard' }
+      if (s.type === 2 && !s.guarded) return { type: 'guard' }
       return null
     },
   }
@@ -170,7 +177,7 @@ export const predicted = (type: 1 | 2) =>
         answer: String(lyon),
         why:
           s.type === 1
-            ? 'The only row now says Paris, so the old sale moved with it.'
+            ? 'The only row now says Paris, so every sale counts there.'
             : 'The sale of 06-02 matches the version that was valid then.',
       }
     },
@@ -326,76 +333,71 @@ export function boundary(b: Bound): Case {
 }
 
 export interface MergeState {
-  tx: boolean
-  step: 'start' | 'closed' | 'done' | 'crashed'
+  step: 'start' | 'closed' | 'inserted' | 'done' | 'undone'
 }
 
-export type MergeEvent = { type: 'mode' | 'close' | 'insert' | 'crash' }
+export type MergeEvent = { type: 'close' | 'insert' | 'commit' | 'rollback' }
 
 export const merge: Machine<MergeState, MergeEvent> = {
-  initial: { tx: false, step: 'start' },
-  intro: 'No BEGIN: each statement commits alone. Close the old row, then crash.',
-  step(s, e) {
-    if (e.type === 'mode') {
-      if (s.step !== 'start') return null
-      return {
-        state: { ...s, tx: !s.tx },
-        note: s.tx
-          ? 'BEGIN is removed.'
-          : 'BEGIN is added: both writes commit together or not at all.',
-      }
-    }
-    if (e.type === 'close') {
-      if (s.step !== 'start') return null
-      return {
-        state: { ...s, step: 'closed' },
-        note: s.tx
-          ? 'The old row is closed, but not committed. Readers still see it as current.'
-          : 'The old row is closed and committed. Readers now find no current row.',
-      }
-    }
-    if (s.step !== 'closed') return null
-    if (e.type === 'insert')
-      return {
-        state: { ...s, step: 'done' },
-        note: s.tx
-          ? 'INSERT and COMMIT: readers switch to the new row.'
-          : 'INSERT commits. There is a current row again.',
-      }
-    return {
-      state: { ...s, step: 'crashed' },
-      note: s.tx
-        ? 'The load crashes. The transaction rolls back and the old row is current.'
-        : 'The load crashes. The customer stays without a current row.',
+  initial: { step: 'start' },
+  intro: 'The load has run BEGIN. Watch what another session reads after each statement.',
+  step({ step }, e) {
+    switch (e.type) {
+      case 'close':
+        return step === 'start'
+          ? {
+              state: { step: 'closed' },
+              note: 'UPDATE closes the old row, but only inside the transaction. Readers still see it open.',
+            }
+          : null
+      case 'insert':
+        return step === 'closed'
+          ? {
+              state: { step: 'inserted' },
+              note: 'INSERT adds the Paris row. Readers do not see it yet.',
+            }
+          : null
+      case 'commit':
+        return step === 'inserted'
+          ? {
+              state: { step: 'done' },
+              note: 'COMMIT: both changes become visible at the same moment.',
+            }
+          : null
+      case 'rollback':
+        return step === 'closed' || step === 'inserted'
+          ? {
+              state: { step: 'undone' },
+              note: 'ROLLBACK: the work is discarded. Readers never saw any of it.',
+            }
+          : null
     }
   },
   next: () => null,
 }
 
-/** What another session reads. */
-export function visible(s: MergeState): Version[] {
-  const old = { key: 1, city: 'Lyon', from: '01-01', to: END }
-  const closed = { ...old, to: MOVE_DAY }
-  const fresh = { key: 2, city: 'Paris', from: MOVE_DAY, to: END }
-  if (s.step === 'done') return [closed, fresh]
-  if (s.tx || s.step === 'start') return [old]
-  return [closed]
-}
+const OLD: Version = { key: 1, city: 'Lyon', from: '01-01', to: END }
+const CLOSED: Version = { ...OLD, to: MOVE_DAY }
+const FRESH: Version = { key: 2, city: 'Paris', from: MOVE_DAY, to: END }
 
-export function mergeTables(s: MergeState): TableData[] {
-  const rows = visible(s)
-  const current = rows.some((v) => v.to === END)
-  return [
+/** What another session reads: committed rows only. */
+export const visible = ({ step }: MergeState): Version[] =>
+  step === 'done' ? [CLOSED, FRESH] : [OLD]
+
+/** What the load itself reads inside its transaction. */
+export const inside = ({ step }: MergeState): Version[] =>
+  step === 'closed' ? [CLOSED] : step === 'inserted' || step === 'done' ? [CLOSED, FRESH] : [OLD]
+
+export const mergeTables = (s: MergeState): TableData[] =>
+  (
+    [
+      ['what the load sees', inside(s)],
+      ['what readers see', visible(s)],
+    ] as const
+  ).map(([name, rows]) =>
     table(
-      'what readers see',
+      name,
       ['key', 'city', 'to'],
-      rows.map((v) =>
-        row(
-          [v.key, v.city, v.to === END ? '∞' : v.to],
-          current ? undefined : 'failed',
-          current ? undefined : 'no current row',
-        ),
-      ),
+      rows.map((v) => row([v.key, v.city, v.to === END ? '∞' : v.to])),
     ),
-  ]
-}
+  )

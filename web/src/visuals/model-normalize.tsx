@@ -88,7 +88,7 @@ export function ModelConstraintGuard() {
       actions={[
         { label: 'Order for customer 99', event: { type: 'orphan' } },
         { label: 'Total of -5', event: { type: 'negative' } },
-        { label: 'Reuse an email', event: { type: 'email' } },
+        { label: 'No customer at all', event: { type: 'missing' } },
       ]}
     />
   )

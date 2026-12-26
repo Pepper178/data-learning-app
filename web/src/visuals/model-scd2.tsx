@@ -47,7 +47,9 @@ function Sim({ type, onType }: { type: 1 | 2; onType: (t: 1 | 2) => void }) {
           tone: !s.asked ? 'neutral' : extra > 0 ? 'bad' : 'good',
         },
       ]}
-      note="Days are example days in 2026, written month-day."
+      note={`Days are example days in 2026, written month-day.${
+        type === 2 ? ' This report joins on the customer and the sale date, not on the key.' : ''
+      }`}
       actions={[
         { label: 'Load a sale', event: { type: 'sale' } },
         { label: 'Customer moves', event: { type: 'move' } },
@@ -107,9 +109,9 @@ export function ModelScdMerge() {
       tables={mergeTables(sim.state)}
       actions={[
         { label: 'Close the old row', event: { type: 'close' } },
-        { label: sim.state.tx ? 'Remove BEGIN' : 'Add BEGIN', event: { type: 'mode' } },
-        { label: 'Insert and finish', event: { type: 'insert' } },
-        { label: 'Crash', event: { type: 'crash' } },
+        { label: 'Insert the new row', event: { type: 'insert' } },
+        { label: 'Commit', event: { type: 'commit' } },
+        { label: 'Roll back', event: { type: 'rollback' } },
       ]}
     />
   )

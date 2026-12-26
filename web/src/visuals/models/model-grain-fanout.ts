@@ -112,7 +112,7 @@ export function grainTables(s: GrainState): TableData[] {
       sum(list.filter((l) => l.order === o).map((l) => l.amount))
     return [
       table(
-        'result: one row per order',
+        'joined rows: one per order',
         ['order', 'items', 'paid'],
         orders.map((o) => row([o, of(items, o), of(payments, o)], 'new')),
       ),
@@ -121,7 +121,7 @@ export function grainTables(s: GrainState): TableData[] {
   if (s.query === 'items')
     return [
       table(
-        'result: one row per line',
+        'joined rows: one per line',
         ['order', 'item', 'amount'],
         items.map((i) => row([i.order, i.name, i.amount])),
       ),
@@ -130,7 +130,7 @@ export function grainTables(s: GrainState): TableData[] {
   const seenAmount = new Set<number>()
   return [
     table(
-      'result: line x payment',
+      'joined rows: line x payment',
       ['order', 'item', 'amount', 'payment'],
       joined(s).map(({ i, p }) => {
         const key = `${i.order} ${i.name}`
@@ -173,7 +173,7 @@ export const CODE = {
     'p AS (SELECT order_id,',
     '    sum(amount) AS paid',
     '  FROM payments GROUP BY 1)',
-    'SELECT order_id, items, paid',
+    'SELECT sum(items), sum(paid)',
     'FROM i FULL JOIN p',
     '  USING (order_id);',
   ],
@@ -191,7 +191,7 @@ const LINES = [
 
 export function grain(g: Grain): Case {
   const cols = {
-    line: ['order', 'line', 'product', 'amount'],
+    line: ['order', 'line', 'day', 'product', 'amount'],
     order: ['order', 'day', 'amount'],
     day: ['day', 'product', 'qty', 'amount'],
   }[g]
@@ -202,7 +202,7 @@ export function grain(g: Grain): Case {
   }
   const rows =
     g === 'line'
-      ? LINES.map((l) => [l[0], l[1], l[3], l[5]])
+      ? LINES.map((l) => [l[0], l[1], l[2], l[3], l[5]])
       : g === 'order'
         ? by((l) => String(l[0])).map((ls) => [
             ls[0]?.[0] ?? 0,
@@ -229,8 +229,8 @@ export function grain(g: Grain): Case {
       ),
     ],
     note: {
-      line: 'Finest grain: it answers by product, by order and by day.',
-      order: 'The product is gone. No query on this table can rank products.',
+      line: 'Finest grain: the lines can be added up to either of the other two.',
+      order: 'The lines are gone. No query on this table can count the lines of an order.',
       day: 'The orders are gone. You cannot find the average order value.',
     }[g],
   }

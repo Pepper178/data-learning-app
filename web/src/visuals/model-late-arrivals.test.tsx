@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 
 import { seriousViolations } from '../test/axe'
 import { reachable, toEnd } from '../test/reachable'
+import { run } from './kit/sim'
 import ModelLateArrivals, {
   ModelAddColumn,
   ModelConformed,
@@ -20,6 +21,31 @@ test('with a key the facts always add up to the source, and every path ends', ()
       expect(machine.next(toEnd(machine, a, { type: 'predict', value: null }))).toBeNull()
     }
   }
+})
+
+test('without a key each rerun adds every loaded sale once, on its own date', () => {
+  const load = (...types: (typeof events)[number]['type'][]) =>
+    run(
+      machines.plain,
+      types.map((type) => ({ type })),
+    ).at(-1)?.state.s
+  const ids = load('next', 'next', 'rerun', 'next', 'next', 'next', 'rerun')?.facts.map((f) => f.id)
+  expect(ids).toEqual(['S1', 'S2', 'S1', 'S2', 'S3', 'S1', 'S2', 'S3'])
+  const s3 = load('next', 'next', 'next', 'next', 'current', 'rerun')?.facts.filter(
+    (f) => f.id === 'S3',
+  )
+  // The first load took the current row; the rerun uses the dated join again.
+  expect(s3?.map((f) => f.key)).toEqual([3, 1])
+})
+
+test('a key keeps a wrong row too', () => {
+  const next = { type: 'next' } as const
+  const last = run(machines.keyed, [next, next, next, next, { type: 'current' }, { type: 'rerun' }])
+  expect(last.at(-1)?.note).toContain('S3 keeps the wrong city')
+})
+
+test('a NOT NULL column without a default is refused', () => {
+  expect(addColumn('required').note).toContain('contains null values')
 })
 
 test('code fits the panel', () => {

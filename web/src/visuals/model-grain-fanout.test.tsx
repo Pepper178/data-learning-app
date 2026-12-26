@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { seriousViolations } from '../test/axe'
 import { reachable, toEnd } from '../test/reachable'
 import ModelGrainFanout, { ModelAdditivity, ModelGrainDeclare } from './model-grain-fanout'
-import { CODE, machine, total, truth } from './models/model-grain-fanout'
+import { CODE, grain, grainTables, machine, total, truth } from './models/model-grain-fanout'
 
 const events = (['both', 'distinct', 'preagg', 'items', 'twin'] as const).map((type) => ({ type }))
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -21,6 +21,13 @@ test('one grain per join side gives the true total, and every path ends', () => 
   expect(truth({ query: 'distinct', twin: true })).toBe(200)
   for (const code of Object.values(CODE))
     for (const line of code) expect(line.length).toBeLessThanOrEqual(34)
+})
+
+test('the tables above the sum are its input, and the line grain keeps the day', () => {
+  expect(grainTables({ query: 'both', twin: false })[0]?.name).toContain('joined rows')
+  expect(CODE.preagg.join(' ')).toContain('sum(items)')
+  expect(grain('line').tables[0]?.cols).toContain('day')
+  expect(grain('order').note).not.toContain('product')
 })
 
 test('the simulation and the views render', async () => {
