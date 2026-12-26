@@ -105,7 +105,7 @@ steps:
         - text: The old row is closed and no current row exists
           correct: true
           why: Without BEGIN each statement commits on its own.
-        - text: Nothing changed, as Postgres rolls both back
+        - text: Nothing changed, as Postgres rolls back all of it
           correct: false
           why: Only statements in one transaction roll back together.
         - text: The new row is there, marked as not current

@@ -32,7 +32,7 @@ steps:
         - text: By deleting the original sale row
           correct: false
           why: Past reports would change and the sale would vanish.
-        - text: By changing the old amount to zero
+        - text: By setting the old sale amount to zero
           correct: false
           why: That loses what was sold and when.
         - text: As a new column beside every sale
@@ -197,7 +197,7 @@ steps:
           - text: A key on day, product and warehouse, with upsert
             correct: true
             why: A rerun then updates the same rows instead of adding copies.
-          - text: A larger server so that the job is not retried
+          - text: A larger server, so that the job is never retried
             correct: false
             why: Jobs fail for many reasons and will be retried.
           - text: A DISTINCT in the report over the stock column
@@ -217,7 +217,7 @@ steps:
           - text: An accumulating snapshot with a date per step
             correct: true
             why: Each order has one row, so the lag is a simple subtraction.
-          - text: A periodic snapshot of orders for every hour
+          - text: A periodic snapshot of all orders for every hour
             correct: false
             why: It would grow fast and still need to find the change times.
           - text: A factless table of orders that were shipped
@@ -237,7 +237,7 @@ steps:
           - text: avg skips NULL, so unshipped orders are left out
             correct: true
             why: Report their count and age beside the average.
-          - text: avg treats NULL as zero and pulls the result up
+          - text: avg counts each NULL as zero and lifts the result up
             correct: false
             why: Aggregates ignore NULL values.
           - text: avg stops at the first row that has no value
@@ -257,7 +257,7 @@ steps:
           - text: Add a daily snapshot and read the levels from it
             correct: true
             why: The movements stay, and reports read one row per product and day.
-          - text: Delete the movements that are older than a year
+          - text: Delete all movements that are more than a year old
             correct: false
             why: That loses detail and breaks the running sum.
           - text: Turn the movements into an accumulating table

@@ -42,7 +42,7 @@ steps:
         - text: In the date dimension, next to the sale day
           correct: false
           why: A category does not describe a date.
-        - text: In a measure column that is summed by product
+        - text: In a measure column that is summed for each product
           correct: false
           why: Category names cannot be summed.
 
@@ -80,7 +80,7 @@ steps:
         - text: Overlapping ids are merged into one customer row
           correct: false
           why: Equal numbers from two systems are not the same person.
-        - text: Joins stop needing any key once surrogates are added
+        - text: Joins stop needing any key at all once surrogates exist
           correct: false
           why: Facts still join to dimensions, now by the surrogate.
 

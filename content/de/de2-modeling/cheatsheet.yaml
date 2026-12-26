@@ -1,0 +1,36 @@
+cards:
+  - title: Normalize
+    items:
+      - 'Anomalies: update, insert, delete'
+      - '1NF one value per cell; 2NF the whole key; 3NF nothing but the key'
+      - 'Enforce with PRIMARY KEY, UNIQUE, FOREIGN KEY, NOT NULL, CHECK'
+      - Normalize what apps write; widen rebuilt read copies
+  - title: Grain and measures
+    items:
+      - 'Say "one row per ..." first'
+      - 'Additive: sum anywhere. Semi-additive: not over time. Ratios: sum parts, then divide'
+      - 'Two many-sides multiply: pre-aggregate each, then join'
+  - title: Star schema
+    items:
+      - Surrogate key for joins; keep the natural key
+      - Unknown member (key 0) instead of NULL
+      - 'Date dimension: one row per day'
+      - 'Role-playing: alias per role. Degenerate: id kept in the fact'
+  - title: History
+    items:
+      - 'Type 1 overwrite, type 2 new row, type 3 previous column'
+      - '`sold_on >= valid_from AND sold_on < valid_to`'
+      - Close and insert in one transaction
+      - '`EXCLUDE USING gist (id WITH =, daterange(a, b) WITH &&)` needs btree_gist'
+  - title: Fact table types
+    items:
+      - 'Transaction: a row per event'
+      - 'Periodic snapshot: a row per period, even if quiet'
+      - 'Accumulating snapshot: one row per process, updated'
+      - 'Factless: keys only, shows what applied'
+  - title: Late data and change
+    items:
+      - Join late facts on the event date
+      - Inferred member first, fill it later
+      - Source key + `ON CONFLICT` makes reruns safe
+      - Conformed dimensions; add columns, rename in steps
