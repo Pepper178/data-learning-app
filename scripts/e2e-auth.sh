@@ -86,6 +86,23 @@ for path in /auth/realms/learn /auth/realms/learn/.well-known/openid-configurati
   echo "$path: no CORS headers"
 done
 
+# F-11: sign-in returns only to the three pages that finish it.
+echo "== Sign-in return addresses (F-11)"
+auth="http://localhost:8080/auth/realms/learn/protocol/openid-connect/auth?client_id=web"
+auth="$auth&response_type=code&scope=openid&code_challenge_method=S256"
+auth="$auth&code_challenge=$(printf 'a%.0s' $(seq 43))"
+back() { curl -s -o /dev/null -w '%{http_code}' -G --data-urlencode "redirect_uri=$1" "$auth"; }
+for page in signin-popup signin-callback silent-renew; do
+  code=$(back "http://localhost:8080/$page")
+  case $code in 200 | 302 | 303) ;; *) echo "STOP: /$page refused ($code)" >&2; exit 1 ;; esac
+done
+for uri in http://localhost:8080/ http://localhost:8080/de "http://localhost:8080/signin-popup?x=1" \
+  https://evil.example/signin-popup; do
+  code=$(back "$uri")
+  if [ "$code" != 400 ]; then echo "STOP: $uri accepted ($code)" >&2; exit 1; fi
+done
+echo "only the three sign-in pages are accepted"
+
 echo "== Public address filled in by Caddy (canonical, Open Graph, sitemap, robots)"
 base=http://localhost:8080
 check() { if ! grep -qF -- "$2" <<<"$1"; then echo "STOP: expected '$2'" >&2; exit 1; fi; }

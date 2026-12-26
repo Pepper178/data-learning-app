@@ -20,8 +20,13 @@ class Database:
             if self._sessionmaker is None:
                 if not self._url:
                     raise RuntimeError("API_DATABASE_URL is not set")
+                # hide_parameters: a database error must not write learners' data to the log.
                 engine: Engine = create_engine(
-                    self._url, pool_pre_ping=True, pool_size=5, max_overflow=5
+                    self._url,
+                    pool_pre_ping=True,
+                    pool_size=5,
+                    max_overflow=5,
+                    hide_parameters=True,
                 )
                 self._sessionmaker = sessionmaker(engine, expire_on_commit=False)
             return self._sessionmaker
