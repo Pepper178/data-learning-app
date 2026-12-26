@@ -238,18 +238,20 @@ export function LinuxFlock() {
                     </Token>
                   )}
                 </Place>
-                <Place name="Disk and kernel" kind="store" stack>
-                  <Token
-                    id="lock"
-                    rev={`${j.file}${j.running}`}
-                    {...(j.running
-                      ? { state: 'active', word: 'locked' }
-                      : tool === 'touch' && j.file
-                        ? { state: 'failed', word: 'stuck' }
-                        : { word: 'free' })}
-                  >
-                    etl.lock
-                  </Token>
+                <Place name="Disk and kernel" kind="store" stack empty="no lock file">
+                  {j.file && (
+                    <Token
+                      id="lock"
+                      rev={`${j.file}${j.running}`}
+                      {...(j.running
+                        ? { state: 'active', word: 'locked' }
+                        : tool === 'touch' && j.file
+                          ? { state: 'failed', word: 'stuck' }
+                          : { word: 'free' })}
+                    >
+                      etl.lock
+                    </Token>
+                  )}
                 </Place>
               </div>
             )}

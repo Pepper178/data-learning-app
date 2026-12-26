@@ -2400,10 +2400,6 @@ ol.box__chips {
   margin-top: var(--s3);
 }
 
-.sim-columns .predict + .scene {
-  margin-top: var(--s4);
-}
-
 /* The side column starts level with the scene. */
 .sim-columns__grid > :last-child > :first-child > .viz__stage {
   margin-top: 0;

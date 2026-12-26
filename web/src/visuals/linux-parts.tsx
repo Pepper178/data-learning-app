@@ -20,7 +20,7 @@ interface LinuxSimProps<S, E> {
   children: (s: S) => ReactNode
 }
 
-/** Prediction, scene, step player and "break it" buttons; code and values beside them. */
+/** Scene, step player, prediction and "break it" buttons; code and values beside them. */
 export function LinuxSim<S, E extends object>({
   machine,
   still,
@@ -47,9 +47,9 @@ export function LinuxSim<S, E extends object>({
         </>
       }
     >
-      <PredictOnce sim={sim} />
       <Scene still={still}>{children(sim.state.s)}</Scene>
       <SimPlayer sim={sim} />
+      <PredictOnce sim={sim} />
       <SimActions sim={sim} label={label} actions={actions(sim.state.s)} />
     </SimColumns>
   )
