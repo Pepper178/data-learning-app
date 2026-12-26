@@ -2969,3 +2969,44 @@ ol.box__chips {
 [data-visual='bundle-ci-pipeline'] .sim-actions + .sim-columns {
   margin-top: var(--s4);
 }
+
+/* ---------- de2-modeling: small database tables ---------- */
+.db-set {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--s3);
+  margin-block: var(--s3);
+  align-items: start;
+}
+.db {
+  min-width: 0;
+  border: 1.5px solid var(--soft);
+  border-top: 5px double var(--ink);
+  border-radius: 4px;
+  background: var(--field);
+}
+.db__table {
+  font-size: var(--t-meta);
+}
+.db__table caption {
+  padding: var(--s1) var(--s2);
+  text-align: left;
+  font-weight: 700;
+  font-family: Inconsolata, ui-monospace, monospace;
+}
+.db__table :is(th, td) {
+  padding: var(--s1) var(--s2);
+  overflow-wrap: anywhere;
+}
+.db__word {
+  display: block;
+}
+.db__table tr:is(.is-new, .is-active) td {
+  background: var(--st-active);
+}
+.db__table tr.is-failed td {
+  background: var(--st-failed);
+}
+.db__table tr.is-stale td {
+  border-bottom: 1px dashed var(--soft);
+}

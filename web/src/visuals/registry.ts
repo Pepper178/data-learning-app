@@ -2332,6 +2332,26 @@ export const registry = {
     description:
       'A deny window starts on Friday at 18:00 and lasts 64 hours, until Monday 10:00. A slider sets the time. Inside the window automated sync and self-heal are blocked, and a sync by hand is allowed only with manualSync: true.',
   },
+  'model-normalize': {
+    title: 'Anomalies in a wide table',
+    description:
+      "A wide orders table repeats the customer's city on every order. Updating one order leaves two different cities for one customer. After you repair it and split the table, one row in customers holds the city. Deleting an order then keeps the customer, and a customer can exist without an order.",
+  },
+  'model-fd-check': {
+    title: 'Test a functional dependency',
+    description:
+      'Four order rows and a query that looks for one left value with several right values. Choosing another dependency changes the query and the rows it returns.',
+  },
+  'model-nf-steps': {
+    title: 'Three normal forms on real tables',
+    description:
+      'For each of first, second and third normal form: a table that breaks the rule, the change, and the table that holds the moved column.',
+  },
+  'model-constraint-guard': {
+    title: 'Constraints refuse bad rows',
+    description:
+      'A customers and an orders table. An order for a missing customer, a negative total and a repeated email each fail with the Postgres error.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
