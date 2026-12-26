@@ -11,7 +11,7 @@ from api.auth import TokenVerifier, reject_all
 from api.config import Settings, get_settings
 from api.db import Database
 from api.keycloak_admin import IdentityDeleter, KeycloakAdmin
-from api.limits import BodySizeLimit, IpRateLimit, RateLimiter
+from api.limits import BodySizeLimit, InFlightLimit, IpRateLimit, RateLimiter
 from api.observability import RequestLog, configure_logging, metrics
 from api.oidc import JwtVerifier
 from api.routes import router
@@ -47,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     app.state.identity = identity
     app.state.user_limiter = RateLimiter(settings.rate_limit_user)
+    app.state.in_flight = InFlightLimit(settings.max_in_flight_user)
     app.state.ip_limiter = RateLimiter(settings.rate_limit_ip)
     app.include_router(router)
     app.add_api_route("/api/metrics", metrics, methods=["GET"], include_in_schema=False)

@@ -104,6 +104,31 @@ class RateLimiter:
             self._hits.clear()
 
 
+class InFlightLimit:
+    """At most ``limit`` requests per key at the same time."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self._running: dict[str, int] = {}
+        self._lock = threading.Lock()
+
+    def enter(self, key: str) -> bool:
+        with self._lock:
+            running = self._running.get(key, 0)
+            if running >= self.limit:
+                return False
+            self._running[key] = running + 1
+            return True
+
+    def leave(self, key: str) -> None:
+        with self._lock:
+            running = self._running.get(key, 0) - 1
+            if running > 0:
+                self._running[key] = running
+            else:
+                self._running.pop(key, None)
+
+
 class IpRateLimit:
     """Rate limit by client IP (uvicorn resolves it from trusted proxy headers)."""
 

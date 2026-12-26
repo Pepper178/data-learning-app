@@ -4,10 +4,10 @@ The progress document mirrors the browser's (web/src/progress/state.ts, version 
 in camelCase, so a browser export can be imported as is.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
 MAX_QUESTIONS = 5000
@@ -28,6 +28,11 @@ ComponentId = Annotated[
     str, StringConstraints(min_length=1, max_length=60, pattern=r"^[a-z0-9-]+$")
 ]
 AttemptId = Annotated[str, StringConstraints(min_length=8, max_length=40, pattern=r"^[a-z0-9-]+$")]
+#: Dates outside this range come from a broken clock. Near year 1 or 9999 a time zone shift
+#: leaves the range Python can hold, so they are clamped, not refused: sync must go on.
+FIRST_TIME = datetime(2000, 1, 1, tzinfo=UTC)
+LAST_TIME = datetime(2100, 1, 1, tzinfo=UTC)
+Timestamp = Annotated[AwareDatetime, AfterValidator(lambda t: min(max(t, FIRST_TIME), LAST_TIME))]
 Count = Annotated[int, Field(ge=0, le=1000)]
 OptionIndexes = Annotated[list[Annotated[int, Field(ge=0, le=9)]], Field(max_length=10)]
 
@@ -44,22 +49,22 @@ class ApiModel(BaseModel):
 class QuestionRecord(ApiModel):
     answer: OptionIndexes
     correct: bool
-    at: AwareDatetime
+    at: Timestamp
     first_correct: bool
 
 
 class LessonRecord(ApiModel):
     step: Count
     steps: Count
-    updated_at: AwareDatetime
-    completed_at: AwareDatetime | None = None
-    proficient_at: AwareDatetime | None = None
-    mastered_at: AwareDatetime | None = None
+    updated_at: Timestamp
+    completed_at: Timestamp | None = None
+    proficient_at: Timestamp | None = None
+    mastered_at: Timestamp | None = None
 
 
 class ReviewItemModel(ApiModel):
     box: Annotated[int, Field(ge=0, le=2)]
-    due: AwareDatetime
+    due: Timestamp
 
 
 class ExamAttemptModel(ApiModel):
@@ -67,7 +72,7 @@ class ExamAttemptModel(ApiModel):
     answered: Count
     correct: Count
     total: Count
-    at: AwareDatetime
+    at: Timestamp
 
 
 class FinalQuestionModel(ApiModel):
@@ -78,16 +83,16 @@ class FinalQuestionModel(ApiModel):
 
 class FinalAnswerModel(ApiModel):
     answer: OptionIndexes
-    at: AwareDatetime
+    at: Timestamp
 
 
 class FinalAttemptModel(ApiModel):
     """One final-test attempt; the browser keeps the same shape (state.ts)."""
 
     syllabus: Literal["de", "ops", "dbx"]
-    started_at: AwareDatetime
-    updated_at: AwareDatetime
-    submitted_at: AwareDatetime | None = None
+    started_at: Timestamp
+    updated_at: Timestamp
+    submitted_at: Timestamp | None = None
     questions: Annotated[
         list[FinalQuestionModel], Field(min_length=1, max_length=MAX_FINAL_QUESTIONS)
     ]
@@ -115,7 +120,7 @@ class ProgressState(ApiModel):
 
 class ProgressResponse(ApiModel):
     progress: ProgressState
-    server_time: AwareDatetime
+    server_time: Timestamp
 
 
 class AnswerIn(ApiModel):
@@ -133,23 +138,23 @@ class AnswerOut(ApiModel):
     review: ReviewItemModel | None
     xp: int
     day: date
-    server_time: AwareDatetime
+    server_time: Timestamp
 
 
 class DueOut(ApiModel):
     question_ids: list[str]
-    server_time: AwareDatetime
+    server_time: Timestamp
 
 
 class MeOut(ApiModel):
     display_name: str | None
     email: str | None
-    created_at: AwareDatetime
-    imported_at: AwareDatetime | None
+    created_at: Timestamp
+    imported_at: Timestamp | None
 
 
 class ExportOut(ApiModel):
     kind: Literal["data-learning-app/account-export"] = "data-learning-app/account-export"
-    exported_at: AwareDatetime
+    exported_at: Timestamp
     user: MeOut
     progress: ProgressState
