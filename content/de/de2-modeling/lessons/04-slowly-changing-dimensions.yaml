@@ -92,7 +92,7 @@ steps:
       ```
 
       `MERGE` (Postgres 15+) can close rows, but one source row cannot both update and insert,
-      so the insert stays separate.
+      so a plain `MERGE` still needs a separate insert.
     diagram: model-scd-merge
     check:
       level: 2

@@ -159,7 +159,7 @@ steps:
       - level: 3
         type: single
         prompt: >-
-          Revenue on a dashboard doubled the day `shipments` was joined to `order_items`. Some
+          Revenue on a dashboard jumped the day `shipments` was joined to `order_items`. Some
           orders ship in two parcels. What do you change?
         hint: What is one row of each side?
         options:
@@ -251,7 +251,7 @@ steps:
             why: A total has already lost which products it contained.
           - text: Store both grains as separate rows in one table
             correct: false
-            why: Mixed grains in one table make every sum wrong.
+            why: A plain sum would then count each sale twice.
           - text: Store the totals, as fewer rows mean safer sums
             correct: false
             why: Fewer rows do not help answer questions you cannot ask.

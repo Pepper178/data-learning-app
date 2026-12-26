@@ -79,12 +79,12 @@ steps:
     title: First, second and third normal form
     body: |
       - **1NF:** one value per cell, no lists or numbered columns such as `item1`, `item2`.
-      - **2NF:** no column depends on just **part** of a composite key.
-      - **3NF:** no column depends on another **non-key** column.
+      - **2NF:** no non-key column depends on just **part** of a composite key.
+      - **3NF:** no non-key column depends on another **non-key** column.
 
       In `order_items(order_id, line_no, product_id, product_name, qty)`, the name depends on
-      `product_id`, not on the key. So it moves to `products`. A test to remember: every column
-      describes the key, the whole key and nothing but the key.
+      `product_id`, not on the key. So it moves to `products`. To test a table, ask of each
+      column: what does it describe? If that is not the thing one row stands for, move it.
     diagram: model-nf-steps
     check:
       level: 2
@@ -300,7 +300,7 @@ steps:
       - title: Normal forms
         items:
           - '1NF: one value per cell'
-          - '2NF: the whole key. 3NF: nothing but the key'
+          - '2NF: no part-key facts. 3NF: no facts about non-key columns'
       - title: Enforce and choose
         items:
           - PRIMARY KEY, UNIQUE, FOREIGN KEY, NOT NULL, CHECK

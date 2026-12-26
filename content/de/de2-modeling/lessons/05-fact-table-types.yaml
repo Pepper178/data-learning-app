@@ -111,7 +111,7 @@ steps:
   - part: learn
     title: A factless table records that something applied
     body: |
-      Some events have no number: a product was on promotion, a student attended. Store just the
+      Some events have no number: a product was on promotion, a courier worked a shift. Store just the
       keys. It answers which combinations happened, and what was possible but did not happen.
 
       ```sql

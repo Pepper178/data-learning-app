@@ -51,10 +51,14 @@ steps:
 
       ```sql
       INSERT INTO dim_customer
-        (customer_id, city, is_inferred)
-      VALUES (77, 'Unknown', true)
+        (customer_id, city, valid_from, valid_to,
+         is_current, is_inferred)
+      VALUES (77, 'Unknown', '-infinity', 'infinity',
+              true, true)
       ON CONFLICT DO NOTHING;
       ```
+
+      `DO NOTHING` needs a rule to conflict with. Here it is the exclusion constraint of lesson 4.
 
       When the real record arrives, update that row in place. Facts keep their key.
     check:
@@ -117,8 +121,8 @@ steps:
   - part: learn
     title: Share conformed dimensions
     body: |
-      A **conformed** dimension means the same column names and values wherever it is used. Then
-      sales and shipments can be compared: aggregate each fact by the shared column, then join
+      A **conformed** dimension is agreed once and shared by every fact table, so `category`
+      means the same in each report. Then sales and shipments can be compared: aggregate each fact by the shared column, then join
       the two results (**drill across**).
 
       ```sql

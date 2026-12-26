@@ -57,7 +57,7 @@ questions:
     level: 2
     type: single
     prompt: 'A chart sums `unit_price` over all `order_items` of a day. What is wrong with the figure?'
-    hint: 'What does a price times nothing tell you?'
+    hint: 'What does a price leave out?'
     options:
       - text: 'Unit prices ignore how many were sold'
         correct: true
