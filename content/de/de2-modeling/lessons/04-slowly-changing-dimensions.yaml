@@ -1,0 +1,277 @@
+id: de2-modeling/04-slowly-changing-dimensions
+title: Slowly changing dimensions
+minutes: 19
+source: { id: kimball-techniques, sections: ['Type 1, 2 and 3 slowly changing dimensions'] }
+steps:
+  - part: learn
+    title: Overwrite, or keep history
+    body: |
+      A customer moves. What should last year's report say? A **slowly changing dimension**
+      answers with a type:
+
+      - **Type 1:** overwrite. History is rewritten, and old sales move to the new city.
+      - **Type 2:** add a new row with a new surrogate key. Old sales keep the old row.
+      - **Type 3:** add a column such as `previous_city`. It holds one step back only.
+
+      Choose per attribute: fix a typo with type 1, track a sales region with type 2.
+    diagram: model-scd-types
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A merchant's name was typed wrongly at signup and is now corrected. No report should
+        ever show the typo. Which type fits?
+      hint: Is the old value worth keeping?
+      options:
+        - text: Type 1, overwrite the name in place
+          correct: true
+          why: The old value was a mistake, so there is no history to keep.
+        - text: Type 2, add a new row from today on
+          correct: false
+          why: Old sales would keep showing the typo.
+        - text: Type 3, keep the typo in a column
+          correct: false
+          why: It stores a value that nobody should see.
+        - text: No type, as names do not ever change
+          correct: false
+          why: The value did change, and the warehouse must handle it.
+
+  - part: learn
+    title: Half-open ranges and a current flag
+    body: |
+      A type 2 row carries `valid_from`, `valid_to` and `is_current`. The range includes
+      `valid_from` and excludes `valid_to`, written `[from, to)`. The next version starts on the
+      day the old one ends, with no gap and no overlap.
+
+      ```sql
+      -- the version valid on the sale date
+      JOIN dim_customer d
+        ON d.customer_id = s.customer_id
+       AND s.sold_on >= d.valid_from
+       AND s.sold_on <  d.valid_to
+      ```
+
+      The open version ends at `'infinity'`, which Postgres accepts as a date.
+    diagram: model-asof-boundary
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A version has `valid_from` May 1 and `valid_to` June 1, half open. Is it valid for a sale
+        on June 1?
+      hint: Which end is excluded?
+      options:
+        - text: No, June 1 belongs to the next version
+          correct: true
+          why: The end is excluded, so the next range starts that day.
+        - text: Yes, both ends of a range are included
+          correct: false
+          why: Then June 1 would match two versions.
+        - text: Yes, until the next load job has run
+          correct: false
+          why: The stored dates decide, not the load time.
+        - text: No, neither end of the range is included
+          correct: false
+          why: May 1, the start, is included.
+
+  - part: learn
+    title: Close and insert in one transaction
+    body: |
+      A type 2 change is two writes: close the current row, then insert the new one. Run both in
+      **one transaction**, so no reader sees a customer without a current version.
+
+      ```sql
+      BEGIN;
+      UPDATE dim_customer
+         SET valid_to = '2026-06-10', is_current = false
+       WHERE customer_id = 42 AND is_current;
+      INSERT INTO dim_customer
+        (customer_id, city, valid_from, valid_to, is_current)
+      VALUES (42, 'Paris', '2026-06-10', 'infinity', true);
+      COMMIT;
+      ```
+
+      `MERGE` (Postgres 15+) can close rows, but one source row cannot both update and insert,
+      so the insert stays separate.
+    diagram: model-scd-merge
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A load updates the old version and crashes before the insert. There was no `BEGIN`. What
+        is in the table?
+      hint: When was the update committed?
+      options:
+        - text: The old row is closed and no current row exists
+          correct: true
+          why: Without BEGIN each statement commits on its own.
+        - text: Nothing changed, as Postgres rolls both back
+          correct: false
+          why: Only statements in one transaction roll back together.
+        - text: The new row is there, marked as not current
+          correct: false
+          why: The insert never ran.
+        - text: The old row waits locked until a restart
+          correct: false
+          why: Its update is committed and holds no lock.
+
+  - part: learn
+    title: Let the database refuse overlaps
+    body: |
+      A bug or a rerun can create two versions that overlap, and then a sale matches both. An
+      **exclusion constraint** stops that:
+
+      ```sql
+      CREATE EXTENSION btree_gist;
+      ALTER TABLE dim_customer
+        ADD CONSTRAINT no_overlap EXCLUDE USING gist
+        (customer_id WITH =,
+         daterange(valid_from, valid_to) WITH &&);
+      ```
+
+      `btree_gist` provides the `=` part inside a GiST index. Postgres 18 adds `WITHOUT
+      OVERLAPS`; Postgres 17 does not have it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Why does a plain `UNIQUE (customer_id, valid_from)` not prevent overlapping versions?
+      hint: Think of two different start dates.
+      options:
+        - text: Ranges with different start dates can still overlap
+          correct: true
+          why: Uniqueness compares values for equality and knows nothing of ranges.
+        - text: Unique indexes skip the rows that hold date values
+          correct: false
+          why: Dates are indexed and compared like other values.
+        - text: Unique checks run once a day, after each load job
+          correct: false
+          why: They are checked as rows are written.
+        - text: Unique rules apply to text columns and not to dates
+          correct: false
+          why: They work on many types, dates included.
+
+  - part: see
+    title: Move a customer and compare reports
+    body: >-
+      Choose a type, load a sale, move the customer, load another sale and read the report. Then
+      break the ranges, and add the constraint.
+    visual: model-scd2
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A dashboard shows last year's revenue by sales region. Regions were reassigned in March
+          and last year's numbers changed. The dimension is type 1. What do you change?
+        hint: What should old sales remember?
+        options:
+          - text: Make region type 2, so old sales keep old rows
+            correct: true
+            why: Each sale points to the version that held the region at that time.
+          - text: Rerun the dashboard query with a later date filter
+            correct: false
+            why: The overwritten region is still wrong for old sales.
+          - text: Freeze the dashboard and stop loading new regions
+            correct: false
+            why: Current sales would then be reported wrongly.
+          - text: Add an index on region so old values are found
+            correct: false
+            why: An index cannot recover overwritten values.
+
+      - level: 3
+        type: single
+        prompt: >-
+          Late sales are loaded with `ON d.customer_id = s.customer_id AND d.is_current`. June
+          sales of a customer who moved in July show the new city. What is the fix?
+        hint: Which date belongs to the sale?
+        options:
+          - text: Match the version whose range holds sold_on
+            correct: true
+            why: The as-of lookup finds the version valid on the day of the sale.
+          - text: Delete the old versions after each daily load
+            correct: false
+            why: That removes the history you need.
+          - text: Load the sales again after the month has ended
+            correct: false
+            why: The current flag would still pick the new version.
+          - text: Set is_current to true on all of the versions
+            correct: false
+            why: Each sale would then match several rows.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Revenue for customer 88 is exactly double since the dimension load was rerun. Fact rows
+          are correct. What do you check first?
+        hint: How many dimension rows match one date?
+        options:
+          - text: Whether two versions of 88 overlap in time
+            correct: true
+            why: An overlap makes one sale match two rows in an as-of join.
+          - text: Whether the fact table lacks a primary key
+            correct: false
+            why: The fact rows were checked and are correct.
+          - text: Whether autovacuum ran on the dimension table
+            correct: false
+            why: Vacuum does not change query results.
+          - text: Whether the city was stored in upper case
+            correct: false
+            why: Letter case would not double a sum.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Adding the exclusion constraint fails with `could not create exclusion constraint`.
+          What does that tell you?
+        hint: The rule must hold for rows already there.
+        options:
+          - text: Rows already in the table overlap somewhere
+            correct: true
+            why: Repair those versions first, then add the constraint.
+          - text: The server is too old for range constraints
+            correct: false
+            why: Exclusion constraints have existed for many years.
+          - text: The table has too many rows to hold an index
+            correct: false
+            why: Size would slow the build, not reject it.
+          - text: Another session is reading the dimension now
+            correct: false
+            why: That makes the statement wait, not fail this way.
+
+      - level: 5
+        type: single
+        prompt: >-
+          `dim_customer` has 40 million rows. A `loyalty_points` column changes daily for most
+          customers, and finance wants `city` history. How do you model the points?
+        hint: What would type 2 do to a daily change?
+        options:
+          - text: Keep points out, in a daily snapshot fact
+            correct: true
+            why: Fast changing numbers belong with measures, not in new versions.
+          - text: Make points type 2 like the city column is
+            correct: false
+            why: The dimension would grow by millions of rows each day.
+          - text: Store a list of all past points in one cell
+            correct: false
+            why: A growing list is hard to query and breaks 1NF.
+          - text: Drop the city history to make room for points
+            correct: false
+            why: Finance asked for the city history.
+
+  - part: recap
+    cards:
+      - title: Types
+        items:
+          - '1: overwrite'
+          - '2: new row, new surrogate key'
+          - '3: previous-value column'
+      - title: Ranges
+        items:
+          - '`[valid_from, valid_to)`, open end `infinity`'
+          - Join facts on the event date
+      - title: Safe loads
+        items:
+          - Close and insert in one transaction
+          - Exclusion constraint blocks overlaps

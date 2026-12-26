@@ -808,4 +808,9 @@ export const loaders = {
     import('./model-star-query.tsx').then((m) => ({ default: m.ModelDateDim })),
   'model-star-shapes': () =>
     import('./model-star-query.tsx').then((m) => ({ default: m.ModelStarShapes })),
+  'model-scd2': () => import('./model-scd2.tsx'),
+  'model-scd-types': () => import('./model-scd2.tsx').then((m) => ({ default: m.ModelScdTypes })),
+  'model-asof-boundary': () =>
+    import('./model-scd2.tsx').then((m) => ({ default: m.ModelAsofBoundary })),
+  'model-scd-merge': () => import('./model-scd2.tsx').then((m) => ({ default: m.ModelScdMerge })),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
