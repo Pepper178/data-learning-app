@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     #: Requests per minute per client IP (all endpoints) and per signed-in user.
     rate_limit_ip: int = Field(default=300, ge=1)
     rate_limit_user: int = Field(default=120, ge=1)
+    #: Requests one user may have running at once; the database pool holds 10 connections.
+    max_in_flight_user: int = 4
     #: How far in the future a client timestamp may be before it is clamped to now.
     clock_skew_seconds: int = Field(default=300, ge=0)
     #: Keycloak realm issuer as the browser sees it, e.g. https://learn.example.org/auth/realms/learn
