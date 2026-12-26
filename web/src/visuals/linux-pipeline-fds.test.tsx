@@ -59,7 +59,7 @@ describe('views', () => {
     expect(await seriousViolations(b.container)).toEqual([])
     b.unmount()
     const c = render(<LinuxQuoting />)
-    expect(screen.getByText('2: sales.csv')).toBeInTheDocument()
+    expect(screen.getByText('2: b.csv')).toBeInTheDocument()
     expect(await seriousViolations(c.container)).toEqual([])
   })
 })

@@ -222,7 +222,7 @@ const QUOTES = [
 
 /** Learn step 4: what the command receives. */
 export function LinuxQuoting() {
-  const [value, setValue] = useState<Value>('space')
+  const [value, setValue] = useState<Value>('star')
   const [q, setQ] = useState<Quoting>('bare')
   const args = words(value, q)
   return (
