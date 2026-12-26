@@ -78,14 +78,7 @@ export function PartView({ part, component, bundle, missing }: PartViewProps) {
       return <p className="page__lead">{missing}</p>
     case 'cheatsheet':
       return bundle.cheatsheet ? (
-        <>
-          <p className="no-print">
-            <button type="button" className="btn" onClick={() => window.print()}>
-              Print
-            </button>
-          </p>
-          <Cards cards={bundle.cheatsheet.cards} />
-        </>
+        <Cards cards={bundle.cheatsheet.cards} />
       ) : (
         <p className="page__lead">{missing}</p>
       )
