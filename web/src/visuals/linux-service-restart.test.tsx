@@ -106,6 +106,7 @@ describe('views', () => {
     expect(await seriousViolations(b.container)).toEqual([])
     b.unmount()
     const c = render(<LinuxFlock />)
+    expect(screen.getByText('no lock file')).toBeInTheDocument()
     press('Start job')
     press('kill -9')
     expect(screen.getByText('stuck')).toBeInTheDocument()
