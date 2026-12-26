@@ -98,7 +98,7 @@ steps:
         - text: SIGKILL skipped the cleanup, so the lock stayed
           correct: true
           why: The handler never ran.
-        - text: SIGKILL left the old process still running
+        - text: SIGKILL left the old loader process still running
           correct: false
           why: The process was ended at once.
         - text: The kernel holds the lock file after a kill
@@ -218,10 +218,10 @@ steps:
           - text: The health of the NFS server and the network
             correct: true
             why: They wait on I/O that does not answer.
-          - text: The number of CPU cores on the loader host
+          - text: The number of free CPU cores on the loader host
             correct: false
             why: The cores are idle.
-          - text: The amount of swap used on the loader host
+          - text: The amount of swap in use on the loader host
             correct: false
             why: '`D` on one mount points at storage.'
           - text: The size of the loaders' Python environment

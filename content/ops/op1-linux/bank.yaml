@@ -1,0 +1,361 @@
+questions:
+  - id: rm-needs-dir-write
+    level: 1
+    type: single
+    prompt: 'A user can read `report.csv` but `rm` says `Permission denied`. What is missing?'
+    hint: 'Deleting changes something else.'
+    options:
+      - text: 'Write permission on the directory'
+        correct: true
+        why: 'Removing a name edits the directory.'
+      - text: 'Write permission on the file itself'
+        correct: false
+        why: "The file's mode does not control deletion."
+      - text: 'Execute permission on the file'
+        correct: false
+        why: 'Execute concerns running it.'
+      - text: 'Read permission on the parent'
+        correct: false
+        why: 'Read lists names only.'
+
+  - id: symlink-cross-fs
+    level: 1
+    type: single
+    prompt: 'You need `/srv/data` to point at a folder on another disk. Which link works?'
+    hint: 'Think about filesystems.'
+    options:
+      - text: 'A symbolic link holding the path'
+        correct: true
+        why: 'It may point across filesystems.'
+      - text: "A hard link to the folder's inode"
+        correct: false
+        why: 'Hard links cannot cross filesystems or point to directories.'
+      - text: 'A copy made with `cp -a` of it'
+        correct: false
+        why: 'That is a copy, not a link.'
+      - text: 'A second mount of the same disk'
+        correct: false
+        why: 'A mount is not a link.'
+
+  - id: exit-137
+    level: 1
+    type: single
+    prompt: 'A container-less batch job ends with status 137. What does that tell you?'
+    hint: '137 minus 128.'
+    options:
+      - text: 'It was ended by signal 9'
+        correct: true
+        why: 'SIGKILL, for example from the OOM killer.'
+      - text: 'It was ended by signal 15'
+        correct: false
+        why: 'That would be 143.'
+      - text: 'It ran out of disk space'
+        correct: false
+        why: 'That gives a write error.'
+      - text: 'Its syntax was not valid'
+        correct: false
+        why: 'That gives status 2.'
+
+  - id: cron-shell
+    level: 1
+    type: single
+    prompt: 'Which shell runs a crontab command on Ubuntu by default?'
+    hint: 'It is not the one you type into.'
+    options:
+      - text: '`/bin/sh`, which is dash'
+        correct: true
+        why: 'SHELL is /bin/sh unless the crontab sets it.'
+      - text: "The user's login `bash`"
+        correct: false
+        why: 'The login shell is not used.'
+      - text: '`zsh` with your profile'
+        correct: false
+        why: 'No profile is read.'
+      - text: 'No shell is run at all'
+        correct: false
+        why: 'The line goes to a shell.'
+
+  - id: df-i-small-files
+    level: 2
+    type: single
+    prompt: 'A queue folder holds millions of tiny files and new writes fail with space left. What is exhausted?'
+    hint: 'What does each file use?'
+    options:
+      - text: 'The inodes of the filesystem'
+        correct: true
+        why: 'Each file takes one.'
+      - text: 'The page cache of the kernel'
+        correct: false
+        why: 'Cache does not stop writes.'
+      - text: 'The swap area of the server'
+        correct: false
+        why: 'Swap holds memory, not files.'
+      - text: 'The open files of the shell'
+        correct: false
+        why: 'That gives a different error.'
+
+  - id: group-after-login
+    level: 2
+    type: single
+    prompt: 'You add `loader` to group `etl`. Its running service still gets `Permission denied`. Why?'
+    hint: 'When are groups read?'
+    options:
+      - text: 'Groups are set when a process starts'
+        correct: true
+        why: 'Restart the service.'
+      - text: 'The group change needs a full reboot'
+        correct: false
+        why: 'A new process is enough.'
+      - text: 'The service runs without any groups'
+        correct: false
+        why: 'It has the groups it started with.'
+      - text: '`etl` must be its primary group'
+        correct: false
+        why: 'Supplementary groups work.'
+
+  - id: pipefail-grep
+    level: 2
+    type: single
+    prompt: 'With `pipefail` and `set -e`, `grep FAIL log | wc -l` ends the script on a clean day. Why?'
+    hint: 'What does grep return for no match?'
+    options:
+      - text: 'grep exits 1 when nothing matches'
+        correct: true
+        why: 'pipefail reports it and set -e stops.'
+      - text: 'wc exits 1 when the count is zero'
+        correct: false
+        why: 'wc succeeds.'
+      - text: 'The log file is opened twice here'
+        correct: false
+        why: 'Nothing opens it twice.'
+      - text: 'set -e rejects commands in pipes'
+        correct: false
+        why: 'It accepts successful pipelines.'
+
+  - id: timer-persistent
+    level: 2
+    type: single
+    prompt: 'A nightly timer job was missed because the server was off. Which setting runs it at next boot?'
+    hint: 'It remembers the last run.'
+    options:
+      - text: '`Persistent=true` in the timer'
+        correct: true
+        why: 'It triggers a missed calendar run.'
+      - text: '`Restart=always` in the service'
+        correct: false
+        why: 'That reruns after exits.'
+      - text: '`After=timers.target` in the unit'
+        correct: false
+        why: 'Order does not catch up.'
+      - text: '`RemainAfterExit=yes` in the unit'
+        correct: false
+        why: 'That keeps the unit active.'
+
+  - id: mv-across-fs
+    level: 3
+    type: single
+    prompt: '`mv` of a 50 GB file from `/data` to `/backup` takes many minutes. Why?'
+    hint: 'Are they one filesystem?'
+    options:
+      - text: 'The data is copied to another filesystem'
+        correct: true
+        why: 'A rename works within one filesystem.'
+      - text: 'The file has too many hard links set on it'
+        correct: false
+        why: 'Links do not slow mv.'
+      - text: 'The inode numbers must be sorted first'
+        correct: false
+        why: 'There is no such step.'
+      - text: 'The page cache must be emptied first'
+        correct: false
+        why: 'No such step happens.'
+
+  - id: sudo-wildcard
+    level: 3
+    type: single
+    prompt: 'A sudoers rule lets `loader` run `/usr/bin/python3 /opt/etl/*.py` as root. Why is this risky?'
+    hint: 'Who can write those files?'
+    options:
+      - text: 'Writing a script there gives root'
+        correct: true
+        why: 'Or a wildcard can match more than intended.'
+      - text: 'Python refuses to start under sudo'
+        correct: false
+        why: 'It runs.'
+      - text: 'The rule works only on Fridays'
+        correct: false
+        why: 'Rules have no weekdays.'
+      - text: 'sudo ignores rules with a path'
+        correct: false
+        why: 'Paths are the normal form.'
+
+  - id: set-u-default
+    level: 3
+    type: single
+    prompt: 'A script with `set -u` must allow an optional `LIMIT` variable. What do you write?'
+    hint: 'Give it a default.'
+    options:
+      - text: '`"${LIMIT:-100}"`'
+        correct: true
+        why: 'The default is used when unset.'
+      - text: '`"$LIMIT:-100"`'
+        correct: false
+        why: 'That expands LIMIT and appends text.'
+      - text: '`"${LIMIT=?100}"`'
+        correct: false
+        why: 'That assigns the text `?100`.'
+      - text: '`"$(LIMIT:-100)"`'
+        correct: false
+        why: 'That runs a command.'
+
+  - id: zombie-count
+    level: 3
+    type: single
+    prompt: 'Thousands of zombies build up and new processes cannot start. What runs out?'
+    hint: 'What does a zombie still hold?'
+    options:
+      - text: 'Free process IDs and table slots'
+        correct: true
+        why: 'Each zombie keeps one.'
+      - text: 'Physical memory for their code'
+        correct: false
+        why: 'Their memory is freed.'
+      - text: 'CPU time used by the scheduler'
+        correct: false
+        why: 'They do not run.'
+      - text: 'Open file handles they still keep'
+        correct: false
+        why: 'Exiting closes files.'
+
+  - id: oom-adj
+    level: 3
+    type: single
+    prompt: 'You must make the OOM killer less likely to pick the database. What can you set?'
+    hint: 'A per-process adjustment.'
+    options:
+      - text: 'A negative `oom_score_adj`'
+        correct: true
+        why: 'It lowers the score; systemd has `OOMScoreAdjust=`.'
+      - text: 'A positive `oom_score_adj`'
+        correct: false
+        why: 'That makes it more likely.'
+      - text: 'A lower `nice` for the process'
+        correct: false
+        why: 'Nice affects CPU scheduling.'
+      - text: 'A bigger swap file on the disk'
+        correct: false
+        why: 'It delays, but does not choose.'
+
+  - id: journal-since
+    level: 4
+    type: single
+    prompt: '`etl.service` failed at 02:00 and you read it at 09:00. Which command shows its log from that night?'
+    hint: 'Filter by unit and time.'
+    options:
+      - text: '`journalctl -u etl --since today`'
+        correct: true
+        why: 'Unit and time filter.'
+      - text: '`journalctl -u etl -f -n 0 -q`'
+        correct: false
+        why: 'That follows new lines from now.'
+      - text: '`systemctl show etl --all --full`'
+        correct: false
+        why: 'It lists properties.'
+      - text: '`dmesg --follow --ctime -T`'
+        correct: false
+        why: 'That is the kernel log.'
+
+  - id: held-open-db
+    level: 4
+    type: single
+    prompt: '`du` shows 2 GB in `/var/lib/app`, `df` shows 40 GB used on that volume, and `lsof +L1` lists a 38 GB temp file held by a worker. Next step?'
+    hint: 'The handle holds the space.'
+    options:
+      - text: 'Restart the worker to close the file'
+        correct: true
+        why: 'The blocks are freed on close.'
+      - text: 'Delete the temp file by its path again'
+        correct: false
+        why: 'It has no path left.'
+      - text: 'Run `du` again, adding the `-x` option'
+        correct: false
+        why: 'du cannot see nameless files.'
+      - text: 'Grow the volume, keep the worker as is'
+        correct: false
+        why: 'It hides the leak.'
+
+  - id: cron-works-by-hand
+    level: 4
+    type: single
+    prompt: 'A script uses `[[ ... ]]` tests. It works by hand but fails from cron with `[[: not found`. Why?'
+    hint: 'Which shell runs it?'
+    options:
+      - text: 'cron ran it with `sh`, which is dash'
+        correct: true
+        why: 'Add a bash shebang and run it directly.'
+      - text: 'cron has no access to the test tool'
+        correct: false
+        why: 'Tests are shell syntax.'
+      - text: 'The brackets need spaces in crontab'
+        correct: false
+        why: 'Spaces do not matter here.'
+      - text: 'cron escapes brackets in each line'
+        correct: false
+        why: 'It does not.'
+
+  - id: restart-clean-exit
+    level: 4
+    type: single
+    prompt: 'A consumer exits 0 when its queue is closed and stays down, but you want it back every time. It uses `Restart=on-failure`. What do you change?'
+    hint: 'Which policy covers a clean exit?'
+    options:
+      - text: 'Use `Restart=always` in the unit'
+        correct: true
+        why: 'It restarts after clean exits too.'
+      - text: 'Use `Restart=on-abort` in the unit'
+        correct: false
+        why: 'That covers only crash signals.'
+      - text: 'Add `After=network.target` to it'
+        correct: false
+        why: 'Ordering does not restart.'
+      - text: 'Raise `StartLimitBurst` to 100'
+        correct: false
+        why: 'The limit was not the issue.'
+
+  - id: flock-wait
+    level: 5
+    type: single
+    prompt: 'Two hourly jobs share a staging table. The second must run after the first ends, waiting up to 10 minutes. Which command fits?'
+    hint: 'Waiting, with a limit.'
+    options:
+      - text: '`flock -w 600 /run/lock/s job`'
+        correct: true
+        why: 'It waits up to 600 s for the lock.'
+      - text: '`flock -n /run/lock/s job; true`'
+        correct: false
+        why: 'It gives up at once.'
+      - text: '`flock /run/lock/s job > log`'
+        correct: false
+        why: 'It waits with no limit, in the background.'
+      - text: '`sleep 600; job` from cron'
+        correct: false
+        why: 'Timing does not guarantee order.'
+
+  - id: stop-and-kill
+    level: 5
+    type: single
+    prompt: 'A service needs up to 4 minutes to flush on TERM, but systemd kills it at 90 s. What is the right change?'
+    hint: 'Give the stop more time.'
+    options:
+      - text: 'Set `TimeoutStopSec` above 4 minutes'
+        correct: true
+        why: 'systemd then waits before SIGKILL.'
+      - text: 'Set `Restart=always` to run it again'
+        correct: false
+        why: 'It does not finish the flush.'
+      - text: 'Send SIGKILL first to skip the wait'
+        correct: false
+        why: 'The flush would be lost.'
+      - text: 'Ignore TERM inside the application'
+        correct: false
+        why: 'It would be killed all the same.'

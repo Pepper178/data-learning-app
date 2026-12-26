@@ -239,7 +239,7 @@ steps:
           - text: head closed the pipe and gen_rows got SIGPIPE
             correct: true
             why: 128+13 is SIGPIPE, and pipefail reports it.
-          - text: head ran out of memory and was killed by 141
+          - text: head ran out of memory and was killed with 141
             correct: false
             why: A memory kill would show 137.
           - text: gen_rows found an unset variable at the end

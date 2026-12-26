@@ -101,13 +101,13 @@ steps:
         does systemd do?
       hint: Is 0 a failure?
       options:
-        - text: It leaves the service stopped
+        - text: It leaves it stopped as is
           correct: true
           why: A clean exit is not a failure.
-        - text: It restarts it straight away
+        - text: It restarts it again at once
           correct: false
           why: Only always and on-success would.
-        - text: It marks the unit as failed
+        - text: It marks the unit failed
           correct: false
           why: Status 0 is success.
         - text: It restarts it up to 5 times
@@ -263,7 +263,7 @@ steps:
           - text: '`After=postgresql.service` in `[Unit]`'
             correct: true
             why: It orders the start after Postgres.
-          - text: '`Wants=network.target` in `[Unit]`'
+          - text: '`Wants=network-online.target` in `[Unit]`'
             correct: false
             why: That does not order Postgres.
           - text: '`User=postgres` in the `[Service]`'
