@@ -1,0 +1,308 @@
+id: op1-linux/03-shell-and-pipes
+title: Shell, pipes and exit codes
+minutes: 19
+source:
+  {
+    id: tlcl,
+    sections: ['Redirection', 'Seeing the world as the shell sees it', 'Troubleshooting'],
+  }
+steps:
+  - part: learn
+    title: Three streams and redirection order
+    body: |
+      Each process starts with three **file descriptors**: `0` stdin, `1` stdout, `2` stderr. A
+      redirection points one of them somewhere else. The shell applies them **left to right**, and
+      `2>&1` means "make 2 go where 1 goes **now**".
+
+      ```bash
+      load.sh > run.log 2>&1    # both into run.log
+      load.sh 2>&1 > run.log    # errors stay on the old stdout
+      ```
+
+      A normal message on stdout and an error on stderr can then be logged apart.
+    diagram: linux-redirect-order
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A job runs `load.sh > out.log`. An error message still shows in the terminal. Why?
+      hint: Which stream did you redirect?
+      options:
+        - text: Errors go to stderr, and only stdout was redirected
+          correct: true
+          why: '`>` is short for `1>`; stderr still points to the terminal.'
+        - text: The log file is full, so the rest goes to the screen
+          correct: false
+          why: A full disk would cause a write error, not a switch.
+        - text: Bash prints a copy of each line it writes to a file
+          correct: false
+          why: Redirected output is not echoed to the terminal.
+        - text: Errors are printed by the kernel, not by the script
+          correct: false
+          why: The message is written by the program to fd 2.
+
+  - part: learn
+    title: A pipe connects two processes
+    body: |
+      `a | b` starts both at once. The stdout of `a` goes into a kernel buffer that `b` reads.
+      stderr is not piped. When the buffer is full, `a` waits; when `b` closes early, `a` gets
+      **SIGPIPE** on its next write.
+
+      ```bash
+      zcat orders.csv.gz | grep ',FAILED,' | wc -l
+      ```
+
+      The data streams through, so a 40 GB file needs no 40 GB of RAM.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `zcat big.gz | head -n 5` returns almost at once, though `big.gz` unpacks to 60 GB. Why?
+      hint: What happens when the reader leaves?
+      options:
+        - text: head exits after 5 lines and zcat is stopped by SIGPIPE
+          correct: true
+          why: The writer is signalled at its next write to a pipe with no reader.
+        - text: zcat unpacks the first block and saves the rest for later
+          correct: false
+          why: Nothing is saved for later; the process ends.
+        - text: The shell reads five lines ahead and skips the unpacking
+          correct: false
+          why: The shell only connects the two processes.
+        - text: head reads the compressed file from the end of the pipe
+          correct: false
+          why: head reads only what zcat writes into the pipe.
+
+  - part: learn
+    title: Which exit code the script sees
+    body: |
+      A command ends with a code from 0 to 255; **0 is success**. A command killed by signal N
+      shows as 128+N. A pipeline reports the code of its **last** command, so a failed extract can
+      look fine.
+
+      ```console
+      $ false | wc -l; echo $?
+      0
+      $ set -o pipefail; false | wc -l; echo $?
+      1
+      ```
+
+      `pipefail` reports the last command that failed, not the last command.
+    diagram: linux-exit-pipe
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `extract | gzip > out.gz` is followed by `echo $?`, which prints 0, though `extract`
+        crashed. Why?
+      hint: Whose code is reported?
+      options:
+        - text: The pipeline's code is that of gzip, which ran fine
+          correct: true
+          why: Without pipefail only the last command counts.
+        - text: A crash writes to stderr, and that resets the code
+          correct: false
+          why: Output does not change exit codes.
+        - text: echo runs first and reads the code before the crash
+          correct: false
+          why: The shell waits for the pipeline to finish.
+        - text: gzip turns any failure from the left side into zero
+          correct: false
+          why: gzip only reads bytes; it cannot see the other code.
+
+  - part: learn
+    title: Quote your variables
+    body: |
+      Unquoted `$file` is split at spaces and then expanded as a pattern. A name such as
+      `daily report.csv` becomes two arguments, and `*` turns into file names.
+
+      ```bash
+      rm $file          # two arguments, maybe the wrong files
+      rm -- "$file"     # one argument, exactly the name
+      for f in ./*.csv; do wc -l "$f"; done
+      ```
+
+      Single quotes keep text as it is; double quotes still expand `$`.
+    diagram: linux-quoting
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `file="june orders.csv"` then `wc -l $file` says `june: No such file or directory`.
+        What fixes it?
+      hint: How many words does wc receive?
+      options:
+        - text: Quote it as `"$file"` so it stays one argument
+          correct: true
+          why: Quoting stops word splitting.
+        - text: Use `'$file'` so that the shell keeps the space
+          correct: false
+          why: Single quotes stop expansion, so wc gets the text `$file`.
+        - text: Run `set -u` first so the name is checked well
+          correct: false
+          why: set -u catches unset variables, not splitting.
+        - text: Write `file=june\ orders.csv` on the first line
+          correct: false
+          why: The value is the same, and `$file` is still split.
+
+  - part: learn
+    title: set -euo pipefail and its gaps
+    body: |
+      `set -e` exits on a failed command, `-u` fails on an unset variable, `pipefail` catches a
+      failure inside a pipeline. They do not cover every case. `-e` is **off** for a command
+      tested by `if`, `while`, `&&` or `||` (all but the last), or negated with `!`.
+
+      ```bash
+      set -euo pipefail
+      load && mv out.csv ready/   # load fails: script goes on
+      echo "done"
+      ```
+
+      And `/bin/sh` on Ubuntu is **dash**: write `#!/bin/bash` for bash scripts.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        With `set -e`, a script runs `if check_rows; then load; fi` and `check_rows` fails. Does
+        the script stop?
+      hint: Is the failure being tested?
+      options:
+        - text: No; a command tested by `if` does not trigger -e
+          correct: true
+          why: The script skips the body and goes on.
+        - text: Yes; any failing command stops a script with -e
+          correct: false
+          why: Tested commands are an exception.
+        - text: Yes; but only after the `fi` line has been passed
+          correct: false
+          why: There is no delayed exit.
+        - text: No; -e applies to commands inside pipelines, not others
+          correct: false
+          why: -e applies to simple commands and pipelines alike.
+
+  - part: see
+    title: Follow the streams and the exit code
+    body: >-
+      Build a nightly load: redirections, a failing stage, `pipefail` and `set -e`. See where
+      stdout and stderr go and whether the file is published.
+    visual: linux-pipeline-fds
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Cron mails nothing, and `run.log` holds no errors, yet the load failed. The line is
+          `load.sh >> run.log`. What do you change?
+        hint: Where do the errors go now?
+        options:
+          - text: Append `2>&1` after the `>> run.log` part
+            correct: true
+            why: stderr then follows stdout into the log, in that order.
+          - text: Put `2>&1` before the `>> run.log` part
+            correct: false
+            why: stderr would copy the old stdout, not the file.
+          - text: Replace `>>` with `>` to keep the errors
+            correct: false
+            why: That only empties the log on each run.
+          - text: Add `set -e` at the top line of the script
+            correct: false
+            why: It stops on errors but logs nothing new.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A script does `dir=$EXPORT_DIR; rm -rf "$dir/"*`. The variable was misspelled in the
+          environment, so it is empty. Which line at the top prevents a disaster?
+        hint: What should an unset variable do?
+        options:
+          - text: '`set -u`, so reading it stops the script'
+            correct: true
+            why: The unset name is an error before rm runs.
+          - text: '`set -e`, so a failed rm stops the script'
+            correct: false
+            why: rm would succeed on the files of `/`.
+          - text: '`set -o pipefail`, to catch hidden errors'
+            correct: false
+            why: There is no pipeline here.
+          - text: '`set -x`, so each command is printed first'
+            correct: false
+            why: It shows the command but still runs it.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `set -euo pipefail` is set. The log shows `gen_rows | head -n 1 > first.txt` ending the
+          script with status 141, though the file is correct. What is going on?
+        hint: 141 minus 128.
+        options:
+          - text: head closed the pipe and gen_rows got SIGPIPE
+            correct: true
+            why: 128+13 is SIGPIPE, and pipefail reports it.
+          - text: head ran out of memory and was killed by 141
+            correct: false
+            why: A memory kill would show 137.
+          - text: gen_rows found an unset variable at the end
+            correct: false
+            why: That gives status 1 with a message.
+          - text: The redirect to first.txt failed on the disk
+            correct: false
+            why: The file is correct, so the write worked.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A deploy script has `set -e` and `cd /srv/app && git pull` on one line, then
+          `restart`. `cd` fails, and the service restarts anyway. Why?
+        hint: Which side of `&&` failed?
+        options:
+          - text: -e ignores a failure that is left of `&&`
+            correct: true
+            why: The list is skipped and the script goes on to the next line.
+          - text: -e is turned off by any use of the cd command
+            correct: false
+            why: cd is an ordinary command here.
+          - text: -e applies to the last command of the script
+            correct: false
+            why: It applies to every command that is not tested.
+          - text: -e waits until the whole script has finished
+            correct: false
+            why: It exits at once when it triggers.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A nightly job streams `pg_dump orders | gzip > orders.sql.gz` to a folder that another
+          job ships off-site. A failed dump must never be shipped. Which design is safest?
+        hint: Think about a half-written file and its exit code.
+        options:
+          - text: Use pipefail, write a temp name, rename on success
+            correct: true
+            why: Failures are seen, and the shipper finds only complete files.
+          - text: Use set -e alone and write straight to the final name
+            correct: false
+            why: A failed dump passes unseen and leaves a partial file.
+          - text: Check the file size is over zero after the pipeline
+            correct: false
+            why: A truncated dump is also larger than zero.
+          - text: Redirect stderr into the dump file to keep the errors
+            correct: false
+            why: That corrupts the dump and still ships it.
+
+  - part: recap
+    cards:
+      - title: Streams
+        items:
+          - 'fd 0 in, 1 out, 2 err; redirects run left to right'
+          - '`> log 2>&1`: both into the log'
+          - 'A pipe carries stdout; `|&` also carries stderr'
+      - title: Exit codes
+        items:
+          - '0 = success; 128+N = killed by signal N'
+          - 'Pipeline = last command, unless `pipefail`'
+          - 'SIGPIPE shows as 141'
+      - title: Safe scripts
+        items:
+          - '`#!/bin/bash` and `set -euo pipefail`'
+          - '-e is off inside `if`, `&&`, `||`, `!`'
+          - 'Quote `"$var"`; write a temp name, then `mv`'
