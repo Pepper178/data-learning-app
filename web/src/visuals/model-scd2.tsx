@@ -54,11 +54,9 @@ function Sim({ type, onType }: { type: 1 | 2; onType: (t: 1 | 2) => void }) {
         { label: 'Load a sale', event: { type: 'sale' } },
         { label: 'Customer moves', event: { type: 'move' } },
         { label: 'Run the report', event: { type: 'report' } },
-      ]}
-      breaks={[
-        { label: 'Insert an overlap', event: { type: 'overlap' } },
         { label: 'Add the constraint', event: { type: 'guard' } },
       ]}
+      breaks={[{ label: 'Insert an overlap', event: { type: 'overlap' } }]}
     />
   )
 }
