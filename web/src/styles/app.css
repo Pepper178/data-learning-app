@@ -1798,6 +1798,10 @@ pre code {
   gap: 12px;
 }
 
+.page__title + .sheet {
+  margin-top: var(--s4);
+}
+
 .sheet__card {
   padding: 14px;
   border: 1px solid var(--line);
@@ -1894,7 +1898,6 @@ pre code {
   .bar,
   .footer,
   .skip-link,
-  .no-print,
   .crumb {
     display: none !important;
   }
