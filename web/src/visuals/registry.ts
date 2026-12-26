@@ -2487,6 +2487,26 @@ export const registry = {
     description:
       "Two users create files in a folder of group etl. Without setgid each file gets the user's own group; with setgid both get group etl.",
   },
+  'linux-pipeline-fds': {
+    title: 'Streams, exit codes and set -e in a nightly load',
+    description:
+      'The script runs extract | transform into orders.csv and then moves it to ready/. You choose the redirection, which stage fails, set -e and pipefail. Step through: the pipe, the redirections applied left to right, the exit codes, and whether the script runs mv. A failed stage can publish half a file, and 2>&1 after the redirect puts warnings into the file.',
+  },
+  'linux-redirect-order': {
+    title: 'The order of two redirections',
+    description:
+      'The same two redirections in both orders. The shell applies them left to right, so fd 2 ends up in the file in one order and stays on the terminal in the other.',
+  },
+  'linux-exit-pipe': {
+    title: 'Which exit code a pipeline reports',
+    description:
+      'A pipeline of zcat, grep and wc with matching rows, no matching row or a missing file. Without pipefail the status is that of wc; with pipefail it is the last failed stage.',
+  },
+  'linux-quoting': {
+    title: 'What the command receives',
+    description:
+      'A variable holds a name with a space or a pattern. Written bare, in double quotes or in single quotes, the command gets different arguments.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
