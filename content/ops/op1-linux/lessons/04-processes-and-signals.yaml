@@ -51,14 +51,14 @@ steps:
       - `T`: stopped, for example by `Ctrl+Z`
       - `Z`: **zombie**, finished but not yet collected by its parent
 
-      A process in `D` handles no signal until the wait ends. A few kernel waits can still be
-      ended by a fatal signal.
+      A process in `D` handles no signal until the wait ends. Some kernel waits, such as
+      many NFS waits, can still be ended by SIGKILL.
     diagram: linux-proc-states
     check:
       level: 1
       type: single
       prompt: >-
-        A loader writes to a stalled network share and shows state `D`. You run `kill -9` and it
+        A loader writes to a failing local disk and shows state `D`. You run `kill -9` and it
         is still listed. Why?
       hint: When can a signal be acted on?
       options:
@@ -151,7 +151,7 @@ steps:
       - level: 3
         type: single
         prompt: >-
-          `systemctl stop` waits 90 s, then the loader dies with status 137. It writes each batch
+          `systemctl stop` waits 90 s, then systemd ends the loader with SIGKILL. It writes each batch
           in one transaction and ignores TERM. What is the best change?
         hint: Which signal comes first?
         options:
@@ -257,7 +257,7 @@ steps:
       - title: States
         items:
           - 'R running, S sleeping, D uninterruptible, T stopped, Z zombie'
-          - '`D` cannot be killed until the wait ends'
+          - 'Most `D` waits must end before a kill takes effect'
       - title: Signals
         items:
           - 'TERM (15) first; KILL (9) skips cleanup'

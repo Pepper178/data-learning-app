@@ -81,9 +81,9 @@ steps:
       look fine.
 
       ```console
-      $ false | wc -l; echo $?
+      $ false | cat; echo $?
       0
-      $ set -o pipefail; false | wc -l; echo $?
+      $ set -o pipefail; false | cat; echo $?
       1
       ```
 
@@ -212,8 +212,8 @@ steps:
       - level: 3
         type: single
         prompt: >-
-          A script does `dir=$EXPORT_DIR; rm -rf "$dir/"*`. The variable was misspelled in the
-          environment, so it is empty. Which line at the top prevents a disaster?
+          A script does `dir=$EXPORT_DIR; rm -rf "$dir/"*`. The name was misspelled in the
+          environment, so `EXPORT_DIR` is unset. Which line at the top prevents a disaster?
         hint: What should an unset variable do?
         options:
           - text: '`set -u`, so reading it stops the script'
@@ -221,7 +221,7 @@ steps:
             why: The unset name is an error before rm runs.
           - text: '`set -e`, so a failed rm stops the script'
             correct: false
-            why: rm would succeed on the files of `/`.
+            why: By the time rm returns, it has deleted files under `/`.
           - text: '`set -o pipefail`, to catch hidden errors'
             correct: false
             why: There is no pipeline here.

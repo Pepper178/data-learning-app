@@ -182,9 +182,9 @@ questions:
       - text: 'Python refuses to start under sudo'
         correct: false
         why: 'It runs.'
-      - text: 'The rule works only on Fridays'
+      - text: 'The rule applies to all the users'
         correct: false
-        why: 'Rules have no weekdays.'
+        why: 'It names `loader` and no one else.'
       - text: 'sudo ignores rules with a path'
         correct: false
         why: 'Paths are the normal form.'
@@ -200,7 +200,7 @@ questions:
         why: 'The default is used when unset.'
       - text: '`"$LIMIT:-100"`'
         correct: false
-        why: 'That expands LIMIT and appends text.'
+        why: 'That appends text, and fails when LIMIT is unset.'
       - text: '`"${LIMIT=?100}"`'
         correct: false
         why: 'That assigns the text `?100`.'
@@ -336,7 +336,7 @@ questions:
         why: 'It gives up at once.'
       - text: '`flock /run/lock/s job > log`'
         correct: false
-        why: 'It waits with no limit, in the background.'
+        why: 'It waits with no time limit.'
       - text: '`sleep 600; job` from cron'
         correct: false
         why: 'Timing does not guarantee order.'

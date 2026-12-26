@@ -11,6 +11,7 @@ steps:
 
       The kernel picks **one** class. If you are the owner, only the owner bits count. Else, if you
       are in the file's group, only the group bits count. Else the others bits count.
+      Root skips these read and write checks.
 
       ```console
       $ id loader
@@ -127,22 +128,22 @@ steps:
       level: 2
       type: single
       prompt: >-
-        `/srv/team` is `drwxrwsr-x`, group `etl`. `ana` creates `plan.md` there. Her primary
-        group is `ana`. Which group does the file get?
-      hint: What does the `s` in the group triplet do?
+        You run `chmod g+s` on `/srv/team`, group `etl`. Files that `ana` made there last week
+        still show group `ana`. Why?
+      hint: When does the bit act?
       options:
-        - text: '`etl`, taken from the directory'
+        - text: Setgid acts when a file is made, not on old files
           correct: true
-          why: The setgid bit on a directory passes its group to new files.
-        - text: '`ana`, her own primary group'
+          why: Fix the old ones once with `chgrp`; new ones get `etl`.
+        - text: Setgid needs a restart of the server to take effect
           correct: false
-          why: That is the rule without setgid.
-        - text: '`root`, the owner of the folder'
+          why: The mode change counts at once for new files.
+        - text: Setgid copies the primary group of the file's owner
           correct: false
-          why: The folder's owner does not decide the group of new files.
-        - text: '`users`, the default for teams'
+          why: It passes on the group of the directory.
+        - text: Setgid works on programs, and a folder ignores it
           correct: false
-          why: There is no team default; the directory decides here.
+          why: On a directory it sets the group of new files.
 
   - part: learn
     title: sudo with the fewest commands
