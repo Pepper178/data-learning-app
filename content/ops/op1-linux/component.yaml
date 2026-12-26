@@ -1,0 +1,64 @@
+id: op1-linux
+title: Linux
+order: 1
+source: tlcl
+summary: >-
+  The Linux that a data pipeline runs on: files and disk space, permissions, shell pipelines,
+  processes and signals, memory and load, and services and schedules. Each lesson starts from a
+  problem on a pipeline server (Ubuntu 24.04, bash) and shows what the system does inside.
+lessons:
+  - op1-linux/01-files-and-inodes
+  - op1-linux/02-permissions-and-users
+  - op1-linux/03-shell-and-pipes
+  - op1-linux/04-processes-and-signals
+  - op1-linux/05-memory-cpu-and-disk
+  - op1-linux/06-services-and-schedules
+outline:
+  - id: op1-linux/01-files-and-inodes
+    title: Files, paths, inodes and links
+    goals:
+      - Tell a file name from the inode and data it points to
+      - Choose between a hard link and a symbolic link
+      - Explain why df and du disagree, and free the space
+      - Recognise a filesystem that ran out of inodes
+    visuals: [linux-inode-links]
+  - id: op1-linux/02-permissions-and-users
+    title: Users, groups and permissions
+    goals:
+      - Predict which permission class the kernel checks
+      - Read r, w and x on a directory
+      - Share a folder with a group using setgid and umask
+      - Give a pipeline user only the root commands it needs
+    visuals: [linux-permission-check]
+  - id: op1-linux/03-shell-and-pipes
+    title: Shell, pipes and exit codes
+    goals:
+      - Send stdout and stderr where you want them
+      - Know which exit code a pipeline reports
+      - Quote variables so file names stay whole
+      - Use set -euo pipefail and know its gaps
+    visuals: [linux-pipeline-fds]
+  - id: op1-linux/04-processes-and-signals
+    title: Processes and signals
+    goals:
+      - Follow fork, exec, exit and wait
+      - Read the process states R, S, D, Z and T
+      - Stop a loader cleanly with TERM before using KILL
+      - Tell a zombie from an orphan
+    visuals: [linux-process-signals]
+  - id: op1-linux/05-memory-cpu-and-disk
+    title: Memory, CPU and disk on a slow server
+    goals:
+      - Read load average together with the number of cores
+      - Tell free memory from available memory
+      - Find the victim of the OOM killer in the logs
+      - Follow a fixed order of checks on a slow server
+    visuals: [linux-memory-pressure]
+  - id: op1-linux/06-services-and-schedules
+    title: Services and schedules
+    goals:
+      - Separate requirement from ordering in systemd units
+      - Choose a Restart setting and understand the start limit
+      - Read a service's logs with journalctl
+      - Run cron jobs that work the same as by hand, without overlap
+    visuals: [linux-service-restart]
