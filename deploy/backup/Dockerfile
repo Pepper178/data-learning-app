@@ -1,5 +1,5 @@
 # Nightly encrypted backups: pg_dump (Postgres 17 client), age, rclone (to R2), curl.
-FROM alpine:3.25.0
+FROM alpine:3.25.1
 RUN apk upgrade --no-cache \
  && apk add --no-cache postgresql17-client age rclone curl tzdata \
  && adduser -D -H -u 1000 backup \
