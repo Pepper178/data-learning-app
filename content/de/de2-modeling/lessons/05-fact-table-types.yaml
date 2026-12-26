@@ -1,0 +1,303 @@
+id: de2-modeling/05-fact-table-types
+title: Four kinds of fact table
+minutes: 16
+source:
+  {
+    id: kimball-techniques,
+    sections: ['Transaction and snapshot fact tables', 'Factless fact tables'],
+  }
+steps:
+  - part: learn
+    title: A transaction table records what happened
+    body: |
+      One row per event, inserted once: a sale, a stock movement, a payment. It is the most
+      detailed form and it sums well. A day with no events has no rows.
+
+      ```sql
+      INSERT INTO fact_stock_moves
+        (moved_at, product_id, warehouse_id, qty_change)
+      VALUES (now(), 7, 2, -1);
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A refund arrives for a sale that is already in the transaction fact table. How is it
+        usually recorded?
+      hint: Keep what happened.
+      options:
+        - text: As a new row with a negative amount
+          correct: true
+          why: Both events stay, and the sum gives the net result.
+        - text: By deleting the original sale row
+          correct: false
+          why: Past reports would change and the sale would vanish.
+        - text: By changing the old amount to zero
+          correct: false
+          why: That loses what was sold and when.
+        - text: As a new column beside every sale
+          correct: false
+          why: A column cannot hold several refunds well.
+
+  - part: learn
+    title: A periodic snapshot records a level
+    body: |
+      One row per thing per period, even when nothing changed: stock per product and warehouse
+      per day, or balance per merchant per month. It answers "how much was there" directly.
+
+      ```sql
+      INSERT INTO fact_inventory_daily
+      SELECT current_date, product_id,
+             warehouse_id, qty_on_hand
+      FROM inventory;
+      ```
+    diagram: model-snapshot-gap
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A product had no movement for two weeks. How many rows does a daily snapshot hold for it
+        in that time?
+      hint: Does a quiet day still get a row?
+      options:
+        - text: Fourteen, one for each day of the period
+          correct: true
+          why: The snapshot states the level each day, whether or not it moved.
+        - text: None, since nothing was recorded that week
+          correct: false
+          why: That is how a transaction table behaves.
+        - text: One, from the last day that stock moved
+          correct: false
+          why: That would leave gaps that each report must fill.
+        - text: Two, the first and the last day of the gap
+          correct: false
+          why: A daily grain means a row per day.
+
+  - part: learn
+    title: An accumulating snapshot follows a process
+    body: |
+      One row per process instance, such as an order, with one date column per **milestone**.
+      The row is **updated** as the order moves on. Empty milestones stay `NULL`.
+
+      ```sql
+      UPDATE fact_order_pipeline
+         SET shipped_at = now()
+       WHERE order_id = 101;
+      ```
+
+      Use it for durations: how long from paid to shipped, and what is stuck now.
+    diagram: model-milestone-lag
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Orders pass through placed, paid, packed, shipped. Where is it easiest to find paid
+        orders that are not shipped?
+      hint: Which table keeps every milestone on one row?
+      options:
+        - text: In the accumulating snapshot of orders
+          correct: true
+          why: Filter paid_at not null and shipped_at null on one row per order.
+        - text: In the daily inventory snapshot table
+          correct: false
+          why: It holds stock levels, not order progress.
+        - text: In the product dimension of the star
+          correct: false
+          why: A dimension describes products, not orders.
+        - text: In the date dimension, by each weekday
+          correct: false
+          why: A calendar holds no order facts.
+
+  - part: learn
+    title: A factless table records that something applied
+    body: |
+      Some events have no number: a product was on promotion, a student attended. Store just the
+      keys. It answers which combinations happened, and what was possible but did not happen.
+
+      ```sql
+      -- promoted but never sold that day
+      SELECT day, product_id FROM fact_promotion
+      EXCEPT
+      SELECT day, product_id FROM fact_sales;
+      ```
+    diagram: model-factless
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You must list promoted products with no sales. Why can the sales table alone not answer
+        it?
+      hint: What rows exist for a product nobody bought?
+      options:
+        - text: Sales has no row for a product that did not sell
+          correct: true
+          why: You need a record of what was promoted to find what is absent.
+        - text: Sales stores zero rows that must be removed first
+          correct: false
+          why: A transaction table writes nothing when nothing is sold.
+        - text: Sales cannot be grouped by a product and a day
+          correct: false
+          why: It can be grouped by both.
+        - text: Sales keeps promotions in a text column we skip
+          correct: false
+          why: Even with a flag, unsold products have no row.
+
+  - part: learn
+    title: Pick by the question
+    body: |
+      - "What happened, and how much in total?" Transaction.
+      - "How much was there on each date?" Periodic snapshot.
+      - "Where is each order, and how long did steps take?" Accumulating snapshot.
+      - "What applied, or what did not happen?" Factless.
+
+      Many warehouses keep several for one process. They are loaded from the same source and
+      share their dimensions.
+
+      ```sql
+      SELECT product_id, sum(qty_change) AS net
+      FROM fact_stock_moves GROUP BY product_id;
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Finance asks for each merchant's balance at every month end for three years. Which table
+        answers it most directly?
+      hint: A balance is a level.
+      options:
+        - text: A monthly periodic snapshot of balances
+          correct: true
+          why: The level per merchant and month is stored, ready to read.
+        - text: A factless table of merchants per month
+          correct: false
+          why: It records that something applied, not an amount.
+        - text: An accumulating row for every merchant
+          correct: false
+          why: One updated row per merchant cannot keep 36 balances cleanly.
+        - text: A transaction table read without totals
+          correct: false
+          why: It holds movements, which must be summed from the start.
+
+  - part: see
+    title: One order, four tables
+    body: >-
+      Play orders, payments, shipments, a promotion and the end of a day. Watch which table
+      gains a row, which row changes, and run the daily load twice.
+    visual: model-fact-types
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A nightly stock snapshot job was retried, and Tuesday's stock report doubled. The table
+          has no key. What should the fix include?
+        hint: What makes a row unique?
+        options:
+          - text: A key on day, product and warehouse, with upsert
+            correct: true
+            why: A rerun then updates the same rows instead of adding copies.
+          - text: A larger server so that the job is not retried
+            correct: false
+            why: Jobs fail for many reasons and will be retried.
+          - text: A DISTINCT in the report over the stock column
+            correct: false
+            why: Different rows with equal stock would merge.
+          - text: A switch to updating one row for each product
+            correct: false
+            why: That loses the history of daily levels.
+
+      - level: 3
+        type: single
+        prompt: >-
+          "Average days from payment to shipment" is slow and complex on the event table of 2
+          billion rows. What do you build?
+        hint: One row per order.
+        options:
+          - text: An accumulating snapshot with a date per step
+            correct: true
+            why: Each order has one row, so the lag is a simple subtraction.
+          - text: A periodic snapshot of orders for every hour
+            correct: false
+            why: It would grow fast and still need to find the change times.
+          - text: A factless table of orders that were shipped
+            correct: false
+            why: Without both dates there is no duration.
+          - text: A product dimension with the shipping times
+            correct: false
+            why: Times belong to orders, not to products.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `avg(shipped_at - paid_at)` looks good, but many orders are stuck. Why can the number
+          hide them?
+        hint: What does avg do with NULL?
+        options:
+          - text: avg skips NULL, so unshipped orders are left out
+            correct: true
+            why: Report their count and age beside the average.
+          - text: avg treats NULL as zero and pulls the result up
+            correct: false
+            why: Aggregates ignore NULL values.
+          - text: avg stops at the first row that has no value
+            correct: false
+            why: It reads all rows.
+          - text: avg returns NULL once any single row is empty
+            correct: false
+            why: A plain subtraction does that, not the aggregate.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Stock is computed as `sum(qty_change)` over all movements since 2019, and the report
+          takes minutes. What helps most without losing detail?
+        hint: Store the level on a schedule.
+        options:
+          - text: Add a daily snapshot and read the levels from it
+            correct: true
+            why: The movements stay, and reports read one row per product and day.
+          - text: Delete the movements that are older than a year
+            correct: false
+            why: That loses detail and breaks the running sum.
+          - text: Turn the movements into an accumulating table
+            correct: false
+            why: Stock has no fixed set of milestones.
+          - text: Replace the sum with a count of the movements
+            correct: false
+            why: A count is not a stock level.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A returns process has no fixed steps: an item can bounce between inspection and repair
+          any number of times. How do you model it?
+        hint: Can you name the columns in advance?
+        options:
+          - text: A transaction row for each status change
+            correct: true
+            why: Any number of steps fits. Summaries can be derived from it.
+          - text: An accumulating row with a column per visit
+            correct: false
+            why: The number of visits is not known, so columns run out.
+          - text: A periodic snapshot taken once each month
+            correct: false
+            why: Changes within a month would be lost.
+          - text: A factless row for each returned product
+            correct: false
+            why: One row cannot hold the sequence of steps.
+
+  - part: recap
+    cards:
+      - title: Rows
+        items:
+          - 'Transaction: one per event, insert only'
+          - 'Periodic: one per thing per period'
+      - title: Process and coverage
+        items:
+          - 'Accumulating: one per order, updated'
+          - 'Factless: keys only'
+      - title: Traps
+        items:
+          - Snapshot loads need a key
+          - avg skips unfinished milestones

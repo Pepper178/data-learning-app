@@ -2407,6 +2407,25 @@ export const registry = {
     description:
       'A load closes the old row and crashes before the insert. Without BEGIN readers see no current row; with BEGIN they still see the old one.',
   },
+  'model-fact-types': {
+    title: 'What each fact table stores',
+    description:
+      'One lamp order is placed, paid and shipped over some days. The event table gains a row each time, the order pipeline updates one row, the daily stock snapshot gains a row each evening and the promotion table holds keys only. Retrying the daily job without a key adds a copy.',
+  },
+  'model-snapshot-gap': {
+    title: 'Stock on a day with no movement',
+    description: 'The movement table has no row for the quiet day. The daily snapshot has one.',
+  },
+  'model-milestone-lag': {
+    title: 'Lags on the order pipeline',
+    description:
+      'Three paid orders, one not shipped. The average skips it; a second query finds it.',
+  },
+  'model-factless': {
+    title: 'Promoted but not sold',
+    description:
+      'Three promoted products and one sale. Only the promotion table lets a query name the two that did not sell.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
