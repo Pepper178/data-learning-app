@@ -2387,6 +2387,26 @@ export const registry = {
     description:
       'The same report on a wide product dimension with one join, and on a normalized one with three.',
   },
+  'model-scd2': {
+    title: 'A customer moves: type 1 and type 2',
+    description:
+      'A sale, a move from Lyon to Paris, a second sale and a report by city. With type 1 the old sale moves to Paris. With type 2 it stays in Lyon. An overlapping version makes the report show more than was sold, and an exclusion constraint refuses such a row.',
+  },
+  'model-scd-types': {
+    title: 'Three ways to record a change',
+    description:
+      'One merchant moves. Type 1 overwrites the row, type 2 adds a row, type 3 adds a previous value column.',
+  },
+  'model-asof-boundary': {
+    title: 'The day of the change',
+    description:
+      'Two versions meet on one day. A half-open condition matches one version; BETWEEN matches both.',
+  },
+  'model-scd-merge': {
+    title: 'Close and insert, with a crash',
+    description:
+      'A load closes the old row and crashes before the insert. Without BEGIN readers see no current row; with BEGIN they still see the old one.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
