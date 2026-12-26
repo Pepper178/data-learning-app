@@ -136,7 +136,7 @@ steps:
         - text: Disk or network storage I/O
           correct: true
           why: Tasks are blocked and the CPU sits idle waiting.
-        - text: The number of CPU cores
+        - text: The number of free CPU cores
           correct: false
           why: User CPU time is very low.
         - text: The free physical memory
@@ -165,7 +165,7 @@ steps:
           - text: No; the cache is given back when needed
             correct: true
             why: Dropping it only makes the next reads slower.
-          - text: Yes; the cache will block the next job
+          - text: Yes; the cache will block the next job run
             correct: false
             why: Reclaimable cache does not block new programs.
           - text: Yes; it would free memory for the swap
@@ -208,7 +208,7 @@ steps:
           - text: The disk is failing and returning errors
             correct: false
             why: Errors would be in the kernel log.
-          - text: The network is slow between two services
+          - text: The network is slow between these two services
             correct: false
             why: vmstat does not show network traffic.
           - text: The CPU is overheating and slowing down

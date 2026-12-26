@@ -63,13 +63,13 @@ steps:
         - text: Yes; deleting needs write and search on the directory
           correct: true
           why: Removing a name changes the directory, and `etl` has `rwx` there.
-        - text: No; a read-only file cannot be deleted by anyone
+        - text: No; a read-only file cannot be deleted by any user
           correct: false
           why: The file mode guards the content, not the name.
-        - text: No; only `ana` or root may delete a file she owns
+        - text: No; only `ana` or root may delete a file that she owns
           correct: false
           why: That needs the sticky bit on the directory, which is not set.
-        - text: Yes; but only after `chmod` adds write on the file
+        - text: Yes; but only after `chmod` adds write on the file itself
           correct: false
           why: No change to the file is needed to remove its name.
 
@@ -241,7 +241,7 @@ steps:
           - text: Set the sticky bit on `/data/drop` with `chmod +t`
             correct: false
             why: Sticky limits deleting; it gives no write access.
-          - text: Change the directory to `0777` so all can write
+          - text: Change the directory to `0777` so all users can write
             correct: false
             why: It opens the folder to everyone and leaves new files `0640`.
           - text: Run `chgrp -R etl` on the directory once per night
@@ -264,7 +264,7 @@ steps:
           - text: The sudo run changed the umask of `loader` for good
             correct: false
             why: A umask belongs to a process and ends with it.
-          - text: The kernel locks files that root has opened before
+          - text: The kernel locks each file that root has opened before
             correct: false
             why: Opening a file as root leaves no lock behind.
 
@@ -284,7 +284,7 @@ steps:
           - text: Membership in the `sudo` group with a strong password
             correct: false
             why: The `sudo` group may run any command as root.
-          - text: A sudoers rule for `/usr/bin/less` on the log file path
+          - text: A sudoers rule for `/usr/bin/less` on the service's log file
             correct: false
             why: less can start a shell, which would be a root shell.
 

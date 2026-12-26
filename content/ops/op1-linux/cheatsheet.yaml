@@ -1,0 +1,33 @@
+cards:
+  - title: Files and disk
+    items:
+      - 'A directory maps names to inodes; `ls -li` shows both'
+      - 'Space returns when no name and no open handle is left: `lsof +L1`'
+      - '`df -h` blocks, `df -i` inodes, `du -sh` by name'
+      - 'Replace a file safely: write a temp file beside it, then `mv`'
+  - title: Permissions
+    items:
+      - 'First match: owner, else group, else others'
+      - 'Directory: r list, x pass, w+x create and delete'
+      - 'Shared folder: `chmod 2770` and `umask 007`'
+      - 'sudo: exact commands, `visudo -f`, no editors or interpreters'
+  - title: Shell
+    items:
+      - '`> log 2>&1`; redirects run left to right'
+      - '`set -euo pipefail`; `-e` is off inside `if`, `&&`, `||`'
+      - 'Quote `"$var"`; `#!/bin/bash`, since `sh` is dash'
+  - title: Processes
+    items:
+      - 'R, S, D, T, Z; `D` waits for I/O'
+      - 'TERM first, KILL last; status 128+N'
+      - 'Zombie: parent must wait. Orphan: adopted by PID 1'
+  - title: Slow server
+    items:
+      - '`uptime` against `nproc`; `free -h` available'
+      - '`vmstat 1`: r, b, si, so, wa'
+      - 'OOM kill: `journalctl -k`, status 137'
+  - title: Services and schedules
+    items:
+      - 'Requires= pulls in, After= orders'
+      - '5 starts in 10 s, then `reset-failed`'
+      - 'cron: dash, short PATH, `\%`; use `flock -n`'

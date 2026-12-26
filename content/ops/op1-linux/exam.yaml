@@ -1,0 +1,270 @@
+questions:
+  - level: 1
+    type: single
+    prompt: '`ls -li` shows two files with inode `884`, both with link count 2. What are they?'
+    hint: 'What does the first column identify?'
+    options:
+      - text: 'Two names for one and the same file'
+        correct: true
+        why: 'Same inode number on one filesystem means one file with two hard links.'
+      - text: 'A file and a symbolic link to that file'
+        correct: false
+        why: 'A symbolic link has an inode of its own.'
+      - text: 'Two copies whose content happens to match'
+        correct: false
+        why: 'Copies get different inodes.'
+      - text: 'A file and its backup made by `cp -p`'
+        correct: false
+        why: 'cp makes a new inode, whatever it preserves.'
+
+  - level: 1
+    type: single
+    prompt: '`ls -l` shows `-rwxr-x--- ana etl run.sh`. Which users can execute it, apart from root?'
+    hint: 'Read the three groups of bits.'
+    options:
+      - text: '`ana` and members of group `etl`'
+        correct: true
+        why: 'Owner and group have x; others have nothing.'
+      - text: '`ana` alone, as she is the owner'
+        correct: false
+        why: 'The group bits `r-x` allow execute too.'
+      - text: 'Each user who can read the folder'
+        correct: false
+        why: 'Others have no bits on the file.'
+      - text: 'Members of `etl`, but not `ana`'
+        correct: false
+        why: 'The owner class has `rwx`.'
+
+  - level: 1
+    type: single
+    prompt: '`ps` shows a `python3` loader in state `S` for a few minutes while it waits for an API reply. Is something wrong?'
+    hint: 'What does S stand for?'
+    options:
+      - text: 'Not by itself; it sleeps until data comes'
+        correct: true
+        why: 'S is the normal state for a waiting process.'
+      - text: 'Yes; S means the process has been stopped'
+        correct: false
+        why: 'Stopped is `T`.'
+      - text: 'Yes; S means it is a zombie awaiting exit'
+        correct: false
+        why: 'A zombie is `Z`.'
+      - text: 'Yes; S means it is stuck on a disk write'
+        correct: false
+        why: 'Uninterruptible disk waits show as `D`.'
+
+  - level: 2
+    type: single
+    prompt: 'You delete `in/a.csv` while another hard link `keep/a.csv` exists. What happens to the data?'
+    hint: 'Count the names.'
+    options:
+      - text: 'It stays, reachable through `keep/a.csv`'
+        correct: true
+        why: 'The link count drops to 1.'
+      - text: 'It is freed at once by the `rm` call'
+        correct: false
+        why: 'Data goes when the count reaches 0.'
+      - text: 'It moves into the `keep` directory itself'
+        correct: false
+        why: 'Nothing moves; names just point to the inode.'
+      - text: 'It becomes read-only until the next boot'
+        correct: false
+        why: 'rm does not change modes.'
+
+  - level: 2
+    type: single
+    prompt: 'A script prints errors on screen although it ends with `> all.log`. Which change sends both streams to the file?'
+    hint: 'Which stream is left out?'
+    options:
+      - text: 'Append `2>&1` after `> all.log`'
+        correct: true
+        why: 'fd 2 then follows fd 1 into the file.'
+      - text: 'Append `1>&2` after `> all.log`'
+        correct: false
+        why: 'That sends stdout back to stderr.'
+      - text: 'Put `2>&1` in front of `> all.log`'
+        correct: false
+        why: 'fd 2 copies the old stdout first.'
+      - text: 'Use `>> all.log` in its place'
+        correct: false
+        why: 'Appending still redirects stdout alone.'
+
+  - level: 2
+    type: single
+    prompt: 'A cron line is `0 3 * * * date +%F >> /tmp/d.log`. The log shows a wrong result. Why?'
+    hint: 'Which character is special in crontab?'
+    options:
+      - text: 'An unescaped `%` is treated as a newline'
+        correct: true
+        why: "Write `\\%F`."
+      - text: 'cron cannot append any output to a file'
+        correct: false
+        why: 'Redirection works in the shell cron starts.'
+      - text: 'The `date` command needs a terminal'
+        correct: false
+        why: 'It does not.'
+      - text: '`>>` means a different thing in cron'
+        correct: false
+        why: 'The shell handles it as usual.'
+
+  - level: 3
+    type: single
+    prompt: "`/srv/drop` is `drwxrwxrwx`. A user deletes another user's files there. Which change stops it and keeps everyone able to create files?"
+    hint: 'Think of `/tmp`.'
+    options:
+      - text: 'Set the sticky bit with `chmod +t`'
+        correct: true
+        why: 'Only owners may then delete their files.'
+      - text: 'Set setgid on it with `chmod g+s`'
+        correct: false
+        why: 'It changes the group of new files.'
+      - text: 'Remove `r` from it with `chmod o-r`'
+        correct: false
+        why: 'Deleting needs w and x, not r.'
+      - text: 'Change the umask of users to `077`'
+        correct: false
+        why: 'File modes do not control deletion.'
+
+  - level: 3
+    type: single
+    prompt: "`df -h /var` is at 100%. `du` finds 5 GB of 50 GB used. A logger was restarted by nobody since yesterday's log cleanup. What frees the space?"
+    hint: 'Who still has the files?'
+    options:
+      - text: 'Signal the logger to reopen files'
+        correct: true
+        why: 'Closing the deleted files frees the blocks.'
+      - text: 'Run the cleanup job over once more'
+        correct: false
+        why: 'The names are already gone.'
+      - text: 'Reboot the NFS server behind `/var`'
+        correct: false
+        why: 'Nothing points at NFS.'
+      - text: 'Raise the inode limit of the `/var`'
+        correct: false
+        why: 'Blocks are full, not inodes.'
+
+  - level: 3
+    type: single
+    prompt: 'A wrapper is `python3 load.py` in a bash script used as the service command. Stop takes long and Python gets no TERM in some setups. What makes the signal reach Python directly?'
+    hint: "What takes the shell's place?"
+    options:
+      - text: 'Write it as `exec python3 load.py`'
+        correct: true
+        why: 'Python replaces the shell and keeps the PID.'
+      - text: 'Write it as `python3 load.py &`'
+        correct: false
+        why: 'The shell may exit and leave the child.'
+      - text: 'Write it as `nohup python3 load.py`'
+        correct: false
+        why: 'nohup only ignores HUP.'
+      - text: 'Add `set -e` above the Python line'
+        correct: false
+        why: 'That does not forward signals.'
+
+  - level: 4
+    type: single
+    prompt: 'A job dies with status 143 after `timeout 1h load.sh`. The job has no error message. What happened?'
+    hint: '143 minus 128.'
+    options:
+      - text: 'The timeout sent SIGTERM at the hour'
+        correct: true
+        why: '128+15 is SIGTERM.'
+      - text: 'The OOM killer chose this process'
+        correct: false
+        why: 'That gives 137.'
+      - text: 'The job ran into a full disk on write'
+        correct: false
+        why: 'That gives a write error, not 143.'
+      - text: 'A syntax error ended the script'
+        correct: false
+        why: 'That gives status 2.'
+
+  - level: 4
+    type: single
+    prompt: 'Load is 25 on 8 cores, `vmstat` shows `r` 2, `b` 23, `wa` 60. What explains the high load?'
+    hint: 'Which column is large?'
+    options:
+      - text: 'Many tasks are blocked waiting on I/O'
+        correct: true
+        why: 'They count in load but use no CPU.'
+      - text: 'Many tasks are waiting for a CPU core'
+        correct: false
+        why: '`r` is only 2.'
+      - text: 'The cores are busy with system calls'
+        correct: false
+        why: 'CPU is mostly waiting.'
+      - text: 'Swapping is using up all eight cores'
+        correct: false
+        why: 'No swapping is shown.'
+
+  - level: 4
+    type: single
+    prompt: '`systemctl status` says `Result: start-limit-hit`, and `journalctl` shows `ModuleNotFoundError` five times in a row. What is the cause to fix?'
+    hint: 'The limit is a symptom.'
+    options:
+      - text: "The missing module in the service's Python"
+        correct: true
+        why: 'It fails at once, which uses up the starts.'
+      - text: 'The limit of five starts, which is too low'
+        correct: false
+        why: 'A higher limit would loop for longer.'
+      - text: 'The unit that is not enabled at boot'
+        correct: false
+        why: 'It starts, so enabling is not the issue.'
+      - text: 'The journal that is full of old entries'
+        correct: false
+        why: 'The log shows the real error.'
+
+  - level: 5
+    type: single
+    prompt: "A shared folder needs: all of group `etl` can edit each other's files, others see nothing. Which setup is right?"
+    hint: 'Group, inheritance and mask.'
+    options:
+      - text: '`chgrp etl`, mode `2770`, umask `007`'
+        correct: true
+        why: 'Group and setgid are set; group keeps write; others get nothing.'
+      - text: '`chgrp etl`, mode `0770`, umask `022`'
+        correct: false
+        why: "New files get the creator's group and no group write."
+      - text: '`chgrp etl`, mode `2775`, umask `002`'
+        correct: false
+        why: 'Others can read and pass into the folder.'
+      - text: '`chgrp etl`, mode `1777`, umask `077`'
+        correct: false
+        why: 'Everyone can enter, and files are private.'
+
+  - level: 5
+    type: single
+    prompt: 'A loader hangs in state `D` on a dead NFS mount. It must not block the other jobs. What do you do?'
+    hint: 'Signals will not help yet.'
+    options:
+      - text: 'Repair the mount, then check the job'
+        correct: true
+        why: 'The wait ends when I/O answers.'
+      - text: 'Send `kill -9` in a loop until it goes away'
+        correct: false
+        why: 'The signal stays pending.'
+      - text: 'Send `kill -STOP` to hand back its CPU share'
+        correct: false
+        why: 'It uses no CPU while in D.'
+      - text: 'Restart the loader from a second shell'
+        correct: false
+        why: 'The first stays and the mount is still dead.'
+
+  - level: 5
+    type: single
+    prompt: 'A load writes `/srv/out/day.csv` which a consumer reads at any time. It must never see a partial file, and a failure must leave the old file. Design?'
+    hint: 'Combine exit codes and rename.'
+    options:
+      - text: 'Write a temp file there, `mv` on success'
+        correct: true
+        why: 'The rename is atomic and happens after a good run.'
+      - text: 'Write into the file, delete it on failure'
+        correct: false
+        why: 'Readers see partial data, and the old file is lost.'
+      - text: 'Write to `/tmp`, then `cp` over the file'
+        correct: false
+        why: 'cp rewrites in place.'
+      - text: 'Remove the old file, then write the new'
+        correct: false
+        why: 'The file is missing while writing.'
