@@ -2,7 +2,7 @@ cards:
   - title: Normalize
     items:
       - 'Anomalies: update, insert, delete'
-      - '1NF one value per cell; 2NF the whole key; 3NF nothing but the key'
+      - '1NF: one value per cell. 2NF: no part-key facts. 3NF: no facts about non-key columns'
       - 'Enforce with PRIMARY KEY, UNIQUE, FOREIGN KEY, NOT NULL, CHECK'
       - Normalize what apps write; widen rebuilt read copies
   - title: Grain and measures
