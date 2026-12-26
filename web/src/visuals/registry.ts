@@ -2352,6 +2352,21 @@ export const registry = {
     description:
       'A customers and an orders table. An order for a missing customer, a negative total and a repeated email each fail with the Postgres error.',
   },
+  'model-grain-fanout': {
+    title: 'Fan-out when two grains meet',
+    description:
+      'A query sums item amounts. Joining payments pairs every line of an order with every payment, and the sum grows. DISTINCT hides it until two real lines cost the same. Summing each side per order before the join gives the true total.',
+  },
+  'model-grain-declare': {
+    title: 'What one row stands for',
+    description:
+      'The same three order lines stored at three grains: per line, per order and per product and day. Each choice loses something.',
+  },
+  'model-additivity': {
+    title: 'Which sums mean something',
+    description:
+      'Stock added across warehouses is right, stock added across days is wrong, and the average of two margin rates differs from the rate of the totals.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
