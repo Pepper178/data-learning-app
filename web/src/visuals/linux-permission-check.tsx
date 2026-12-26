@@ -87,7 +87,7 @@ export default function LinuxPermissionCheck() {
             code={() => <CodePanel label={`run as ${s.user}`} lines={[command(s)]} current={0} />}
           >
             {({ done }) => (
-              <Place name="The path, left to right" stack>
+              <Place name="The path, top to bottom" stack>
                 {rows.map((row, i) => {
                   const c = i < done ? list[i] : undefined
                   return (

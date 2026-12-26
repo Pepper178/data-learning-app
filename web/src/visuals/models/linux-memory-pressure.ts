@@ -6,8 +6,11 @@
 // - available, buff/cache: https://man7.org/linux/man-pages/man1/free.1.html
 // - Load counts runnable and uninterruptible tasks:
 //   https://man7.org/linux/man-pages/man5/proc_loadavg.5.html
+// - used = total - available since procps-ng 4: https://man7.org/linux/man-pages/man1/free.1.html
 // Simplified: the real kernel may swap some pages while cache is left, keeps reserves, and
-// scores more than size. All sizes are example values in GB.
+// adds page tables and oom_score_adj to the size (mm/oom_kill.c, oom_badness). After a kill the
+// model moves swapped pages back at once. The learner sees the main points under the controls.
+// All sizes are example values in GB.
 import type { Machine } from '../kit/sim'
 import { predictOnce } from './predict-once'
 
@@ -74,8 +77,8 @@ function grow(m: Mem, s: Settings): { state: Mem; note: string } {
 export function memory(s: Settings) {
   const base: Machine<Mem, MemEvent> = {
     initial: {
-      proc: { postgres: 5, api: 2, loader: 1 },
-      cache: 2,
+      proc: { postgres: 10, api: 1, loader: 1 },
+      cache: 1,
       swapped: 0,
       killed: null,
       read: false,
@@ -129,5 +132,5 @@ export function freeOutput(asked: boolean) {
   const total = 32
   const app = asked ? 14 : 6
   const cache = asked ? 17 : 24
-  return { total, used: app, free: total - app - cache, cache, available: total - app - 1 }
+  return { total, used: app, free: total - app - cache, cache, available: total - app }
 }

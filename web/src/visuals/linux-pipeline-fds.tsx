@@ -104,18 +104,20 @@ export default function LinuxPipelineFds() {
                   </Token>
                 </Place>
                 <Place name="Disk" kind="store" stack empty="no file yet">
-                  {done >= 3 && (
+                  {done >= 2 && (
                     <Token
                       id="csv"
-                      rev={done > STEPS ? r.published : ''}
-                      {...(r.partial || r.dirty
-                        ? { state: 'failed', word: r.partial ? 'half a file' : 'has a warning' }
-                        : {})}
+                      rev={done > STEPS ? r.published : done >= 3 ? 'rows' : 'empty'}
+                      {...(done < 3
+                        ? { word: 'empty' }
+                        : r.partial || r.dirty
+                          ? { state: 'failed', word: r.partial ? 'half a file' : 'has a warning' }
+                          : {})}
                     >
                       {done > STEPS && !r.stops ? 'ready/orders.csv' : 'orders.csv'}
                     </Token>
                   )}
-                  {done >= 3 && s.redirect === 'split' && <Token id="errlog">err.log</Token>}
+                  {done >= 2 && s.redirect === 'split' && <Token id="errlog">err.log</Token>}
                 </Place>
               </div>
             )}

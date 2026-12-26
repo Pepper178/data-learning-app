@@ -208,7 +208,7 @@ export function LinuxInodeFull() {
           ? `Inodes run out first. ${100 - r.blockPct}% of the space is still free and no file can be made.`
           : r.blockPct === 100 && r.inodePct < 100
             ? 'Blocks run out first. Many inodes are left unused.'
-            : 'Blocks and inodes run out together at this size.'
+            : 'On paper both run out together. A real disk also needs some blocks for its own tables.'
       }
     >
       <Place name="Full 100 GB ext4, default settings" kind="store" stack>

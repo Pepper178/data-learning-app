@@ -32,6 +32,11 @@ export default function LinuxMemoryPressure() {
             <Toggle label="4 GB of swap" pressed={swap} onChange={setSwap} />
             <Toggle label="postgres adj -1000" pressed={protect} onChange={setProtect} />
           </div>
+          <p className="viz__note">
+            Simplified: free memory goes first, then cache, then swap, and the score is size alone
+            (-1000 means never killed). A real kernel can swap while cache is left, and it adds
+            oom_score_adj to the score.
+          </p>
           <LinuxSim
             key={`${swap}-${protect}`}
             machine={memory({ swap, protect })}
@@ -138,7 +143,7 @@ export function LinuxFreeOutput() {
       controls={<Toggle label="An app takes 8 GB more" pressed={asked} onChange={setAsked} />}
       note={
         asked
-          ? 'used grew by 8 GB. The cache gave up 7 GB and free only 1 GB.'
+          ? 'used grew by 8 GB. The page cache gave up 7 GB and free only 1 GB.'
           : 'Little is free, but most of the cache can be given back, so available is high.'
       }
     >

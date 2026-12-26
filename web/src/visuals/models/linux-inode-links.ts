@@ -63,10 +63,12 @@ const after = (f: Files, patch: Partial<Files>, note: string) => ({
 
 const freedNote = (f: Files) =>
   names(f) > 0
-    ? 'Another name is left, so the data stays.'
-    : f.open
-      ? `No name is left, but PID ${PID} has the file open. The blocks stay in use.`
-      : 'No name is left and nothing holds it open. The blocks are free.'
+    ? 'Another name is left, so the file stays.'
+    : f.open && f.truncated
+      ? `No name is left, but PID ${PID} has the file open. It holds 0 bytes, so df stays at 0.`
+      : f.open
+        ? `No name is left, but PID ${PID} has the file open. The blocks stay in use.`
+        : 'No name is left and nothing holds it open. The blocks are free.'
 
 const base: Machine<Files, LinkEvent> = {
   initial: start,
@@ -113,8 +115,10 @@ const base: Machine<Files, LinkEvent> = {
           f,
           { open: false },
           names(f) > 0
-            ? 'The loader closes the file. It still has a name, so the data stays.'
-            : `The loader closes the file. It had no name left, so the blocks are free now.`,
+            ? 'The loader closes the file. It still has a name, so the file stays.'
+            : f.truncated
+              ? 'The loader closes the file. It had no name left, so its inode is free too.'
+              : 'The loader closes the file. It had no name left, so the blocks are free now.',
         )
       case 'truncate':
         return f.open && !f.truncated

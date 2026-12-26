@@ -35,10 +35,26 @@ describe('model', () => {
     }
   })
 
+  test('both settings can change who is killed', () => {
+    const dead = (swap: boolean, protect: boolean) => {
+      const m = memory({ swap, protect })
+      return toEnd(m, m.initial, { type: 'predict', value: null }).s.killed
+    }
+    expect(dead(false, false)).toBe('postgres')
+    expect(dead(false, true)).toBe('loader')
+    expect(dead(true, false)).toBe('loader')
+  })
+
+  test('used is total minus available, as free 4.0 prints it', () => {
+    for (const asked of [true, false]) {
+      const r = freeOutput(asked)
+      expect(r.used).toBe(r.total - r.available)
+      expect(r.used + r.free + r.cache).toBe(r.total)
+    }
+  })
+
   test('small models', () => {
     expect(load(2, 6)).toEqual({ load: 8, cpu: 50 })
-    const r = freeOutput(false)
-    expect(r.used + r.free + r.cache).toBe(r.total)
   })
 })
 

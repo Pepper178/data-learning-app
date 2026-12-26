@@ -4,7 +4,9 @@
 // - StartLimitIntervalSec 10s and StartLimitBurst 5 by default, reset-failed:
 //   https://man7.org/linux/man-pages/man5/systemd.unit.5.html and systemd-system.conf(5)
 // - The window starts at the first counted start and resets after the interval:
-//   https://github.com/systemd/systemd/blob/main/src/basic/ratelimit.c
+//   https://github.com/systemd/systemd/blob/v255/src/basic/ratelimit.c
+// - A refused start keeps an earlier failure as the result (service_can_start and
+//   service_enter_dead): https://github.com/systemd/systemd/blob/v255/src/core/service.c
 // - Requires= and After=: man5/systemd.unit.5.html
 // - cron: crontab(5) and cron(8) of Ubuntu 24.04 (SHELL /bin/sh, PATH /usr/bin:/bin,
 //   % is a newline); flock: https://man7.org/linux/man-pages/man1/flock.1.html
@@ -45,7 +47,7 @@ export interface Unit {
 }
 
 export type UnitEvent =
-  { type: 'start' } | { type: 'end' } | { type: 'restart' } | { type: 'reset' }
+  { type: 'start' } | { type: 'end' } | { type: 'restart' } | { type: 'reset' } | { type: 'pass' }
 
 const seconds = (t: number) => `${Math.round(t * 10) / 10} s`
 
@@ -56,12 +58,19 @@ function tryStart(u: Unit, now: number, how: string): { state: Unit; note: strin
   if (count >= BURST)
     return {
       state: { ...u, now, active: 'limit' },
-      note: `Start ${count + 1} within ${INTERVAL} s is refused. The unit is failed: start-limit-hit.`,
+      note: `Start ${count + 1} within ${INTERVAL} s is refused: "Start request repeated too quickly". The unit is failed.`,
     }
   return {
     state: { now, active: 'running', windowStart, inWindow: count + 1, starts: u.starts + 1 },
     note: `${how} at ${seconds(now)}: start ${count + 1} of ${BURST} in this ${INTERVAL} s window.`,
   }
+}
+
+/** `systemctl show -p Result`: the limit only sets a result when no failure came before it. */
+export function resultOf(s: Settings, u: Unit): string {
+  const ended = u.active === 'waiting' || u.active === 'failed' || u.active === 'limit'
+  if (ended && !ENDINGS[s.ending].clean) return s.ending === 'kill' ? 'signal' : 'exit-code'
+  return u.active === 'limit' ? 'start-limit-hit' : 'success'
 }
 
 /** True when the policy and wait make the sixth start fall inside the window. */
@@ -95,6 +104,13 @@ export function service(s: Settings) {
             ? {
                 state: { ...u, active: 'inactive', inWindow: 0, starts: 0 },
                 note: 'reset-failed clears the failed state and the start counter.',
+              }
+            : null
+        case 'pass':
+          return u.active === 'limit' && u.inWindow > 0
+            ? {
+                state: { ...u, now: u.now + INTERVAL, inWindow: 0 },
+                note: `${INTERVAL} s pass. The unit stays failed, but a start by hand is accepted now.`,
               }
             : null
       }
@@ -160,13 +176,13 @@ export const UNIT_LINES: Record<
 
 // ---------- Small view: your shell against cron ----------
 
-export type Cmd = 'path' | 'source' | 'relative'
+export type Cmd = 'percent' | 'source' | 'relative'
 export const CRON: Record<Cmd, { line: string; shell: string; cron: string; why: string }> = {
-  path: {
-    line: 'pg_dump orders',
-    shell: 'runs /usr/local/bin/pg_dump',
-    cron: 'pg_dump: not found',
-    why: "cron's PATH is /usr/bin:/bin. Write the full path or set PATH in the crontab.",
+  percent: {
+    line: 'date +%F',
+    shell: 'prints 2026-12-26',
+    cron: 'runs date + and prints an empty line',
+    why: 'cron ends the command at the first % and sends the rest to stdin. Write date +\\%F.',
   },
   source: {
     line: 'source env.sh',
@@ -201,8 +217,8 @@ export function lockJob(tool: Tool): Machine<Job, 'run' | 'kill'> {
               state: { ...j, running: false },
               note:
                 tool === 'flock'
-                  ? 'SIGKILL: the process ends, and the kernel releases its lock.'
-                  : 'SIGKILL: rm never ran. The lock file is still there.',
+                  ? 'SIGKILL ends load.sh. flock exits with it, and the kernel releases the lock.'
+                  : 'SIGKILL ends load.sh: rm never ran. The lock file is still there.',
             }
           : null
       if (j.running)
@@ -219,6 +235,12 @@ export function lockJob(tool: Tool): Machine<Job, 'run' | 'kill'> {
   }
 }
 export const LOCK_CODE: Record<Tool, string[]> = {
-  touch: ['[ -e etl.lock ] && exit', 'touch etl.lock', './load.sh; rm etl.lock'],
-  flock: ['flock -n etl.lock ./load.sh'],
+  touch: [
+    '# load.sh',
+    '[ -e etl.lock ] && exit',
+    'touch etl.lock',
+    '# load the rows',
+    'rm etl.lock',
+  ],
+  flock: ['# crontab command', 'flock -n etl.lock ./load.sh'],
 }

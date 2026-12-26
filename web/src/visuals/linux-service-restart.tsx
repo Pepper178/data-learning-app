@@ -12,6 +12,7 @@ import {
   ENDINGS,
   LOCK_CODE,
   lockJob,
+  resultOf,
   service,
   UNIT_LINES,
   unitFile,
@@ -40,7 +41,7 @@ const WAITS = [
   { value: '5', label: '5 s' },
 ] as const
 
-const LINE: Record<UnitEvent['type'], number> = { start: 1, end: 1, restart: 2, reset: 2 }
+const LINE: Record<UnitEvent['type'], number> = { start: 1, end: 1, restart: 2, reset: 2, pass: 2 }
 
 export default function LinuxServiceRestart() {
   const [s, setS] = useState<Settings>({ policy: 'on-failure', ending: 'error', wait: 0.1 })
@@ -79,12 +80,13 @@ export default function LinuxServiceRestart() {
               { label: 'Loader ends', event: { type: 'end' } },
               { label: 'Wait', event: { type: 'restart' }, when: u.active === 'waiting' },
               { label: 'reset-failed', event: { type: 'reset' } },
+              { label: 'Let 10 s pass', event: { type: 'pass' } },
             ]}
             facts={(u) => [
               { name: 'unit state', value: u.active === 'limit' ? 'failed' : u.active },
               {
                 name: 'result',
-                value: u.active === 'limit' ? 'start-limit-hit' : 'none',
+                value: resultOf(s, u),
               },
               { name: 'clock', value: `${Math.round(u.now * 10) / 10} s` },
             ]}
@@ -119,7 +121,7 @@ export default function LinuxServiceRestart() {
                       start {i + 1} of {BURST}
                     </Token>
                   ))}
-                  {u.active === 'limit' && (
+                  {u.active === 'limit' && u.inWindow > 0 && (
                     <Token id="refused" state="failed" word="refused">
                       start {BURST + 1}
                     </Token>
@@ -178,7 +180,7 @@ const CMD_OPTIONS = (Object.keys(CRON) as Cmd[]).map((value) => ({
 
 /** Learn step 4: the same line in your shell and from cron. */
 export function LinuxCronEnv() {
-  const [cmd, setCmd] = useState<Cmd>('path')
+  const [cmd, setCmd] = useState<Cmd>('percent')
   const c = CRON[cmd]
   return (
     <ChoiceView

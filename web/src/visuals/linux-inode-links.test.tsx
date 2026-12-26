@@ -33,6 +33,19 @@ describe('model', () => {
     }
   })
 
+  test('after a truncate no note says that blocks are still in use', () => {
+    const m = inodeLinks
+    let state = m.initial
+    for (const type of ['open', 'truncate', 'rmMain'] as const) {
+      const r = m.step(state, { type })
+      expect(r).not.toBeNull()
+      if (!r) return
+      expect(r.note).not.toMatch(/stay in use/)
+      state = r.state
+    }
+    expect(m.step(state, { type: 'close' })?.note).not.toMatch(/blocks are free now/)
+  })
+
   test('Forward ends with everything freed', () => {
     const end = toEnd(inodeLinks, inodeLinks.initial, { type: 'predict', value: null }).s
     expect(exists(end)).toBe(false)
