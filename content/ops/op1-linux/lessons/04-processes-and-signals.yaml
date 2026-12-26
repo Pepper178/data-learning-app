@@ -1,0 +1,265 @@
+id: op1-linux/04-processes-and-signals
+title: Processes and signals
+minutes: 18
+source: { id: tlcl, sections: ['Processes'] }
+steps:
+  - part: learn
+    title: fork, exec, exit, wait
+    body: |
+      A process has a **PID** and a parent. **fork** makes a copy of the running process. **exec**
+      replaces the program inside the copy, keeping the PID and, by default, open files. When the
+      child exits, the kernel keeps its exit status until the parent **waits** for it.
+
+      ```console
+      $ ps -o pid,ppid,stat,cmd
+          PID    PPID STAT CMD
+         4200    4100 S    bash run.sh
+         4211    4200 R    python3 load.py
+      ```
+
+      Your shell does this for every command you type.
+    diagram: linux-fork-exec
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A wrapper script sets `export BATCH=7` and then runs `exec python3 load.py`. Why does the
+        script's PID now belong to Python?
+      hint: What does exec replace?
+      options:
+        - text: exec swaps the program inside the same process
+          correct: true
+          why: No new process is made; PID and environment stay.
+        - text: Python copies the parent's PID after it starts
+          correct: false
+          why: PIDs are given by the kernel, not chosen.
+        - text: exec starts a child and then ends the parent
+          correct: false
+          why: That would give Python a new PID.
+        - text: The shell renames its own process to python3
+          correct: false
+          why: The program itself is replaced, not renamed.
+
+  - part: learn
+    title: Read the state column
+    body: |
+      `ps` shows one letter per process:
+
+      - `R`: running or waiting for a CPU
+      - `S`: sleeping, waiting for an event; most processes, most of the time
+      - `D`: **uninterruptible** sleep, usually waiting for disk or network storage
+      - `T`: stopped, for example by `Ctrl+Z`
+      - `Z`: **zombie**, finished but not yet collected by its parent
+
+      A process in `D` handles no signal until the wait ends. A few kernel waits can still be
+      ended by a fatal signal.
+    diagram: linux-proc-states
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A loader writes to a stalled network share and shows state `D`. You run `kill -9` and it
+        is still listed. Why?
+      hint: When can a signal be acted on?
+      options:
+        - text: It is in an uninterruptible wait on the I/O
+          correct: true
+          why: The signal stays pending until the kernel wait returns.
+        - text: SIGKILL may be ignored by the program's code
+          correct: false
+          why: A program cannot catch or ignore SIGKILL.
+        - text: You need sudo for signal 9 to have any effect
+          correct: false
+          why: You may signal your own processes without sudo.
+        - text: The process is already a zombie with no memory
+          correct: false
+          why: A zombie shows as `Z`, not `D`.
+
+  - part: learn
+    title: Signals TERM, INT, HUP and KILL
+    body: |
+      A **signal** is a short message to a process. `kill PID` sends **SIGTERM**: please stop.
+      A program can catch it, finish its batch and exit. `Ctrl+C` sends **SIGINT**. **SIGKILL**
+      (`kill -9`) cannot be caught or ignored: no cleanup runs.
+
+      ```bash
+      trap 'rm -f "$tmp"; exit 143' TERM
+      ```
+
+      Send TERM first, wait, and use KILL only if the process does not leave.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An on-call engineer uses `kill -9` on a loader that writes a lock file and removes it on
+        TERM. The next run says "already running". Why?
+      hint: Did any handler run?
+      options:
+        - text: SIGKILL skipped the cleanup, so the lock stayed
+          correct: true
+          why: The handler never ran.
+        - text: SIGKILL left the old process still running
+          correct: false
+          why: The process was ended at once.
+        - text: The kernel holds the lock file after a kill
+          correct: false
+          why: A plain lock file is just a file on disk.
+        - text: The next run cannot see files of a killed job
+          correct: false
+          why: It reads the leftover file, which is the problem.
+
+  - part: learn
+    title: Zombies and orphans
+    body: |
+      A child that has exited but was not waited for is a **zombie** (`Z`). It uses no memory or
+      CPU, only a PID. You cannot kill it; its parent must `wait`, or end.
+
+      A child whose parent dies is an **orphan**. It keeps running and is adopted by PID 1 (or a
+      nearer "subreaper"), which waits for it. To stop a job and its children, signal the whole
+      **process group**: `kill -TERM -- -4200`.
+    diagram: linux-orphan
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `ps` shows 300 `Z` processes whose parent is a long-running `scheduler`. How do you get
+        rid of them?
+      hint: Who has to collect them?
+      options:
+        - text: Fix or restart the parent so it waits for them
+          correct: true
+          why: When the parent ends, PID 1 adopts and reaps the zombies.
+        - text: Run `kill -9` on each of the 300 zombie PIDs
+          correct: false
+          why: A zombie has already exited; signals do nothing.
+        - text: Free RAM with a page cache drop and wait a bit
+          correct: false
+          why: Zombies hold no memory to free.
+        - text: Lower their priority with `renice` so they end
+          correct: false
+          why: There is nothing left to schedule.
+
+  - part: see
+    title: Stop a loader, cleanly or not
+    body: >-
+      A shell script runs a Python loader. Send signals, stall the disk and end the parent.
+      Watch the state, and what gets cleaned up.
+    visual: linux-process-signals
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `systemctl stop` waits 90 s, then the loader dies with status 137. It writes each batch
+          in one transaction and ignores TERM. What is the best change?
+        hint: Which signal comes first?
+        options:
+          - text: Handle TERM, end the current batch, exit
+            correct: true
+            why: The stop is then quick and clean.
+          - text: Send KILL at once to save the 90 seconds
+            correct: false
+            why: The batch is cut off with no cleanup.
+          - text: Raise the stop timeout to several minutes
+            correct: false
+            why: It waits longer and still kills.
+          - text: Run the loader under `nohup` in the unit
+            correct: false
+            why: nohup ignores HUP and does not stop it.
+
+      - level: 3
+        type: single
+        prompt: >-
+          You start a 6-hour backfill in SSH and then the connection drops. The job is gone. What
+          should you have done?
+        hint: Which signal does a lost terminal send?
+        options:
+          - text: Run it in `tmux` or as a service
+            correct: true
+            why: The job then does not depend on your terminal, which sends HUP.
+          - text: Add `&` at the end of the command
+            correct: false
+            why: A background job can still get HUP when the terminal goes.
+          - text: Run it with `kill -0` in a loop
+            correct: false
+            why: '`kill -0` only tests that a process exists.'
+          - text: Start it with `nice -n -20` set
+            correct: false
+            why: Priority does not protect against signals.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A `bash` wrapper starts `spark-submit` as a child. `kill` on the wrapper ends it, but
+          the submit keeps running. Why?
+        hint: Who got the signal?
+        options:
+          - text: Only the wrapper got TERM; use `exec` or the group
+            correct: true
+            why: A signal to one PID does not pass to its children.
+          - text: Children ignore TERM while the parent is still alive
+            correct: false
+            why: A child handles its own signals as usual.
+          - text: The wrapper's TERM was turned into a HUP for the child
+            correct: false
+            why: The kernel does not rewrite signals.
+          - text: bash forwards TERM to children, but Java is immune
+            correct: false
+            why: bash does not forward it.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A server's load is 30 with 4 cores and CPU is idle. Many loaders show `D` on the same
+          NFS mount. What is the first thing to check?
+        hint: What are they waiting for?
+        options:
+          - text: The health of the NFS server and the network
+            correct: true
+            why: They wait on I/O that does not answer.
+          - text: The number of CPU cores on the loader host
+            correct: false
+            why: The cores are idle.
+          - text: The amount of swap used on the loader host
+            correct: false
+            why: '`D` on one mount points at storage.'
+          - text: The size of the loaders' Python environment
+            correct: false
+            why: Package size does not cause I/O waits.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A loader has been silent for 20 minutes, state `S`. Restarting loses 2 hours of work.
+          What do you do first?
+        hint: Look before you signal.
+        options:
+          - text: Check `/proc/PID` and the logs first
+            correct: true
+            why: The state says it sleeps; the open files and sockets say on what.
+          - text: Send `kill -9`, then restart the job
+            correct: false
+            why: It discards work before you know the cause.
+          - text: Send `kill -STOP`, then `kill -CONT`
+            correct: false
+            why: Stopping and resuming does not change what it waits for.
+          - text: Raise its CPU share with `renice`
+            correct: false
+            why: It is sleeping, not short of CPU.
+
+  - part: recap
+    cards:
+      - title: Lifecycle
+        items:
+          - fork copies, exec replaces, wait collects
+          - 'Orphan: adopted by PID 1; zombie: parent did not wait'
+      - title: States
+        items:
+          - 'R running, S sleeping, D uninterruptible, T stopped, Z zombie'
+          - '`D` cannot be killed until the wait ends'
+      - title: Signals
+        items:
+          - 'TERM (15) first; KILL (9) skips cleanup'
+          - 'INT = Ctrl+C; HUP = terminal gone'
+          - 'Exit status 128+N: 137 KILL, 143 TERM'

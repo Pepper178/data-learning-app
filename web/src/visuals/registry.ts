@@ -2507,6 +2507,24 @@ export const registry = {
     description:
       'A variable holds a name with a space or a pattern. Written bare, in double quotes or in single quotes, the command gets different arguments.',
   },
+  'linux-process-signals': {
+    title: 'Signals, states and a lock file',
+    description:
+      'run.sh started load.py, which made a lock file. You stall the network disk, send TERM or KILL, let run.sh wait, or end run.sh. A signal to a process in state D stays pending until the disk answers. Only a TERM handler removes the lock. An ended child is a zombie until its parent waits, and PID 1 adopts a child whose parent ends.',
+  },
+  'linux-fork-exec': {
+    title: 'What the shell does to run one command',
+    description:
+      'The shell forks a copy, the copy execs ls with the same PID, ls exits and stays as a zombie until the shell waits.',
+  },
+  'linux-proc-states': {
+    title: 'What each process state waits for',
+    description: 'The states R, S, D, T and Z in ps output, with what moves a process out of each.',
+  },
+  'linux-orphan': {
+    title: 'A child that outlives its parent',
+    description: 'A sleeping child of run.sh. When run.sh exits, PID 1 adopts the child.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
