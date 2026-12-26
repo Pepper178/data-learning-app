@@ -3,7 +3,7 @@
 #   docker build -f deploy/caddy/Dockerfile .
 
 # 1. The web app (static files in /web/dist).
-FROM node:26.14.0-alpine AS web
+FROM node:26.15.1-alpine AS web
 RUN npm install -g pnpm@12.26.0
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
