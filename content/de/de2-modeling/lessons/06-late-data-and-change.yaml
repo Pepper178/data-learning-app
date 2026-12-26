@@ -1,0 +1,340 @@
+id: de2-modeling/06-late-data-and-change
+title: Late data and change
+minutes: 19
+source:
+  {
+    id: kimball-techniques,
+    sections: ['Late arriving facts and dimensions', 'Conformed dimensions'],
+  }
+steps:
+  - part: learn
+    title: A late fact belongs to its own date
+    body: |
+      Events arrive late: a phone was offline, a file was resent. A **late fact** must join the
+      dimension version that was valid when it **happened**, not the current one.
+
+      ```sql
+      JOIN dim_customer d
+        ON d.customer_id = s.customer_id
+       AND s.sold_on >= d.valid_from
+       AND s.sold_on <  d.valid_to
+      ```
+
+      Snapshots and reports already built for that date need rebuilding.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A sale from March is loaded in June. The merchant changed plan in May. Which plan should
+        the sale carry?
+      hint: When did the sale happen?
+      options:
+        - text: The plan the merchant had in March
+          correct: true
+          why: The fact belongs to the version valid on the sale date.
+        - text: The plan the merchant has in June
+          correct: false
+          why: The load date says nothing about the sale.
+        - text: Both plans, with the amount halved
+          correct: false
+          why: That invents two sales from one.
+        - text: No plan, as late rows carry NULL
+          correct: false
+          why: The history is there, so the right row can be found.
+
+  - part: learn
+    title: A fact that arrives before its dimension
+    body: |
+      A sale can name a customer the warehouse has not seen. Holding the sale back makes totals
+      wrong. Instead insert an **inferred member**: a row with the natural key, placeholder
+      attributes and a flag.
+
+      ```sql
+      INSERT INTO dim_customer
+        (customer_id, city, is_inferred)
+      VALUES (77, 'Unknown', true)
+      ON CONFLICT DO NOTHING;
+      ```
+
+      When the real record arrives, update that row in place. Facts keep their key.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Why give each unseen customer its own inferred row, not the single unknown member?
+      hint: What happens when the details arrive?
+      options:
+        - text: The real details can later fill that very row
+          correct: true
+          why: Facts already point to it, so none of them needs an update.
+        - text: The unknown member can hold one fact and no more
+          correct: false
+          why: Any number of facts may point to it.
+        - text: Inferred rows make the daily load run faster
+          correct: false
+          why: They add work; the benefit is correct history.
+        - text: Postgres forbids two facts sharing one key
+          correct: false
+          why: A foreign key may repeat freely in facts.
+
+  - part: learn
+    title: Running a load twice must change nothing
+    body: |
+      Loads get retried. An **idempotent** load gives the same tables after one run or five.
+      Give each fact a key that comes from the source, then upsert:
+
+      ```sql
+      INSERT INTO fact_sales (sale_id, amount)
+      SELECT sale_id, amount FROM staging
+      ON CONFLICT (sale_id)
+        DO UPDATE SET amount = EXCLUDED.amount;
+      ```
+
+      `ON CONFLICT` needs a unique index on those columns. A generated surrogate alone does not
+      help, since each run makes new numbers.
+    diagram: model-upsert-load
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A fact table has only `id bigint GENERATED ALWAYS AS IDENTITY` as its key. A load is
+        retried. What happens?
+      hint: What does each run assign?
+      options:
+        - text: Every row is inserted again with new ids
+          correct: true
+          why: Nothing from the source is unique, so copies cannot be detected.
+        - text: The load fails on a duplicate identity value
+          correct: false
+          why: Each insert takes a new value from the sequence.
+        - text: Postgres notices equal rows and skips them
+          correct: false
+          why: It skips nothing without a unique constraint.
+        - text: The old rows are replaced by the new ones
+          correct: false
+          why: A plain insert never replaces rows.
+
+  - part: learn
+    title: Share conformed dimensions
+    body: |
+      A **conformed** dimension means the same column names and values wherever it is used. Then
+      sales and shipments can be compared: aggregate each fact by the shared column, then join
+      the two results (**drill across**).
+
+      ```sql
+      WITH s AS (SELECT category, sum(amount) AS sold
+                 FROM sales_by_product GROUP BY 1),
+           h AS (SELECT category, count(*) AS parcels
+                 FROM shipments_by_product GROUP BY 1)
+      SELECT * FROM s FULL JOIN h USING (category);
+      ```
+    diagram: model-conformed
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Sales call a region `North` and support calls it `Region 1`. What blocks a combined
+        report?
+      hint: What would you join the results on?
+      options:
+        - text: The two marts use values that do not match
+          correct: true
+          why: Without shared values the rows cannot be lined up.
+        - text: The two marts store too many rows to be joined
+          correct: false
+          why: Results are aggregated before joining.
+        - text: The two marts use different surrogate key types
+          correct: false
+          why: Drill across joins on attributes, not surrogates.
+        - text: The two marts were loaded on different servers
+          correct: false
+          why: Location is a transport problem, not the meaning one.
+
+  - part: learn
+    title: Add, do not rename
+    body: |
+      Readers depend on column names. **Adding** a column is usually safe; renaming or removing
+      one breaks queries. Since Postgres 11, adding a column with a constant default does not
+      rewrite the table.
+
+      ```sql
+      ALTER TABLE orders
+        ADD COLUMN channel text NOT NULL
+        DEFAULT 'web';
+      ```
+
+      To rename, add the new column, fill both for a while, move the readers, then drop the old.
+    diagram: model-add-column
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A nightly export runs `SELECT order_id, total FROM orders`. Which change breaks it?
+      hint: Which names does it use?
+      options:
+        - text: Renaming the `total` column to `amount`
+          correct: true
+          why: The query names a column that no longer exists.
+        - text: Adding a `channel` column with a default
+          correct: false
+          why: The query does not ask for it.
+        - text: Adding an index on the `total` column
+          correct: false
+          why: Indexes change speed, not results.
+        - text: Adding a `coupons` table next to it
+          correct: false
+          why: A new table does not touch this query.
+
+  - part: learn
+    title: Two other shapes, briefly
+    body: |
+      A **wide table** joins facts and dimensions in advance. It is easy to query and suits
+      columnar engines, but a changed attribute means rebuilding it.
+
+      **Data vault** splits data into hubs (business keys), links (relationships) and satellites
+      (attributes over time). It absorbs new sources and keeps history, at the price of many
+      joins. Teams usually build stars on top of it for readers.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A small team has one source database and ten dashboards. Someone proposes data vault.
+        What is the main cost?
+      hint: Count the tables and joins.
+      options:
+        - text: Many more tables and joins to build and read
+          correct: true
+          why: Its strengths matter most with many changing sources.
+        - text: History cannot be stored in a data vault model
+          correct: false
+          why: Satellites are made to keep history.
+        - text: Data vault works in Postgres only with plugins
+          correct: false
+          why: It is a way of designing ordinary tables.
+        - text: Dashboards cannot read tables that have links
+          correct: false
+          why: They can, though the queries are longer.
+
+  - part: see
+    title: Events out of order
+    body: >-
+      Process a queue where a sale beats its customer and another arrives after a move. Then
+      rerun the load, with and without a key.
+    visual: model-late-arrivals
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Daily revenue is computed from a snapshot built at 01:00. Payments for yesterday keep
+          arriving until noon, and reports are low. What do you change?
+        hint: Which dates can still change?
+        options:
+          - text: Rebuild the last few days on each run, idempotently
+            correct: true
+            why: Late rows are picked up, and replacing a day leaves no copies.
+          - text: Add late payments to the day on which they arrive
+            correct: false
+            why: Revenue would be reported on the wrong date.
+          - text: Reject payments that arrive after the 01:00 build
+            correct: false
+            why: Real money would be missing for good.
+          - text: Append the whole history again after every run
+            correct: false
+            why: Without replacing, each run would double the totals.
+
+      - level: 3
+        type: single
+        prompt: >-
+          After a late customer record arrived, the load inserted a second row for customer 77
+          and left the inferred one. Facts still show `Unknown`. What was wrong?
+        hint: Which row do the facts point to?
+        options:
+          - text: The inferred row should have been updated
+            correct: true
+            why: Facts hold its key, so filling that row fixes them all.
+          - text: The facts should have been deleted first
+            correct: false
+            why: The facts are right; only the attributes were missing.
+          - text: The new record should have used key zero
+            correct: false
+            why: Zero is the shared unknown member.
+          - text: The date dimension was not yet rebuilt
+            correct: false
+            why: Dates play no part in the lost city.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A retry of `INSERT ... ON CONFLICT DO NOTHING` still adds duplicate sales. The table's
+          unique index is on `(sale_id, loaded_at)`, with `loaded_at DEFAULT now()`. Why?
+        hint: Does a second run conflict?
+        options:
+          - text: Each run has a new loaded_at, so nothing conflicts
+            correct: true
+            why: The unique key must come from the data, not from the load.
+          - text: ON CONFLICT applies to the first row of a batch
+            correct: false
+            why: It is checked for each row.
+          - text: DO NOTHING rolls back and then inserts again
+            correct: false
+            why: It skips the conflicting row.
+          - text: The sale_id column is not the first index column
+            correct: false
+            why: Column order does not affect whether a row conflicts.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `INSERT ... ON CONFLICT (sale_id) DO UPDATE` fails with `command cannot affect row a
+          second time`. What is in the batch?
+        hint: Look inside the input, not the table.
+        options:
+          - text: The same sale_id appears twice in staging
+            correct: true
+            why: Keep one row per key in the batch before upserting.
+          - text: The target table already holds that sale_id
+            correct: false
+            why: That is the normal case which DO UPDATE handles.
+          - text: A second load holds a lock on the same row
+            correct: false
+            why: That makes it wait, not fail with this message.
+          - text: The sale_id column allows NULL values in it
+            correct: false
+            why: NULLs do not conflict with each other by default.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Product wants `status` to change from text to a lookup id, with six teams reading
+          `orders`. Releases cannot be synchronized. What is the plan?
+        hint: Both old and new must work for a while.
+        options:
+          - text: Add status_id, fill both, move readers, drop old
+            correct: true
+            why: Each team switches on its own schedule, and nothing breaks between.
+          - text: Change the column type in place during one night
+            correct: false
+            why: Every reader that expects text breaks at once.
+          - text: Rename the table and announce it in a chat room
+            correct: false
+            why: All six teams' queries fail until they react.
+          - text: Keep the text and never allow the lookup table
+            correct: false
+            why: The need remains, and the model stops evolving.
+
+  - part: recap
+    cards:
+      - title: Late data
+        items:
+          - Join on the event date, not on current
+          - Inferred member now, fill it in later
+      - title: Reruns
+        items:
+          - Unique key from the source
+          - ON CONFLICT makes retries safe
+      - title: Change
+        items:
+          - Conformed dimensions allow drill across
+          - Add columns; rename in steps
