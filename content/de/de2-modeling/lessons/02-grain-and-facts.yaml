@@ -1,0 +1,274 @@
+id: de2-modeling/02-grain-and-facts
+title: Grain first, then facts
+minutes: 17
+source:
+  { id: kimball-techniques, sections: ['Grain', 'Additive, semi-additive, non-additive facts'] }
+steps:
+  - part: learn
+    title: Say what one row is
+    body: |
+      A **fact table** holds measurements of a business process: amounts, quantities, durations.
+      Its **grain** is what one row stands for. Declare it in one sentence before choosing
+      columns: "one row per order line".
+
+      Every column must be true at that grain. Keep the finest grain you can afford: you can
+      group lines into orders, but you cannot split a stored order total back into lines.
+
+      ```sql
+      CREATE TABLE fact_order_lines (
+        order_id bigint, line_no int,   -- the grain
+        product_id bigint, amount numeric,
+        PRIMARY KEY (order_id, line_no));
+      ```
+    diagram: model-grain-declare
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A fact table has one row per order. A manager asks which product earns most. Can the
+        table answer it?
+      hint: Where would a product be written?
+      options:
+        - text: No, an order row has no single product to group by
+          correct: true
+          why: An order can hold several products, so the line grain is needed.
+        - text: Yes, by grouping the order totals by their order id
+          correct: false
+          why: That ranks orders, not products.
+        - text: Yes, by dividing each total equally between products
+          correct: false
+          why: That invents numbers that nobody measured.
+        - text: No, because fact tables cannot be joined to products
+          correct: false
+          why: Fact tables are joined to dimensions all the time, at a matching grain.
+
+  - part: learn
+    title: Which measures can be added
+    body: |
+      - **Additive:** sums correctly across every dimension, such as `amount`.
+      - **Semi-additive:** sums across some, not across time, such as stock or a balance.
+      - **Non-additive:** ratios and unit prices. Store the parts and divide after summing.
+
+      ```sql
+      SELECT sum(margin) / sum(amount) AS margin_rate
+      FROM fact_order_lines;   -- not avg(margin_rate)
+      ```
+    diagram: model-additivity
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A report adds the `account_balance` of one merchant over the 30 days of June. What does
+        that number mean?
+      hint: Is a balance an event or a level?
+      options:
+        - text: Nothing useful, as a balance is a level at one moment
+          correct: true
+          why: The same money is counted once for each day it stayed there.
+        - text: The total money that came in to the merchant in June
+          correct: false
+          why: Inflows are events and need their own transaction rows.
+        - text: The average money the merchant held during June
+          correct: false
+          why: An average would divide the sum by the number of days.
+        - text: The balance of the merchant at the end of June
+          correct: false
+          why: That is the single row for the last day.
+
+  - part: learn
+    title: Joining two grains multiplies rows
+    body: |
+      Order lines and payments are both "many per order", but they are unrelated. Joining both
+      to `orders` gives every line paired with every payment. That is **fan-out**, and `sum`
+      then counts values several times.
+
+      ```sql
+      SELECT sum(i.amount)
+      FROM orders o
+      JOIN order_items i USING (order_id)
+      JOIN payments p USING (order_id);
+      ```
+
+      The query runs without error. Compare row counts and totals with each source table.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An order has 3 lines and 2 payments. How many rows does joining `orders`, `order_items`
+        and `payments` produce for it?
+      hint: Each line meets each payment.
+      options:
+        - text: Six rows, one for each line and payment pair
+          correct: true
+          why: Three lines times two payments gives six combinations.
+        - text: Five rows, the lines followed by the payments
+          correct: false
+          why: A join pairs rows. Stacking them would be a UNION.
+        - text: Three rows, with the payments filled in turn
+          correct: false
+          why: SQL does not match rows by their position.
+        - text: One row, since there is just one order for both
+          correct: false
+          why: Without grouping, a join returns every matching pair.
+
+  - part: learn
+    title: Bring each side to one grain first
+    body: |
+      Aggregate every "many" side to the grain you report, then join the results. Each CTE below
+      has one row per order, so the join cannot multiply anything.
+
+      ```sql
+      WITH i AS (SELECT order_id, sum(amount) AS items
+                 FROM order_items GROUP BY order_id),
+           p AS (SELECT order_id, sum(amount) AS paid
+                 FROM payments GROUP BY order_id)
+      SELECT order_id, items, paid
+      FROM i FULL JOIN p USING (order_id);
+      ```
+
+      `FULL JOIN` keeps unpaid orders and payments without lines, so gaps stay visible.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Why is `sum(DISTINCT i.amount)` a poor fix for a fan-out?
+      hint: Can two real lines cost the same?
+      options:
+        - text: It also merges different rows that share one amount
+          correct: true
+          why: DISTINCT works on values, so two real lines of 50 count once.
+        - text: It is rejected by Postgres inside a query with joins
+          correct: false
+          why: Postgres accepts it, which is why the mistake is easy to make.
+        - text: It runs after the sum, so the copies stay counted
+          correct: false
+          why: DISTINCT removes repeated values before adding them.
+        - text: It drops the rows that have no payment from the join
+          correct: false
+          why: The join type decides which rows are kept.
+
+  - part: see
+    title: Make a total wrong, then right
+    body: >-
+      Join payments to the item query and watch the rows multiply. Try `DISTINCT`, add an order
+      with a repeated amount, then pre-aggregate.
+    visual: model-grain-fanout
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          Revenue on a dashboard doubled the day `shipments` was joined to `order_items`. Some
+          orders ship in two parcels. What do you change?
+        hint: What is one row of each side?
+        options:
+          - text: Sum parcels per order first, then join that to lines
+            correct: true
+            why: After aggregating, each order matches one shipment row, so lines are not copied.
+          - text: Change the inner join to a left join on the order id
+            correct: false
+            why: Two parcels still match, and lines are still copied.
+          - text: Add DISTINCT to the outer query that selects the rows
+            correct: false
+            why: The rows differ by parcel, so they are all distinct.
+          - text: Divide the revenue total by two in the dashboard code
+            correct: false
+            why: Orders with one parcel would then be halved too.
+
+      - level: 3
+        type: single
+        prompt: >-
+          Finance wants a discount rate per month. The fact table stores `discount_pct` on each
+          order line. What should the query compute?
+        hint: Which values can be added?
+        options:
+          - text: Sum of discount money divided by sum of list price
+            correct: true
+            why: Summing the parts first weighs each line by its size.
+          - text: Average of discount_pct over all lines of the month
+            correct: false
+            why: A 1 euro line would count as much as a 900 euro one.
+          - text: Sum of discount_pct divided by the number of orders
+            correct: false
+            why: Percentages do not add, and orders are not lines.
+          - text: Median of discount_pct over the days of the month
+            correct: false
+            why: That describes typical days, not the money given away.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `fact_orders` has one row per order with `shipping_fee`. A new model stores one row per
+          line and copies the fee to each. Monthly fees are now 3 times too high. Why?
+        hint: Is the fee true at the line grain?
+        options:
+          - text: The fee belongs to the order grain and repeats per line
+            correct: true
+            why: Summing lines adds one fee per line. Allocate it or keep it at order grain.
+          - text: The fee is semi-additive and cannot be summed by month
+            correct: false
+            why: A fee is an ordinary amount; the grain is the problem.
+          - text: The line table lacks an index on the order id column
+            correct: false
+            why: An index changes speed, not results.
+          - text: The fee column uses numeric and so it rounds upward
+            correct: false
+            why: numeric is exact and would not triple a total.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Weekly stock is computed as `sum(qty_on_hand)` over `fact_inventory_daily`, one row per
+          product and day. The numbers are about 7 times too big. What is right?
+        hint: Stock is a level.
+        options:
+          - text: Take one day per week, or average over the days
+            correct: true
+            why: Across time a level is sampled or averaged, not added.
+          - text: Add DISTINCT inside the sum of qty_on_hand
+            correct: false
+            why: It would merge products that happen to have equal stock.
+          - text: Join the date dimension before adding them up
+            correct: false
+            why: A join does not change what adding days means.
+          - text: Store the quantity as text so it is not summed
+            correct: false
+            why: That breaks sums across products, which are valid.
+
+      - level: 5
+        type: single
+        prompt: >-
+          A team can load a daily sales total per merchant or every order line. Next quarter they
+          expect product questions nobody has named yet. Which do you advise?
+        hint: Which direction can you not go back?
+        options:
+          - text: Store the lines, and build daily totals from them
+            correct: true
+            why: Totals can be derived from lines, but lines cannot come from totals.
+          - text: Store the totals, and add products to them later
+            correct: false
+            why: A total has already lost which products it contained.
+          - text: Store both grains as separate rows in one table
+            correct: false
+            why: Mixed grains in one table make every sum wrong.
+          - text: Store the totals, as fewer rows mean safer sums
+            correct: false
+            why: Fewer rows do not help answer questions you cannot ask.
+
+  - part: recap
+    cards:
+      - title: Grain
+        items:
+          - One sentence says what a row is
+          - All columns are true at that grain
+      - title: Measures
+        items:
+          - 'Additive: sum anywhere'
+          - 'Semi-additive: not across time'
+          - 'Ratios: sum the parts, then divide'
+      - title: Fan-out
+        items:
+          - Two many-sides multiply each other
+          - Pre-aggregate each, then join
+          - DISTINCT is not a fix
