@@ -33,6 +33,23 @@ printf '%s\n' "$secret" | $compose exec -T keycloak sh -c '
   kc update authentication/required-actions/delete_account -r learn -s enabled=false
   echo "realm learn: theme learn, admin events on, Keycloak delete page off"
 
+  # Sign-in may return only to the pages that finish it (web/src/auth/oidc.ts), and on
+  # the public site never to the development address.
+  uris= outs= origins= sep= osep=
+  for base in "$PUBLIC_URL" "$DEV_URL"; do
+    case $PUBLIC_URL in https://*) [ "$base" = "$PUBLIC_URL" ] || continue ;; esac
+    case ",$origins," in *",\"$base\","*) continue ;; esac
+    for page in signin-callback signin-popup silent-renew; do
+      uris="$uris$sep\"$base/$page\""; sep=,
+    done
+    origins="$origins${origins:+,}\"$base\""
+    outs="$outs$osep$base/"; osep="##"
+  done
+  web=$(kc get clients -r learn -q clientId=web --fields id --format csv --noquotes)
+  kc update "clients/$web" -r learn -s "redirectUris=[$uris]" -s "webOrigins=[$origins]" \
+    -s "attributes.\"post.logout.redirect.uris\"=$outs"
+  echo "client web: sign-in returns to $uris"
+
   if [ -z "$secret" ]; then
     echo "!! KC_API_ADMIN_SECRET is not set: in-app account deletion stays off" >&2
     exit 0
