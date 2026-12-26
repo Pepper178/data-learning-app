@@ -45,6 +45,48 @@ const buttonPress = (page: Page, figure: Locator) => async (name: string) => {
 
 /** Drive each visual with the keyboard only and check that it reacts. */
 const flows: Record<string, (page: Page, figure: Locator) => Promise<void>> = {
+  'linux-inode-links': async (page, figure) => {
+    for (const name of ['Loader opens', 'Skip', 'rm in/']) {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await expect(figure.locator('.scene').getByText('no names left').first()).toBeVisible()
+  },
+  'linux-permission-check': async (page, figure) => {
+    for (const name of ['Skip', 'Forward', 'Forward', 'Forward', 'Forward']) {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await expect(figure.locator('.scene').getByText('group: denied').first()).toBeVisible()
+  },
+  'linux-pipeline-fds': async (page, figure) => {
+    for (const name of ['Skip', 'Forward', 'Forward', 'Forward', 'Forward', 'Forward']) {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await expect(figure.locator('.scene').getByText('ready/orders.csv').first()).toBeVisible()
+  },
+  'linux-process-signals': async (page, figure) => {
+    for (const name of ['Disk stalls', 'Skip', 'kill -KILL', 'Disk answers']) {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await expect(figure.locator('.scene').getByText('left behind').first()).toBeVisible()
+  },
+  'linux-memory-pressure': async (page, figure) => {
+    for (const name of ['Read a big file', 'Skip', 'Loader grows']) {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await expect(figure.locator('.scene').getByText('free: 0 GB').first()).toBeVisible()
+  },
+  'linux-service-restart': async (page, figure) => {
+    for (const name of ['Skip', 'start', 'Loader ends', 'Wait']) {
+      await focusByTab(page, figure.getByRole('button', { name, exact: true }))
+      await page.keyboard.press('Enter')
+    }
+    await expect(figure.locator('.scene').getByText('start 2 of 5').first()).toBeVisible()
+  },
   'spark-shuffle': async (page, figure) => {
     const forward = figure.getByRole('button', { name: 'Forward' })
     await focusByTab(page, forward)

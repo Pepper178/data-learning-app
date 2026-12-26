@@ -148,7 +148,7 @@ export function dirAllows(b: DirBits) {
 
 // ---------- Small view: umask ----------
 
-export const UMASKS = ['022', '002', '027', '077'] as const
+export const UMASKS = ['022', '002', '027', '007'] as const
 export const masked = (asked: number, umask: string) =>
   (asked & ~parseInt(umask, 8)).toString(8).padStart(3, '0')
 export const symbolic = (mode: string) =>
