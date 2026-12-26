@@ -1,0 +1,307 @@
+id: de2-modeling/01-normal-forms
+title: Normalization and when to stop
+minutes: 18
+source:
+  { id: kimball-techniques, sections: ['Dimension tables', 'Denormalized flattened dimensions'] }
+steps:
+  - part: learn
+    title: One fact stored many times goes wrong
+    body: |
+      A **wide table** repeats the customer's city on every order. Copies can disagree, and that
+      causes three **anomalies**:
+
+      - **Update:** you change one copy, and the others keep the old value.
+      - **Insert:** you cannot add a customer who has not ordered yet.
+      - **Delete:** removing the last order also removes what you knew about the customer.
+
+      ```sql
+      UPDATE orders_wide SET city = 'Paris'
+      WHERE order_id = 102;  -- order 101 still says Lyon
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `orders_wide` holds the product price on every row. You delete the last order for a
+        product. What else do you lose?
+      hint: Where else is the price written down?
+      options:
+        - text: The only stored record of that product and its price
+          correct: true
+          why: The product existed only inside order rows. This is a delete anomaly.
+        - text: The price history, which Postgres keeps beside each row
+          correct: false
+          why: Postgres keeps no history you can query after a delete.
+        - text: Nothing, because the price is copied into the index too
+          correct: false
+          why: An index entry points to a row and is removed with it in time.
+        - text: The product id, though the price stays in the statistics
+          correct: false
+          why: Planner statistics are samples, not a place to read data back.
+
+  - part: learn
+    title: Keys and functional dependencies
+    body: |
+      `A -> B` (a **functional dependency**) means: rows with the same `A` must have the same
+      `B`. In our shop `customer_id -> city`, but `city -> customer_id` is false. A **key** is a
+      smallest set of columns that determines every other column.
+
+      The data can disprove a dependency, but it cannot prove one. It is a rule of the business.
+
+      ```sql
+      SELECT customer_id FROM orders_wide
+      GROUP BY customer_id
+      HAVING count(DISTINCT city) > 1;
+      ```
+    diagram: model-fd-check
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        In `order_items`, one order has several lines and one product appears in many orders.
+        Which columns can be the key?
+      hint: What tells two lines apart?
+      options:
+        - text: The pair of order_id and line number
+          correct: true
+          why: The line number restarts in each order, so the two together identify one line.
+        - text: The order_id column taken on its own
+          correct: false
+          why: An order with three lines repeats the same order_id three times.
+        - text: The product_id column taken on its own
+          correct: false
+          why: Popular products appear in thousands of orders.
+        - text: The pair of product_id and quantity
+          correct: false
+          why: Two orders can easily buy the same quantity of one product.
+
+  - part: learn
+    title: First, second and third normal form
+    body: |
+      - **1NF:** one value per cell, no lists or numbered columns such as `item1`, `item2`.
+      - **2NF:** no column depends on just **part** of a composite key.
+      - **3NF:** no column depends on another **non-key** column.
+
+      In `order_items(order_id, line_no, product_id, product_name, qty)`, the name depends on
+      `product_id`, not on the key. So it moves to `products`. A test to remember: every column
+      describes the key, the whole key and nothing but the key.
+    diagram: model-nf-steps
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `orders(order_id, merchant_id, merchant_country)` has the key `order_id`. Why is it not
+        in 3NF?
+      hint: What does the country depend on?
+      options:
+        - text: The country depends on merchant_id, a non-key column
+          correct: true
+          why: This chain through a non-key column is what 3NF removes.
+        - text: The country depends on just a part of a composite key
+          correct: false
+          why: The key is one column, so there is no part of it to depend on.
+        - text: The country is a list of values packed into one cell
+          correct: false
+          why: Each cell holds one country, so 1NF is fine.
+        - text: The merchant_id is repeated on many different orders
+          correct: false
+          why: Repeating a foreign key is how tables refer to each other.
+
+  - part: learn
+    title: Constraints make the model real
+    body: |
+      A diagram does not stop bad rows. Constraints do, for every program that writes:
+
+      ```sql
+      CREATE TABLE orders (
+        order_id    bigint PRIMARY KEY,
+        customer_id bigint NOT NULL
+          REFERENCES customers,
+        total       numeric(10,2) NOT NULL
+          CHECK (total >= 0)
+      );
+      ```
+
+      Also use `UNIQUE` for other keys, such as an email. Postgres does not index the
+      referencing column for you, so add that index if you join or delete by it.
+    diagram: model-constraint-guard
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Two app servers each check that an email is unused, then insert it. Both succeed. What
+        stops this reliably?
+      hint: Who sees both inserts?
+      options:
+        - text: A UNIQUE constraint on the email column
+          correct: true
+          why: The database checks it at write time, whoever is writing.
+        - text: A longer check in the code of both apps
+          correct: false
+          why: The gap between check and insert stays, so the race remains.
+        - text: A nightly job that removes the duplicates
+          correct: false
+          why: Duplicates exist all day and may already have been used.
+        - text: A plain index on the email column of users
+          correct: false
+          why: A normal index speeds up lookups and allows duplicates.
+
+  - part: learn
+    title: Stop where the workload says
+    body: |
+      **OLTP** (the shop's live database) writes many small changes. Normalize it, so each fact
+      is changed in one place. **Analytics** reads millions of rows and groups them. There, a
+      wider shape with fewer joins is easier to query.
+
+      Copying data is fine when one pipeline rebuilds the copy from a normalized source. It is
+      risky when several programs update the copies by hand.
+
+      ```sql
+      CREATE TABLE report_orders AS
+      SELECT o.order_id, o.total, c.city
+      FROM orders o JOIN customers c USING (customer_id);
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A nightly job rebuilds `report_orders`, which repeats the city on each row. A colleague
+        calls this an anomaly risk. Is it?
+      hint: Who can change the copies?
+      options:
+        - text: Low, as the whole copy is rebuilt from one source
+          correct: true
+          why: Nobody edits the copies, so they are replaced together and agree after each run.
+        - text: High, as any repeated value breaks third normal form
+          correct: false
+          why: It does break 3NF, but that alone is not a risk for a rebuilt read copy.
+        - text: High, as Postgres will not refresh the copy on time
+          correct: false
+          why: The job refreshes it. Postgres plays no timing role here.
+        - text: None, as tables made with SELECT cannot be updated
+          correct: false
+          why: It is an ordinary table that anyone with rights can update.
+
+  - part: see
+    title: Break a wide table, then split it
+    body: >-
+      Change Ana's city in one order only, repair it, split the table and repeat. Try the delete
+      and the new customer in both shapes.
+    visual: model-normalize
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A support tool updates `orders_wide` with `WHERE order_id = 812` to fix an address. The
+          same customer now shows two addresses. What is the lasting fix?
+        hint: How many places should hold the address?
+        options:
+          - text: Store the address once in customers and join to it
+            correct: true
+            why: One stored copy cannot disagree with itself.
+          - text: Run the update again, this time without the WHERE
+            correct: false
+            why: That changes every customer's address.
+          - text: Add an index on the address column of orders_wide
+            correct: false
+            why: An index does not keep copies equal.
+          - text: Train the support team to update each row by hand
+            correct: false
+            why: The next tool or person will miss a row again.
+
+      - level: 3
+        type: single
+        prompt: >-
+          `shipments(shipment_id, order_id, carrier_id, carrier_phone)` has 2 million rows and 4
+          carriers. A carrier changes its phone. What should the model look like?
+        hint: What does the phone describe?
+        options:
+          - text: A carriers table holds the phone, keyed by carrier_id
+            correct: true
+            why: The phone describes the carrier, so it belongs in one carrier row.
+          - text: A phone column stays, with a trigger on each new row
+            correct: false
+            why: A trigger for new rows does not change the old copies.
+          - text: The carrier_phone joins the primary key of shipments
+            correct: false
+            why: The key identifies a shipment, and the phone does not.
+          - text: Shipments are split by month into twelve small tables
+            correct: false
+            why: The phone would still be copied on every row.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Deleting an order with `ON DELETE CASCADE` on `payments.order_id` also removed refund
+          records that finance needs. What caused it?
+        hint: Read the foreign key action.
+        options:
+          - text: The cascade deletes payment rows that refer to the order
+            correct: true
+            why: That is what the action says. Use the default, which refuses the delete.
+          - text: The foreign key was missing an index, so rows were lost
+            correct: false
+            why: A missing index makes the delete slow and removes nothing extra.
+          - text: The tables were in third normal form and not in second
+            correct: false
+            why: Normal form does not decide what a delete removes.
+          - text: Postgres deletes child rows for every foreign key type
+            correct: false
+            why: By default it raises an error instead of deleting children.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A test loaded `products` with `merchant_id` 999, which does not exist. Reports with a
+          join now drop these products. Which change prevents it?
+        hint: Stop it at write time.
+        options:
+          - text: A foreign key from products to the merchants table
+            correct: true
+            why: The insert fails at once, so orphan rows never exist.
+          - text: A LEFT JOIN in every report that reads the products
+            correct: false
+            why: It shows the orphans and still lets bad rows in.
+          - text: A NOT NULL mark on the merchant_id of each product
+            correct: false
+            why: 999 is not null, so the row passes.
+          - text: A CHECK that merchant_id is a number above zero here
+            correct: false
+            why: A CHECK cannot look at another table's rows.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Analysts join six normalized tables for one dashboard that runs all day. The shop
+          database must stay safe to write. What do you propose?
+        hint: Two workloads, two shapes.
+        options:
+          - text: Keep OLTP normalized and build a wide copy for reports
+            correct: true
+            why: Writes stay correct, and the copy is rebuilt by one pipeline.
+          - text: Merge the six tables into one and let the app write it
+            correct: false
+            why: That brings back all three anomalies in the live system.
+          - text: Drop the foreign keys so that the six joins run faster
+            correct: false
+            why: Constraints are not what makes joins slow, and safety is lost.
+          - text: Normalize further until every column has its own table
+            correct: false
+            why: That adds joins and makes the dashboard slower.
+
+  - part: recap
+    cards:
+      - title: Anomalies
+        items:
+          - One fact in many rows can disagree
+          - 'Update, insert and delete anomalies'
+      - title: Normal forms
+        items:
+          - '1NF: one value per cell'
+          - '2NF: the whole key. 3NF: nothing but the key'
+      - title: Enforce and choose
+        items:
+          - PRIMARY KEY, UNIQUE, FOREIGN KEY, NOT NULL, CHECK
+          - Normalize writes; widen rebuilt read copies

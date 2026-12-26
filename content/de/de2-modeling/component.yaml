@@ -1,0 +1,63 @@
+id: de2-modeling
+title: Data modeling
+order: 2
+source: kimball-techniques
+summary: >-
+  How to shape tables so that data stays correct and reports add up: normal forms, the grain of
+  a fact table, star schemas, history in dimensions, the kinds of fact table, and loads that
+  survive late data and reruns. All SQL is Postgres 17 on the marketplace's own tables.
+lessons:
+  - de2-modeling/01-normal-forms
+  - de2-modeling/02-grain-and-facts
+  - de2-modeling/03-star-schema
+  - de2-modeling/04-slowly-changing-dimensions
+  - de2-modeling/05-fact-table-types
+  - de2-modeling/06-late-data-and-change
+outline:
+  - id: de2-modeling/01-normal-forms
+    title: Normalization and when to stop
+    goals:
+      - Spot update, insert and delete anomalies in a wide table
+      - Read keys and functional dependencies from the data rules
+      - Split a table to third normal form and back it with constraints
+      - Choose a normalized or a wide shape for OLTP and for analytics
+    visuals: [model-normalize]
+  - id: de2-modeling/02-grain-and-facts
+    title: Grain first, then facts
+    goals:
+      - Declare the grain of a fact table in one sentence
+      - Tell additive, semi-additive and non-additive measures apart
+      - Explain how joining two grains multiplies rows
+      - Fix a fan-out by aggregating each side to one grain first
+    visuals: [model-grain-fanout]
+  - id: de2-modeling/03-star-schema
+    title: Dimensions and star schemas
+    goals:
+      - Use surrogate keys and keep the natural key beside them
+      - Build a date dimension and an unknown member row
+      - Use role-playing and degenerate dimensions
+      - Choose between a star and a snowflake
+    visuals: [model-star-query]
+  - id: de2-modeling/04-slowly-changing-dimensions
+    title: Slowly changing dimensions
+    goals:
+      - Pick type 1, 2 or 3 for a changing attribute
+      - Store validity as half-open date ranges with a current flag
+      - Look up the dimension version that was valid on the event date
+      - Load a change in one transaction and block overlapping ranges
+    visuals: [model-scd2]
+  - id: de2-modeling/05-fact-table-types
+    title: Four kinds of fact table
+    goals:
+      - Match a question to a transaction, snapshot or accumulating table
+      - Know which rows are inserted and which are updated
+      - Record events without measures in a factless fact table
+    visuals: [model-fact-types]
+  - id: de2-modeling/06-late-data-and-change
+    title: Late data and change
+    goals:
+      - Load a late fact against the version valid when it happened
+      - Create an inferred member for an early-arriving fact
+      - Make a load safe to run twice
+      - Share conformed dimensions and add columns without breaking readers
+    visuals: [model-late-arrivals]

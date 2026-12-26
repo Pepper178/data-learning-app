@@ -789,4 +789,11 @@ export const loaders = {
   'filters-card-mask': () => import('./row-filter-mask.tsx').then((m) => ({ default: m.CardMask })),
   'filters-per-table': () =>
     import('./row-filter-mask.tsx').then((m) => ({ default: m.PerTableMask })),
+  'model-normalize': () => import('./model-normalize.tsx'),
+  'model-fd-check': () =>
+    import('./model-normalize.tsx').then((m) => ({ default: m.ModelFdCheck })),
+  'model-nf-steps': () =>
+    import('./model-normalize.tsx').then((m) => ({ default: m.ModelNfSteps })),
+  'model-constraint-guard': () =>
+    import('./model-normalize.tsx').then((m) => ({ default: m.ModelConstraintGuard })),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
