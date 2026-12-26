@@ -813,4 +813,11 @@ export const loaders = {
   'model-asof-boundary': () =>
     import('./model-scd2.tsx').then((m) => ({ default: m.ModelAsofBoundary })),
   'model-scd-merge': () => import('./model-scd2.tsx').then((m) => ({ default: m.ModelScdMerge })),
+  'model-fact-types': () => import('./model-fact-types.tsx'),
+  'model-snapshot-gap': () =>
+    import('./model-fact-types.tsx').then((m) => ({ default: m.ModelSnapshotGap })),
+  'model-milestone-lag': () =>
+    import('./model-fact-types.tsx').then((m) => ({ default: m.ModelMilestoneLag })),
+  'model-factless': () =>
+    import('./model-fact-types.tsx').then((m) => ({ default: m.ModelFactless })),
 } satisfies Record<VisualId, () => Promise<{ default: ComponentType }>>
