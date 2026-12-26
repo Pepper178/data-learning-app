@@ -2426,6 +2426,26 @@ export const registry = {
     description:
       'Three promoted products and one sale. Only the promotion table lets a query name the two that did not sell.',
   },
+  'model-late-arrivals': {
+    title: 'Records that arrive out of order',
+    description:
+      'A sale arrives before its customer and gets an inferred row that is filled in later. A sale from before a move arrives after it and still counts for the old city, unless the load takes the current row. Rerunning the load doubles sales without a unique sale id and changes nothing with one.',
+  },
+  'model-upsert-load': {
+    title: 'A file is sent again',
+    description:
+      'A corrected payments file is loaded a second time: a plain insert copies rows, DO NOTHING loses the correction, DO UPDATE applies it once.',
+  },
+  'model-conformed': {
+    title: 'Compare two facts on one dimension',
+    description:
+      'Sales and returns joined by category. With separate category lists the rows do not match; with a shared dimension they do.',
+  },
+  'model-add-column': {
+    title: 'Schema changes and readers',
+    description:
+      'A new column with a constant default, one with a volatile default, and a rename that breaks an old query.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
