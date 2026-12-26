@@ -1,0 +1,307 @@
+id: op1-linux/02-permissions-and-users
+title: Users, groups and permissions
+minutes: 18
+source: { id: tlcl, sections: ['Permissions'] }
+steps:
+  - part: learn
+    title: One class is checked, not all three
+    body: |
+      Every process runs as a user ID with a group ID and extra groups. Every file has an owner, a
+      group and nine mode bits: `rwx` for owner, group and others.
+
+      The kernel picks **one** class. If you are the owner, only the owner bits count. Else, if you
+      are in the file's group, only the group bits count. Else the others bits count.
+
+      ```console
+      $ id loader
+      uid=1001(loader) gid=1001(loader) groups=1001(loader),2000(etl)
+      ```
+
+      A new group takes effect at the next login or service start.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `report.csv` has mode `0044` and belongs to user `ana`. Can `ana` read it, while everyone
+        else can?
+      hint: Which class applies to the owner?
+      options:
+        - text: No; the owner bits apply to her, and they are empty
+          correct: true
+          why: Only the first matching class is used, even if a later one would allow more.
+        - text: Yes; the others bits apply to each user on the system
+          correct: false
+          why: Others means users who are neither the owner nor in the group.
+        - text: Yes; an owner is allowed to read her own files anyway
+          correct: false
+          why: She can change the mode, but until then the read is refused.
+        - text: No; a file with no owner bits is locked for everyone
+          correct: false
+          why: The group and others bits still work for other users.
+
+  - part: learn
+    title: r, w and x mean something else on a directory
+    body: |
+      A directory is a table of names, so its bits are about that table.
+
+      - `r`: list the names.
+      - `x`: **pass through**: use a name inside and reach the file.
+      - `w` (with `x`): create, rename and delete names.
+
+      To read `/srv/etl/in/orders.csv` you need `x` on every directory in the path and `r` on the
+      file. To delete it you need `w` and `x` on `in`, not any right on the file. A **sticky** bit,
+      as on `/tmp`, limits deleting to the file's owner (and the directory's owner or root).
+    diagram: linux-dir-bits
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `/data/out` is mode `0775`, group `etl`. A file in it is `0444` and owned by `ana`. Can
+        `loader`, a member of `etl`, delete the file?
+      hint: Where is the name stored?
+      options:
+        - text: Yes; deleting needs write and search on the directory
+          correct: true
+          why: Removing a name changes the directory, and `etl` has `rwx` there.
+        - text: No; a read-only file cannot be deleted by anyone
+          correct: false
+          why: The file mode guards the content, not the name.
+        - text: No; only `ana` or root may delete a file she owns
+          correct: false
+          why: That needs the sticky bit on the directory, which is not set.
+        - text: Yes; but only after `chmod` adds write on the file
+          correct: false
+          why: No change to the file is needed to remove its name.
+
+  - part: learn
+    title: umask removes bits from new files
+    body: |
+      A program asks for a mode, usually `666` for files and `777` for directories. The **umask**
+      of the process removes bits from that.
+
+      ```console
+      $ umask
+      0022
+      $ touch a; mkdir b     # a is 644, b is 755
+      ```
+
+      With `umask 027` a new file is `640` and a directory `750`: others get nothing. Set it where
+      the writer starts, such as `UMask=0027` in a systemd unit.
+    diagram: linux-umask
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A service with `umask 077` writes exports. The `report` user, in the file's group, cannot
+        read them. What mode did the files get?
+      hint: Start from 666 and remove the bits.
+      options:
+        - text: '`600`: group and others lost all their bits'
+          correct: true
+          why: 666 without 077 leaves read and write for the owner only.
+        - text: '`660`: the group keeps the bits it asked for'
+          correct: false
+          why: The mask removes all three group bits.
+        - text: '`700`: the owner also gains the execute bit'
+          correct: false
+          why: The umask removes bits; it does not add any.
+        - text: '`077`: the file takes the umask as its mode'
+          correct: false
+          why: The umask lists what to remove, not what to set.
+
+  - part: learn
+    title: A shared folder with setgid
+    body: |
+      A new file normally gets the creator's primary group. So a team folder fills with files that
+      teammates cannot write. The **setgid** bit on a directory fixes that: new files get the
+      directory's group, and new subdirectories are setgid too.
+
+      ```bash
+      sudo chgrp etl /srv/etl/shared
+      sudo chmod 2775 /srv/etl/shared     # leading 2 = setgid
+      ```
+
+      Group write also needs a umask such as `002`. Setgid sets the group, not the mode.
+    diagram: linux-setgid-folder
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `/srv/team` is `drwxrwsr-x`, group `etl`. `ana` creates `plan.md` there. Her primary
+        group is `ana`. Which group does the file get?
+      hint: What does the `s` in the group triplet do?
+      options:
+        - text: '`etl`, taken from the directory'
+          correct: true
+          why: The setgid bit on a directory passes its group to new files.
+        - text: '`ana`, her own primary group'
+          correct: false
+          why: That is the rule without setgid.
+        - text: '`root`, the owner of the folder'
+          correct: false
+          why: The folder's owner does not decide the group of new files.
+        - text: '`users`, the default for teams'
+          correct: false
+          why: There is no team default; the directory decides here.
+
+  - part: learn
+    title: sudo with the fewest commands
+    body: |
+      Do not give a pipeline user a root shell. Allow the exact commands in a file under
+      `/etc/sudoers.d/`, edited with `visudo -f`, which checks the syntax.
+
+      ```text
+      # /etc/sudoers.d/loader
+      loader ALL=(root) NOPASSWD: \
+        /usr/bin/systemctl restart etl.service
+      ```
+
+      `sudo -l` shows what a user may run. Editors, pagers and interpreters such as `vim`,
+      `less` or `python3` can start a shell, so allowing them as root gives away everything.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A teammate wants `loader` to edit one config as root and proposes
+        `NOPASSWD: /usr/bin/vim /etc/etl.conf`. What is the problem?
+      hint: What else can the editor do?
+      options:
+        - text: From vim the user can start a shell that runs as root
+          correct: true
+          why: Editors can run commands; use `sudoedit` to edit a file as root.
+        - text: sudo cannot limit a command to one file name argument
+          correct: false
+          why: Arguments can be listed; the trouble is what vim itself can do.
+        - text: NOPASSWD rules are ignored for commands in /usr/bin
+          correct: false
+          why: The rule applies to any path you list.
+        - text: The rule lets other users on the host run vim as root
+          correct: false
+          why: The line names `loader`; it grants nothing to others.
+
+  - part: see
+    title: Follow the permission check
+    body: >-
+      Choose who acts, what they do and the modes. Step along the path and watch which class the
+      kernel picks in each directory, and where the check stops.
+    visual: linux-permission-check
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `loader` cannot read `/srv/etl/in/orders.csv`, mode `0644`. `namei -l` shows
+          `drwxr-x--- root etl` for `etl` and `id loader` shows no `etl` group. What fixes it?
+        hint: Which step of the path fails?
+        options:
+          - text: Add `loader` to group `etl`, then restart its service
+            correct: true
+            why: It needs search on `etl`; group membership is read when the process starts.
+          - text: Run `chmod 666` on `orders.csv` so that anyone can read
+            correct: false
+            why: The file is already readable; the directory blocks the path.
+          - text: Run `chmod +x` on `orders.csv` so that it can be opened
+            correct: false
+            why: Execute on a data file has nothing to do with reading it.
+          - text: Add `loader` to group `etl` and keep the service running
+            correct: false
+            why: The running process keeps the groups it started with.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A script at `/opt/etl/run.sh` is `0644`. `bash /opt/etl/run.sh` works, but the service
+          that runs `/opt/etl/run.sh` fails with `Permission denied`. Why?
+        hint: Who reads the file in each case?
+        options:
+          - text: Running it directly needs the execute bit on the script
+            correct: true
+            why: With `bash file`, bash only reads it; a direct start needs `x`.
+          - text: The service user may not read files below `/opt` folders
+            correct: false
+            why: There is no such rule; the modes decide.
+          - text: A service cannot run shell scripts without a terminal
+            correct: false
+            why: Services run scripts without any terminal.
+          - text: The shebang line is ignored when a script is run by path
+            correct: false
+            why: A run by path is when the shebang line is used.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Two loaders, both in group `etl`, share `/data/drop` (`2770`). Files appear as
+          `-rw-r----- ana etl`, so the second loader cannot append. What do you change?
+        hint: The group is right; which bit is missing?
+        options:
+          - text: Give the writers `umask 007` so group write is kept
+            correct: true
+            why: Setgid already sets the group; the umask was removing group write.
+          - text: Set the sticky bit on `/data/drop` with `chmod +t`
+            correct: false
+            why: Sticky limits deleting; it gives no write access.
+          - text: Change the directory to `0777` so all can write
+            correct: false
+            why: It opens the folder to everyone and leaves new files `0640`.
+          - text: Run `chgrp -R etl` on the directory once per night
+            correct: false
+            why: The group is already `etl`; the mode is the problem.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A job run as `loader` writes to `/var/lib/etl/state`. It worked for months, then after
+          someone ran it once with `sudo`, it fails with `Permission denied`. What happened?
+        hint: Who owns what that run created?
+        options:
+          - text: The sudo run left state files that are owned by root
+            correct: true
+            why: '`loader` cannot change root-owned files; give them back with `chown`.'
+          - text: sudo removed `loader` from its groups until a reboot
+            correct: false
+            why: sudo does not edit group membership.
+          - text: The sudo run changed the umask of `loader` for good
+            correct: false
+            why: A umask belongs to a process and ends with it.
+          - text: The kernel locks files that root has opened before
+            correct: false
+            why: Opening a file as root leaves no lock behind.
+
+      - level: 5
+        type: single
+        prompt: >-
+          On-call engineers must restart `etl.service` and read its log, and nothing else. Which
+          setup gives the least access?
+        hint: Think of what each option lets them start.
+        options:
+          - text: A sudoers rule for the restart, plus log group membership
+            correct: true
+            why: One exact command as root, and reading logs without root at all.
+          - text: A sudoers rule for `/usr/bin/systemctl` with any arguments
+            correct: false
+            why: That allows stopping, masking or editing any unit.
+          - text: Membership in the `sudo` group with a strong password
+            correct: false
+            why: The `sudo` group may run any command as root.
+          - text: A sudoers rule for `/usr/bin/less` on the log file path
+            correct: false
+            why: less can start a shell, which would be a root shell.
+
+  - part: recap
+    cards:
+      - title: Who is checked
+        items:
+          - 'First match wins: owner, else group, else others'
+          - 'Groups are read at login or service start'
+          - '`namei -l path` shows each step of a path'
+      - title: Directories
+        items:
+          - 'r lists, x passes through, w+x create and delete'
+          - 'Delete depends on the directory, not the file'
+          - 'Sticky: only owners delete'
+      - title: Sharing and sudo
+        items:
+          - '`chmod 2775` setgid: new files get the folder group'
+          - '`umask 002` keeps group write'
+          - 'sudoers: exact commands, `visudo -f`, no editors'

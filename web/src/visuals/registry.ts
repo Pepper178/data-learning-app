@@ -2467,6 +2467,26 @@ export const registry = {
     description:
       'A 100 GB ext4 filesystem with default settings is filled with files of 1 KB, 4 KB, 16 KB or 1 MB. With small files all inodes are used while much space is free; with large files the blocks run out first.',
   },
+  'linux-permission-check': {
+    title: 'The permission check, directory by directory',
+    description:
+      'Choose a user, an action and the modes of the folder in/ and of orders.csv under /srv/etl. Step along the path: for each directory the kernel picks one class, owner, group or others, and needs search permission. Reading also needs read on the file; creating and deleting need write and search on in/. The first failed check ends with Permission denied. root passes.',
+  },
+  'linux-dir-bits': {
+    title: 'What r, w and x allow on a directory',
+    description:
+      'Choose your bits on the folder in/ and see whether ls, cat, touch and rm work. r lists names, x passes through, and w together with x creates and removes.',
+  },
+  'linux-umask': {
+    title: 'umask removes permission bits',
+    description:
+      'Choose a umask and see the mode of a new file, from 666, and of a new directory, from 777.',
+  },
+  'linux-setgid-folder': {
+    title: 'A shared folder with and without setgid',
+    description:
+      "Two users create files in a folder of group etl. Without setgid each file gets the user's own group; with setgid both get group etl.",
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
