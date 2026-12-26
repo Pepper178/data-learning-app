@@ -1,0 +1,272 @@
+id: op1-linux/05-memory-cpu-and-disk
+title: Memory, CPU and disk on a slow server
+minutes: 19
+source: { id: tlcl, sections: ['Processes', 'Storage media'] }
+steps:
+  - part: learn
+    title: Load average counts more than CPU
+    body: |
+      `uptime` shows three **load averages**, over 1, 5 and 15 minutes. Linux counts tasks that
+      want a CPU **and** tasks in uninterruptible sleep, usually waiting for disk.
+
+      ```console
+      $ nproc
+      4
+      $ uptime
+      load average: 12.10, 6.02, 2.40
+      ```
+
+      Compare it with the number of cores, and look at whether it is rising or falling. A high
+      load with idle CPU points to I/O.
+    diagram: linux-load-average
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A 16-core server shows `load average: 8.0, 8.1, 7.9` and CPU is 50% busy. Is it
+        overloaded?
+      hint: Compare the load with the cores.
+      options:
+        - text: No; there are fewer running tasks than cores
+          correct: true
+          why: About 8 tasks on 16 cores leaves room.
+        - text: Yes; any load above 1.0 means tasks are queued
+          correct: false
+          why: A load of 1 fills one core, not the whole machine.
+        - text: Yes; the 15 minute value is close to the newest
+          correct: false
+          why: That only says the load is steady.
+        - text: No; load average does not relate to CPU at all
+          correct: false
+          why: It counts runnable tasks, which use CPU.
+
+  - part: learn
+    title: Free memory is not the same as available
+    body: |
+      Linux keeps file data it has read in the **page cache**, so "free" is often small on a
+      healthy server. The cache is given back when programs need memory.
+
+      ```console
+      $ free -h
+                total   used   free  buff/cache  available
+      Mem:        15Gi  4.0Gi  300Mi        11Gi       10Gi
+      ```
+
+      Read **available**: an estimate of what new programs can get without swapping.
+    diagram: linux-free-output
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A monitor alerts "free memory below 500 MB" on a server with 10 GB available. What is
+        happening?
+      hint: Where did the other memory go?
+      options:
+        - text: The page cache holds it and can give it back
+          correct: true
+          why: Cache is reclaimable, so alert on available instead.
+        - text: A process is leaking and will soon be killed
+          correct: false
+          why: A leak would shrink the available figure.
+        - text: The swap area is full and nothing can be moved
+          correct: false
+          why: Free RAM says nothing about swap.
+        - text: The kernel reserved it for the next reboot
+          correct: false
+          why: There is no such reservation.
+
+  - part: learn
+    title: When memory runs out
+    body: |
+      If the kernel cannot free enough memory, the **OOM killer** picks a process and sends it
+      SIGKILL. The score is mostly the process's size in memory and swap, adjusted by
+      `oom_score_adj`. The message lands in the kernel log:
+
+      ```console
+      $ sudo journalctl -k | grep -i "out of memory"
+      Out of memory: Killed process 4211 (python3) ...
+      ```
+
+      A program that was killed this way shows status 137 and gets no chance to clean up.
+      **Swap** delays the kill, but heavy swapping makes the server very slow.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A nightly job ends with status 137 and no error in its own log. Where do you look to
+        confirm an OOM kill?
+      hint: Who did the killing?
+      options:
+        - text: In the kernel log, with `journalctl -k`
+          correct: true
+          why: The kernel records the victim it chose.
+        - text: In the job's log, with a longer timeout
+          correct: false
+          why: SIGKILL leaves the program no time to write.
+        - text: In the file `/etc/fstab` of that server
+          correct: false
+          why: It lists filesystems to mount.
+        - text: In the output of `df -h` for that disk
+          correct: false
+          why: That shows disk space, not memory.
+
+  - part: learn
+    title: A fixed order for a slow server
+    body: |
+      Check the cheap things first and do not change anything yet.
+
+      ```bash
+      uptime                 # load and its direction
+      free -h                # available memory, swap
+      vmstat 1 5             # r, b, si/so, wa
+      df -h; df -i           # space and inodes
+      ps aux --sort=-%cpu | head
+      ```
+
+      In `vmstat`, `r` is tasks wanting a CPU, `b` tasks blocked on I/O, `si`/`so` swapping
+      and `wa` CPU time idle while I/O is pending.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `vmstat` shows `b` at 6, `wa` at 55, `us` at 3 and no swapping. Which resource is the
+        limit?
+      hint: What do blocked tasks wait for?
+      options:
+        - text: Disk or network storage I/O
+          correct: true
+          why: Tasks are blocked and the CPU sits idle waiting.
+        - text: The number of CPU cores
+          correct: false
+          why: User CPU time is very low.
+        - text: The free physical memory
+          correct: false
+          why: No swapping is shown.
+        - text: The count of open inodes
+          correct: false
+          why: vmstat does not report inodes.
+
+  - part: see
+    title: Fill the memory of a server
+    body: >-
+      Read big files, grow processes and watch the cache shrink, then swap fill up and the OOM
+      killer choose. All numbers are example values.
+    visual: linux-memory-pressure
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          After a nightly backup reads 200 GB, `free` shows 200 MB free and 12 GB of
+          buff/cache. Jobs run normally. Should you drop the caches?
+        hint: Is anyone short of memory?
+        options:
+          - text: No; the cache is given back when needed
+            correct: true
+            why: Dropping it only makes the next reads slower.
+          - text: Yes; the cache will block the next job
+            correct: false
+            why: Reclaimable cache does not block new programs.
+          - text: Yes; it would free memory for the swap
+            correct: false
+            why: There is no swap problem to solve.
+          - text: No; the cache cannot be dropped at all
+            correct: false
+            why: It can, but there is no reason to.
+
+      - level: 3
+        type: single
+        prompt: >-
+          An API feels slow. `uptime` says `load average: 1.2, 4.0, 9.0` on 4 cores. What does
+          this tell you?
+        hint: Read from right to left.
+        options:
+          - text: The load is falling from an earlier peak
+            correct: true
+            why: The 15 minute figure is high while the last minute is low.
+          - text: The load is rising and will keep climbing
+            correct: false
+            why: The newest figure is the lowest.
+          - text: Three of the four cores are broken now
+            correct: false
+            why: Load says nothing about broken cores.
+          - text: The server has been idle for 15 minutes
+            correct: false
+            why: A load of 9 means many tasks were waiting.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `vmstat` shows `si` and `so` in the thousands, `wa` 40 and available memory near 0.
+          A Spark driver was just given a bigger heap. What is happening?
+        hint: What are si and so?
+        options:
+          - text: The machine is swapping memory in and out
+            correct: true
+            why: Constant swap traffic stalls every process.
+          - text: The disk is failing and returning errors
+            correct: false
+            why: Errors would be in the kernel log.
+          - text: The network is slow between two services
+            correct: false
+            why: vmstat does not show network traffic.
+          - text: The CPU is overheating and slowing down
+            correct: false
+            why: Nothing here measures temperature.
+
+      - level: 4
+        type: single
+        prompt: >-
+          The kernel log says it killed `postgres`, though a loader that started 10 minutes
+          earlier caused the pressure. Why could Postgres be chosen?
+        hint: What goes into the score?
+        options:
+          - text: It had the higher score, mostly by size
+            correct: true
+            why: The victim is picked by score, not by who asked last.
+          - text: The oldest process is the first to be killed
+            correct: false
+            why: Age is not what the score measures.
+          - text: The kernel kills services that hold locks
+            correct: false
+            why: Locks are not part of the score.
+          - text: The loader's memory is exempt as it is new
+            correct: false
+            why: New processes can be picked too.
+
+      - level: 5
+        type: single
+        prompt: >-
+          One 16 GB VM runs Postgres and a loader that sometimes uses 12 GB. OOM kills take
+          Postgres down. What is the best first change?
+        hint: Limit the job that is greedy.
+        options:
+          - text: Cap the loader's memory and make it stream
+            correct: true
+            why: The greedy job is bounded, so Postgres keeps its memory.
+          - text: Add 32 GB of swap and keep the job as it is
+            correct: false
+            why: It trades kills for a very slow server.
+          - text: Restart Postgres from cron after each kill
+            correct: false
+            why: The database still dies during work.
+          - text: Turn the OOM killer off for the whole host
+            correct: false
+            why: Then allocations fail or the system can hang.
+
+  - part: recap
+    cards:
+      - title: Load and CPU
+        items:
+          - 'Load = tasks wanting CPU + uninterruptible'
+          - 'Compare with `nproc`; read 1, 5, 15 minutes'
+      - title: Memory
+        items:
+          - 'Look at `available`, not `free`'
+          - 'OOM kill: `journalctl -k`, status 137'
+      - title: Order of checks
+        items:
+          - '`uptime`, `free -h`, `vmstat 1`'
+          - '`df -h`, `df -i`, then top processes'
+          - 'si/so = swapping; b and wa = I/O'

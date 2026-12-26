@@ -2525,6 +2525,21 @@ export const registry = {
     title: 'A child that outlives its parent',
     description: 'A sleeping child of run.sh. When run.sh exits, PID 1 adopts the child.',
   },
+  'linux-memory-pressure': {
+    title: 'Page cache, swap and the OOM killer',
+    description:
+      'A 16 GB server (example values) runs Postgres, an API and a loader. You read a big file into the page cache and let the loader grow by 4 GB at a time. The kernel uses free memory, then drops cache, then swaps, then kills the process with the highest score. You can turn swap off or protect Postgres with oom_score_adj.',
+  },
+  'linux-load-average': {
+    title: 'Load average and CPU use',
+    description:
+      'On 4 cores, sliders set how many tasks want a CPU and how many wait in state D. Both count in the load; only the first use CPU.',
+  },
+  'linux-free-output': {
+    title: 'free against available',
+    description:
+      'The output of free on a 32 GB server, before and after an application takes 8 GB more. The page cache gives up most of it.',
+  },
 } satisfies Record<string, VisualEntry>
 
 export type VisualId = keyof typeof registry
