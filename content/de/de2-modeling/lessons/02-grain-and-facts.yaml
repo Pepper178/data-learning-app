@@ -65,7 +65,7 @@ steps:
         - text: Nothing useful, as a balance is a level at one moment
           correct: true
           why: The same money is counted once for each day it stayed there.
-        - text: The total money that came in to the merchant in June
+        - text: All the money that came in to this merchant during June
           correct: false
           why: Inflows are events and need their own transaction rows.
         - text: The average money the merchant held during June
@@ -206,7 +206,7 @@ steps:
           - text: The fee belongs to the order grain and repeats per line
             correct: true
             why: Summing lines adds one fee per line. Allocate it or keep it at order grain.
-          - text: The fee is semi-additive and cannot be summed by month
+          - text: The fee is semi-additive, so months cannot add it up at all
             correct: false
             why: A fee is an ordinary amount; the grain is the problem.
           - text: The line table lacks an index on the order id column
@@ -232,7 +232,7 @@ steps:
           - text: Join the date dimension before adding them up
             correct: false
             why: A join does not change what adding days means.
-          - text: Store the quantity as text so it is not summed
+          - text: Store the quantity as text so it cannot be summed
             correct: false
             why: That breaks sums across products, which are valid.
 
@@ -246,7 +246,7 @@ steps:
           - text: Store the lines, and build daily totals from them
             correct: true
             why: Totals can be derived from lines, but lines cannot come from totals.
-          - text: Store the totals, and add products to them later
+          - text: Store the daily totals and add products to them later
             correct: false
             why: A total has already lost which products it contained.
           - text: Store both grains as separate rows in one table

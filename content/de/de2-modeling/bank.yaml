@@ -1,0 +1,253 @@
+questions:
+  - id: insert-anomaly
+    level: 1
+    type: single
+    prompt: 'You cannot record a new supplier until someone buys its product, because suppliers live only as columns in `order_items`. What is this?'
+    hint: 'Which action is blocked?'
+    options:
+      - text: 'An insert anomaly in the model'
+        correct: true
+        why: 'A fact cannot be stored without an unrelated one.'
+      - text: 'A delete anomaly in the data model'
+        correct: false
+        why: 'Nothing is being removed.'
+      - text: 'A fan-out in a join of tables'
+        correct: false
+        why: 'No join is involved.'
+      - text: 'A late arriving dimension row'
+        correct: false
+        why: 'The supplier is not late; it has no home.'
+  - id: grain-sentence
+    level: 1
+    type: single
+    prompt: 'A colleague shows a new `fact_payments` design and lists twelve columns. What do you ask first?'
+    hint: 'What is one row?'
+    options:
+      - text: 'What does one row of it stand for?'
+        correct: true
+        why: 'The grain decides which columns belong.'
+      - text: 'Which index will each of them get?'
+        correct: false
+        why: 'Indexes come after the model.'
+      - text: 'How large will each column grow?'
+        correct: false
+        why: 'Size matters less than meaning.'
+      - text: 'Which team will name the columns?'
+        correct: false
+        why: 'Names do not settle what a row is.'
+  - id: degenerate-ticket
+    level: 1
+    type: single
+    prompt: 'A support ticket fact keeps `ticket_number`, and no other ticket attribute remains. Where does the number go?'
+    hint: 'Is there anything to describe?'
+    options:
+      - text: 'It stays as a column of the fact'
+        correct: true
+        why: 'It is a degenerate dimension.'
+      - text: 'It gets a dimension table of its own'
+        correct: false
+        why: 'That table would hold only the number.'
+      - text: 'It moves into the date dimension'
+        correct: false
+        why: 'A calendar describes days.'
+      - text: 'It is removed to save disk space'
+        correct: false
+        why: 'You need it to trace a ticket.'
+  - id: unit-price
+    level: 2
+    type: single
+    prompt: 'A chart sums `unit_price` over all `order_items` of a day. What is wrong with the figure?'
+    hint: 'What does a price times nothing tell you?'
+    options:
+      - text: 'Unit prices ignore how many were sold'
+        correct: true
+        why: 'Sum quantity times price instead.'
+      - text: 'Prices can be summed by product alone'
+        correct: false
+        why: 'Summing unit prices is meaningless there too.'
+      - text: 'The chart needs a date dimension join'
+        correct: false
+        why: 'A join does not fix the measure.'
+      - text: 'The order items grain is one per order'
+        correct: false
+        why: 'Order items is at line grain.'
+  - id: cascade-history
+    level: 2
+    type: single
+    prompt: 'A type 2 `dim_product` gets a second version of a product. What happens to old sales rows?'
+    hint: 'Which key do they hold?'
+    options:
+      - text: 'They keep pointing to the old version'
+        correct: true
+        why: 'Each fact holds the key valid when it happened.'
+      - text: 'They move to the newest product version'
+        correct: false
+        why: 'Facts are not rewritten in type 2.'
+      - text: 'They get NULL until the next full load'
+        correct: false
+        why: 'Their key still exists.'
+      - text: 'They are copied once for each version'
+        correct: false
+        why: 'Facts are not duplicated.'
+  - id: snapshot-quiet
+    level: 2
+    type: single
+    prompt: 'A merchant made no sales or payouts in August. Should the monthly balance snapshot hold a row for it?'
+    hint: 'Is a balance still there?'
+    options:
+      - text: 'Yes, the balance exists all the same'
+        correct: true
+        why: 'A periodic snapshot states the level each period.'
+      - text: 'No, snapshots record events that happen'
+        correct: false
+        why: 'That describes a transaction table.'
+      - text: 'No, a row of zero change wastes space'
+        correct: false
+        why: 'The level is what readers ask for.'
+      - text: 'Yes, but with NULL to mark no activity'
+        correct: false
+        why: 'The balance is known, so store it.'
+  - id: fk-orphan
+    level: 3
+    type: single
+    prompt: 'A bulk load must not leave `shipments` rows for orders that do not exist. What gives that guarantee?'
+    hint: 'Who checks each row?'
+    options:
+      - text: 'A foreign key from shipments to orders'
+        correct: true
+        why: 'The database refuses orphans.'
+      - text: 'A check in the loader before each file'
+        correct: false
+        why: 'Orders can be deleted between check and load.'
+      - text: 'A unique index on the shipment order id'
+        correct: false
+        why: 'That limits one shipment per order.'
+      - text: 'A view that filters out orphan shipments'
+        correct: false
+        why: 'The bad rows are still stored.'
+  - id: weekday-report
+    level: 3
+    type: single
+    prompt: 'Five teams compute "business day" with different `CASE` expressions and their totals disagree. What fixes it?'
+    hint: 'Where can one rule live?'
+    options:
+      - text: 'An is_business_day column in dim_date'
+        correct: true
+        why: 'One definition is joined by everyone.'
+      - text: 'A shared chat message with the right CASE'
+        correct: false
+        why: 'Copies will drift again.'
+      - text: 'A trigger on the sales fact for weekends'
+        correct: false
+        why: 'It cannot define holidays for readers.'
+      - text: 'A separate fact table for each weekday'
+        correct: false
+        why: 'That splits data and fixes nothing.'
+  - id: factless-attendance
+    level: 3
+    type: single
+    prompt: 'Merchants are invited to webinars. You must report invitations that led to no attendance. What do you store?'
+    hint: 'What happened, with no number?'
+    options:
+      - text: 'Keys of invitations and of attendances'
+        correct: true
+        why: 'Subtracting one from the other gives the misses.'
+      - text: 'A count of attendees on the date dimension'
+        correct: false
+        why: 'It cannot name who stayed away.'
+      - text: 'A text list of names on each webinar row'
+        correct: false
+        why: 'It is hard to compare and breaks 1NF.'
+      - text: 'A balance snapshot of merchants per month'
+        correct: false
+        why: 'Balances are unrelated.'
+  - id: inferred-product
+    level: 3
+    type: single
+    prompt: 'Orders name a `product_id` that the product feed delivers a day later. Revenue must be complete tonight. What do you do?'
+    hint: 'Give the fact a row to point to.'
+    options:
+      - text: 'Insert a flagged placeholder product row'
+        correct: true
+        why: 'Facts keep its key and the row is filled tomorrow.'
+      - text: 'Hold the orders back until the feed comes'
+        correct: false
+        why: "Tonight's revenue would be short."
+      - text: 'Load the orders under another product'
+        correct: false
+        why: 'Revenue goes to the wrong product.'
+      - text: 'Drop the foreign key of the fact table'
+        correct: false
+        why: 'Reports would still lose the unmatched rows.'
+  - id: merge-twice
+    level: 4
+    type: single
+    prompt: 'A `MERGE` into `dim_customer` fails with `MERGE command cannot affect row a second time`. What is the likely cause?'
+    hint: 'Look at the source rows.'
+    options:
+      - text: 'The source holds two rows for one customer'
+        correct: true
+        why: 'Both match the same target row.'
+      - text: 'The target table has no current rows left'
+        correct: false
+        why: 'Then the rows would not match at all.'
+      - text: 'The statement ran outside a transaction'
+        correct: false
+        why: 'A single statement is always atomic.'
+      - text: 'The dimension lacks an exclusion constraint'
+        correct: false
+        why: 'That would raise a different error.'
+  - id: asof-gap
+    level: 4
+    type: single
+    prompt: 'Sales on 30 April match no customer version. Versions end at `04-29` and the next starts at `05-01`. Ranges are half open. Cause?'
+    hint: 'Which days does each range hold?'
+    options:
+      - text: 'A gap: April 29 and 30 are in no range'
+        correct: true
+        why: 'The old end must equal the new start.'
+      - text: 'An overlap: two versions claim those days'
+        correct: false
+        why: 'An overlap would give two matches.'
+      - text: 'The end date of a range is included here'
+        correct: false
+        why: 'It is excluded in half-open ranges.'
+      - text: 'The date dimension lacks those two days'
+        correct: false
+        why: 'The customer join does not use it.'
+  - id: payments-fanout
+    level: 4
+    type: single
+    prompt: 'Paid totals per merchant are right until the query also joins `shipments`, then some merchants rise. Which merchants rise?'
+    hint: 'When does a join copy rows?'
+    options:
+      - text: 'Those with orders sent in several parcels'
+        correct: true
+        why: 'Each extra parcel repeats the payment row.'
+      - text: 'Those with orders that have no shipment'
+        correct: false
+        why: 'An inner join would lower them.'
+      - text: 'Those with the largest payment amounts'
+        correct: false
+        why: 'Size does not decide copying.'
+      - text: 'Those who joined the marketplace recently'
+        correct: false
+        why: 'Age does not decide copying.'
+  - id: wide-or-star
+    level: 5
+    type: single
+    prompt: 'One dashboard needs fast reads of 20 columns, and customer attributes are corrected often. What do you build?'
+    hint: 'What has to be rebuilt?'
+    options:
+      - text: 'A star, and a wide copy rebuilt from it'
+        correct: true
+        why: 'Corrections are made once and the copy follows.'
+      - text: 'A wide table that is corrected by hand'
+        correct: false
+        why: 'Copies will disagree.'
+      - text: 'A normalized model read straight by the tool'
+        correct: false
+        why: 'Reads stay heavy.'
+      - text: 'A wide table with no source behind it'
+        correct: false
+        why: 'There is nothing to rebuild from.'

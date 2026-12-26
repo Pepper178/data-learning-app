@@ -234,7 +234,7 @@ steps:
           - text: Rebuild the last few days on each run, idempotently
             correct: true
             why: Late rows are picked up, and replacing a day leaves no copies.
-          - text: Add late payments to the day on which they arrive
+          - text: Count each late payment on the day on which it arrives
             correct: false
             why: Revenue would be reported on the wrong date.
           - text: Reject payments that arrive after the 01:00 build
@@ -254,7 +254,7 @@ steps:
           - text: The inferred row should have been updated
             correct: true
             why: Facts hold its key, so filling that row fixes them all.
-          - text: The facts should have been deleted first
+          - text: The old facts should have been deleted first
             correct: false
             why: The facts are right; only the attributes were missing.
           - text: The new record should have used key zero
@@ -280,7 +280,7 @@ steps:
           - text: DO NOTHING rolls back and then inserts again
             correct: false
             why: It skips the conflicting row.
-          - text: The sale_id column is not the first index column
+          - text: The sale_id column is not first in the unique index
             correct: false
             why: Column order does not affect whether a row conflicts.
 

@@ -201,7 +201,7 @@ steps:
           - text: Store the address once in customers and join to it
             correct: true
             why: One stored copy cannot disagree with itself.
-          - text: Run the update again, this time without the WHERE
+          - text: Run the same update again, this time without a WHERE
             correct: false
             why: That changes every customer's address.
           - text: Add an index on the address column of orders_wide
@@ -241,7 +241,7 @@ steps:
           - text: The cascade deletes payment rows that refer to the order
             correct: true
             why: That is what the action says. Use the default, which refuses the delete.
-          - text: The foreign key was missing an index, so rows were lost
+          - text: The foreign key was missing an index, so some rows were lost
             correct: false
             why: A missing index makes the delete slow and removes nothing extra.
           - text: The tables were in third normal form and not in second

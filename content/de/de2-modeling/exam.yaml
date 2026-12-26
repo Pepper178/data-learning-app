@@ -1,0 +1,256 @@
+questions:
+  - level: 1
+    type: single
+    prompt: '`order_items` stores `product_name` on each line. A product is renamed and old lines keep the old name. What is this called?'
+    hint: 'One fact, many copies.'
+    options:
+      - text: 'An update anomaly in the stored data'
+        correct: true
+        why: 'One change had to reach many copies and did not.'
+      - text: 'A delete anomaly in all the stored data'
+        correct: false
+        why: 'Nothing was deleted here.'
+      - text: 'A fan-out from joining two grains'
+        correct: false
+        why: 'No join is involved.'
+      - text: 'A late arriving fact in the load'
+        correct: false
+        why: 'The data did not arrive late.'
+  - level: 1
+    type: single
+    prompt: 'You declare: one row per shipment parcel. Which column does not fit that grain?'
+    hint: 'What is true for one parcel?'
+    options:
+      - text: 'The total amount of the whole order'
+        correct: true
+        why: 'It repeats on each parcel of one order.'
+      - text: 'The weight of this parcel in grams'
+        correct: false
+        why: 'Each parcel has its own weight.'
+      - text: 'The carrier that took this parcel'
+        correct: false
+        why: 'A parcel has one carrier.'
+      - text: 'The date this parcel left the depot'
+        correct: false
+        why: 'A parcel leaves once.'
+  - level: 1
+    type: single
+    prompt: 'In a sales star, which table gets the `merchant_country` column?'
+    hint: 'Would you add it up or group by it?'
+    options:
+      - text: 'The merchant dimension table'
+        correct: true
+        why: 'It describes the merchant.'
+      - text: 'The sales fact table by itself'
+        correct: false
+        why: 'It is not a measure of a sale.'
+      - text: 'The date dimension table'
+        correct: false
+        why: 'A country is not a property of a day.'
+      - text: 'The product dimension table'
+        correct: false
+        why: "Products do not decide the merchant's country."
+  - level: 2
+    type: single
+    prompt: 'A `payments` report adds up `card_fee_rate` per merchant and shows 340%. Why is that nonsense?'
+    hint: 'What kind of measure is a rate?'
+    options:
+      - text: 'Rates do not add; sum fees and amounts'
+        correct: true
+        why: 'A ratio must be computed after summing its parts.'
+      - text: 'Rates add only across the date columns'
+        correct: false
+        why: 'They do not add across any dimension.'
+      - text: 'The merchant dimension has duplicate rows'
+        correct: false
+        why: 'Summing rates is wrong even without duplicates.'
+      - text: 'The fee column should be stored as text'
+        correct: false
+        why: 'Text could not be computed with at all.'
+  - level: 2
+    type: single
+    prompt: 'Why does a fact table point to `customer_key` and not to the source `customer_id` in a type 2 dimension?'
+    hint: 'How many rows can one customer have?'
+    options:
+      - text: 'One customer has several versioned rows'
+        correct: true
+        why: 'Only the surrogate names one version.'
+      - text: 'The source id is too long to be indexed'
+        correct: false
+        why: 'Length is not the reason.'
+      - text: 'Postgres cannot join on bigint id columns'
+        correct: false
+        why: 'It joins on them without trouble.'
+      - text: 'The source id is hidden from the warehouse'
+        correct: false
+        why: 'It is loaded and kept as a column.'
+  - level: 2
+    type: single
+    prompt: 'An order moves from paid to shipped. What happens in an accumulating snapshot table?'
+    hint: 'One row per what?'
+    options:
+      - text: "The order's row gets its shipped date"
+        correct: true
+        why: 'Milestones are filled into the same row.'
+      - text: 'A second row is added for the shipment'
+        correct: false
+        why: 'That is a transaction table.'
+      - text: 'The old row is closed and a new one opened'
+        correct: false
+        why: 'That is a type 2 dimension.'
+      - text: 'Nothing changes until the month has ended'
+        correct: false
+        why: 'It is updated when the event is loaded.'
+  - level: 3
+    type: single
+    prompt: '`SELECT sum(o.total) FROM orders o JOIN order_items i USING (order_id)` reports too much revenue. What do you change?'
+    hint: 'How often does each total appear?'
+    options:
+      - text: 'Sum `orders` alone, without the join'
+        correct: true
+        why: 'The total is at order grain, so each order must appear once.'
+      - text: 'Add `DISTINCT` inside the sum of totals'
+        correct: false
+        why: 'Two orders with equal totals would count once.'
+      - text: 'Use a left join to the order items table'
+        correct: false
+        why: 'Lines still repeat each order.'
+      - text: 'Group the result by the product column'
+        correct: false
+        why: 'The total still repeats per line.'
+  - level: 3
+    type: single
+    prompt: 'Facts load before new merchants arrive. Today those facts have a NULL key and vanish from reports. Best change?'
+    hint: 'The fact needs a row to point to.'
+    options:
+      - text: 'Insert an inferred row and point to it'
+        correct: true
+        why: 'The amount stays in reports and the row is completed later.'
+      - text: 'Skip such facts until the next month'
+        correct: false
+        why: 'Totals stay wrong for weeks.'
+      - text: 'Point every such fact to any merchant'
+        correct: false
+        why: 'It credits money to the wrong merchant.'
+      - text: 'Make the key column of the fact nullable'
+        correct: false
+        why: 'It already is, and that is the problem.'
+  - level: 3
+    type: single
+    prompt: "A customer's segment is corrected because it was entered wrongly. Finance wants all reports to show the right one. Which change?"
+    hint: 'Was the old value ever true?'
+    options:
+      - text: 'Type 1: overwrite the wrong value'
+        correct: true
+        why: 'A mistake needs no history.'
+      - text: 'Type 2: add a row from today onwards'
+        correct: false
+        why: 'Old reports would keep the mistake.'
+      - text: 'Type 3: keep the old value in a column'
+        correct: false
+        why: 'That preserves a value that was never true.'
+      - text: 'A new fact table for segment changes'
+        correct: false
+        why: 'Too much for correcting one value.'
+  - level: 4
+    type: single
+    prompt: 'After a change load, `SELECT customer_id FROM dim_customer WHERE is_current GROUP BY 1 HAVING count(*) > 1` returns rows. What happened?'
+    hint: 'Which step of type 2 is missing?'
+    options:
+      - text: 'New rows were added without closing old ones'
+        correct: true
+        why: 'Both versions still carry the current flag.'
+      - text: 'Old rows were closed without adding new ones'
+        correct: false
+        why: 'Then those customers would have no current row.'
+      - text: 'The fact table was loaded twice in a row'
+        correct: false
+        why: 'That does not touch the dimension.'
+      - text: 'The index on the customer id was dropped'
+        correct: false
+        why: 'A missing index does not set flags.'
+  - level: 4
+    type: single
+    prompt: 'A monthly report sums `qty_on_hand` from a daily snapshot and shows 30 times the real stock. Cause?'
+    hint: 'Which dimension was added across?'
+    options:
+      - text: 'A semi-additive level was summed over days'
+        correct: true
+        why: 'Stock must not be added across time.'
+      - text: 'The snapshot was loaded thirty times a day'
+        correct: false
+        why: 'A level summed over a month explains it without that.'
+      - text: 'The product dimension has thirty versions'
+        correct: false
+        why: 'Versions would not scale every product alike.'
+      - text: 'The warehouse column is missing from the key'
+        correct: false
+        why: 'That would affect days unevenly, not by month length.'
+  - level: 4
+    type: single
+    prompt: "A nightly job inserts yesterday's sales with `INSERT ... SELECT`. After an Airflow retry, one day is doubled. Why?"
+    hint: 'What stops a second insert?'
+    options:
+      - text: 'The load has no unique key to skip reruns'
+        correct: true
+        why: 'Each run adds the same rows again.'
+      - text: 'Airflow runs tasks in a single transaction'
+        correct: false
+        why: 'It does not wrap your statements for you.'
+      - text: 'Postgres replays committed rows after errors'
+        correct: false
+        why: 'It does not repeat statements.'
+      - text: 'The date dimension was loaded twice as well'
+        correct: false
+        why: 'The fact rows themselves are copied.'
+  - level: 5
+    type: single
+    prompt: 'Analysts want both current city and city at sale time for each sale. The dimension is type 2. What do you offer?'
+    hint: 'Two questions, one history.'
+    options:
+      - text: 'Join the fact key, and a second current view'
+        correct: true
+        why: 'The stored key gives the old city; the natural key finds the current row.'
+      - text: 'Overwrite the city in all versions every night'
+        correct: false
+        why: 'That destroys the city at sale time.'
+      - text: 'Store a copy of each sale for both cities'
+        correct: false
+        why: 'Sums would double.'
+      - text: 'Drop type 2 and keep the current city'
+        correct: false
+        why: 'City at sale time would be lost.'
+  - level: 5
+    type: single
+    prompt: 'A new source sends order events that you may later need to analyze in unknown ways. Storage is cheap. What do you keep?'
+    hint: 'What can be rebuilt from what?'
+    options:
+      - text: 'Every event, plus summaries built from it'
+        correct: true
+        why: 'Any snapshot can be derived again from the events.'
+      - text: 'Just the daily totals that most dashboards use'
+        correct: false
+        why: 'Questions below a day become impossible.'
+      - text: 'One row per order with its latest state'
+        correct: false
+        why: 'The path between states is lost.'
+      - text: 'Monthly snapshots of all current values'
+        correct: false
+        why: 'Changes within a month vanish.'
+  - level: 5
+    type: single
+    prompt: 'Sales and returns marts have their own product lists. Leadership wants a return rate by category. What do you invest in?'
+    hint: 'What must both sides share?'
+    options:
+      - text: 'A conformed product dimension for both'
+        correct: true
+        why: 'Shared values let both facts be grouped and compared.'
+      - text: 'A mapping typed into each dashboard by hand'
+        correct: false
+        why: 'Every copy drifts on its own.'
+      - text: 'One fact table mixing sales and returns lines'
+        correct: false
+        why: 'The lists would still disagree.'
+      - text: 'A faster server so both marts can be joined'
+        correct: false
+        why: 'Speed does not align categories.'
