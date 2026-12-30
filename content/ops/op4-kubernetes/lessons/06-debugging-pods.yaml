@@ -188,8 +188,8 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          Several pods on one node show `Evicted` with `The node was low on resource: ephemeral-
-          storage`. They write temp files of 30 GB. What do you change?
+          Several pods on one node show `Evicted` with
+          `The node was low on resource: ephemeral-storage`. They write temp files of 30 GB. What do you change?
         hint: What filled the node?
         options:
           - text: Put temp files on a volume and set limits
