@@ -1,0 +1,404 @@
+id: op4-kubernetes/15-autoscaling-and-admission
+title: Autoscaling, quotas and admission
+minutes: 19
+source:
+  {
+    id: k8s-docs,
+    sections:
+      [
+        'Horizontal pod autoscaling',
+        'Limit ranges',
+        'Resource quotas',
+        'Pod priority and preemption',
+        'Pod Security admission',
+      ],
+  }
+steps:
+  - part: learn
+    title: Scale on measured use
+    body: |
+      A **HorizontalPodAutoscaler** (HPA) changes the replica count. Every 15 seconds it compares
+      the average use with a target:
+
+      `desired = ceil(current × use / target)`
+
+      With 4 pods at 90% CPU and a target of 60%, the result is `ceil(4 × 90 / 60) = 6`.
+
+      ```bash
+      kubectl autoscale deployment orders-api -n sales \
+        --cpu=60% --min=3 --max=10
+      kubectl get hpa -n sales
+      # NAME        TARGETS       MINPODS  MAXPODS  REPLICAS
+      # orders-api  cpu: 90%/60%  3        10       6
+      ```
+
+      Nothing happens while the ratio is within 10% of the target. The percentage is a share of the
+      CPU **request**, not of the node.
+    diagram: k8s-hpa-formula
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `orders-api` has 5 pods at 80% average CPU. Its autoscaler has a target of 50% and a maximum
+        of 10. How many pods will it ask for?
+      hint: Use the formula and round up.
+      options:
+        - text: 8 pods
+          correct: true
+          why: 5 × 80 / 50 = 8.
+        - text: 6 pods
+          correct: false
+          why: The autoscaler does not add pods one by one; it computes the number.
+        - text: 10 pods
+          correct: false
+          why: The maximum is a limit, not the result.
+        - text: 3 pods
+          correct: false
+          why: Use is above the target, so the number grows.
+
+  - part: learn
+    title: Why TARGETS shows unknown
+    body: |
+      The autoscaler needs two things that a new cluster may not have:
+
+      - **metrics-server**, an add-on that collects CPU and memory from the kubelets.
+        `kubectl top` needs it too.
+      - a CPU **request** on every container of the pod. Without one, a percentage has no meaning.
+
+      ```bash
+      kubectl top pods -n sales
+      # error: Metrics API not available
+      kubectl describe hpa orders-api -n sales
+      # failed to get cpu utilization:
+      # missing request for cpu
+      ```
+
+      While the value is `<unknown>`, the autoscaler does not act on it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `kubectl get hpa` shows `cpu: <unknown>/60%`. `kubectl top pods` works and shows the CPU of
+        the same pods. What is missing?
+      hint: 60% of what?
+      options:
+        - text: A CPU request on the containers
+          correct: true
+          why: Metrics exist, but a percentage needs the request as its base.
+        - text: A CPU limit on every container
+          correct: false
+          why: The share is taken from the request, not from the limit.
+        - text: The metrics-server deployment
+          correct: false
+          why: kubectl top works, so it runs.
+        - text: More replicas in the Deployment
+          correct: false
+          why: The value is unknown for any number of pods.
+
+  - part: learn
+    title: Scale up fast, scale down slowly
+    body: |
+      Load often jumps up and down. To avoid constant changes, the autoscaler looks back over a
+      **stabilization window** before it removes pods: 300 seconds by default. It scales up without
+      waiting.
+
+      ```yaml
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      spec:
+        scaleTargetRef:
+          { apiVersion: apps/v1, kind: Deployment,
+            name: orders-api }
+        minReplicas: 3
+        maxReplicas: 10
+        behavior:
+          scaleDown:
+            stabilizationWindowSeconds: 120
+      ```
+
+      Remove `replicas` from the Deployment's manifest. Otherwise every `kubectl apply` sets the old
+      number again, and the two fight.
+
+      A **VerticalPodAutoscaler** changes requests instead of the count. It is a separate add-on. Do
+      not let both act on CPU for the same pods.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Traffic fell two minutes ago, and CPU is at 10%. The autoscaler has default settings and
+        still keeps 9 pods. A colleague calls it broken. What do you say?
+      hint: How far does it look back?
+      options:
+        - text: It waits 5 minutes before it removes pods
+          correct: true
+          why: The default window for scaling down is 300 seconds.
+        - text: It keeps the maximum until the next deploy
+          correct: false
+          why: It scales down by itself after the window.
+        - text: It needs a restart of the metrics-server
+          correct: false
+          why: It knows the 10%, so metrics arrive.
+        - text: It removes pods only when CPU drops to 0%
+          correct: false
+          why: Any value clearly below the target is enough.
+
+  - part: learn
+    title: Limits for a whole namespace
+    body: |
+      Two objects protect a shared cluster:
+
+      - **ResourceQuota**: the total for a namespace, for example 20 CPUs or 50 pods.
+      - **LimitRange**: defaults, minimum and maximum for **each** container.
+
+      ```yaml
+      kind: ResourceQuota
+      metadata: { name: team, namespace: data }
+      spec:
+        hard: { requests.cpu: "20", pods: "50" }
+      ---
+      kind: LimitRange
+      metadata: { name: defaults, namespace: data }
+      spec:
+        limits:
+          - type: Container
+            defaultRequest: { cpu: 100m, memory: 128Mi }
+            default: { cpu: 500m, memory: 512Mi }
+      ```
+
+      With a quota on CPU requests, a pod **without** a CPU request is refused. The LimitRange fills
+      in the missing value first. Both act only when a pod is created; running pods do not change.
+    diagram: k8s-quota-admission
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Deployment in `data` has 0 of 3 pods and no pod exists. `describe replicaset` says
+        `forbidden: failed quota: team: must specify requests.cpu`. What helps all teams at once?
+      hint: Who can fill in a missing value?
+      options:
+        - text: A LimitRange with a default request
+          correct: true
+          why: Admission then adds the request before the quota is checked.
+        - text: A larger quota for this namespace
+          correct: false
+          why: The quota is not used up; the value is missing.
+        - text: A PriorityClass for the Deployment
+          correct: false
+          why: The pod is refused before scheduling.
+        - text: A ClusterRole that may skip quotas
+          correct: false
+          why: RBAC gives no exception from a quota.
+
+  - part: learn
+    title: Priority decides who waits
+    body: |
+      When a cluster is full, a pod with a higher **PriorityClass** may push others out:
+
+      ```yaml
+      apiVersion: scheduling.k8s.io/v1
+      kind: PriorityClass
+      metadata: { name: customer-facing }
+      value: 100000
+      preemptionPolicy: PreemptLowerPriority
+      ```
+
+      A pod uses it with `priorityClassName: customer-facing`. Pods without a class have priority 0.
+      If no node has room, the scheduler evicts pods of lower priority from one node; this is
+      **preemption**.
+
+      `preemptionPolicy: Never` moves a pod to the front of the queue without evicting anyone.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        The cluster is full. A new `orders-api` pod with priority 100000 arrives, and two report
+        pods without a class disappear from a node. What happened?
+      hint: Compare the priorities.
+      options:
+        - text: The scheduler made room by preemption
+          correct: true
+          why: The report pods have priority 0, so they were evicted for the new pod.
+        - text: The report pods ran out of memory then
+          correct: false
+          why: An OOM kill restarts the container and does not remove the pod.
+        - text: The quota of the namespace was reduced
+          correct: false
+          why: A quota never removes running pods.
+        - text: The autoscaler scaled the reports down
+          correct: false
+          why: It acts on its own target, not on others.
+
+  - part: learn
+    title: Refuse unsafe pods
+    body: |
+      **Pod Security admission** is built in. You switch it on per namespace with labels:
+
+      ```bash
+      kubectl label ns data \
+        pod-security.kubernetes.io/enforce=baseline \
+        pod-security.kubernetes.io/warn=restricted
+      ```
+
+      - Levels: `privileged` (no limits), `baseline` (blocks known dangers, such as privileged
+        containers), `restricted` (also non-root and more).
+      - Modes: `enforce` refuses the pod, `warn` tells the user, `audit` writes to the audit log.
+
+      `enforce` acts on **pods**, not on Deployments. A Deployment is accepted, and then its pods
+      are refused. Look at the events of the ReplicaSet.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You want to know which workloads in `data` would break under `restricted`, without breaking
+        them. Which label do you set?
+      hint: One mode only talks.
+      options:
+        - text: warn=restricted on the namespace
+          correct: true
+          why: Users see warnings, and every pod is still accepted.
+        - text: enforce=restricted on the namespace
+          correct: false
+          why: New pods that violate the level are refused.
+        - text: enforce=privileged on the namespace
+          correct: false
+          why: This level allows everything and reports nothing.
+        - text: restricted=true on each of the nodes
+          correct: false
+          why: Such a label has no meaning.
+
+  - part: see
+    title: Watch the autoscaler decide
+    body: >-
+      Change the load and let the autoscaler work through its 15-second rounds. Predict the next
+      number, then try a load that goes up and down quickly.
+    visual: k8s-autoscaler
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          An autoscaler keeps `ingest-api` at its maximum of 10 pods, with CPU at 95% and a target
+          of 60%. Requests are slow. The nodes have plenty of free CPU. What do you change first?
+        hint: What stops the number from growing?
+        options:
+          - text: Raise maxReplicas of the autoscaler
+            correct: true
+            why: The formula asks for 16 pods; the maximum holds it at 10.
+          - text: Raise the target from 60% up to 95%
+            correct: false
+            why: It would accept the slow state as normal.
+          - text: Lower the CPU request of the pods
+            correct: false
+            why: It changes the percentage, not the work, and the maximum still holds.
+          - text: Shorten the window for scaling down
+            correct: false
+            why: The app needs more pods, not fewer.
+
+      - level: 3
+        type: single
+        prompt: >-
+          Each deployment through Git sets `orders-api` back to 3 pods, and customers see errors
+          until the autoscaler is back at 9. What do you fix?
+        hint: Two owners for one number.
+        options:
+          - text: Remove replicas from the manifest in Git
+            correct: true
+            why: Then only the autoscaler owns the number.
+          - text: Set replicas to 9 in the manifest in Git
+            correct: false
+            why: It would reset to 9 even when 15 or 3 are right.
+          - text: Delete the autoscaler during each deploy
+            correct: false
+            why: The number would still jump, and someone has to remember it.
+          - text: Set minReplicas to 9 on the autoscaler
+            correct: false
+            why: It hides the reset at the price of idle pods at night.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `kubectl apply` of a Deployment says `created`, with a warning about `privileged`. No pod
+          appears. `kubectl get pods` is empty, and `rollout status` waits. Where is the reason?
+        hint: Who creates the pods of a Deployment?
+        options:
+          - text: In the events of its ReplicaSet
+            correct: true
+            why: The ReplicaSet tried to create pods, and admission refused them.
+          - text: In the logs of its first pod
+            correct: false
+            why: There is no pod, so there is no log.
+          - text: In the events of the scheduler
+            correct: false
+            why: Nothing reached the scheduler.
+          - text: In the logs of the kubelet
+            correct: false
+            why: No node was chosen.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A service with a 60% CPU target swings between 4 and 12 pods all day. A new pod uses full
+          CPU for its first two minutes while it loads data. What is the likely cause?
+        hint: What does the autoscaler see right after it adds pods?
+        options:
+          - text: Startup work looks like load and adds pods
+            correct: true
+            why: >-
+              New pods raise the average, which brings more pods. A readiness probe that waits for
+              the load helps, because pods that are not ready are set aside.
+          - text: The maximum of 12 pods is too low for it
+            correct: false
+            why: Then it would stay at 12 and not come back.
+          - text: The metrics-server drops half of the data
+            correct: false
+            why: Missing data makes the autoscaler careful, not nervous.
+          - text: The quota of the namespace removes pods
+            correct: false
+            why: A quota does not remove running pods.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Nightly training jobs should fill all idle capacity. When customers come in the morning,
+          `orders-api` must get its room at once. Training can restart from a checkpoint. What do
+          you set?
+        hint: Who may push whom?
+        options:
+          - text: A low priority for training, a high one for the API
+            correct: true
+            why: Training uses what is free, and API pods evict it when they need the room.
+          - text: A quota that keeps half the cluster for the API
+            correct: false
+            why: Half of the capacity would be idle at night.
+          - text: A high priority with preemption Never for the API
+            correct: false
+            why: It would wait in the queue until training ends.
+          - text: A CronJob that deletes training pods at seven
+            correct: false
+            why: It fails on the first morning when customers come at six.
+
+  - part: recap
+    cards:
+      - title: HPA
+        items:
+          - '`ceil(current × use / target)`, every 15 s'
+          - 'Percent of the CPU request; ±10% is ignored'
+          - 'Down after 300 s, up at once'
+          - No `replicas` in the manifest
+      - title: Unknown target
+        items:
+          - '`kubectl top` fails: metrics-server is missing'
+          - '`kubectl top` works: a CPU request is missing'
+      - title: Namespace limits
+        items:
+          - 'ResourceQuota: total; LimitRange: per container and defaults'
+          - Checked only when a pod is created
+      - title: Priority
+        items:
+          - Higher value evicts lower when the cluster is full
+          - '`preemptionPolicy: Never`: first in line, evicts nobody'
+      - title: Pod Security
+        items:
+          - '`enforce`, `warn`, `audit` × `privileged`, `baseline`, `restricted`'
+          - Refused pods show in the ReplicaSet's events

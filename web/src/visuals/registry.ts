@@ -964,6 +964,121 @@ export const registry = {
     description:
       'A policy with egress rules only. Without policyTypes it also counts as an ingress policy with no rules, so nobody may enter the pods. With policyTypes set to Egress, incoming traffic stays open.',
   },
+  'k8s-kubeadm-bootstrap': {
+    title: 'Bring up a cluster',
+    description:
+      'A simulation of three prepared machines. kubeadm init starts the control plane on cp1 and prints a token, but cp1 stays NotReady and CoreDNS Pending until a network plugin is applied. Workers can join before or after that. After 25 hours the token is expired and a join is refused until a new token is created. A join before init finds no API server.',
+  },
+  'k8s-static-pods': {
+    title: 'The file decides',
+    description:
+      'The kubelet reads etcd.yaml from the manifests folder and runs etcd. Deleting the pod with kubectl removes only a copy in the API, which is created again. Moving the file away stops the container, and moving it back starts it.',
+  },
+  'k8s-join-token': {
+    title: 'Two checks in one join',
+    description:
+      'During a join the node compares the CA of the server with the hash, and the cluster checks the token. With an expired token the cluster refuses the node. When another server answers, the hash does not match and the node stops before it sends more.',
+  },
+  'k8s-cluster-upgrade': {
+    title: 'Upgrade node by node',
+    description:
+      'A simulation of cp1 and two workers that go from 1.36 to 1.37 while two orders-api pods keep serving. The control plane is upgraded first. Each node is then drained, gets the new kubelet, and is uncordoned. A kubelet newer than the API server is stopped, a kubelet upgrade without a drain is stopped, and draining the second worker while the first is still cordoned is blocked by the disruption budget.',
+  },
+  'k8s-version-skew': {
+    title: 'How old may a kubelet be?',
+    description:
+      'The API server is 1.37. Kubelets 1.37, 1.36, 1.35 and 1.34 are supported. 1.33 is too old, and 1.38 is newer than the API server, which is never supported.',
+  },
+  'k8s-ha-control-plane': {
+    title: 'Control plane nodes that fail',
+    description:
+      'A simulation with one to five control plane nodes, each with an API server and an etcd member. You stop and start nodes and try to add a pod. While more than half of the members run, the change is saved, and the scheduler lease moves when its holder stops. Without a majority nothing can be saved, but the pods that already run keep serving customers.',
+  },
+  'k8s-leader-lease': {
+    title: 'One works, one waits',
+    description:
+      'Two controller managers and one lease. When cp1 stops, its name stays in the lease until the lease runs out. Then cp2 takes it and works. When cp1 returns, it waits.',
+  },
+  'k8s-quorum-size': {
+    title: 'Members and failures',
+    description:
+      'For one to seven etcd members, the number needed for a write and the number that may fail. Three and four members both survive one failure, five and six both survive two.',
+  },
+  'k8s-rbac-check': {
+    title: 'May the analyst do this?',
+    description:
+      'You choose a request of service account analyst, a kind of role, the resources in its rules, and a binding. The visual checks the binding, its reach and the rules in order, and names the first one that fails. It also lists every request the same rules allow. A RoleBinding reaches only namespace bi, pods/log must be listed separately, and nodes need a ClusterRoleBinding.',
+  },
+  'k8s-api-gates': {
+    title: 'Which gate said no?',
+    description:
+      'Four attempts to create a pod. An expired certificate stops at authentication, a missing role at authorization, and a used-up quota at admission. The last two both print Forbidden, with different reasons. When all is in order the pod is saved in etcd.',
+  },
+  'k8s-role-reach': {
+    title: 'The binding sets the reach',
+    description:
+      'A role that reads pods, given in three ways. With a RoleBinding in shop it works only in shop, whether it is a Role or a ClusterRole. With a ClusterRoleBinding it works in every namespace.',
+  },
+  'k8s-gateway-routing': {
+    title: 'From the Gateway to a pod',
+    description:
+      'You send a request with a host and a path to Gateway public in infra. Four checks run in order: is the route from sales attached, does the host match, does the path match the prefix /orders, and is a pod ready. The first that fails decides the answer: 404 for the first three, 503 without a ready pod. By default the Gateway accepts only routes from its own namespace.',
+  },
+  'k8s-service-ports': {
+    title: 'Who can use which type?',
+    description:
+      'A pod can call every Service type by name. A machine near the nodes needs a NodePort or LoadBalancer Service and port 30080. A customer outside needs a LoadBalancer Service with an address of its own.',
+  },
+  'k8s-path-match': {
+    title: 'Exact and Prefix',
+    description:
+      'The rule is for path /orders. Exact matches only /orders. Prefix also matches /orders/ and /orders/17, but not /ordersheet.',
+  },
+  'k8s-network-debug': {
+    title: 'Which layer is broken?',
+    description:
+      'Five tickets with the same complaint and different causes: CoreDNS, the selector, the targetPort, kube-proxy, or a network policy. You look up the name, list the endpoints, call the ClusterIP and call a pod directly. After each test the causes that no longer fit are ruled out. The cause can be named when only one is left.',
+  },
+  'k8s-service-rewrite': {
+    title: 'The address that nobody has',
+    description:
+      'A client connects to the Service address 10.96.7.7. Rules in the kernel of its own node replace it with the address of a ready pod before the packet leaves. When one pod is not ready, its rule disappears and all requests go to the other one.',
+  },
+  'k8s-dns-search': {
+    title: 'What the resolver tries',
+    description:
+      'A pod in namespace shop looks up four names. cart is found with the first suffix. mail.office needs the second. example.org is tried with all three suffixes before the plain name is found. With a dot at the end it is found at once.',
+  },
+  'k8s-volume-lifecycle': {
+    title: 'From claim to disk and back',
+    description:
+      'A simulation of a claim, a pod and the volumes behind them. With WaitForFirstConsumer the claim is Pending until a pod uses it. A claim in use is Terminating until the pod is gone. With Delete the volume and its data disappear with the claim. With Retain the volume stays Released, and after its claimRef is cleared a new claim can bind it and find the old data.',
+  },
+  'k8s-claim-match': {
+    title: 'Which volume fits the claim?',
+    description:
+      'Three free volumes with different size, access mode and class. The smallest volume that fits all three wishes is bound. If none fits, the claim stays Pending.',
+  },
+  'k8s-access-modes': {
+    title: 'One node, all nodes, one pod',
+    description:
+      'Three pods want one volume, two on node-1 and one on node-2. With RWO both pods on node-1 get it. With RWX all three do. With RWOP only the first pod does.',
+  },
+  'k8s-autoscaler': {
+    title: 'The autoscaler at work',
+    description:
+      'A simulation of an autoscaler with a target of 60% CPU, 3 to 10 pods. You set the load and run rounds of 15 seconds. When the load rises, the number is computed in one step, with at most 4 more pods or double the number in one round. When the load falls, the pods stay until no round in the last 5 minutes asked for more.',
+  },
+  'k8s-hpa-formula': {
+    title: 'How many pods does it ask for?',
+    description:
+      'You set the number of pods and their average CPU use. The result is the number of pods times use divided by the target of 60%, rounded up. Between 54% and 66% nothing changes.',
+  },
+  'k8s-quota-admission': {
+    title: 'Defaults first, then the quota',
+    description:
+      'A new pod in a namespace with a quota on CPU requests. Without a request it is refused. A LimitRange fills in 100m before the quota is checked, and the pod is accepted. A request in the pod itself is used as it is.',
+  },
   'ds-request-path': {
     title: 'One request, many services',
     description:

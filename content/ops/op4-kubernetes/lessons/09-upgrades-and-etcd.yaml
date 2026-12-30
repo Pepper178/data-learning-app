@@ -1,0 +1,398 @@
+id: op4-kubernetes/09-upgrades-and-etcd
+title: Upgrade a cluster and back up etcd
+minutes: 20
+source:
+  {
+    id: k8s-docs,
+    sections:
+      [
+        'Upgrading kubeadm clusters',
+        'Operating etcd clusters',
+        'Version skew policy',
+        'Certificate management with kubeadm',
+      ],
+  }
+steps:
+  - part: learn
+    title: The API server goes first
+    body: |
+      Upgrade **one minor version at a time**: 1.36 → 1.37, never 1.35 → 1.37. The API server is
+      always the newest part:
+
+      - a kubelet may be up to **three** minor versions older than the API server, never newer
+      - `kubectl` may be one minor version older or newer
+
+      So the order is: first control plane node, other control plane nodes, then workers.
+
+      ```bash
+      kubectl get nodes      # VERSION is the kubelet's version
+      kubectl version        # client and API server
+      ```
+
+      `kubectl get nodes` therefore shows the old version until the kubelet is upgraded too.
+    diagram: k8s-version-skew
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `kubeadm upgrade apply` to 1.37 succeeded on the only control plane node. `kubectl get
+        nodes` still shows `v1.36.8` for it. What does that mean?
+      hint: Whose version is in that column?
+      options:
+        - text: The kubelet on that node is still 1.36
+          correct: true
+          why: The column shows the kubelet, which you upgrade as a separate package.
+        - text: The API server went back to version 1.36
+          correct: false
+          why: apply succeeded; `kubectl version` shows the API server's version.
+        - text: The kubectl on your machine is still 1.36
+          correct: false
+          why: The column does not depend on the client.
+        - text: The node must first be joined once again
+          correct: false
+          why: Upgrades keep the node's membership.
+
+  - part: learn
+    title: Upgrade the control plane node
+    body: |
+      Packages come from a repository per minor version, so point apt at the new one first. Then:
+
+      ```bash
+      sudo apt-mark unhold kubeadm
+      sudo apt-get update
+      sudo apt-get install -y kubeadm='1.37.4-*'
+      sudo apt-mark hold kubeadm
+      sudo kubeadm upgrade plan
+      sudo kubeadm upgrade apply v1.37.4
+      ```
+
+      Now the node's own kubelet:
+
+      ```bash
+      kubectl drain cp1 --ignore-daemonsets
+      sudo apt-mark unhold kubelet kubectl
+      sudo apt-get install -y kubelet='1.37.4-*' \
+        kubectl='1.37.4-*'
+      sudo apt-mark hold kubelet kubectl
+      sudo systemctl daemon-reload
+      sudo systemctl restart kubelet
+      kubectl uncordon cp1
+      ```
+
+      Other control plane nodes run `kubeadm upgrade node` instead of `apply`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        On a 1.36 node, `apt-cache madison kubeadm` lists only 1.36 packages, although 1.37 is out.
+        What do you change before the upgrade?
+      hint: Where do the packages come from?
+      options:
+        - text: The minor version in the apt repository URL
+          correct: true
+          why: pkgs.k8s.io has a separate repository for every minor version.
+        - text: The hold mark on the installed kubeadm package
+          correct: false
+          why: A hold blocks installing, but the new version would still be listed.
+        - text: The version field in the kubeadm-config map
+          correct: false
+          why: kubeadm updates that itself during the upgrade.
+        - text: The image tags in /etc/kubernetes/manifests
+          correct: false
+          why: kubeadm upgrade writes those; apt does not read them.
+
+  - part: learn
+    title: Upgrade workers one by one
+    body: |
+      On each worker, upgrade kubeadm and run `sudo kubeadm upgrade node`. It updates the local
+      kubelet configuration. Then drain, upgrade the kubelet, and uncordon:
+
+      ```bash
+      # from a machine with kubectl
+      kubectl drain worker-1 --ignore-daemonsets
+      # on worker-1: install the kubelet, restart it
+      # from a machine with kubectl
+      kubectl uncordon worker-1
+      ```
+
+      `drain` marks the node unschedulable and evicts its pods. It stops with an error for:
+
+      - DaemonSet pods, unless you pass `--ignore-daemonsets`
+      - pods with `emptyDir` data, unless you pass `--delete-emptydir-data` (the data is lost)
+      - pods without a controller, unless you pass `--force` (nothing recreates them)
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        All workers were upgraded last night. This morning `worker-1` is `Ready,SchedulingDisabled`
+        and runs almost nothing, while the others are full. What was forgotten?
+      hint: Which command ends maintenance?
+      options:
+        - text: kubectl uncordon for worker-1
+          correct: true
+          why: drain also cordons the node; it takes no new pods until it is uncordoned.
+        - text: kubeadm upgrade node on worker-1
+          correct: false
+          why: That affects the kubelet configuration, not scheduling.
+        - text: systemctl restart kubelet there
+          correct: false
+          why: The node is Ready, so its kubelet runs and reports.
+        - text: kubeadm join with a fresh token
+          correct: false
+          why: The node is still a member of the cluster.
+
+  - part: learn
+    title: Save a snapshot of etcd
+    body: |
+      Every object in the cluster lives in etcd. Take a snapshot before an upgrade and on a
+      schedule. `etcdctl` talks to the running server, so it needs three certificate files:
+
+      ```bash
+      sudo etcdctl snapshot save /backup/etcd.db \
+        --endpoints=https://127.0.0.1:2379 \
+        --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+        --cert=/etc/kubernetes/pki/etcd/server.crt \
+        --key=/etc/kubernetes/pki/etcd/server.key
+      sudo etcdutl snapshot status /backup/etcd.db
+      ```
+
+      The paths are in `/etc/kubernetes/manifests/etcd.yaml`; read them there instead of
+      remembering them. A snapshot holds every Secret, so encrypt it and store it off the node. It
+      does **not** hold the data in persistent volumes.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A cluster is lost and rebuilt from its etcd snapshot. The `orders` Postgres pod starts, but
+        its volume is empty. Why did the snapshot not help?
+      hint: What does etcd store?
+      options:
+        - text: It holds objects, not the data in volumes
+          correct: true
+          why: The PVC object came back; the files on the disk need their own backup.
+        - text: It holds only objects from kube-system
+          correct: false
+          why: It holds the objects of every namespace.
+        - text: It was saved without the cluster's keys
+          correct: false
+          why: Without valid certificates the save would have failed.
+        - text: It leaves out StatefulSets and volumes
+          correct: false
+          why: Those objects are included, like all others.
+
+  - part: learn
+    title: Restore into a new directory
+    body: |
+      A restore replaces the state of the **whole** cluster. Everything created after the snapshot
+      is forgotten. Stop all API servers first by moving their manifest away.
+
+      ```bash
+      cd /etc/kubernetes
+      sudo mv manifests/kube-apiserver.yaml /root/
+      sudo etcdutl snapshot restore /backup/etcd.db \
+        --data-dir /var/lib/etcd-restored
+      # in manifests/etcd.yaml set the hostPath of the
+      # volume etcd-data to /var/lib/etcd-restored
+      sudo mv /root/kube-apiserver.yaml manifests/
+      sudo systemctl restart kubelet
+      ```
+
+      The kubelet sees the changed manifest and restarts etcd on the new directory. The old
+      directory stays as a way back. On a kubeadm cluster, also set `etcd.local.dataDir` in the
+      `kubeadm-config` ConfigMap, or the next upgrade points etcd at the old directory again.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You ran `etcdutl snapshot restore` with `--data-dir /var/lib/etcd-restored`, and it
+        succeeded. But `kubectl get deploy` still shows today's state, not the snapshot's. What is
+        missing?
+      hint: Which directory does etcd read?
+      options:
+        - text: The etcd manifest still mounts the old path
+          correct: true
+          why: Restore only writes files; etcd uses them once its hostPath points there.
+        - text: The snapshot must be restored on each worker
+          correct: false
+          why: Workers do not run etcd.
+        - text: The kubectl cache must be cleared for a user
+          correct: false
+          why: kubectl reads objects from the API server each time.
+        - text: The Deployments must be applied again by hand
+          correct: false
+          why: They are in the snapshot and return when etcd reads it.
+
+  - part: learn
+    title: Certificates expire after a year
+    body: |
+      kubeadm issues its certificates for **one year**; its certificate authority lasts ten.
+      `kubeadm upgrade` renews them, so a cluster that is upgraded regularly never notices. One that
+      is left alone stops accepting its admin after a year.
+
+      ```bash
+      sudo kubeadm certs check-expiration
+      sudo kubeadm certs renew all
+      ```
+
+      Afterwards, restart the four static pods so they load the new files: move each manifest out of
+      `/etc/kubernetes/manifests`, wait 20 seconds, and move it back. Copy the new `admin.conf` to
+      your `~/.kube/config` too. The kubelet renews its own certificate.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `kubectl` says `x509: certificate has expired or is not yet valid`. The cluster was built 13
+        months ago and never upgraded. Applications still answer. What do you run first?
+      hint: Which command shows and fixes the dates?
+      options:
+        - text: kubeadm certs renew all on the control plane
+          correct: true
+          why: The one-year certificates ran out; renew them, then restart the static pods.
+        - text: kubeadm init again on the control plane node
+          correct: false
+          why: init is for a new cluster, not for renewing certificates.
+        - text: kubeadm token create on the control plane
+          correct: false
+          why: Tokens let nodes join; they do not renew certificates.
+        - text: kubectl certificate approve for the admin
+          correct: false
+          why: kubectl cannot log in at all right now.
+
+  - part: see
+    title: Upgrade three nodes without breaking the rules
+    body: >-
+      A cluster with one control plane node and two workers runs 1.36, and `orders-api` must keep
+      two replicas running. Pick the next command yourself. The simulation stops you where a
+      rule would be broken, and tells you why.
+    visual: k8s-cluster-upgrade
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `kubectl drain worker-2 --ignore-daemonsets` stops: `cannot delete Pods with local
+          storage: data/spark-cache-0`. The pod keeps a rebuildable cache in an `emptyDir`. What
+          next?
+        hint: Is that data worth keeping?
+        options:
+          - text: Add --delete-emptydir-data to the drain
+            correct: true
+            why: The cache can be rebuilt, and the flag accepts losing it.
+          - text: Add --force to the same drain command
+            correct: false
+            why: force is for pods without a controller, not for local data.
+          - text: Uncordon the node and upgrade it anyway
+            correct: false
+            why: The pod would still be on the node during the maintenance.
+          - text: Delete the node object, then join again
+            correct: false
+            why: Far more disruption, and the cache is lost as well.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A cluster runs 1.34 everywhere. Management wants 1.37 this weekend. Which plan follows the
+          rules?
+        hint: Count minor versions for the control plane.
+        options:
+          - text: Control plane 1.35, 1.36, 1.37, then workers
+            correct: true
+            why: No version is skipped, and 1.34 kubelets are allowed under a 1.37 API server.
+          - text: Control plane straight to 1.37, then workers
+            correct: false
+            why: kubeadm does not support skipping minor versions.
+          - text: Workers to 1.37 first, then control plane
+            correct: false
+            why: A kubelet must not be newer than the API server.
+          - text: All nodes to 1.37 together on one evening
+            correct: false
+            why: It skips versions and takes every node down at once.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `etcdctl snapshot save` with only an output path hangs, then prints `context deadline
+          exceeded`. The etcd pod is `Running` and the cluster works. What is wrong?
+        hint: How does the API server log in to etcd?
+        options:
+          - text: The command lacks the endpoint's TLS files
+            correct: true
+            why: etcd accepts only clients with a valid certificate; pass cacert, cert and key.
+          - text: The etcd pod needs a restart for backups
+            correct: false
+            why: Snapshots are taken from a running member.
+          - text: The API server must be stopped beforehand
+            correct: false
+            why: That is needed for a restore, not for a save.
+          - text: The snapshot is larger than the free disk
+            correct: false
+            why: That gives a write error, not a timeout.
+
+      - level: 4
+        type: single
+        prompt: >-
+          You restored last night's snapshot at noon. Since then the `payments` Deployment, created
+          at 9:00, is missing, although its containers still ran on a worker during the restore.
+          What happened to them?
+        hint: What does the restored cluster know?
+        options:
+          - text: The cluster forgot them, so kubelets stop them
+            correct: true
+            why: The objects did not exist in the snapshot; kubelets remove pods the API lacks.
+          - text: The restore damaged the file of that Deployment
+            correct: false
+            why: Nothing is damaged; the snapshot is older than the Deployment.
+          - text: The scheduler moved them to some other cluster
+            correct: false
+            why: Pods never leave their cluster.
+          - text: The garbage collector ran out of memory at noon
+            correct: false
+            why: Nothing in the case points to memory.
+
+      - level: 5
+        type: single
+        prompt: >-
+          The upgrade to 1.37 worked on the control plane, but after the first worker `orders-api`
+          misbehaves on it. The other two workers run 1.36 and are fine. What do you do now?
+        hint: How long is mixed operation allowed?
+        options:
+          - text: Cordon that worker, stay mixed, investigate
+            correct: true
+            why: 1.36 kubelets under a 1.37 API server are supported, so there is time.
+          - text: Restore the etcd snapshot to go back to 1.36
+            correct: false
+            why: It drops all changes since, for a problem on one worker.
+          - text: Upgrade the other workers to be consistent
+            correct: false
+            why: It spreads a problem that you do not understand yet.
+          - text: Downgrade the API server to match workers
+            correct: false
+            why: kubeadm does not support a downgrade, and the skew is allowed.
+
+  - part: recap
+    cards:
+      - title: Order
+        items:
+          - One minor version at a time
+          - First control plane node, the other ones, then workers
+          - Kubelet up to 3 minor versions older, never newer
+      - title: Per node
+        items:
+          - 'kubeadm package → `upgrade apply` (first) or `upgrade node`'
+          - 'drain → kubelet package → restart → uncordon'
+      - title: etcd save
+        items:
+          - '`etcdctl snapshot save` with endpoint, cacert, cert, key'
+          - Paths are in `manifests/etcd.yaml`
+          - Volumes need their own backup
+      - title: etcd restore
+        items:
+          - Stop the API server first
+          - '`etcdutl snapshot restore --data-dir <new>`'
+          - Point the etcd hostPath to it
+      - title: Certificates
+        items:
+          - One year; renewed by every upgrade
+          - '`kubeadm certs check-expiration`, `renew all`'
+          - Restart the static pods afterwards

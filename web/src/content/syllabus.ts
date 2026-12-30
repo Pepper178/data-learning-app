@@ -32,6 +32,8 @@ export interface ComponentInfo {
   title: string
   lessonCount: number
   source: Source
+  /** Official docs, when lessons are checked against them as well as the book. */
+  docs?: Source
 }
 
 export interface FinalInfo {
@@ -312,12 +314,18 @@ export const components: readonly ComponentInfo[] = (
       code: 'OP4',
       syllabus: 'ops',
       title: 'Kubernetes',
-      lessonCount: 7,
+      lessonCount: 15,
       source: {
         id: 'k8s-patterns-2e',
         title: 'Kubernetes Patterns, 2nd ed.',
         edition: '2023',
         url: 'https://developers.redhat.com/e-books/kubernetes-patterns-second-edition',
+      },
+      docs: {
+        id: 'k8s-docs',
+        title: 'Kubernetes documentation',
+        edition: '1.37',
+        url: 'https://v1-37.docs.kubernetes.io/docs/home/',
       },
     },
     {
@@ -444,7 +452,7 @@ export function lessonsOf(component: ComponentInfo): LessonInfo[] {
 }
 
 export function findSource(id: string): Source | undefined {
-  return components.find((c) => c.source.id === id)?.source
+  return components.flatMap((c) => [c.source, ...(c.docs ? [c.docs] : [])]).find((s) => s.id === id)
 }
 
 /**

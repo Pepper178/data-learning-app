@@ -1,0 +1,395 @@
+id: op4-kubernetes/11-access-control
+title: Users, service accounts and RBAC
+minutes: 20
+source:
+  {
+    id: k8s-docs,
+    sections:
+      [
+        'Using RBAC authorization',
+        'Certificate signing requests',
+        'Configure service accounts for pods',
+      ],
+  }
+steps:
+  - part: learn
+    title: Who are you, and may you do this?
+    body: |
+      Each request to the API server passes three gates:
+
+      1. **Authentication**: who sends this? A failure gives `401 Unauthorized`.
+      2. **Authorization**: may they do it? A failure gives `403 Forbidden`.
+      3. **Admission**: is the object acceptable? Admission can change or reject a write.
+
+      Kubernetes has no user object. A user is only a name in a certificate (`CN`), with groups from
+      its `O` fields, or a name from an identity provider. **Service accounts** are real objects,
+      made for programs.
+
+      ```bash
+      kubectl auth whoami
+      kubectl create serviceaccount deployer -n sales
+      ```
+    diagram: k8s-api-gates
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A pipeline gets `403 Forbidden: User "system:serviceaccount:sales:deployer" cannot patch
+        resource "deployments"`. Which gate stopped it?
+      hint: Does the server know who is calling?
+      options:
+        - text: Authorization; the account is known
+          correct: true
+          why: The message names the account, so login worked; it lacks a permission.
+        - text: Authentication; the token is wrong
+          correct: false
+          why: That gives 401 Unauthorized, without an account name.
+        - text: Admission; the object is not valid
+          correct: false
+          why: Admission runs after authorization, on the object itself.
+        - text: The network; the server is unreachable
+          correct: false
+          why: The server answered with a clear refusal.
+
+  - part: learn
+    title: Four objects, two questions
+    body: |
+      A **Role** says *what*: verbs on resources in one namespace. A **RoleBinding** says *who* gets
+      it. Permissions only add up; there is no deny rule.
+
+      ```bash
+      kubectl create role deploy-editor -n sales \
+        --verb=get,list,watch,update,patch \
+        --resource=deployments.apps
+      kubectl create rolebinding deployer-edit -n sales \
+        --role=deploy-editor \
+        --serviceaccount=sales:deployer
+      ```
+
+      `ClusterRole` and `ClusterRoleBinding` have no namespace. How you combine them decides the
+      reach:
+
+      - Role + RoleBinding: one namespace
+      - ClusterRole + **RoleBinding**: still one namespace, with a reusable role
+      - ClusterRole + ClusterRoleBinding: the whole cluster
+    diagram: k8s-role-reach
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `ClusterRole view` is bound to group `analysts` with a RoleBinding in namespace `bi`. An
+        analyst runs `kubectl get pods -n sales`. What happens?
+      hint: Which object sets the reach?
+      options:
+        - text: Forbidden; the binding covers bi only
+          correct: true
+          why: A RoleBinding limits even a ClusterRole to the binding's own namespace.
+        - text: It works; a ClusterRole is cluster-wide
+          correct: false
+          why: Only a ClusterRoleBinding would give it that reach.
+        - text: It works; the view role is only reading
+          correct: false
+          why: Reading needs permission in that namespace too.
+        - text: Forbidden; groups cannot get ClusterRoles
+          correct: false
+          why: Users, groups and service accounts are all valid subjects.
+
+  - part: learn
+    title: Name the resource exactly
+    body: |
+      A rule matches API group, resource and verb. Three details fail often:
+
+      ```yaml
+      rules:
+        - apiGroups: [""]          # core: pods, services
+          resources: ["pods", "pods/log"]
+          verbs: ["get", "list"]
+        - apiGroups: ["apps"]      # deployments live here
+          resources: ["deployments"]
+          verbs: ["get", "list", "patch"]
+      ```
+
+      - The **API group**: core resources use `""`; look others up with `kubectl api-resources`.
+      - **Subresources** such as `pods/log` and `pods/exec` need their own entry.
+      - Cluster-scoped things such as **nodes** and persistent volumes need a ClusterRole and a
+        ClusterRoleBinding.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A support account may `get` and `list` pods in `sales`. `kubectl get pods` works, but
+        `kubectl logs orders-api-7d` is forbidden. What does the Role lack?
+      hint: Logs are a part of a pod with its own name.
+      options:
+        - text: The verb get on the resource pods/log
+          correct: true
+          why: The log is a subresource, and permission on pods does not include it.
+        - text: The verb logs on the resource pods here
+          correct: false
+          why: There is no such verb; reading a log is get on pods/log.
+        - text: The verb watch on the resource pods too
+          correct: false
+          why: watch streams changes of pod objects, not their logs.
+        - text: A ClusterRoleBinding for the same Role
+          correct: false
+          why: A wider reach does not add a missing resource.
+
+  - part: learn
+    title: Test as somebody else
+    body: |
+      Do not guess whether a rule works. Ask the API server, with `--as`:
+
+      ```bash
+      SA=system:serviceaccount:sales:deployer
+      kubectl auth can-i patch deployments -n sales --as $SA
+      # yes
+      kubectl auth can-i delete deployments -n sales --as $SA
+      # no
+      kubectl auth can-i --list -n sales --as $SA
+      ```
+
+      The full name of a service account is `system:serviceaccount:<namespace>:<name>`. With a wrong
+      name the answer is a plain `no`, because nobody has bound a role to it.
+
+      A binding's `roleRef` cannot be edited. To bind another role, delete the binding and create it
+      again.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You bound a Role to service account `loader` in `data`. `kubectl auth can-i list secrets -n
+        data --as loader` says `no`. The YAML looks right. What is wrong with the test?
+      hint: What is the account's full name?
+      options:
+        - text: loader is read as a user, not an account
+          correct: true
+          why: Use `--as system:serviceaccount:data:loader`.
+        - text: can-i works only for your own permissions
+          correct: false
+          why: With --as it checks another identity.
+        - text: Secrets never appear in can-i answers
+          correct: false
+          why: Secrets follow the same rules as other resources.
+        - text: The Role needs a restart of the server
+          correct: false
+          why: New roles count immediately.
+
+  - part: learn
+    title: A certificate for a new user
+    body: |
+      To give a person access without an identity provider, sign a certificate for them:
+
+      ```bash
+      openssl genrsa -out lan.key 3072
+      openssl req -new -key lan.key -out lan.csr \
+        -subj "/CN=lan/O=analysts"
+      # put the base64 text of lan.csr into a
+      # CertificateSigningRequest, then:
+      kubectl certificate approve lan
+      kubectl get csr lan \
+        -o jsonpath='{.status.certificate}' \
+        | base64 -d > lan.crt
+      ```
+
+      The object needs `signerName: kubernetes.io/kube-apiserver-client` and the usage
+      `client auth`. The certificate proves **who** the user is. It gives no permissions; for those
+      you still need a binding.
+
+      Kubernetes cannot revoke a client certificate, so set a short `expirationSeconds`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `lan` has a signed certificate and a kubeconfig. `kubectl auth whoami` prints `lan`, but
+        `kubectl get pods -n bi` is forbidden. What is the next step?
+      hint: Login works. What is separate from login?
+      options:
+        - text: Bind a role to the user or to its group
+          correct: true
+          why: Authentication works; without a binding the user may do almost nothing.
+        - text: Approve the signing request a second time
+          correct: false
+          why: It is approved, as the certificate exists.
+        - text: Create a User object with the same name
+          correct: false
+          why: Kubernetes has no User object.
+        - text: Add the certificate to the API server's CA
+          correct: false
+          why: The cluster's CA already signed it, so it is trusted.
+
+  - part: learn
+    title: Pods log in with short-lived tokens
+    body: |
+      Each pod runs as a service account, `default` if you name none. The kubelet mounts a token
+      for it at `/var/run/secrets/kubernetes.io/serviceaccount/token` and renews it before it
+      expires.
+
+      ```yaml
+      spec:
+        serviceAccountName: deployer
+        automountServiceAccountToken: false
+      ```
+
+      Most applications never call the Kubernetes API. Turn the mount off for them, so a stolen pod
+      holds no token. For a tool outside the cluster, ask for a token with a limit:
+
+      ```bash
+      kubectl create token deployer -n sales --duration=1h
+      ```
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A scan finds an API token inside every `orders-api` pod. The app only talks to Postgres.
+        What is the smallest safe change?
+      hint: Does the app need that token?
+      options:
+        - text: 'Set automountServiceAccountToken: false'
+          correct: true
+          why: The pods then get no token, and the app does not miss it.
+        - text: Delete the service account named default
+          correct: false
+          why: Kubernetes creates it again in every namespace.
+        - text: Encrypt the token with a second Secret
+          correct: false
+          why: The pod would still need a way to read it.
+        - text: Bind the default account to cluster-admin
+          correct: false
+          why: That makes a stolen token far more dangerous.
+
+  - part: see
+    title: Find out why the answer is no
+    body: >-
+      Pick a request, then build the rules that allow it: a role, its reach, and a binding. The
+      visual checks the request step by step, as the API server does, and shows what else your rules
+      allow.
+    visual: k8s-rbac-check
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A monitoring agent with service account `mon:agent` must list all nodes. You made a Role
+          with `nodes` and a RoleBinding in `mon`. It is still forbidden. What do you create?
+        hint: In which namespace is a node?
+        options:
+          - text: A ClusterRole and a ClusterRoleBinding
+            correct: true
+            why: Nodes belong to no namespace, so a namespaced grant can never cover them.
+          - text: A ClusterRole with the same RoleBinding
+            correct: false
+            why: The RoleBinding still limits it to namespace mon.
+          - text: The same Role in the namespace default
+            correct: false
+            why: Nodes are not in default either.
+          - text: The same Role with a wildcard verb list
+            correct: false
+            why: More verbs do not change the reach.
+
+      - level: 3
+        type: multi
+        prompt: >-
+          The CI account must update the image of Deployments in `sales` and wait for the rollout,
+          and nothing else. Which parts belong in the solution?
+        hint: Least privilege, and only one namespace.
+        options:
+          - text: A Role in sales for apps/deployments
+            correct: true
+            why: It names the right API group and only this namespace.
+          - text: Verbs get, list, watch and also patch
+            correct: true
+            why: Patching changes the image; the other three follow the rollout.
+          - text: A binding to the ClusterRole named edit
+            correct: false
+            why: edit also allows Secrets, Services and much more.
+          - text: A ClusterRoleBinding for the CI account
+            correct: false
+            why: That reaches every namespace.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A team lead with the `admin` role in `sales` creates a Role that allows changing
+          `resourcequotas`. The API refuses:
+          `attempting to grant RBAC permissions not currently held`. The YAML is valid. Why?
+        hint: Could you give away what you do not have?
+        options:
+          - text: They may not grant rights they do not hold
+            correct: true
+            why: This rule stops anyone from giving themselves more power through a new role.
+          - text: Resource quotas cannot be used in any Role
+            correct: false
+            why: They are an ordinary namespaced resource; admin may only read them.
+          - text: Only ClusterRoles may contain change verbs
+            correct: false
+            why: A Role can contain any verb.
+          - text: The binding has to exist before the Role
+            correct: false
+            why: The order is free, and no binding is involved here.
+
+      - level: 4
+        type: single
+        prompt: >-
+          An intern has only `create` on `pods` in `data`. An audit shows they read the Secret
+          `warehouse-login`, although `can-i get secrets` says `no`. How was it possible?
+        hint: What can a pod mount?
+        options:
+          - text: They ran a pod that mounts the Secret
+            correct: true
+            why: Whoever can create pods can use any Secret and service account in the namespace.
+          - text: The Role gives get on Secrets by default
+            correct: false
+            why: Roles contain only what is written in them.
+          - text: Secrets are readable by all as base64
+            correct: false
+            why: Reading the object still needs permission.
+          - text: can-i reports old permissions for a day
+            correct: false
+            why: It evaluates the current rules.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Twelve teams each need the same rights in their own namespace. Rights change about twice a
+          year. How do you set this up?
+        hint: Write the rules once; limit the reach many times.
+        options:
+          - text: One ClusterRole, a RoleBinding per namespace
+            correct: true
+            why: A change happens in one place, and every team stays in its own namespace.
+          - text: One ClusterRole and one ClusterRoleBinding
+            correct: false
+            why: Every team would reach every namespace.
+          - text: Twelve Roles and twelve separate bindings
+            correct: false
+            why: It works, but twelve copies drift apart at the next change.
+          - text: One shared account with rights in all twelve
+            correct: false
+            why: It removes the separation and hides who did what.
+
+  - part: recap
+    cards:
+      - title: Three gates
+        items:
+          - '401: not known; 403: known, not allowed'
+          - Admission runs last and can reject a write
+      - title: Reach
+        items:
+          - 'RoleBinding: one namespace, even with a ClusterRole'
+          - 'ClusterRoleBinding: everywhere, and for nodes and PVs'
+          - No deny rules; permissions add up
+      - title: Fast commands
+        items:
+          - '`kubectl create role` and `create rolebinding`'
+          - '`kubectl auth can-i … --as system:serviceaccount:<ns>:<name>`'
+          - '`kubectl api-resources` for the API group'
+      - title: Users
+        items:
+          - '`CN` is the user, `O` is the group'
+          - 'CSR → `kubectl certificate approve` → kubeconfig → binding'
+      - title: Service accounts
+        items:
+          - Tokens are short-lived and renewed
+          - Turn the mount off when the app needs no API
+          - Creating pods means reach to the namespace's Secrets

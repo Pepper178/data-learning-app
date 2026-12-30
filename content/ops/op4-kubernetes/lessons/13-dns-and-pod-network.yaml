@@ -1,0 +1,353 @@
+id: op4-kubernetes/13-dns-and-pod-network
+title: Pod networking and CoreDNS
+minutes: 18
+source:
+  {
+    id: k8s-docs,
+    sections:
+      [
+        'Services, load balancing and networking',
+        'DNS for Services and Pods',
+        'Debugging DNS resolution',
+        'Network plugins',
+      ],
+  }
+steps:
+  - part: learn
+    title: Every pod has its own address
+    body: |
+      Kubernetes asks for a simple network: each pod has an IP, and pods on all nodes reach each
+      other **without address translation**. Kubernetes does not build this network itself:
+
+      - The **CNI plugin** gives each pod an address and connects the nodes.
+      - **kube-proxy** programs rules on every node that turn a Service address into a pod address.
+      - **CoreDNS** turns names into Service addresses.
+
+      ```bash
+      kubectl get pods -o wide          # pod IPs and nodes
+      ls /etc/cni/net.d /opt/cni/bin    # config and plugins
+      kubectl get ds -n kube-system     # kube-proxy, CNI
+      ```
+
+      Some plugins, such as Cilium, can replace kube-proxy.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        New pods on `worker-4` hang in `ContainerCreating`. The event says `failed to set up sandbox
+        ... cni plugin not initialized`. Other nodes are fine. Which part do you look at?
+      hint: Who gives a pod its address?
+      options:
+        - text: The network plugin's pod on worker-4
+          correct: true
+          why: It installs the CNI configuration; without it no pod there can get an address.
+        - text: The CoreDNS pods in kube-system
+          correct: false
+          why: DNS is used by running pods, and these have not started.
+        - text: The Service of the new workload
+          correct: false
+          why: A Service is not needed to start a pod.
+        - text: The kube-proxy mode on all nodes
+          correct: false
+          why: kube-proxy handles Service addresses, not pod setup.
+
+  - part: learn
+    title: A Service address is only a rule
+    body: |
+      No machine owns a ClusterIP. When a pod connects to it, rules in the kernel of the **pod's own
+      node** replace it with the address of one ready pod. So:
+
+      - `ping` to a ClusterIP proves nothing; test the real port instead
+      - each node decides for itself, and there is no central load balancer
+      - a broken kube-proxy breaks Services on **one** node only
+
+      ```bash
+      kubectl run t --rm -i --image=busybox:1.37 \
+        --restart=Never -- \
+        wget -qO- -T 3 http://orders-api.sales
+      ```
+
+      A **headless** Service (`clusterIP: None`) has no such address. DNS returns the pod addresses
+      themselves, which databases with replicas need.
+    diagram: k8s-service-rewrite
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A client must connect to `postgres-0` in particular, the primary, and not to any replica.
+        The StatefulSet has a Service. What kind must it be?
+      hint: One shared address hides the pods.
+      options:
+        - text: Headless, so each pod gets a DNS name
+          correct: true
+          why: postgres-0.postgres.data.svc.cluster.local then points to that pod.
+        - text: ClusterIP, so each pod shares one name
+          correct: false
+          why: A connection could then land on a replica.
+        - text: NodePort, so each pod has its own port
+          correct: false
+          why: A NodePort also spreads over all pods.
+        - text: LoadBalancer, so the first pod is used
+          correct: false
+          why: It balances over all ready pods too.
+
+  - part: learn
+    title: How a short name becomes a full one
+    body: |
+      The kubelet writes `/etc/resolv.conf` into each pod:
+
+      ```bash
+      kubectl exec orders-api-7d -n sales -- \
+        cat /etc/resolv.conf
+      # nameserver 10.96.0.10
+      # search sales.svc.cluster.local svc.cluster.local cluster.local
+      # options ndots:5
+      ```
+
+      The name server is the Service `kube-dns`, behind which CoreDNS runs. A name with **fewer than
+      5 dots** is first tried with each search suffix. So `stock` becomes
+      `stock.sales.svc.cluster.local`, and `stock.warehouse` is found by the second suffix.
+
+      An outside name such as `api.example.com` is also tried with all suffixes first. A dot at the
+      end, `api.example.com.`, skips that.
+    diagram: k8s-dns-search
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        From a pod in `bi`, `nslookup orders-api` fails, while `nslookup orders-api.sales` works.
+        Is CoreDNS broken?
+      hint: Which suffix is tried first?
+      options:
+        - text: No; short names mean the pod's namespace
+          correct: true
+          why: The first suffix is bi.svc.cluster.local, where no such Service exists.
+        - text: Yes; both names should give one address
+          correct: false
+          why: They would only do so from a pod in sales.
+        - text: No; bi is blocked by a network policy
+          correct: false
+          why: Then the second lookup would fail as well.
+        - text: Yes; its cache holds an old address
+          correct: false
+          why: A cached answer would be an address, not a failure.
+
+  - part: learn
+    title: Configure CoreDNS
+    body: |
+      CoreDNS is a Deployment in `kube-system`. Its **Corefile** is in the ConfigMap `coredns`:
+
+      ```bash
+      kubectl -n kube-system edit configmap coredns
+      ```
+
+      ```text
+      .:53 {
+          errors
+          kubernetes cluster.local in-addr.arpa ip6.arpa
+          forward . /etc/resolv.conf
+          cache 30
+          reload
+      }
+      corp.internal:53 {
+          forward . 10.20.0.53
+      }
+      ```
+
+      - `kubernetes` answers names inside the cluster.
+      - `forward` sends all other names on, here to the resolver of the node.
+      - The second block sends one company domain to its own server.
+
+      `reload` picks up the change after a short time; no restart is needed.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Pods resolve `orders-api.sales` and `github.com`, but not `erp.corp.internal`. Your
+        company's DNS server at 10.20.0.53 knows that name. What do you add?
+      hint: Only one domain needs another server.
+      options:
+        - text: A corp.internal block that forwards there
+          correct: true
+          why: Only names in that domain go to the company server.
+        - text: A Service called erp in every namespace
+          correct: false
+          why: It is a lot of copies, and it does not cover other names in the domain.
+        - text: A search suffix in each pod's resolv.conf
+          correct: false
+          why: A suffix changes the name, not the server that is asked.
+        - text: A longer cache time in the main block
+          correct: false
+          why: There is no answer to keep.
+
+  - part: learn
+    title: Find the broken layer
+    body: |
+      Test from a pod, from the outside layer inwards, and stop at the first failure:
+
+      1. **Name**: `nslookup kubernetes.default`. If even this fails, look at CoreDNS.
+      2. **Service**: `wget` to the ClusterIP and port. If it fails, look at the endpoints.
+      3. **Pod**: `wget` to a pod's IP and `targetPort`. If it fails, look at the app, a policy or
+         the network plugin.
+
+      ```bash
+      kubectl -n kube-system get pods -l k8s-app=kube-dns
+      kubectl -n kube-system logs -l k8s-app=kube-dns
+      kubectl -n kube-system get endpointslices \
+        -l kubernetes.io/service-name=kube-dns
+      ```
+
+      The label is `kube-dns` for historical reasons; the pods are CoreDNS.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `wget http://orders-api.sales` fails with `bad address`. `wget http://10.96.14.7`, the
+        ClusterIP, answers at once. Which layer is broken?
+      hint: The second call skips one step.
+      options:
+        - text: The name lookup, so check CoreDNS next
+          correct: true
+          why: With the address everything works, so only the name fails.
+        - text: The Service rules, so check kube-proxy
+          correct: false
+          why: The ClusterIP answers, so the rules work.
+        - text: The app itself, so check the pod's log
+          correct: false
+          why: It answered the second call.
+        - text: The network plugin, so check the nodes
+          correct: false
+          why: The packets arrive when the address is used.
+
+  - part: see
+    title: Break one layer and find it
+    body: >-
+      A client in namespace `bi` calls `orders-api.sales`. Something is broken, and you do not know
+      what. Run the tests, read the results, and name the layer.
+    visual: k8s-network-debug
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          After a team applied a deny-all egress policy, its pods fail with `bad address` for every
+          name. Calls by IP address to allowed targets work. What do you allow?
+        hint: Lookups are traffic too.
+        options:
+          - text: Egress to kube-dns on port 53, UDP and TCP
+            correct: true
+            why: A lookup is a connection from the pod to CoreDNS, which the policy blocks.
+          - text: Ingress from kube-dns to the team's pods
+            correct: false
+            why: Answers to an allowed request come back by themselves.
+          - text: Egress to the API server on port number 6443
+            correct: false
+            why: Pods do not ask the API server for names.
+          - text: Ingress from all of the nodes on port 10250
+            correct: false
+            why: That is the kubelet's port.
+
+      - level: 3
+        type: single
+        prompt: >-
+          Both CoreDNS pods are in `CrashLoopBackOff`. Their log says `Loop ... detected for zone
+          "."`. The node's `/etc/resolv.conf` contains `nameserver 127.0.0.53`. What happens?
+        hint: To whom does CoreDNS forward?
+        options:
+          - text: CoreDNS forwards outside names to itself
+            correct: true
+            why: >-
+              In the pod, a 127.x address is the pod. Point the kubelet's resolvConf at a file with
+              the real servers.
+          - text: CoreDNS gets more lookups than it can take
+            correct: false
+            why: The log names a loop, not load.
+          - text: CoreDNS cannot reach the API server at all
+            correct: false
+            why: That gives errors about connections to the API.
+          - text: CoreDNS runs twice, and both copies compete
+            correct: false
+            why: Two replicas are normal and do not disturb each other.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Pods on `worker-2` reach pod IPs everywhere, but every ClusterIP times out, including
+          `10.96.0.10`. Pods on the other nodes have no problem. Where do you look?
+        hint: Who turns a ClusterIP into a pod IP?
+        options:
+          - text: The kube-proxy pod that runs on worker-2
+            correct: true
+            why: Its rules are missing on this one node; pod addresses do not need them.
+          - text: The CoreDNS pods, which are overloaded
+            correct: false
+            why: Other nodes resolve names, and all ClusterIPs fail here.
+          - text: The network plugin on all of the nodes
+            correct: false
+            why: Pod IPs work everywhere, so the plugin does its job.
+          - text: The Services, whose selectors are wrong
+            correct: false
+            why: They work from the other nodes.
+
+      - level: 4
+        type: single
+        prompt: >-
+          An app calls `api.payments.example.com` 2,000 times a second. CoreDNS is busy, and its log
+          shows four names tried per call, three with answer `NXDOMAIN`. What is the cheapest fix?
+        hint: Count the dots and look at ndots.
+        options:
+          - text: End the name in the app with a dot
+            correct: true
+            why: A name that ends in a dot is complete, so the search suffixes are skipped.
+          - text: Run three times more CoreDNS pods
+            correct: false
+            why: It pays for lookups that should not happen.
+          - text: Turn off the cache in the Corefile
+            correct: false
+            why: That adds work.
+          - text: Move the app to namespace default
+            correct: false
+            why: Every namespace has the same three kinds of suffix.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You choose a network plugin for a new cluster. Teams need NetworkPolicy, and the machines
+          are in two network segments where only node-to-node traffic is allowed. What fits?
+        hint: Two needs, enforcement and transport.
+        options:
+          - text: Calico or Cilium with an overlay network
+            correct: true
+            why: Both enforce policies, and an overlay carries pod traffic inside node traffic.
+          - text: Flannel alone with its overlay network
+            correct: false
+            why: The transport works, but Flannel alone does not enforce policies.
+          - text: No plugin, with static routes per node
+            correct: false
+            why: Routes between segments are not allowed for pod addresses, and nothing enforces.
+          - text: Calico with plain routing of pod IPs
+            correct: false
+            why: The segments pass only node traffic, so pod addresses would be dropped.
+
+  - part: recap
+    cards:
+      - title: Who does what
+        items:
+          - 'CNI plugin: pod addresses and routes'
+          - 'kube-proxy: Service address → pod address, per node'
+          - 'CoreDNS: name → Service address'
+      - title: Names
+        items:
+          - '`svc.namespace.svc.cluster.local`'
+          - Short names mean the pod's own namespace
+          - 'Headless: DNS returns the pod addresses'
+      - title: Debug order
+        items:
+          - '`nslookup` → ClusterIP → pod IP'
+          - 'The first test that fails names the layer'
+      - title: CoreDNS
+        items:
+          - 'ConfigMap `coredns` in `kube-system`'
+          - '`forward` for outside names, a block per domain'
+          - 'Pods have the label `k8s-app=kube-dns`'
