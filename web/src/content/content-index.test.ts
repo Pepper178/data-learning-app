@@ -17,7 +17,7 @@ test('written DE6 lessons replace their placeholders, in outline order', () => {
   const spark = components.find((c) => c.id === 'de6-spark')
   if (!spark) throw new Error('missing de6-spark')
   const lessons = lessonsOf(spark)
-  expect(lessons).toHaveLength(8)
+  expect(lessons).toHaveLength(14)
   expect(lessons[4]).toMatchObject({
     id: 'de6-spark/05-data-skew',
     title: 'Data skew',
