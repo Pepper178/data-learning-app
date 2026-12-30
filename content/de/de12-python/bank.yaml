@@ -1,0 +1,609 @@
+questions:
+  - id: set-order-in-file
+    level: 1
+    type: single
+    prompt: >-
+      A set `{"b", "a", "c"}` is written to a file, and the order differs from run to run. A test
+      compares the file and fails now and then. What do you do?
+    hint: Does a set have an order?
+    options:
+      - text: Write sorted(the_set)
+        correct: true
+        why: The order is then the same in each run.
+      - text: Write list(the_set)
+        correct: false
+        why: It takes the order of the set, whatever it is.
+      - text: Write the set twice
+        correct: false
+        why: Both have the same random order.
+      - text: Write a larger set
+        correct: false
+        why: Size gives no order.
+
+  - id: datetime-to-json
+    level: 1
+    type: single
+    prompt: >-
+      `json.dumps({"at": datetime.now()})` stops with `Object of type datetime is not JSON serializable`.
+      What is a clear way to store the time?
+    hint: JSON has no type for it.
+    options:
+      - text: 'As a text: now.isoformat()'
+        correct: true
+        why: Every reader knows this format.
+      - text: As a list with one datetime
+        correct: false
+        why: The value in it is still a datetime.
+      - text: As a key and not as a value
+        correct: false
+        why: Keys must be simple values, too.
+      - text: As a float of the local hour
+        correct: false
+        why: Day and zone would be lost.
+
+  - id: what-dataclass-does
+    level: 1
+    type: single
+    prompt: >-
+      A teammate reads `@dataclass class Trip: id: int; km: float` and asks what the decorator does.
+      What is the short answer?
+    hint: Which code is missing?
+    options:
+      - text: It writes __init__, __repr__ and __eq__
+        correct: true
+        why: From the fields that are listed.
+      - text: It checks the types of id and km at run
+        correct: false
+        why: Types are not checked.
+      - text: It stores every trip in a database table
+        correct: false
+        why: It only builds a class.
+      - text: It makes the class faster than a dict is
+        correct: false
+        why: Speed is not its purpose.
+
+  - id: why-lock-file
+    level: 1
+    type: single
+    prompt: >-
+      A new colleague asks why each project has a `uv.lock` file in Git, next to `pyproject.toml`.
+      What do you say?
+    hint: Wanted or installed?
+    options:
+      - text: It fixes the exact version of all packages
+        correct: true
+        why: So each machine installs the same.
+      - text: It locks the project for other developers
+        correct: false
+        why: It is a normal file for everybody.
+      - text: It keeps the passwords of the package site
+        correct: false
+        why: Secrets never belong there.
+      - text: It contains the code of all the packages
+        correct: false
+        why: Only names, versions and checksums.
+
+  - id: with-connection-commit
+    level: 1
+    type: single
+    prompt: >-
+      A connection is opened with `with psycopg.connect(url) as conn:`. The block ends without an
+      error. What has happened to the changes?
+    hint: Commit or rollback?
+    options:
+      - text: They were committed
+        correct: true
+        why: with commits if there was no error.
+      - text: They were discarded
+        correct: false
+        why: That happens after an error.
+      - text: They wait for a call
+        correct: false
+        why: No further call is needed.
+      - text: They are in a file
+        correct: false
+        why: They are in the database.
+
+  - id: price-as-decimal
+    level: 2
+    type: single
+    prompt: >-
+      `price = 19.99; print(price * 3)` shows `59.97` for one product and `59.970000000000006` for
+      the next. An accountant is worried. What do you change?
+    hint: Which type is exact?
+    options:
+      - text: Store prices as Decimal, made from text
+        correct: true
+        why: Decimal keeps 19.99 exactly.
+      - text: Store prices as float, with more digits
+        correct: false
+        why: A float cannot hold 19.99 exactly.
+      - text: Store prices as text, and multiply later
+        correct: false
+        why: You must convert them for each sum.
+      - text: Store prices as int, without the cents
+        correct: false
+        why: The cents would be lost.
+
+  - id: sorted-file-names
+    level: 2
+    type: single
+    prompt: >-
+      A job reads `sorted(Path("in").glob("*.csv"))` with files `part_1.csv` to `part_12.csv`. It
+      handles `part_10` before `part_2`. Why?
+    hint: How are texts sorted?
+    options:
+      - text: 'Names are sorted as text: "1" < "2"'
+        correct: true
+        why: Use numbers with zeros, such as part_02.
+      - text: Names are sorted by the size of files
+        correct: false
+        why: sorted compares the paths.
+      - text: glob gives the newest of the files first
+        correct: false
+        why: It gives no fixed order, and sorted follows.
+      - text: sorted works only for up to nine files
+        correct: false
+        why: It has no such limit.
+
+  - id: missing-output-folder
+    level: 2
+    type: single
+    prompt: >-
+      `Path("out/2026/03").joinpath("a.csv").open("w")` fails with `FileNotFoundError`, although
+      the file is to be **created**. What is missing?
+    hint: Which part does not exist?
+    options:
+      - text: 'The folder: parent.mkdir(parents=True)'
+        correct: true
+        why: open creates files, not folders.
+      - text: 'The file: touch("a.csv") before opening'
+        correct: false
+        why: It fails for the same reason.
+      - text: 'The mode: "x" in place of the mode "w"'
+        correct: false
+        why: It also needs the folder.
+      - text: 'The encoding: utf-8 for the new CSV file'
+        correct: false
+        why: It does not concern the path.
+
+  - id: call-parent-method
+    level: 2
+    type: single
+    prompt: >-
+      A child class overrides `clean(self, row)`, but the base version should run first. How do
+      you call it?
+    hint: The next class in the order.
+    options:
+      - text: row = super().clean(row)
+        correct: true
+        why: It runs the clean of the parent.
+      - text: row = self.clean(row)
+        correct: false
+        why: It calls itself without end.
+      - text: row = clean(super, row)
+        correct: false
+        why: There is no such function.
+      - text: row = parent.clean(row)
+        correct: false
+        why: The name parent is not defined.
+
+  - id: why-backoff
+    level: 2
+    type: single
+    prompt: >-
+      A log shows `UserWarning: retrying` 4 times with 1, 2, 4 and 8 seconds between. A manager
+      asks why the job does not simply try each second.
+    hint: Whom does it help?
+    options:
+      - text: A server in trouble gets time to recover
+        correct: true
+        why: And the job still tries soon after a short fault.
+      - text: Python cannot sleep twice for equal times
+        correct: false
+        why: It can.
+      - text: The network needs longer for each request
+        correct: false
+        why: The request takes the same time.
+      - text: The job saves money with longer intervals
+        correct: false
+        why: That is not the reason.
+
+  - id: sum-skips-missing
+    level: 2
+    type: single
+    prompt: >-
+      `df["amount"].sum()` gives a result, although 300 of 5,000 amounts are missing. What did pandas
+      do with the gaps?
+    hint: Zero, error, or left out?
+    options:
+      - text: It left them out, without a message
+        correct: true
+        why: So count them with isna().sum().
+      - text: It counted them as the mean amount
+        correct: false
+        why: pandas does not guess values.
+      - text: It stopped at the first of the gaps
+        correct: false
+        why: Then there would be no result.
+      - text: It took the value of the row before
+        correct: false
+        why: That needs ffill().
+
+  - id: missing-await
+    level: 2
+    type: single
+    prompt: >-
+      An async script prints `<coroutine object fetch at 0x7f…>` in place of data. The line is `data
+      = fetch(url)`. What is missing?
+    hint: Calling is not running.
+    options:
+      - text: await in front of fetch(url)
+        correct: true
+        why: Without it, only a coroutine object is made.
+      - text: async in front of the data
+        correct: false
+        why: It belongs to def, for or with.
+      - text: print around the fetch call
+        correct: false
+        why: It would print the same object.
+      - text: return at the end of fetch
+        correct: false
+        why: The function did not even run.
+
+  - id: index-into-generator
+    level: 3
+    type: single
+    prompt: >-
+      A function `load(rows)` is tested with a list and works. In production it gets a generator
+      and fails at `rows[0]`. What is the most general repair?
+    hint: Which operations do both know?
+    options:
+      - text: Use next(iter(rows)), or loop only
+        correct: true
+        why: But remember that next takes the row out.
+      - text: Use rows.first() to get the first
+        correct: false
+        why: Neither has this method.
+      - text: Use len(rows), and then rows[0]
+        correct: false
+        why: A generator has no length and no index.
+      - text: Use rows[-1], as it works for all
+        correct: false
+        why: A generator has no index at all.
+
+  - id: settings-fail-early
+    level: 3
+    type: single
+    prompt: >-
+      A tool reads `os.environ.get("DB_URL")` in 14 places. In a new environment the value is missing,
+      and the job fails after 40 minutes with `NoneType has no attribute`. What do you change?
+    hint: Fail early.
+    options:
+      - text: Read all settings once at the start, and fail if one is missing
+        correct: true
+        why: The job stops in the first second with a clear name.
+      - text: Read them in each function, with "localhost" as the default value
+        correct: false
+        why: It would use a wrong database in silence.
+      - text: Catch the error after 40 minutes, and print a friendlier message
+        correct: false
+        why: The 40 minutes are still lost.
+      - text: Write the address of the database into the code in 14 places
+        correct: false
+        why: Secrets do not belong in the code.
+
+  - id: latest-version-per-id
+    level: 3
+    type: single
+    prompt: >-
+      Orders come as dicts with `id` and `version`, in any order. You need the highest version of
+      each id. What do you write?
+    hint: One pass, with a dict.
+    options:
+      - text: A dict by id that is replaced if the version is higher
+        correct: true
+        why: One pass, and the order does not matter.
+      - text: A dict comprehension by id over the rows as they come
+        correct: false
+        why: It keeps the last row, not the highest version.
+      - text: A set of all the ids, and then the first row for each
+        correct: false
+        why: The first row can be an old version.
+      - text: A list of all the versions, sorted, with the last one
+        correct: false
+        why: You get one row in all, not one per id.
+
+  - id: test-without-network
+    level: 3
+    type: single
+    prompt: >-
+      A test for `load()` uses the real API. It fails on days when the API is slow. The logic to
+      test is the cleaning of rows. How do you change it?
+    hint: What must the test prove?
+    options:
+      - text: Split off the cleaning, and test it with fixed rows
+        correct: true
+        why: No network, and the same result each day.
+      - text: Repeat the test up to ten times, until it is green
+        correct: false
+        why: Real errors would be hidden as well.
+      - text: Raise the timeout of the test to about ten minutes
+        correct: false
+        why: It is slow, and still depends on the API.
+      - text: Run the test only on days when the API is healthy
+        correct: false
+        why: Nobody knows when that is.
+
+  - id: except-then-raise
+    level: 3
+    type: single
+    prompt: >-
+      `except (KeyError, ValueError): raise` stands around a block, and a reviewer asks what it
+      is for. What is the honest answer?
+    hint: What changes compared to no try?
+    options:
+      - text: It does nothing, so it can be removed
+        correct: true
+        why: The error goes on as if there were no try.
+      - text: It repeats the block once after an error
+        correct: false
+        why: raise repeats nothing.
+      - text: It hides both errors from the scheduler
+        correct: false
+        why: raise passes them on.
+      - text: It turns both errors into plain warnings
+        correct: false
+        why: They stay errors.
+
+  - id: count-in-chunks
+    level: 3
+    type: single
+    prompt: >-
+      A CSV with 9 million rows must be checked in pandas on a small machine. Only the number of
+      bad emails is needed. What do you use?
+    hint: Not all rows at once.
+    options:
+      - text: read_csv(..., chunksize=100_000), and add up
+        correct: true
+        why: Only one part is in memory at a time.
+      - text: read_csv(..., nrows=100_000), and multiply up
+        correct: false
+        why: It is an estimate, and not the number.
+      - text: read_csv(...), and then del df after each row
+        correct: false
+        why: The whole file is loaded first.
+      - text: read_csv(..., dtype="str"), to save the memory
+        correct: false
+        why: All rows are still loaded.
+
+  - id: two-workers-one-job
+    level: 4
+    type: single
+    prompt: >-
+      Two processes handle the same queue table. Each reads the open jobs, picks the first, and
+      sets it to "running". Sometimes both run the same job. What is the repair?
+    hint: Look and take must be one step.
+    options:
+      - text: Take a job in one SQL statement that locks its row
+        correct: true
+        why: For example UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED).
+      - text: Let each process wait for a random time before it reads
+        correct: false
+        why: It happens less often, and still happens.
+      - text: Use a threading.Lock around the reading in the program
+        correct: false
+        why: It works in one process, not between two.
+      - text: Read the open jobs twice, and compare the two results
+        correct: false
+        why: Both can still take it at the same time.
+
+  - id: endless-cache
+    level: 4
+    type: single
+    prompt: >-
+      A wrapper caches API answers in a dict: `cache[url] = data`. The service runs for weeks and
+      is killed for too much memory. What do you propose?
+    hint: What is never removed?
+    options:
+      - text: A cache with a maximum size and an age limit
+        correct: true
+        why: Old entries go, and memory stays the same.
+      - text: A cache per thread, so that each one is small
+        correct: false
+        why: In all, they hold even more.
+      - text: A restart of the service in the middle of the day
+        correct: false
+        why: It clears the symptom, not the cause.
+      - text: A longer key, so that there are fewer entries
+        correct: false
+        why: The number of addresses is the same.
+
+  - id: hash-of-mutable-object
+    level: 4
+    type: single
+    prompt: >-
+      A class `Table` has `__eq__` comparing names, and no `__hash__`. `set(tables)` fails: `unhashable
+      type`. The name of a table can change later. What is the safest way to find duplicates?
+    hint: What if a key changes inside a set?
+    options:
+      - text: Use a dict or set with the names as the keys
+        correct: true
+        why: A text never changes, and the intent is clear.
+      - text: Add a __hash__ that is computed from the name
+        correct: false
+        why: If the name changes, the set cannot find it any more.
+      - text: Remove the __eq__, so that a set accepts tables
+        correct: false
+        why: Then equal names count as different tables.
+      - text: Add a __hash__ that always returns the number 1
+        correct: false
+        why: It is allowed, but slow, and hides the problem.
+
+  - id: upgrade-on-server
+    level: 4
+    type: single
+    prompt: >-
+      After an update of a library, a job is wrong only on the server. Locally all is fine. `pyproject.toml`
+      says `polars>=2.0`, and the server installs with `uv sync --upgrade`. What do you change?
+    hint: Who decides the version on the server?
+    options:
+      - text: Install with uv sync --locked on the server
+        correct: true
+        why: It then gets the versions that were tested.
+      - text: Install with pip on the server and not with uv
+        correct: false
+        why: It takes the newest version as well.
+      - text: Install the newest version on the laptops, too
+        correct: false
+        why: Next week there is a newer one.
+      - text: Install twice on the server, to be on the safe side
+        correct: false
+        why: It gives the same new version.
+
+  - id: copy-with-bad-rows
+    level: 4
+    type: single
+    prompt: >-
+      A load with `COPY` fails at row 1,800,000 of 2 million because of one bad date. The whole
+      load is gone. How do you keep the speed, and handle bad rows?
+    hint: Fast first, then strict.
+    options:
+      - text: COPY into a staging table with text columns, then convert in SQL
+        correct: true
+        why: Good rows go on, and bad ones are set aside.
+      - text: INSERT row by row, with a try around each one of the 2 million
+        correct: false
+        why: Bad rows are caught, and it takes hours.
+      - text: COPY the same file again and again, until it runs without errors
+        correct: false
+        why: The bad date stays in the file.
+      - text: COPY only the first 1,799,999 rows, and leave the rest out
+        correct: false
+        why: 200,000 good rows would be missing.
+
+  - id: too-many-connections
+    level: 4
+    type: single
+    prompt: >-
+      A job runs `ThreadPoolExecutor(32)`, and every thread opens its own database connection. With
+      five such jobs the database reports `too many clients`. What do you change?
+    hint: 5 × 32.
+    options:
+      - text: Fewer workers, with a small connection pool for each job
+        correct: true
+        why: The number of connections then has a limit.
+      - text: More workers, so that each job is finished more quickly
+        correct: false
+        why: More connections, and the same error.
+      - text: A retry without a limit whenever a connection is refused
+        correct: false
+        why: 160 threads would ask again and again.
+      - text: A new connection for each query, closed right after it
+        correct: false
+        why: The peak stays, and connecting costs time.
+
+  - id: change-legacy-script
+    level: 5
+    type: single
+    prompt: >-
+      A 2,000-line script feeds the finance report. No tests, and nobody dares to change it. You
+      must add a new tax rule by Friday. How do you proceed?
+    hint: First make sure that you notice a change.
+    options:
+      - text: Save the output for a known day, add the rule as a tested function, compare
+        correct: true
+        why: You see at once whether anything else has changed.
+      - text: Rewrite the script in clean classes first, and then add the new rule to it
+        correct: false
+        why: By Friday, that is a big risk without any test.
+      - text: Add the rule in the middle of the script, and look at the report on Monday
+        correct: false
+        why: Errors would be found by the finance team.
+      - text: Copy the script, change the copy, and run the two side by side from now on
+        correct: false
+        why: Two versions of the truth, and twice the work.
+
+  - id: shared-client-package
+    level: 5
+    type: single
+    prompt: >-
+      Three teams each wrote a client for the same internal API, and each has other bugs. You are
+      asked for a shared package. What do you put into version 1?
+    hint: Small, stable, and useful to all three.
+    options:
+      - text: Login, timeouts, retries and paging, with tests, as a small class
+        correct: true
+        why: These are the parts that all need and that all got wrong.
+      - text: All functions of the three clients, so that no team has to change
+        correct: false
+        why: Three sets of bugs in one package.
+      - text: A framework with plugins for all APIs that may come some day
+        correct: false
+        why: It will take months, for needs that nobody has yet.
+      - text: A document that tells each team how to write a client on its own
+        correct: false
+        why: There would be three clients again.
+
+  - id: mixed-parallel-job
+    level: 5
+    type: single
+    prompt: >-
+      A daily job fetches 900 files (waiting), parses them in pure Python (35 minutes on one core),
+      and loads them. It must be under 15 minutes on 8 cores. What do you build?
+    hint: Two kinds of work, two tools.
+    options:
+      - text: Threads for the downloads, and processes for the parsing
+        correct: true
+        why: Waiting and computing each get the tool that fits.
+      - text: Threads for both, with 64 workers in place of only one
+        correct: false
+        why: Parsing would still take about 35 minutes.
+      - text: async for both, since it can handle 900 files at a time
+        correct: false
+        why: Parsing blocks the one thread.
+      - text: Processes for both, with 900 workers, one for each file
+        correct: false
+        why: Far more processes than cores and memory allow.
+
+  - id: pandas-polars-difference
+    level: 5
+    type: single
+    prompt: >-
+      A pandas job became a Polars job. The totals differ by 0.4%. Both ran on the same files, and
+      the logic "looks the same". How do you find the reason?
+    hint: Go from the total to a single row.
+    options:
+      - text: Compare the results step by step, first counts, then the keys that differ
+        correct: true
+        why: Likely causes are missing keys in joins and strict types.
+      - text: Take the Polars result, since it is the newer and stricter of the two
+        correct: false
+        why: Newer does not mean that your logic is right.
+      - text: Round both totals to full thousands, so that the difference disappears
+        correct: false
+        why: The error is hidden, and will grow.
+      - text: Run both jobs again on the next day, and look whether they differ again
+        correct: false
+        why: They will, and you know as little as before.
+
+  - id: late-corrected-files
+    level: 5
+    type: single
+    prompt: >-
+      Design question: a source sends corrected files for any of the last 30 days, without telling
+      you which. Reports must always be right by 8:00. What do you build?
+    hint: Find out what changed, then replace whole days.
+    options:
+      - text: Compare checksums of the 30 files, and replace each day that changed
+        correct: true
+        why: Little work, and each day can be repeated safely.
+      - text: Load only the file of yesterday, and correct the others when someone asks
+        correct: false
+        why: Reports are wrong until somebody notices.
+      - text: Append all 30 files each night, and remove the doubles in each report
+        correct: false
+        why: Every report has to repeat the same difficult logic.
+      - text: Ask the source to send no corrections, as they do not fit the pipeline
+        correct: false
+        why: Then the reports stay wrong.

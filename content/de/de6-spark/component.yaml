@@ -1,6 +1,6 @@
 id: de6-spark
 title: Spark
-order: 6
+order: 7
 source: learning-spark-2e
 summary: >-
   How Spark turns DataFrame code into jobs, stages and tasks, why shuffles, joins, skew and

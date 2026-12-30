@@ -1,0 +1,106 @@
+id: de12-python
+title: Python for data engineering
+order: 3
+source: python-docs
+summary: >-
+  Python as data engineers use it: data structures, functions, object-oriented design, files,
+  generators, errors, APIs, databases, data frames and parallel work, up to a tested pipeline that
+  is safe to run twice. You should have written small scripts before. Checked with Python 3.14.
+lessons:
+  - de12-python/01-data-structures
+  - de12-python/02-functions-and-modules
+  - de12-python/03-classes-and-objects
+  - de12-python/04-inheritance-and-composition
+  - de12-python/05-files-and-formats
+  - de12-python/06-iterators-and-generators
+  - de12-python/07-errors-and-logging
+  - de12-python/08-calling-apis
+  - de12-python/09-databases-from-python
+  - de12-python/10-dataframes
+  - de12-python/11-parallel-work
+  - de12-python/12-build-a-pipeline
+outline:
+  - id: de12-python/01-data-structures
+    title: 'Lists, dicts and sets'
+    goals:
+      - Tell a second name from a copy
+      - Choose between list, dict, set and tuple
+      - Group and count without hidden errors
+    visuals: [py-join-lookup]
+  - id: de12-python/02-functions-and-modules
+    title: 'Functions, modules and type hints'
+    goals:
+      - Write functions that are easy to test
+      - Avoid the trap of default values
+      - Keep an import free of side effects
+    visuals: [py-default-argument]
+  - id: de12-python/03-classes-and-objects
+    title: 'Classes and objects'
+    goals:
+      - Decide when a class is worth it
+      - Write dataclasses for records
+      - Protect the rules of an object
+    visuals: [py-batch-objects]
+  - id: de12-python/04-inheritance-and-composition
+    title: 'Inheritance, composition and protocols'
+    goals:
+      - Use abstract classes and protocols as contracts
+      - Build pipelines from parts
+      - Know when inheritance hurts
+    visuals: [py-pipeline-parts]
+  - id: de12-python/05-files-and-formats
+    title: 'Files, encodings and formats'
+    goals:
+      - Read broken letters as a sign of a wrong encoding
+      - Predict what CSV, JSON and Parquet keep
+      - Write files that nobody can read half done
+    visuals: [py-format-roundtrip]
+  - id: de12-python/06-iterators-and-generators
+    title: 'Iterators and generators'
+    goals:
+      - Process files that are larger than the memory
+      - Chain steps with generators
+      - Load in batches
+    visuals: [py-generator-pipe]
+  - id: de12-python/07-errors-and-logging
+    title: 'Errors, retries and logging'
+    goals:
+      - Catch only what you can handle
+      - Retry with growing waits, and only what can get better
+      - Set bad rows aside with a reason
+    visuals: [py-retry-waits]
+  - id: de12-python/08-calling-apis
+    title: 'Get data from an API'
+    goals:
+      - Send requests with timeouts and checks
+      - Read all pages while data changes
+      - Load only what is new
+    visuals: [py-page-drift]
+  - id: de12-python/09-databases-from-python
+    title: 'Work with databases'
+    goals:
+      - Pass values safely to SQL
+      - Load many rows fast
+      - Write in a way that survives a crash
+    visuals: [py-load-crash]
+  - id: de12-python/10-dataframes
+    title: 'pandas, Polars and PyArrow'
+    goals:
+      - Work with whole columns
+      - Join without doubled or lost rows
+      - Choose the tool by size
+    visuals: [py-lazy-reading]
+  - id: de12-python/11-parallel-work
+    title: 'Threads, processes and async'
+    goals:
+      - Tell waiting from computing
+      - Choose threads, processes or async
+      - Find hidden errors and limits
+    visuals: [py-parallel-lanes]
+  - id: de12-python/12-build-a-pipeline
+    title: 'Project, tests and a safe pipeline'
+    goals:
+      - Set up a project that others can run
+      - Test logic without a network
+      - Build a job that is safe to run twice
+    visuals: [py-safe-rerun]

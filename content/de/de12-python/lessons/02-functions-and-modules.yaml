@@ -1,0 +1,350 @@
+id: de12-python/02-functions-and-modules
+title: Functions, modules and type hints
+minutes: 15
+source:
+  id: python-docs
+  sections:
+    - 'Tutorial: Defining Functions'
+    - 'Tutorial: Modules'
+    - 'Library: typing'
+steps:
+  - part: learn
+    title: Functions that are easy to trust
+    body: |
+      ```python
+      def net(amount: float, *, tax_rate: float = 0.1) -> float:
+          """Return the amount without tax."""
+          return round(amount / (1 + tax_rate), 2)
+
+      print(net(110))                   # 100.0
+      print(net(119, tax_rate=0.19))    # 100.0
+      ```
+
+      A good function does **one thing**, gets all it needs as arguments, and returns the result. The same
+      input then always gives the same output, and a test is one line.
+
+      After the `*`, arguments must be given **by name**. A call such as `load(rows, True, False)` says
+      nothing; `load(rows, dry_run=True)` does.
+
+      A function without `return` gives back `None`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `rows = clean(rows)` leaves `rows` as `None`, and the next line fails. `clean` changes the
+        list in place and prints the right data. What is missing?
+      hint: What comes back from a function without return?
+      options:
+        - text: A return rows at the end of clean
+          correct: true
+          why: Without return, a function gives None.
+        - text: A global rows at the start of clean
+          correct: false
+          why: It would hide the problem in a shared name.
+        - text: A copy of rows before the function
+          correct: false
+          why: clean would still return None.
+        - text: A type hint for the result of clean
+          correct: false
+          why: A hint does not return anything.
+  - part: learn
+    title: The default value is made once
+    body: |
+      ```python
+      def add_row(row, batch=[]):          # wrong
+          batch.append(row)
+          return batch
+
+      print(add_row("a"))                  # ['a']
+      print(add_row("b"))                  # ['a', 'b']  surprise
+      ```
+
+      Python makes the default value **once**, when it reads the `def`. Every call without `batch` gets
+      that same list. Use `None` and make a new list inside:
+
+      ```python
+      def add_row(row, batch=None):
+          batch = [] if batch is None else batch
+          batch.append(row)
+          return batch
+      ```
+
+      The same trap waits in `def run(day=date.today())`. In a program that runs for a week, the day stays
+      the one on which it started.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A service that never stops has `def report(day=date.today())`. On the first day it is right,
+        and from then on it always reports the first day. Why?
+      hint: When is the default worked out?
+      options:
+        - text: The default was made once, at the start
+          correct: true
+          why: It is computed when Python reads the def.
+        - text: The report is stored in a cache of files
+          correct: false
+          why: Nothing here writes a cache.
+        - text: today() gives the day of the last deploy
+          correct: false
+          why: It gives the current day when it is called.
+        - text: The service has lost its time zone data
+          correct: false
+          why: The day would be off by one, not frozen.
+  - part: learn
+    title: Type hints find errors before the run
+    body: |
+      ```python
+      from collections.abc import Iterable
+
+      def total(amounts: Iterable[float]) -> float:
+          return sum(amounts)
+
+      def find_city(zip_code: str) -> str | None:
+          return {"10115": "Berlin"}.get(zip_code)
+
+      city = find_city("99999")
+      if city is not None:
+          print(city.upper())
+      ```
+
+      Hints tell the reader and the tools what goes in and out. Python itself **does not check them** when
+      the code runs: `net("a")` still starts, and fails later.
+
+      A checker such as `mypy` or `pyright` reads the code without running it. For `str | None` it reports
+      each place where you forgot the `None`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `def load(limit: int)` is called with `load("100")`, a text from the command line. What
+        happens at the call?
+      hint: Who checks hints?
+      options:
+        - text: The function starts, with a text in limit
+          correct: true
+          why: Python does not check hints at run time.
+        - text: Python stops with a TypeError at the call
+          correct: false
+          why: Only a type checker reports it, before the run.
+        - text: Python turns the text into the number 100
+          correct: false
+          why: Hints convert nothing.
+        - text: The function gets None in place of the text
+          correct: false
+          why: The value is passed as it is.
+  - part: learn
+    title: Modules and the main guard
+    body: |
+      Each `.py` file is a **module**. `import` runs the file once and keeps the result:
+
+      ```python
+      # load_orders.py
+      import argparse
+
+      def load(day: str) -> int:
+          print("loading", day)
+          return 0
+
+      def main() -> int:
+          parser = argparse.ArgumentParser()
+          parser.add_argument("--day", required=True)
+          args = parser.parse_args()
+          return load(args.day)
+
+      if __name__ == "__main__":
+          raise SystemExit(main())
+      ```
+
+      - Code at the top level runs **at import**. A test that imports the file would start the load. Below
+        the main guard, code runs only when you start the file itself.
+      - The exit code tells the scheduler the result: 0 is success, anything else is a failure.
+      - Do not name your file like a library. A file `pandas.py` in your folder hides the real one.
+    diagram: py-main-guard
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A test file has the line `from load_orders import load`. When the tests start, a full load
+        of production begins. What does `load_orders.py` lack?
+      hint: What runs at import?
+      options:
+        - text: A main guard around the start of the load
+          correct: true
+          why: Top-level code runs at each first import.
+        - text: An empty file __init__.py in its own folder
+          correct: false
+          why: It is not about finding the module.
+        - text: A type hint on each of its load functions
+          correct: false
+          why: Hints do not stop code from running.
+        - text: A second copy that is used only for tests
+          correct: false
+          why: Copies drift apart, and the guard is simple.
+  - part: learn
+    title: Pass functions around
+    body: |
+      A function is a value. You can store it, pass it on and call it later:
+
+      ```python
+      def strip(row):
+          return {k: v.strip() for k, v in row.items()}
+
+      def drop_empty(row):
+          return {k: v for k, v in row.items() if v}
+
+      def apply_all(row, steps):
+          for step in steps:
+              row = step(row)
+          return row
+
+      print(apply_all({"id": " 7 ", "note": ""}, [strip, drop_empty]))
+      print(sorted(["b2", "a10"], key=lambda s: int(s[1:])))
+      ```
+
+      - `steps` is a small pipeline: a new rule is a new function in the list.
+      - Write `strip` to pass the function, and `strip()` to call it. Mixing them up is a common error.
+      - A `lambda` is a function of one expression. Give longer logic a name.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `schedule(every=60, job=load())` runs the load once at once, and then fails with `'NoneType'
+        object is not callable`. What is wrong?
+      hint: Value or call?
+      options:
+        - text: load() passes the result, not the function
+          correct: true
+          why: Write job=load, without the parentheses.
+        - text: load needs a return value to be scheduled
+          correct: false
+          why: Then the result would be called, and fail too.
+        - text: schedule accepts only a lambda as its job
+          correct: false
+          why: It accepts anything that can be called.
+        - text: load must be defined below the schedule
+          correct: false
+          why: It must exist before that line.
+  - part: see
+    title: Who remembers what?
+    body: >-
+      Three versions of the same function. Call each of them several times, with and without your
+      own list, and see what stays from call to call.
+    visual: py-default-argument
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A function reads the global `DB_URL` inside. Tests hit the production database. Which change
+          makes the function testable?
+        hint: What should come from outside?
+        options:
+          - text: Pass the URL or the connection as an argument
+            correct: true
+            why: A test can then hand in a test database.
+          - text: Rename the global to TEST_DB_URL for all runs
+            correct: false
+            why: Production would then use the test database.
+          - text: Read the global twice, before and after tests
+            correct: false
+            why: The function still uses the same value.
+          - text: Move the global to the bottom of the module
+            correct: false
+            why: Its place does not change its value.
+      - level: 3
+        type: single
+        prompt: >-
+          A colleague calls `export(rows, True, False, True)`. Two flags were swapped, and a public
+          file was written. How do you make this mistake hard to repeat?
+        hint: Names say more than positions.
+        options:
+          - text: Accept the flags only by name, after a *
+            correct: true
+            why: The call must then say public=True.
+          - text: Write the order of the flags in the wiki
+            correct: false
+            why: Nobody reads it while typing.
+          - text: Turn the flags into the numbers 0 and 1
+            correct: false
+            why: Numbers can be swapped just as well.
+          - text: Add a fourth flag that confirms the rest
+            correct: false
+            why: One more position to confuse.
+      - level: 4
+        type: single
+        prompt: >-
+          A scheduler marks a job green although the log shows `load failed`. The script catches the
+          error in `main()`, prints it and ends. What do you change?
+        hint: What does the scheduler look at?
+        options:
+          - text: End with an exit code that is not 0
+            correct: true
+            why: The scheduler reads the exit code, not the log.
+          - text: Print the error in capital letters
+            correct: false
+            why: No program reads that.
+          - text: Send the log to another directory
+            correct: false
+            why: The exit code stays 0.
+          - text: Catch the error in load() as well
+            correct: false
+            why: It would hide it even deeper.
+      - level: 4
+        type: single
+        prompt: >-
+          `utils.py` opens a database connection at the top level. Since then, `--help` of every tool
+          takes 3 seconds, and unit tests fail without a network. What is the cleanest repair?
+        hint: When does top-level code run?
+        options:
+          - text: Open it in a function that callers use
+            correct: true
+            why: Then the import does nothing but define names.
+          - text: Import utils at the end of all the files
+            correct: false
+            why: The connection is still opened at import.
+          - text: Catch the error of the connection at top
+            correct: false
+            why: It still costs the time, and hides errors.
+          - text: Give the tests a network to production
+            correct: false
+            why: It makes tests slow and dangerous.
+      - level: 5
+        type: single
+        prompt: >-
+          Twelve scripts of 400 lines each were made by copy and paste. All parse dates, and three
+          do it wrong. The team has two days. What do you do first?
+        hint: One place for one rule.
+        options:
+          - text: Move the date parsing to one tested function, use it in all
+            correct: true
+            why: The most harmful copy is gone, with little risk.
+          - text: Rewrite the twelve scripts as one large and general program
+            correct: false
+            why: Two days are too short, and all could break.
+          - text: Correct the three wrong scripts, and leave the rest as it is
+            correct: false
+            why: The next change will be forgotten somewhere again.
+          - text: Add type hints to every line in all of the twelve scripts
+            correct: false
+            why: Hints do not remove wrong copies.
+  - part: recap
+    cards:
+      - title: Functions
+        items:
+          - Input as arguments, result with `return`
+          - '`def f(x, *, dry_run=False)`: flags by name'
+          - 'Default list: use `None`, make it inside'
+      - title: Types
+        items:
+          - Hints are not checked at run time
+          - '`mypy` / `pyright` check before the run'
+          - '`str | None`: test for `None`'
+      - title: Modules
+        items:
+          - Top-level code runs at import
+          - '`if __name__ == "__main__":`'
+          - Exit code 0 = success
+      - title: Functions as values
+        items:
+          - '`strip` is the function, `strip()` is its result'

@@ -1,4 +1,5 @@
-// Syllabus structure: titles, lesson counts and sources for all 19 components.
+// Syllabus structure: titles, lesson counts and sources for all components.
+// The order of this list is the order on the pages; the number in an id says nothing about it.
 // Until task 12 writes each component's outline in content/<syllabus>/<id>/component.yaml,
 // this fixture is the source of truth; lessons that already exist in content/ (loaded
 // through virtual:content) replace their numbered placeholder.
@@ -154,8 +155,21 @@ export const components: readonly ComponentInfo[] = (
       },
     },
     {
-      id: 'de3-mongodb',
+      id: 'de12-python',
       code: 'DE3',
+      syllabus: 'de',
+      title: 'Python for data engineering',
+      lessonCount: 12,
+      source: {
+        id: 'python-docs',
+        title: 'Python documentation',
+        edition: '3.14',
+        url: 'https://docs.python.org/3.14/',
+      },
+    },
+    {
+      id: 'de3-mongodb',
+      code: 'DE4',
       syllabus: 'de',
       title: 'MongoDB and NoSQL',
       lessonCount: 6,
@@ -168,7 +182,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de4-file-formats',
-      code: 'DE4',
+      code: 'DE5',
       syllabus: 'de',
       title: 'File formats',
       lessonCount: 7,
@@ -181,7 +195,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de5-duckdb',
-      code: 'DE5',
+      code: 'DE6',
       syllabus: 'de',
       title: 'DuckDB',
       lessonCount: 4,
@@ -194,7 +208,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de6-spark',
-      code: 'DE6',
+      code: 'DE7',
       syllabus: 'de',
       title: 'Spark',
       lessonCount: 14,
@@ -207,7 +221,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de7-trino',
-      code: 'DE7',
+      code: 'DE8',
       syllabus: 'de',
       title: 'Trino',
       lessonCount: 6,
@@ -220,7 +234,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de8-table-formats',
-      code: 'DE8',
+      code: 'DE9',
       syllabus: 'de',
       title: 'Iceberg table format and lakehouse',
       lessonCount: 6,
@@ -233,7 +247,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de9-airflow',
-      code: 'DE9',
+      code: 'DE10',
       syllabus: 'de',
       title: 'Orchestration with Airflow',
       lessonCount: 7,
@@ -246,7 +260,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de10-streaming',
-      code: 'DE10',
+      code: 'DE11',
       syllabus: 'de',
       title: 'Streaming and CDC',
       lessonCount: 6,
@@ -259,7 +273,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de11-distributed',
-      code: 'DE11',
+      code: 'DE12',
       syllabus: 'de',
       title: 'Distributed data and system design',
       lessonCount: 7,

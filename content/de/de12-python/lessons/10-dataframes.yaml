@@ -1,0 +1,350 @@
+id: de12-python/10-dataframes
+title: pandas, Polars and PyArrow
+minutes: 18
+source:
+  id: python-docs
+  sections:
+    - 'pandas: User Guide'
+    - 'Polars: User Guide'
+    - 'Library: decimal'
+steps:
+  - part: learn
+    title: Tables in memory
+    body: |
+      ```python
+      import pandas as pd
+
+      orders = pd.read_csv(
+          "/data/in/orders.csv",
+          dtype={"zip": "str"}, parse_dates=["day"])
+      print(orders.dtypes)
+      print(orders.isna().sum())
+
+      big = orders[orders["amount"] > 10]
+      orders.loc[orders["amount"].isna(), "amount"] = 0
+      daily = orders.groupby("day", as_index=False)["amount"].sum()
+      ```
+
+      A **DataFrame** is a table in memory, with one type per column.
+
+      - Give the types when you read. Otherwise pandas guesses, and `01067` becomes 1067.
+      - Look at `dtypes` and `isna().sum()` after each load.
+      - Change values with **one** `.loc[rows, column] = value`. A chained form such as
+        `df[mask]["amount"] = 0` changes a copy, and `df` stays as it was.
+      - An integer column with one missing value becomes `float64`: 7 turns into 7.0. Use the type `Int64`
+        to avoid it.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        After an import, customer numbers look like `10452.0`. In the file they are `10452`. A few
+        rows have no number. What happened?
+      hint: Which type can hold a missing value?
+      options:
+        - text: Missing values turned the column into floats
+          correct: true
+          why: Read it with dtype "Int64", or as text.
+        - text: The file was saved with a wrong encoding
+          correct: false
+          why: Digits look the same in all common encodings.
+        - text: pandas adds a decimal to each long number
+          correct: false
+          why: It does so only if the type is a float.
+        - text: The numbers were divided by one on reading
+          correct: false
+          why: Nothing is calculated on reading.
+  - part: learn
+    title: Columns, not loops
+    body: |
+      ```python
+      # slow: Python handles every row
+      orders["net"] = [r.amount / 1.1 for r in orders.itertuples()]
+      orders.apply(lambda r: r["amount"] / 1.1, axis=1)
+
+      # fast: one operation for the whole column
+      orders["net"] = orders["amount"] / 1.1
+      ```
+
+      An operation on a whole column runs in compiled code. In a test with 200,000 rows, doubling a column
+      took:
+
+      - 1 ms as a column operation
+      - 1.5 s with `apply` per row
+      - 4.2 s with `iterrows`
+
+      For conditions use `Series.where` or `numpy.select`, for texts `.str`, for dates `.dt`. For a lookup,
+      use `merge`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A script uses `df.apply(lambda r: r["qty"] * r["price"], axis=1)` for 30 million rows, and
+        takes 5 minutes. What do you write?
+      hint: Do it for the whole column.
+      options:
+        - text: df["total"] = df["qty"] * df["price"]
+          correct: true
+          why: One compiled operation for all of the rows.
+        - text: df.iterrows() with the same product
+          correct: false
+          why: It is even slower than apply.
+        - text: df.apply(..., axis=0), column by column
+          correct: false
+          why: It gives a column to the function, not a row.
+        - text: df.sort_values("qty") before apply
+          correct: false
+          why: Sorting does not make apply faster.
+  - part: learn
+    title: Join with care
+    body: |
+      ```python
+      customers = pd.DataFrame({"customer": ["ana", "ben"],
+                                "city": ["Hue", "Lyon"]})
+
+      joined = orders.merge(customers, on="customer",
+                            how="left", validate="many_to_one",
+                            indicator=True)
+      print((joined["_merge"] == "left_only").sum())
+      ```
+
+      Two things go wrong again and again:
+
+      - **Repeated keys** on the right side multiply the rows. `validate="many_to_one"` stops with an error.
+      - **Missing keys**: pandas joins NaN with NaN. SQL and Polars do **not**. The same join can give
+        another result after you move it to a database.
+
+      `indicator=True` adds the column `_merge`, which shows the rows without a partner.
+    diagram: py-missing-keys
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A `merge` with `how="left"` turns 100,000 orders into 104,000 rows. Revenue rises by 3%.
+        What prevents this for good?
+      hint: How many partners may an order have?
+      options:
+        - text: validate="many_to_one" in the merge
+          correct: true
+          why: It stops if a customer exists twice.
+        - text: how="inner" in place of the left join
+          correct: false
+          why: Doubled customers still double the orders.
+        - text: drop_duplicates() on the joined table
+          correct: false
+          why: It may delete real orders that look the same.
+        - text: sort=True, so equal rows are neighbours
+          correct: false
+          why: They are still there.
+  - part: learn
+    title: 'Polars: say what you want, then run'
+    body: |
+      ```python
+      import polars as pl
+
+      result = (
+          pl.scan_parquet("/data/in/sales.parquet")
+          .filter(pl.col("country") == "VN")
+          .group_by("day")
+          .agg(pl.col("amount").sum().alias("total"))
+          .sort("day")
+          .collect())
+      ```
+
+      `scan_parquet` is **lazy**: it reads nothing. Polars first looks at the whole query, then reads only
+      the columns and rows that it needs, and uses all processor cores. `collect()` runs it.
+
+      With pandas, `read_parquet` loads the whole table before your filter runs. You can limit it yourself:
+      `columns=[...]` and `filters=[...]`.
+
+      Polars is **strict**: a cast that fails is an error, and NULL is never equal to anything.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A pandas script loads a Parquet file of 60 columns and 80 million rows, keeps 3 columns
+        of one country, and runs out of memory. What does `pl.scan_parquet(...)` with filter, select
+        and collect do differently?
+      hint: When is the file read?
+      options:
+        - text: It reads only the needed columns and rows
+          correct: true
+          why: It plans the query first, then reads.
+        - text: It keeps the whole file on the disk twice
+          correct: false
+          why: It makes no copy.
+        - text: It sends the filter to another computer
+          correct: false
+          why: It runs on the same machine.
+        - text: It skips each row that has a NULL in it
+          correct: false
+          why: No rows are dropped by themselves.
+  - part: learn
+    title: Which tool for which size?
+    body: |
+      ```python
+      import duckdb
+      import pyarrow.parquet as pq
+
+      print(duckdb.sql("""
+          SELECT day, sum(amount) AS total
+          FROM '/data/in/sales.parquet' GROUP BY day
+          ORDER BY day""").fetchall())
+
+      file = pq.ParquetFile("/data/in/sales.parquet")
+      for batch in file.iter_batches(batch_size=50_000):
+          print(batch.num_rows)
+      ```
+
+      - **pandas**: small data, many libraries know it, good for charts and quick looks.
+      - **Polars**: large files on one machine, long chains of steps.
+      - **DuckDB**: the same with SQL, also for data larger than the memory.
+      - **PyArrow**: the common format below. It reads and writes Parquet in batches, and passes tables
+        between the tools without converting every value.
+      - **Spark**: when one machine is not enough.
+
+      First ask whether the database can do the work where the data already is.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A daily job reads 25 GB of Parquet, joins two tables and writes 1 million rows. The machine
+        has 16 GB of memory. The team knows SQL. What do you try first?
+      hint: One machine may be enough.
+      options:
+        - text: DuckDB on the files, with a normal SQL query
+          correct: true
+          why: It works in pieces, and uses the disk if needed.
+        - text: pandas, as soon as the memory is 128 GB
+          correct: false
+          why: It costs more, and pandas loads everything.
+        - text: Spark, on a new cluster with ten machines
+          correct: false
+          why: Much work for a job that one machine can do.
+        - text: A Python loop over the rows of each file
+          correct: false
+          why: It takes hours, and you write the join yourself.
+  - part: see
+    title: Read less
+    body: >-
+      A Parquet file with six columns and four blocks of rows. Build a query, and compare how much
+      is read when you load first or plan first.
+    visual: py-lazy-reading
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `df[df["day"] == today]["status"] = "new"` prints a warning about chained assignment, and
+          `df` does not change. What do you write?
+        hint: One step, not two.
+        options:
+          - text: df.loc[df["day"] == today, "status"] = "new"
+            correct: true
+            why: Rows and column are chosen in one step.
+          - text: df.copy()[df["day"] == today]["status"] = "new"
+            correct: false
+            why: It changes a copy of a copy.
+          - text: df["status"][df["day"] == today] = "new"
+            correct: false
+            why: It is chained as well.
+          - text: df = df[df["day"] == today]["status"] = "new"
+            correct: false
+            why: It overwrites df with a text.
+      - level: 3
+        type: single
+        prompt: >-
+          `pd.to_numeric(df["qty"], errors="coerce")` made a load run again. A week later the total
+          is far too low. What should be next to this line?
+        hint: What happens to values that do not fit?
+        options:
+          - text: A count of the new NaN, and a limit for it
+            correct: true
+            why: coerce turns bad values into NaN in silence.
+          - text: A second to_numeric, to get the rest of them
+            correct: false
+            why: The bad values are gone already.
+          - text: A fillna(0), so that the sum has no gaps left
+            correct: false
+            why: sum skips NaN anyway, and the loss is hidden.
+          - text: A sort by qty, so that the bad ones come first
+            correct: false
+            why: They are NaN, and nobody looks at them.
+      - level: 4
+        type: single
+        prompt: >-
+          A join on `customer_id` moved from pandas to SQL. 1,200 orders without a customer number
+          had the segment "Unknown" before, and now they have NULL. Both tables contain a row without
+          a number. Why?
+        hint: Is missing equal to missing?
+        options:
+          - text: pandas matched the empty keys, SQL does not
+            correct: true
+            why: Decide the case yourself, for example with a fixed key.
+          - text: SQL sorts the rows first and so loses some of them
+            correct: false
+            why: Sorting loses no rows.
+          - text: pandas stores empty numbers as the number zero
+            correct: false
+            why: It stores them as missing values.
+          - text: SQL can only join columns that are primary keys
+            correct: false
+            why: It can join any columns.
+      - level: 4
+        type: single
+        prompt: >-
+          A script reads 400 CSV files in a loop with `df = pd.concat([df, new])`. File 10 takes 0.2
+          s, and file 390 takes 9 s. What is the reason, and what helps?
+        hint: What does concat do with the old rows?
+        options:
+          - text: 'It copies all rows each time: collect a list, concat once'
+            correct: true
+            why: Then every row is copied one time.
+          - text: 'It sorts all rows each time: switch the sorting off first'
+            correct: false
+            why: concat does not sort the rows.
+          - text: 'It reads all files each time: close each file after reading'
+            correct: false
+            why: Every file is read once.
+          - text: 'It checks all types each time: turn all columns into text'
+            correct: false
+            why: The copying would remain.
+      - level: 5
+        type: single
+        prompt: >-
+          An analyst's pandas notebook works on 2 GB and must run every night on 60 GB. It has 40
+          steps, mostly filters, joins and sums. You have a week and one server with 64 GB. Which
+          way?
+        hint: 60 GB as Parquet, on one machine.
+        options:
+          - text: Rewrite it in Polars or SQL on DuckDB, and compare results
+            correct: true
+            why: They read what is needed, and 2 GB of known results prove it.
+          - text: Run it as it is, since 60 GB is a little less than 64 GB
+            correct: false
+            why: pandas often needs several times the size of the data.
+          - text: Rewrite it for a Spark cluster that has yet to be built
+            correct: false
+            why: A cluster in a week is a risk, and not needed.
+          - text: Run it on a sample of 2 GB each night, and multiply by 30
+            correct: false
+            why: The results would be estimates.
+  - part: recap
+    cards:
+      - title: pandas
+        items:
+          - 'Types when reading: `dtype`, `parse_dates`'
+          - '`df.loc[mask, "col"] = value`'
+          - '`merge(..., validate="many_to_one")`'
+      - title: Speed
+        items:
+          - Whole columns, no `apply(axis=1)`, no `iterrows`
+          - Collect parts in a list, `concat` once
+      - title: Polars
+        items:
+          - '`scan_parquet` … `collect()`'
+          - Reads only the needed columns and rows
+      - title: Choose
+        items:
+          - 'Small: pandas; large files: Polars or DuckDB'
+          - 'Many machines: Spark'
+          - NaN joins NaN only in pandas

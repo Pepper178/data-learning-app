@@ -1,0 +1,338 @@
+id: de12-python/05-files-and-formats
+title: Files, encodings and formats
+minutes: 16
+source:
+  id: python-docs
+  sections:
+    - 'Library: pathlib'
+    - 'Library: csv'
+    - 'Library: json'
+    - 'Tutorial: Input and Output'
+steps:
+  - part: learn
+    title: Open files the safe way
+    body: |
+      ```python
+      from pathlib import Path
+
+      folder = Path("/data/in")
+      for path in sorted(folder.glob("orders_*.csv")):
+          with path.open(encoding="utf-8", newline="") as f:
+              header = f.readline()
+          print(path.name, path.stat().st_size)
+      ```
+
+      - `with` closes the file, also when an error happens inside.
+      - `Path` joins with `/`: `folder / "2026" / "a.csv"`. No more mistakes with slashes.
+      - `glob` gives files in **no fixed order**. Sort them if the order matters.
+      - Name the **encoding**. Without it, Python before 3.15 takes the one of the system, and the same
+        script behaves differently on another machine.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A script reads all files from a folder and keeps the last value of each id. On a colleague's
+        machine the result differs, with identical files. What do you check first?
+      hint: Who decides the order of the files?
+      options:
+        - text: Whether the list of files is sorted
+          correct: true
+          why: glob promises no order.
+        - text: Whether the files have one owner
+          correct: false
+          why: It does not change the content.
+        - text: Whether Python uses enough memory
+          correct: false
+          why: Too little memory gives an error.
+        - text: Whether each file is closed twice
+          correct: false
+          why: Closing does not change values.
+  - part: learn
+    title: Text is bytes plus an encoding
+    body: |
+      A file holds bytes. The **encoding** says which bytes mean which letter. `ö` is one byte in Latin-1
+      and two bytes in UTF-8.
+
+      ```python
+      data = "Köln".encode("utf-8")
+      print(data)                          # b'K\xc3\xb6ln'
+      print(data.decode("latin-1"))        # KÃ¶ln
+      "Köln".encode("latin-1").decode("utf-8")   # UnicodeDecodeError
+      ```
+
+      - `KÃ¶ln` in a table: UTF-8 bytes were read as Latin-1. **No error** appeared.
+      - `UnicodeDecodeError`: Latin-1 (or Windows) bytes were read as UTF-8.
+      - Excel writes a hidden mark, the **BOM**, at the start. The first column is then called
+        `\ufeffid`. Read such files with `utf-8-sig`.
+
+      Do not use `errors="ignore"`. It deletes letters from names without a word.
+    diagram: py-encoding-pairs
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After a load, customers are called `JosÃ©` and `MÃ¼ller`. The job had no errors. What happened?
+      hint: Two letters stand for one.
+      options:
+        - text: UTF-8 bytes were read as Latin-1
+          correct: true
+          why: Each byte became a letter of its own.
+        - text: Latin-1 bytes were read as UTF-8
+          correct: false
+          why: That stops with an error in most cases.
+        - text: The database cannot store accents
+          correct: false
+          why: It stored exactly what it got.
+        - text: The file was compressed two times
+          correct: false
+          why: Then nothing would be readable.
+  - part: learn
+    title: 'CSV: simple, but not harmless'
+    body: |
+      ```python
+      import csv
+
+      line = '7,"Hue, VN",0012,'
+      print(line.split(","))               # 5 parts, wrong
+      print(next(csv.reader([line])))      # ['7', 'Hue, VN', '0012', '']
+
+      with open("/data/in/orders_1.csv", encoding="utf-8",
+                newline="") as f:
+          for row in csv.DictReader(f):
+              amount = float(row["amount"] or 0)
+      ```
+
+      - Never split by hand. Commas and line breaks may stand **inside** quotes.
+      - CSV has **no types**. All values are strings: `"False"` is true in an `if`, and an empty field is
+        `""`, not `None`.
+      - A tool that guesses types turns the postal code `01067` into the number 1067. Say which columns are
+        text.
+    diagram: py-csv-quotes
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A column `active` from a CSV holds `True` or `False`. `if row["active"]:` lets every row
+        pass. Why?
+      hint: Which type is it?
+      options:
+        - text: '"False" is a text, and a text with letters is true'
+          correct: true
+          why: 'Compare it: row["active"] == "True".'
+        - text: DictReader turns each of the values into True
+          correct: false
+          why: It returns the text as it stands in the file.
+        - text: if checks only whether the column exists at all
+          correct: false
+          why: It checks the value.
+        - text: False is read as an empty field and then skipped
+          correct: false
+          why: The text is there.
+  - part: learn
+    title: JSON and its limits
+    body: |
+      ```python
+      import json
+      from datetime import date
+      from decimal import Decimal
+
+      print(json.dumps({"day": date(2026, 3, 1),
+                        "amount": Decimal("9.90")}, default=str))
+      print(json.loads('{"amount": 9.90}', parse_float=Decimal))
+      print(json.loads(json.dumps({1: "a"})))      # {'1': 'a'}
+
+      with open("/data/in/events.jsonl", encoding="utf-8") as f:
+          events = [json.loads(line) for line in f]
+      ```
+
+      - JSON has no date and no Decimal. `default=str` writes them as text; the reader must know what they
+        are.
+      - Keys become **strings**.
+      - `json.dumps(float("nan"))` writes `NaN`, which is not valid JSON. Many other programs refuse it.
+      - For data that grows, use **JSON Lines**: one object per line. You can append to it and read it line
+        by line.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A service writes events as one large JSON array. After a crash in the middle, the file cannot
+        be read at all. Which format loses only the last event?
+      hint: Where does each record end?
+      options:
+        - text: JSON Lines, with one object per line
+          correct: true
+          why: All complete lines can still be read.
+        - text: JSON with spaces, which is readable
+          correct: false
+          why: The array would still have no end.
+        - text: JSON in one text column of a CSV file
+          correct: false
+          why: Quotes make it harder, and nothing is gained.
+        - text: JSON with sorted keys in each object
+          correct: false
+          why: The order of keys does not close the array.
+  - part: learn
+    title: Parquet, and writing without half files
+    body: |
+      ```python
+      import os
+      import pyarrow as pa
+      import pyarrow.parquet as pq
+
+      table = pa.table({"id": [1, 2], "zip": ["01067", "10115"]})
+      target = "/data/out/orders.parquet"
+      pq.write_table(table, target + ".tmp")
+      os.replace(target + ".tmp", target)      # all or nothing
+
+      print(pq.read_schema(target))
+      print(pq.read_table(target, columns=["zip"]).num_rows)
+      ```
+
+      - **Parquet** keeps the types, compresses well, and lets you read only the columns you need. In one
+        test here, 87 MB of CSV became 17 MB. Use it between your own steps.
+      - Use CSV or JSON where people or other companies need it.
+      - A reader may see a file that is only half written. Write to a temporary name and **rename** it.
+        `os.replace` is one step, if both names are on the same file system.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A report sometimes reads a CSV with half of the rows. The export writes it from 06:00 to
+        06:03, and the report starts at 06:02. What makes this impossible?
+      hint: When does the final name appear?
+      options:
+        - text: Write to a temporary name, then rename it
+          correct: true
+          why: The final name appears only when all is written.
+        - text: Write the file two times, one after another
+          correct: false
+          why: The first pass can still be read half done.
+        - text: Write with a larger buffer in the memory
+          correct: false
+          why: The gap gets smaller and does not vanish.
+        - text: Write the rows in the reverse order first
+          correct: false
+          why: Half of the rows are still missing.
+  - part: see
+    title: What comes back?
+    body: >-
+      One row with a postal code, a missing amount, a date and a flag. Send it through CSV, JSON
+      and Parquet, and compare what the next program gets.
+    visual: py-format-roundtrip
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `csv.DictReader` gives `KeyError: 'id'`. The header of the file shows `id,name,city`. `print(row)`
+          starts with `{'\ufeffid': '1'`. What do you change?
+        hint: A hidden mark at the start.
+        options:
+          - text: Open the file with encoding="utf-8-sig"
+            correct: true
+            why: It removes the mark that Excel writes.
+          - text: Open the file with errors="ignore" set
+            correct: false
+            why: The mark is a valid character and stays.
+          - text: Rename the column to ID in the program
+            correct: false
+            why: The real name still has the mark.
+          - text: Skip the first line and start with row 2
+            correct: false
+            why: The header would be lost.
+      - level: 3
+        type: single
+        prompt: >-
+          Postal codes such as `01067` arrive as `1067` in the warehouse. The CSV is right. The job
+          uses `pd.read_csv(path)`. What is the repair?
+        hint: Who guessed the type?
+        options:
+          - text: 'Read the column as text: dtype={"zip": "str"}'
+            correct: true
+            why: Then no zero is lost.
+          - text: Add a zero to the front of all codes later
+            correct: false
+            why: Codes of other countries would get one too.
+          - text: Read the file with another encoding instead
+            correct: false
+            why: The digits are the same in each of them.
+          - text: Store the column as a float in the warehouse
+            correct: false
+            why: A number has no leading zeros either.
+      - level: 4
+        type: single
+        prompt: >-
+          An export ran out of disk space. The next morning 12 jobs failed on a broken Parquet file,
+          and yesterday's good version was gone. What do you change in the export?
+        hint: When was the good file destroyed?
+        options:
+          - text: Write beside it, and replace it only at the end
+            correct: true
+            why: A failed run leaves the old file as it was.
+          - text: Delete the old file first, to have more space
+            correct: false
+            why: Then nothing is left after a failure.
+          - text: Write in append mode to the end of the old one
+            correct: false
+            why: Parquet files cannot be extended like that.
+          - text: Compress the file more, so that it always fits
+            correct: false
+            why: Someday the disk is full again.
+      - level: 4
+        type: single
+        prompt: >-
+          A partner says "UTF-8". 3 of 40,000 rows stop your load with `UnicodeDecodeError`. A colleague
+          proposes `errors="ignore"`. What is the better way?
+        hint: Losing letters is silent.
+        options:
+          - text: Find the rows, ask the partner, keep them aside
+            correct: true
+            why: No name is damaged, and the cause gets repaired.
+          - text: Use Latin-1 for all rows, as it never fails
+            correct: false
+            why: The other rows would be damaged in silence.
+          - text: Use errors="ignore", as it is only three rows
+            correct: false
+            why: Tomorrow it may be 3,000, and nobody will see it.
+          - text: Delete the file, and wait for the next delivery
+            correct: false
+            why: 39,997 good rows would be missing.
+      - level: 5
+        type: single
+        prompt: >-
+          Three steps of your own pipeline pass 40 GB a day as CSV. Types break often, and each step
+          reads 60 columns but needs 5. The last step sends a small file to a partner. What do you
+          propose?
+        hint: Inside and outside have different needs.
+        options:
+          - text: Parquet between the steps, and CSV only for the partner
+            correct: true
+            why: Types are kept, and each step reads 5 columns.
+          - text: JSON between the steps, as it knows numbers and texts
+            correct: false
+            why: It is larger and always read as a whole.
+          - text: CSV for all, with a second file that lists the types
+            correct: false
+            why: Every step must still read 60 columns.
+          - text: Parquet for all, also for the partner who opens it in Excel
+            correct: false
+            why: Excel does not open it like a CSV.
+  - part: recap
+    cards:
+      - title: Open
+        items:
+          - '`with path.open(encoding="utf-8", newline="")`'
+          - '`sorted(folder.glob("*.csv"))`'
+      - title: Encodings
+        items:
+          - '`Ã¶` = UTF-8 read as Latin-1, no error'
+          - '`\ufeff` = BOM: `utf-8-sig`'
+          - Never `errors="ignore"`
+      - title: Formats
+        items:
+          - 'CSV: all text, use the `csv` module'
+          - 'JSON Lines: one object per line'
+          - 'Parquet: types, columns, small'
+      - title: Write
+        items:
+          - Temporary name, then `os.replace`

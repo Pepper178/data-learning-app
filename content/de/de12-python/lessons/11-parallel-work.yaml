@@ -1,0 +1,368 @@
+id: de12-python/11-parallel-work
+title: Threads, processes and async
+minutes: 16
+source:
+  id: python-docs
+  sections:
+    - 'Library: concurrent.futures'
+    - 'Library: asyncio'
+    - 'Library: multiprocessing'
+steps:
+  - part: learn
+    title: Waiting or computing?
+    body: |
+      Before you make a program parallel, ask what it spends its time on:
+
+      - **Waiting** (I/O): for an API, a database, a disk. The processor is idle.
+      - **Computing** (CPU): parsing, compressing, calculating. The processor is busy.
+
+      ```python
+      import time
+
+      start, cpu = time.perf_counter(), time.process_time()
+      time.sleep(0.2)                      # stands for a request
+      print(round(time.perf_counter() - start, 1))   # 0.2 real
+      print(round(time.process_time() - cpu, 1))     # 0.0 busy
+      ```
+
+      Much real time and little busy time means waiting. Then threads or async help. If both are about the
+      same, the program computes, and you need processes or a better library.
+
+      Six requests of 0.3 s each took 1.8 s one after the other, and 0.3 s in six threads.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A script calls an API 600 times. The processor is at 3%, and the script takes 10 minutes.
+        What is it doing most of the time?
+      hint: 3% busy.
+      options:
+        - text: Waiting for answers
+          correct: true
+          why: Several calls at once will shorten it.
+        - text: Computing results
+          correct: false
+          why: Then the processor would be busy.
+        - text: Writing log lines
+          correct: false
+          why: That takes almost no time.
+        - text: Cleaning memory
+          correct: false
+          why: It would use the processor.
+  - part: learn
+    title: Threads for waiting
+    body: |
+      ```python
+      from concurrent.futures import ThreadPoolExecutor
+
+      def fetch(day):
+          time.sleep(0.1)                  # stands for a request
+          if day == 3:
+              raise ValueError("no data")
+          return day * 100
+
+      with ThreadPoolExecutor(max_workers=4) as pool:
+          futures = {pool.submit(fetch, d): d for d in range(1, 6)}
+          for future, day in futures.items():
+              try:
+                  print(day, future.result())
+              except ValueError as error:
+                  print(day, "failed:", error)
+      ```
+
+      - `max_workers` limits how many run at once. Respect the limits of the API and of the database.
+      - An error in a thread is **kept** until you call `result()`. If you never do, you never see it.
+      - Python runs the code of only **one** thread at a time. The reason is a lock, the **GIL**. While a
+        thread waits, the others can work.
+      - Threads share memory. Do not change the same list or dict from several threads without a `Lock`;
+        return results instead.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A script starts 50 downloads with `pool.submit(download, url)` and ends without an error.
+        7 files are missing. Where are the errors?
+      hint: submit gives something back.
+      options:
+        - text: In the futures, whose result() nobody called
+          correct: true
+          why: result() raises the error of its task.
+        - text: In the threads, which are still at work now
+          correct: false
+          why: The with block waits for all of them.
+        - text: In the files, which are written an hour later
+          correct: false
+          why: Nothing writes them later.
+        - text: In the pool, which repeats them in the night
+          correct: false
+          why: A pool does not repeat anything.
+  - part: learn
+    title: Processes for computing
+    body: |
+      ```python
+      # crunch.py
+      from concurrent.futures import ProcessPoolExecutor
+
+      def work(n):
+          return sum(i * i for i in range(n))
+
+      if __name__ == "__main__":
+          with ProcessPoolExecutor(max_workers=4) as pool:
+              print(list(pool.map(work, [10, 20, 30])))
+      ```
+
+      Each process has its own Python and its own GIL, so they really compute at the same time. A test with
+      four heavy calculations on three free cores: 9.1 s one by one, 8.4 s with threads, 4.2 s with
+      processes.
+
+      There is a price:
+
+      - Starting takes time. For work of less than a second, nothing is gained.
+      - Arguments and results are **copied** between processes. Pass a file name, not 2 GB of rows.
+      - The function must stand at the top level of a module, and you need the main guard. A `lambda` does
+        not work.
+
+      pandas, Polars and DuckDB already compute in compiled code. Use them before you start processes.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You parse 200 large XML files in pure Python. With 8 **threads** it takes as long as with
+        one. The machine has 8 cores. What do you use?
+      hint: The processor is busy in Python code.
+      options:
+        - text: A pool of processes, one file per task
+          correct: true
+          why: Each process computes on its own core.
+        - text: A pool with 64 threads on the 8 cores
+          correct: false
+          why: Still only one thread runs Python code.
+        - text: An async loop over the list of files
+          correct: false
+          why: It runs in one thread.
+        - text: A longer list with smaller file names
+          correct: false
+          why: Names do not change the work.
+  - part: learn
+    title: 'async: thousands of waits'
+    body: |
+      ```python
+      import asyncio
+
+      async def fetch(day, limit):
+          async with limit:
+              await asyncio.sleep(0.1)     # a real client goes here
+              return day * 100
+
+      async def main():
+          limit = asyncio.Semaphore(2)
+          async with asyncio.TaskGroup() as group:
+              tasks = [group.create_task(fetch(d, limit))
+                       for d in range(1, 5)]
+          return [t.result() for t in tasks]
+
+      print(asyncio.run(main()))           # [100, 200, 300, 400]
+      ```
+
+      One thread runs many tasks. At each `await`, a task says "I am waiting, let another one go on".
+
+      - It pays off with **hundreds** of open connections. For ten requests, threads are simpler.
+      - One call that **blocks** stops all tasks. `time.sleep` and `requests.get` block. Use
+        `asyncio.sleep` and an async client such as `httpx`, or `await asyncio.to_thread(...)`.
+      - A call without `await` does nothing: it only creates a coroutine.
+    diagram: py-blocking-call
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Somebody turned a script into `async def` functions, but still calls `requests.get()` inside.
+        100 requests take as long as before. Why?
+      hint: What does a task do at requests.get?
+      options:
+        - text: It blocks the one thread, so no other task runs
+          correct: true
+          why: Use an async client, or to_thread.
+        - text: It needs a GIL for each one of the 100 requests
+          correct: false
+          why: There is one GIL, and it is not the reason.
+        - text: It opens too many connections at the same time
+          correct: false
+          why: They are opened one after the other.
+        - text: It runs in 100 processes that wait for each other
+          correct: false
+          why: async uses one process.
+  - part: learn
+    title: Keep it under control
+    body: |
+      ```python
+      import queue
+      import threading
+
+      jobs = queue.Queue(maxsize=100)      # put() waits when full
+      results, lock = [], threading.Lock()
+
+      def worker():
+          while (item := jobs.get()) is not None:
+              with lock:
+                  results.append(item * 2)
+
+      threads = [threading.Thread(target=worker) for _ in range(3)]
+      for t in threads:
+          t.start()
+      for n in range(10):
+          jobs.put(n)
+      for _ in threads:
+          jobs.put(None)                   # one stop sign per worker
+      for t in threads:
+          t.join()
+      print(sorted(results))
+      ```
+
+      - A **queue with a limit** slows down a fast producer, so the memory stays small. This is called
+        backpressure.
+      - Results arrive in **any order**. Sort them, or carry the key along.
+      - More workers do not always help. When the database is the slow part, 50 workers only wait there
+        together, and disturb others.
+
+      First try the simple ways: fewer requests, a better query, a faster library. Then go parallel.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A reader puts rows into a queue much faster than the writer takes them out. After an hour
+        the process is killed for using too much memory. What helps?
+      hint: The queue has no end.
+      options:
+        - text: A queue with a maxsize
+          correct: true
+          why: The reader then waits until there is room.
+        - text: A queue for each row
+          correct: false
+          why: Even more objects in memory.
+        - text: A reader with threads
+          correct: false
+          why: It would fill up even faster.
+        - text: A writer that sleeps
+          correct: false
+          why: It would fall behind even more.
+  - part: see
+    title: Four jobs, four lanes
+    body: >-
+      Four jobs that wait, or four that compute. Choose how to run them, and compare the total time.
+    visual: py-parallel-lanes
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `pool.map(lambda f: parse(f), files)` with a `ProcessPoolExecutor` fails: `Can't pickle
+          <function <lambda>>`. What do you change?
+        hint: How does a function reach another process?
+        options:
+          - text: Pass parse itself, defined at the top of the module
+            correct: true
+            why: Processes find it by its name; a lambda has none.
+          - text: Pass the lambda in a list with only one element
+            correct: false
+            why: It still cannot be sent.
+          - text: Use more workers, so that one of them can take it
+            correct: false
+            why: Each of them has the same problem.
+          - text: Put the lambda in quotes, so that it is a string
+            correct: false
+            why: A text is not a function.
+      - level: 3
+        type: single
+        prompt: >-
+          You need 3,000 small files from object storage, 0.1 s each. The storage allows 50 connections.
+          The code is normal, not async. What is the simplest good way?
+        hint: Waiting, with a limit of 50.
+        options:
+          - text: A thread pool with up to 50 workers
+            correct: true
+            why: About 6 seconds of waiting in place of 300.
+          - text: A process pool with 3,000 workers
+            correct: false
+            why: It costs huge memory, and breaks the limit.
+          - text: A rewrite of the whole program to async
+            correct: false
+            why: It works, but it is far more change.
+          - text: A loop over all files, one at a time
+            correct: false
+            why: It takes 5 minutes.
+      - level: 4
+        type: single
+        prompt: >-
+          A load with 4 threads was fine. With 40 threads it is **slower**, and the web shop on the
+          same database gets timeouts. What do you do?
+        hint: Where is the narrow place now?
+        options:
+          - text: Go back to a few workers, and send larger batches
+            correct: true
+            why: The database is the limit, and batches need fewer trips.
+          - text: Go up to 400 threads, until the load is fast again
+            correct: false
+            why: The database gets even less air.
+          - text: Go over to processes, as threads have the GIL
+            correct: false
+            why: The time is spent in the database, not in Python.
+          - text: Go on with 40, and raise the timeout of the shop
+            correct: false
+            why: The shop stays slow for its customers.
+      - level: 4
+        type: single
+        prompt: >-
+          A team runs 8 processes. Each gets a DataFrame of 3 GB as an argument, and uses a tenth
+          of it. Starting takes minutes, and memory is full. What do you change?
+        hint: What is copied?
+        options:
+          - text: Pass a path and a range, and let each read its part
+            correct: true
+            why: Only small arguments are copied.
+          - text: Pass the DataFrame as a global of the main process
+            correct: false
+            why: The other processes do not share it.
+          - text: Pass the DataFrame as JSON, which is only plain text
+            correct: false
+            why: It is larger, and has to be parsed again.
+          - text: Pass the DataFrame one row at a time to every process
+            correct: false
+            why: Even more copying.
+      - level: 5
+        type: single
+        prompt: >-
+          A nightly job takes 3 hours: 10 minutes to fetch from an API, 20 minutes to parse, and 2.5
+          hours for single INSERTs. The team wants to "make it async". What do you advise?
+        hint: Where are the three hours?
+        options:
+          - text: Replace the single INSERTs by COPY or batches first
+            correct: true
+            why: That removes most of the 2.5 hours, without parallel code.
+          - text: Make the API part async, as it is the one that waits
+            correct: false
+            why: It saves 10 minutes at best.
+          - text: Use processes for the parsing, one for each of the cores
+            correct: false
+            why: It saves about 15 of 180 minutes.
+          - text: Run the whole job eight times in parallel, and merge it
+            correct: false
+            why: Eight jobs would do the same slow INSERTs.
+  - part: recap
+    cards:
+      - title: First ask
+        items:
+          - Waiting → threads or async
+          - Computing → processes or a compiled library
+      - title: Threads
+        items:
+          - '`ThreadPoolExecutor(max_workers=...)`'
+          - Call `result()`, or errors stay hidden
+          - One thread at a time runs Python code (GIL)
+      - title: Processes
+        items:
+          - Function at top level, main guard
+          - 'Arguments are copied: pass paths'
+      - title: async
+        items:
+          - '`await` hands over; a blocking call stops all'
+          - Limit with `Semaphore`; queues with `maxsize`

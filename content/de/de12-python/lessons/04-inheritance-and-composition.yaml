@@ -1,0 +1,372 @@
+id: de12-python/04-inheritance-and-composition
+title: Inheritance, composition and protocols
+minutes: 18
+source:
+  id: python-docs
+  sections:
+    - 'Tutorial: Classes'
+    - 'Library: abc'
+    - 'Library: typing'
+steps:
+  - part: learn
+    title: 'Inheritance: a special kind of'
+    body: |
+      A class can build on another one. It inherits all methods and may replace some:
+
+      ```python
+      class Source:
+          def __init__(self, name):
+              self.name = name
+
+          def read(self):
+              raise NotImplementedError
+
+          def describe(self):
+              return f"{self.name}: {len(list(self.read()))} rows"
+
+      class ListSource(Source):
+          def __init__(self, name, rows):
+              super().__init__(name)      # let Source do its part
+              self.rows = rows
+
+          def read(self):
+              yield from self.rows
+
+      print(ListSource("test", [1, 2, 3]).describe())   # test: 3 rows
+      ```
+
+      - `ListSource` **is a** `Source`. It brings its own `read` and inherits `describe`.
+      - A child with its own `__init__` must call `super().__init__()`. If you forget it, the data of the
+        parent is missing.
+      - `describe` calls the `read` of the child. This is **polymorphism**: one call, many forms.
+    diagram: py-method-lookup
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `ApiSource(Source)` has its own `__init__`. `source.describe()` fails with `'ApiSource'
+        object has no attribute 'name'`. What was forgotten?
+      hint: Who sets name?
+      options:
+        - text: The call of super().__init__(name)
+          correct: true
+          why: Without it, the __init__ of the parent never runs.
+        - text: The method describe in ApiSource
+          correct: false
+          why: It is inherited, and it was found.
+        - text: The type hint for the name field
+          correct: false
+          why: Hints create no attribute.
+        - text: The import of the parent class
+          correct: false
+          why: Then the class itself could not be made.
+  - part: learn
+    title: 'Abstract classes: a contract'
+    body: |
+      `NotImplementedError` appears only when the method is called, maybe at 3 a.m. An **abstract base
+      class** complains earlier, when you create the object:
+
+      ```python
+      from abc import ABC, abstractmethod
+      from collections.abc import Iterator
+
+      class Source(ABC):
+          @abstractmethod
+          def read(self) -> Iterator[dict]:
+              """Yield one dict per row."""
+
+      class CsvSource(Source):
+          def raed(self):               # typing error
+              yield {}
+
+      CsvSource()   # TypeError: Can't instantiate abstract class ...
+      ```
+
+      The abstract class says **what** every source can do. The child classes say **how**. The rest of the
+      program needs to know only the contract.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A new connector forgets to write `close()`. The job runs for two hours and fails at the
+        last line. How do you find such a mistake at the start?
+      hint: Check when the object is made.
+      options:
+        - text: Make close() abstract in the base class
+          correct: true
+          why: An object without it cannot be created.
+        - text: Write the word close in the docstring
+          correct: false
+          why: Nobody checks a docstring.
+        - text: Call close() twice at the end of a job
+          correct: false
+          why: It fails twice, after two hours.
+        - text: Catch the AttributeError at the last line
+          correct: false
+          why: The connection stays open, in silence.
+  - part: learn
+    title: 'Composition: made of parts'
+    body: |
+      What if you need CSV to Postgres, API to Postgres, CSV to Parquet and API to Parquet? With
+      inheritance that is four classes, and each new source adds more. **Composition** puts parts
+      together:
+
+      ```python
+      class Pipeline:
+          def __init__(self, source, steps, sink):
+              self.source = source
+              self.steps = steps
+              self.sink = sink
+
+          def run(self) -> int:
+              count = 0
+              for row in self.source.read():
+                  for step in self.steps:
+                      row = step(row)
+                  self.sink.write(row)
+                  count += 1
+              return count
+      ```
+
+      - A pipeline **has a** source and **has a** sink. It is not a kind of source.
+      - Three sources and three sinks need 3 + 3 classes, not 3 × 3.
+      - In a test, hand in a source with two rows and a sink that is a list.
+
+      The parts come from outside. This is called **dependency injection**, and it needs no framework.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Classes are named `CsvToPostgres`, `CsvToS3`, `ApiToPostgres` and `ApiToS3`. Now Kafka is
+        a new source. How many new classes does **composition** need?
+      hint: One part, used with all sinks.
+      options:
+        - text: 'One: a source that reads from Kafka'
+          correct: true
+          why: It works with every existing sink.
+        - text: 'Two: one for each of the two sinks'
+          correct: false
+          why: That is what inheritance needs.
+        - text: 'Four: one for each existing class'
+          correct: false
+          why: No existing class has to change.
+        - text: 'None: Kafka works with any source'
+          correct: false
+          why: Somebody has to write the reading.
+  - part: learn
+    title: 'Protocols: it is enough to fit'
+    body: |
+      Python does not ask what an object **is**, only what it **can do**. This is duck typing. A
+      **Protocol** writes the expectation down, without inheritance:
+
+      ```python
+      from typing import Protocol
+
+      class Sink(Protocol):
+          def write(self, row: dict) -> None: ...
+
+      class ListSink:                    # no parent class
+          def __init__(self):
+              self.rows = []
+
+          def write(self, row: dict) -> None:
+              self.rows.append(row)
+
+      def copy_all(rows, sink: Sink) -> None:
+          for row in rows:
+              sink.write(row)
+
+      out = ListSink()
+      copy_all([{"id": 1}], out)
+      ```
+
+      - `ListSink` fits, because it has a `write` with the right form. A type checker verifies it.
+      - Use a **Protocol** for objects that you do not own, for example from a library.
+      - Use an **ABC** if you own all classes and want to share code or get the error at creation.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A function needs "anything with a `read()` method": files, your sources and objects of a
+        library. You cannot change the library. Which hint fits?
+      hint: No common parent is possible.
+      options:
+        - text: A Protocol with the method read()
+          correct: true
+          why: It describes the form and needs no inheritance.
+        - text: An ABC as the parent of each class
+          correct: false
+          why: Library classes do not inherit from yours.
+        - text: A union of all the classes you know
+          correct: false
+          why: It must grow with each new class.
+        - text: No hint, as they are never the same
+          correct: false
+          why: The reader and the checker learn nothing.
+  - part: learn
+    title: Know when to stop
+    body: |
+      ```python
+      class Base:
+          def run(self): return ["Base"]
+
+      class Logged(Base):
+          def run(self): return ["Logged"] + super().run()
+
+      class Timed(Base):
+          def run(self): return ["Timed"] + super().run()
+
+      class Job(Logged, Timed):
+          pass
+
+      print(Job().run())      # ['Logged', 'Timed', 'Base']
+      ```
+
+      With several parents, Python follows a fixed order, the **MRO** (method resolution order). See it with
+      `Job.__mro__`. `super()` means "the next in this order", which is not always the parent.
+
+      It works, but the reader has to know all classes. Some rules that help:
+
+      - Prefer **composition**. Inherit only if "is a" is really true.
+      - Keep one level of inheritance, two at most.
+      - Never inherit just to reuse a helper. Call a function.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `class OrderLoader(DateUtils)` inherits only to use `parse_date()`. A colleague wonders
+        why a loader has 30 methods about dates. What is the better way?
+      hint: Is a loader a kind of date helper?
+      options:
+        - text: Import parse_date and call it
+          correct: true
+          why: Reuse needs no inheritance.
+        - text: Inherit from two date classes
+          correct: false
+          why: Even more methods that do not belong.
+        - text: Copy the 30 methods into it
+          correct: false
+          why: Copies drift apart.
+        - text: Rename the class to DateLoader
+          correct: false
+          why: The name changes, the problem stays.
+  - part: see
+    title: Put a pipeline together
+    body: >-
+      Add a source and a target. Compare how many classes inheritance and composition need.
+    visual: py-pipeline-parts
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `PostgresSink.write()` is tested only with a real database, so nobody runs the tests. The
+          pipeline gets its sink as an argument. How do you test the **pipeline**?
+        hint: What does the pipeline need from a sink?
+        options:
+          - text: With a small sink that collects rows in a list
+            correct: true
+            why: It has the same method and needs no database.
+          - text: With the production database, late in the night
+            correct: false
+            why: It is slow and dangerous.
+          - text: With a pipeline that has no sink during tests
+            correct: false
+            why: run() would fail at the first write.
+          - text: With a check that the class name is Postgres
+            correct: false
+            why: It tests nothing that matters.
+      - level: 3
+        type: single
+        prompt: >-
+          `isinstance(source, CsvSource)` and four more such checks decide in `run()` how to read.
+          Each new source adds an `elif`. What replaces them?
+        hint: Let the object do its part.
+        options:
+          - text: One read() method in each source class
+            correct: true
+            why: run() calls source.read() and need not know the kind.
+          - text: One large dict of class names to texts
+            correct: false
+            why: The decision only moves to another place.
+          - text: One isinstance check on a longer tuple
+            correct: false
+            why: It still has to grow with each source.
+          - text: One try block around each way of reading
+            correct: false
+            why: Errors would be hidden, and it grows too.
+      - level: 4
+        type: single
+        prompt: >-
+          `RetryingApiSource` inherits from `ApiSource`. Now CSV downloads need retries too, and then
+          the database. What do you build to have **one** place for retries?
+        hint: Retrying is not a kind of source.
+        options:
+          - text: A wrapper that has any source and repeats its read
+            correct: true
+            why: One class works with all sources.
+          - text: A Retrying child for every source class there is
+            correct: false
+            why: The same logic exists many times.
+          - text: A retry method in the base class of all sources
+            correct: false
+            why: Sources that need none carry it, and it is not used by itself.
+          - text: A global counter of retries that all sources read
+            correct: false
+            why: Loads that run together would disturb each other.
+      - level: 4
+        type: single
+        prompt: >-
+          A base class changes `read()` to return a list in place of an iterator. Two of nine child
+          classes break in production. Which habit would have shown it before?
+        hint: The contract changed.
+        options:
+          - text: Type hints on the contract, checked in each build
+            correct: true
+            why: The checker reports the children that do not match.
+          - text: A longer docstring in the base class of the sources
+            correct: false
+            why: No tool compares it with the code.
+          - text: More levels of inheritance between base and child
+            correct: false
+            why: More places to break.
+          - text: A copy of the base class for every one of the children
+            correct: false
+            why: Nothing is shared any more.
+      - level: 5
+        type: single
+        prompt: >-
+          You design connectors for 6 sources and 4 targets. Other teams will add more, in their own
+          packages. Tests must run without any network. Which design do you choose?
+        hint: Few classes, free combination, no common parent forced.
+        options:
+          - text: Protocols for source and sink, and a pipeline that gets both
+            correct: true
+            why: Teams only have to match the methods, and tests use fakes.
+          - text: One base class with all logic, and 24 children for the pairs
+            correct: false
+            why: Each new target means six more classes.
+          - text: One class with a parameter type and one long if for each kind
+            correct: false
+            why: Each team would have to change the same file.
+          - text: One script per pair, copied from the last one that has worked
+            correct: false
+            why: Errors are copied as well.
+  - part: recap
+    cards:
+      - title: Inheritance
+        items:
+          - '"is a"; replace methods, call `super().__init__()`'
+          - One or two levels at most
+      - title: Contract
+        items:
+          - '`ABC` + `@abstractmethod`: error when the object is made'
+          - '`Protocol`: fits by its methods, no parent needed'
+      - title: Composition
+        items:
+          - '"has a"; parts come in as arguments'
+          - n + m classes, not n × m
+          - Tests use a fake source and a list as sink
+      - title: MRO
+        items:
+          - '`super()` = next class in `Job.__mro__`'

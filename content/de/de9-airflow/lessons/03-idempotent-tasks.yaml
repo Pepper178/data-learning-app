@@ -50,7 +50,7 @@ steps:
       ```
 
       - For files, write to a temporary path, then rename or commit (table formats do this,
-        lesson DE8).
+        topic Table formats).
       - For Spark, use dynamic partition overwrite on the date partition.
 
       A crash in the middle then leaves either the old data or the new data, never half.

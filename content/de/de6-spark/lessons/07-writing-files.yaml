@@ -130,7 +130,7 @@ steps:
       ```
 
       Table formats such as Iceberg and Delta replace partitions with an atomic commit instead
-      (lesson DE8).
+      (topic Table formats).
     diagram: spark-overwrite-mode
     check:
       level: 2
