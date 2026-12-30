@@ -2403,6 +2403,12 @@ ol.box__chips {
   margin-top: var(--s3);
 }
 
+/* Air between choices that stand on top of each other, and below the numbers. */
+.sim-columns > :is(.choice, .ctl, .sim-actions) + :is(.choice, .ctl, .toggle),
+.sim-columns > .readouts + .scene {
+  margin-top: var(--s3);
+}
+
 /* The side column starts level with the scene. */
 .sim-columns__grid > :last-child > :first-child > .viz__stage {
   margin-top: 0;

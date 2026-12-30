@@ -31,6 +31,10 @@ function Case({ fault, still }: { fault: Fault; still: boolean }) {
   const left = possible(fault, s.ran)
   return (
     <div className="sim-columns">
+      <p>
+        Every ticket says the same: http://orders-api.sales does not answer from a pod in bi. The
+        cause is another one each time.
+      </p>
       <SimActions
         sim={sim}
         label="Test from a pod in bi"

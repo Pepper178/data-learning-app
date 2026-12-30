@@ -261,7 +261,7 @@ const UPGRADE_BASE: Machine<UpgradeState, UpgradeEvent> = {
     switch (e.type) {
       case 'drain': {
         if (cordoned) return null
-        const command = `kubectl drain ${node}`
+        const command = `kubectl drain ${node} \\\n  --ignore-daemonsets`
         const here = s.pods.filter((p) => p === node).length
         const target = otherWorker(node)
         if (here > 0 && s.cordoned.includes(target))

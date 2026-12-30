@@ -206,7 +206,7 @@ export interface DebugState {
 export type DebugEvent = { type: 'run'; test: Test } | { type: 'name'; fault: Fault }
 export const debugMachine = (fault: Fault): Machine<DebugState, DebugEvent> => ({
   initial: { ran: [], last: null, solved: false },
-  intro: 'http://orders-api.sales does not answer from a pod in bi. Run a test.',
+  intro: 'No test yet. Run the first one.',
   step(s, e) {
     if (s.solved) return null
     if (e.type === 'run') {
