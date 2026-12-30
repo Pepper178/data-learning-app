@@ -78,7 +78,7 @@ describe('machines', () => {
         expect(s.ops.indexOf('tax')).toBeLessThan(s.ops.indexOf('drop'))
       const t = stepsTable(s)
       for (const r of t.rows) expect(r.cells).toHaveLength(t.cols.length)
-      for (const line of stepsCode(s)) expect(line.length).toBeLessThanOrEqual(38)
+      for (const line of stepsCode(s)) expect(line.length).toBeLessThanOrEqual(35)
     }
     expect(toEnd(STEPS, STEPS.initial)).toMatchObject({ jobs: 1, shown: true })
   })
