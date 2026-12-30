@@ -98,7 +98,9 @@ test('sources are grouped by syllabus', async () => {
 test('sources list all 26 components, each linking to an https page, and no private reference', async () => {
   await renderAt('/sources')
   const rows = screen.getAllByRole('row').filter((r) => r.querySelector('td'))
-  expect(rows).toHaveLength(26)
+  // Kubernetes has two sources: a book and the documentation.
+  expect(rows).toHaveLength(27)
+  expect(new Set(rows.map((r) => r.querySelector('td')?.textContent)).size).toBe(26)
   for (const row of rows) {
     expect(row.querySelector('a')?.getAttribute('href')).toMatch(/^https:\/\//)
   }

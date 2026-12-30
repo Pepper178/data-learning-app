@@ -86,7 +86,7 @@ export default function K8sClusterUpgrade() {
           />
           <CodePanel
             label={s.stopped ? 'Last command, stopped by a rule' : 'Last command'}
-            lines={[s.command]}
+            lines={s.command.split('\n')}
             current={0}
           />
           <SimPlayer sim={sim} />
