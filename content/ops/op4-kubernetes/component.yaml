@@ -3,10 +3,10 @@ title: Kubernetes
 order: 4
 source: k8s-patterns-2e
 summary: >-
-  How Kubernetes keeps declared state true, how requests and limits decide where pods run and
-  why they are killed, how config, secrets and volumes reach pods, how Jobs and CronJobs run
-  batch work, how services, probes and rollouts keep apps reachable, how to debug a pod
-  that will not run, and how network policies control traffic between pods. Checked against Kubernetes 1.37.
+  From pods and controllers to running a whole cluster, at the depth of the CKA exam: workloads,
+  storage and networking, then kubeadm, upgrades and etcd backup, high availability, RBAC,
+  Ingress and Gateway API, CoreDNS, autoscaling, Helm and operators, and the repair of broken
+  nodes. Checked against Kubernetes 1.37. Not affiliated with the CNCF or The Linux Foundation.
 lessons:
   - op4-kubernetes/01-pods-and-controllers
   - op4-kubernetes/02-requests-and-limits
@@ -23,6 +23,9 @@ lessons:
   - op4-kubernetes/13-dns-and-pod-network
   - op4-kubernetes/14-storage-classes
   - op4-kubernetes/15-autoscaling-and-admission
+  - op4-kubernetes/16-helm-kustomize-operators
+  - op4-kubernetes/17-broken-nodes
+  - op4-kubernetes/18-logs-usage-and-speed
 outline:
   - id: op4-kubernetes/01-pods-and-controllers
     title: Pods, controllers and the reconcile loop
@@ -144,3 +147,27 @@ outline:
       - Limit a namespace with quotas and defaults
       - Use priority and Pod Security levels
     visuals: [k8s-autoscaler]
+  - id: op4-kubernetes/16-helm-kustomize-operators
+    title: Helm, Kustomize, CRDs and operators
+    goals:
+      - Install, upgrade and roll back a Helm release
+      - Adapt plain manifests with Kustomize overlays
+      - Tell a CRD from the operator that acts on it
+      - Name the jobs of CRI, CNI and CSI
+    visuals: [k8s-crd-operator]
+  - id: op4-kubernetes/17-broken-nodes
+    title: Repair nodes and the control plane
+    goals:
+      - Bring a NotReady node back
+      - Find out why the API server does not start
+      - Name the broken component from its symptom
+      - Predict what happens to the pods of a dead node
+    visuals: [k8s-cluster-repair]
+  - id: op4-kubernetes/18-logs-usage-and-speed
+    title: Logs, resource use and working fast
+    goals:
+      - Get the right log of the right container
+      - Tell used from requested resources
+      - Debug pods that have no shell
+      - Write manifests quickly with kubectl
+    visuals: [k8s-usage-requests]

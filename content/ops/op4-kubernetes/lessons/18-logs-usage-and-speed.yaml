@@ -1,0 +1,356 @@
+id: op4-kubernetes/18-logs-usage-and-speed
+title: Logs, resource use and working fast
+minutes: 18
+source:
+  {
+    id: k8s-docs,
+    sections:
+      [
+        'Logging architecture',
+        'Resource metrics pipeline',
+        'Debug running pods',
+        'kubectl quick reference',
+      ],
+  }
+steps:
+  - part: learn
+    title: Where a log line goes
+    body: |
+      A container should write its log to **stdout and stderr**. The runtime puts both into a file
+      on the node, and the kubelet serves that file to `kubectl logs`.
+
+      ```bash
+      kubectl logs orders-api-7d -c app --tail=50
+      kubectl logs orders-api-7d -c app --previous
+      kubectl logs -l app=orders-api --all-containers \
+        --prefix --since=10m
+      sudo ls /var/log/pods      # on the node
+      ```
+
+      The kubelet starts a new file at 10 MiB and keeps 5 files. `kubectl logs` reads only the
+      **newest** file, so old lines seem to be missing on a busy pod. When a pod is deleted, its
+      logs go too.
+    diagram: k8s-log-files
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        An app writes to `/var/log/app.log` inside its container. `kubectl logs` prints nothing,
+        though the app works. What is the simplest lasting change?
+      hint: What does kubectl logs read?
+      options:
+        - text: Let the app write its log to stdout
+          correct: true
+          why: Only stdout and stderr reach the file that kubectl logs reads.
+        - text: Raise the log size of the kubelet
+          correct: false
+          why: There is nothing to keep, as the lines never reach it.
+        - text: Mount the app's folder from a Secret
+          correct: false
+          why: A Secret volume is for small secret data and is read-only.
+        - text: Restart the pod with a debug label
+          correct: false
+          why: A label does not change where the app writes.
+
+  - part: learn
+    title: Sidecars and node agents
+    body: |
+      Logs on a node are lost with the pod. To keep them, a **node agent** (a DaemonSet such as
+      Fluent Bit) reads `/var/log/pods` and sends the lines to a central store.
+
+      If an app can write only to a file, add a **sidecar** that prints that file:
+
+      ```yaml
+      spec:
+        initContainers:
+          - name: log-tail
+            image: busybox:1.37
+            restartPolicy: Always      # makes it a sidecar
+            args: [sh, -c, "tail -n+1 -F /logs/app.log"]
+            volumeMounts: [{ name: logs, mountPath: /logs }]
+        containers:
+          - name: app
+            image: legacy-billing:4
+            volumeMounts: [{ name: logs, mountPath: /logs }]
+        volumes: [{ name: logs, emptyDir: {} }]
+      ```
+
+      A sidecar is an init container with `restartPolicy: Always`. It starts before the app and keeps
+      running beside it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A log sidecar in a **Job** is a normal second container. The work ends after 3 minutes, but
+        the Job never completes. How do you fix it?
+      hint: The pod waits for all of its normal containers.
+      options:
+        - text: Make it an init container that always restarts
+          correct: true
+          why: Such a sidecar does not hold the Job open and is stopped at the end.
+        - text: Set a longer active deadline for the whole Job
+          correct: false
+          why: The Job would only wait longer and then fail.
+        - text: Set the restart policy of the pod to Always
+          correct: false
+          why: A Job allows only OnFailure or Never.
+        - text: Give the sidecar a smaller memory request
+          correct: false
+          why: It would still run forever.
+
+  - part: learn
+    title: Who uses the CPU and memory?
+    body: |
+      `kubectl top` shows what is used **now**. It needs metrics-server.
+
+      ```bash
+      kubectl top nodes
+      kubectl top pods -A --sort-by=memory | head -5
+      kubectl top pods -n sales --containers
+      kubectl describe node worker-1 | \
+        grep -A8 'Allocated resources'
+      ```
+
+      Do not mix up two numbers:
+
+      - **use** (`top`): what containers really take
+      - **requests** (`describe node`): what the scheduler has given away
+
+      A node can be 95% requested and 15% used. New pods stay `Pending` there, although the machine
+      is almost idle.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A pod is `Pending` with `Insufficient cpu`. `kubectl top nodes` shows every node below 20%
+        CPU. A colleague suspects a bug. What explains it?
+      hint: Which number does the scheduler read?
+      options:
+        - text: The requests on the nodes are almost used up
+          correct: true
+          why: The scheduler counts requests, not the CPU that is really in use.
+        - text: The metrics-server shows values from yesterday
+          correct: false
+          why: Its values are about a minute old at most.
+        - text: The pod's CPU limit is higher than its request
+          correct: false
+          why: Limits play no role in placement.
+        - text: The scheduler looks only at the control plane
+          correct: false
+          why: It checks every node that fits the pod's rules.
+
+  - part: learn
+    title: Look inside without a shell
+    body: |
+      Many images have no shell, so `kubectl exec` fails. **Ephemeral containers** bring your own
+      tools into the running pod:
+
+      ```bash
+      kubectl debug -it orders-api-7d \
+        --image=busybox:1.37 --target=app
+      kubectl debug -it node/worker-1 --image=busybox:1.37
+      kubectl port-forward pod/orders-api-7d 8080:8080
+      kubectl get pod orders-api-7d -o yaml
+      ```
+
+      - The first shares the network of the pod, and with `--target` it also sees the processes of
+        that container.
+      - The second starts a pod on the node, with the node's disk at `/host`.
+
+      Delete the node's debug pod afterwards. An ephemeral container stays in the pod until the pod
+      is gone.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `kubectl exec -it orders-api-7d -- sh` fails: `exec: "sh": executable file not found`. You
+        need to test a connection from this very pod. What do you use?
+      hint: Bring the tools along.
+      options:
+        - text: kubectl debug with a busybox image
+          correct: true
+          why: The ephemeral container uses the same network as the app.
+        - text: kubectl exec with the root user set
+          correct: false
+          why: The program does not exist in the image for any user.
+        - text: kubectl run with a new busybox pod
+          correct: false
+          why: Another pod has another address and other policies.
+        - text: kubectl attach to the app container
+          correct: false
+          why: It connects to the app's own output, not to a shell.
+
+  - part: learn
+    title: Work fast on the command line
+    body: |
+      The CKA exam is two hours of practical tasks, and a real incident is no different. Let
+      `kubectl` write the YAML:
+
+      ```bash
+      export do='--dry-run=client -o yaml'
+      kubectl create deploy web --image=nginx:1.29 $do > w.yaml
+      kubectl run tmp --image=busybox:1.37 $do -- sleep 1d
+      kubectl create cronjob clean --image=busybox:1.37 \
+        --schedule='0 2 * * *' $do -- sh -c date
+      kubectl explain pod.spec.affinity --recursive | less
+      kubectl config set-context --current --namespace=sales
+      kubectl replace --force -f w.yaml
+      ```
+
+      - `explain` shows the fields of **this** cluster's version.
+      - Check the **context** and **namespace** before each task.
+      - Most pod fields cannot be edited in place; `replace --force` deletes and creates again.
+      - Verify each result: `rollout status`, `get endpointslices`, `auth can-i`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You need a CronJob manifest in a minute and do not remember the nesting of its fields. The
+        cluster must not change yet. What do you run?
+      hint: Create, but do not send.
+      options:
+        - text: kubectl create cronjob with a client dry run
+          correct: true
+          why: It prints a correct manifest and sends nothing to the cluster.
+        - text: kubectl apply of an empty file, then an edit
+          correct: false
+          why: An empty file has no kind, so it is refused.
+        - text: kubectl get cronjob with yaml output for it
+          correct: false
+          why: It shows only objects that exist already.
+        - text: kubectl create cronjob, then a quick delete
+          correct: false
+          why: It changes the cluster, and the job could run.
+
+  - part: see
+    title: Used, or only reserved?
+    body: >-
+      Three nodes, several workloads. Compare what is requested with what is used, place a new pod,
+      and correct the requests that waste the most.
+    visual: k8s-usage-requests
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A pod with containers `app` and `proxy` restarts. `kubectl logs web-6c --previous` fails:
+          `a container name must be specified`. `app` has restarted 5 times. Which command helps?
+        hint: Name the container that crashed.
+        options:
+          - text: kubectl logs web-6c -c app --previous
+            correct: true
+            why: It prints the last run of the container that crashes.
+          - text: kubectl logs web-6c -c proxy --follow
+            correct: false
+            why: The proxy is not the one that restarts.
+          - text: kubectl describe web-6c --previous
+            correct: false
+            why: describe has no such flag, and it shows no log.
+          - text: kubectl top pod web-6c --containers
+            correct: false
+            why: It shows current use, not the reason of the crash.
+
+      - level: 3
+        type: single
+        prompt: >-
+          Find the pod that uses the most memory in the whole cluster and write its name to a file.
+          What is the shortest correct way?
+        hint: Sort, all namespaces.
+        options:
+          - text: kubectl top pods -A --sort-by=memory
+            correct: true
+            why: The first line after the header is the answer.
+          - text: kubectl get pods -A --sort-by=memory
+            correct: false
+            why: get knows nothing about use, and that is no field path.
+          - text: kubectl describe nodes, then memory
+            correct: false
+            why: It shows requests, not real use.
+          - text: kubectl top nodes --sort-by=memory
+            correct: false
+            why: It sorts nodes, not pods.
+
+      - level: 4
+        type: single
+        prompt: >-
+          At 09:00 `ingest-api` had errors at 08:10. `kubectl logs` starts at 08:52, and the pod did
+          not restart. The app logs 1 MiB a minute. Where are the older lines?
+        hint: Ten minutes fill one file.
+        options:
+          - text: In rotated files under /var/log/pods on the node
+            correct: true
+            why: kubectl logs reads only the newest file; four older ones are kept on the node.
+          - text: In the log of the previous container of the pod
+            correct: false
+            why: The pod did not restart, so there is no previous one.
+          - text: In etcd, together with the events of that hour
+            correct: false
+            why: Logs are never stored in etcd.
+          - text: Nowhere, as each line is kept for ten minutes
+            correct: false
+            why: Rotation is by size, and older files are kept.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `kubectl top pods` fails with `Metrics API not available`. The metrics-server pod runs but
+          is `0/1`. Its log says `x509: cannot validate certificate for 10.0.0.12 because it
+          doesn't contain any IP SANs`. What is the cause?
+        hint: Who shows this certificate at 10.0.0.12?
+        options:
+          - text: The kubelets use self-signed certificates
+            correct: true
+            why: >-
+              Sign the kubelets' serving certificates with the cluster CA, or, on a test cluster,
+              use --kubelet-insecure-tls.
+          - text: The admin certificate of kubectl has expired
+            correct: false
+            why: Then every kubectl command would fail.
+          - text: The API server is not reachable from pods
+            correct: false
+            why: The address is a node, and the connection was made.
+          - text: The pods have no requests for CPU or memory
+            correct: false
+            why: That matters for the autoscaler's percentage, not here.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Nodes are 92% requested and 25% used. Finance wants fewer nodes, and `payments-api` must
+          never be slow. What do you do first?
+        hint: Which change gives room without risk for payments?
+        options:
+          - text: Lower requests of apps by their measured peak
+            correct: true
+            why: The unused share is reserved by requests; measured peaks keep a safe margin.
+          - text: Remove the requests from all apps but payments
+            correct: false
+            why: The scheduler would overload nodes, also those of payments-api.
+          - text: Remove nodes now and let the scheduler repack
+            correct: false
+            why: With 92% requested, many pods would stay Pending.
+          - text: Set all limits equal to the present requests
+            correct: false
+            why: It changes no request, so no room appears.
+
+  - part: recap
+    cards:
+      - title: Logs
+        items:
+          - 'stdout → file on the node → `kubectl logs`'
+          - '`-c`, `--previous`, `-l`, `--since`, `--prefix`'
+          - 'Newest file only; 10 MiB × 5 on the node'
+      - title: Use and requests
+        items:
+          - '`kubectl top`: used now'
+          - '`describe node`: requested, what the scheduler counts'
+      - title: Look inside
+        items:
+          - '`kubectl debug -it <pod> --target=<container>`'
+          - '`kubectl debug -it node/<name>`: node disk at `/host`'
+      - title: Speed
+        items:
+          - '`--dry-run=client -o yaml`'
+          - '`kubectl explain … --recursive`'
+          - Check context and namespace first, verify last

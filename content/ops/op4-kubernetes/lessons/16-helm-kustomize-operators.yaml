@@ -1,0 +1,369 @@
+id: op4-kubernetes/16-helm-kustomize-operators
+title: Helm, Kustomize, CRDs and operators
+minutes: 18
+source:
+  {
+    id: k8s-docs,
+    sections:
+      [
+        'Declarative management with Kustomize',
+        'Custom resources',
+        'Operator pattern',
+        'Compute, storage and networking extensions',
+      ],
+  }
+steps:
+  - part: learn
+    title: Helm installs a package
+    body: |
+      A **chart** is a set of manifest templates with default values. Installing it creates a
+      **release**, and each change makes a new numbered revision.
+
+      ```bash
+      helm repo add metrics-server \
+        https://kubernetes-sigs.github.io/metrics-server/
+      helm show values metrics-server/metrics-server
+      helm upgrade --install metrics \
+        metrics-server/metrics-server \
+        -n kube-system --set replicas=2
+      helm list -A
+      helm history metrics -n kube-system
+      helm rollback metrics 1 -n kube-system
+      ```
+
+      A release belongs to a **namespace**: `helm list` without `-n` or `-A` hides releases in other
+      namespaces. `helm template` prints the manifests without installing them.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You must upgrade an ingress controller that a colleague installed with Helm. `helm list`
+        prints an empty table, but its pods run in `ingress-nginx`. What do you try?
+      hint: Where does a release live?
+      options:
+        - text: helm list -A, to see every namespace
+          correct: true
+          why: The command shows only the current namespace by default.
+        - text: helm install, to register it again
+          correct: false
+          why: It would collide with the objects of the existing release.
+        - text: helm repo update, to load releases
+          correct: false
+          why: Repositories hold charts, not your releases.
+        - text: helm rollback, to the last release
+          correct: false
+          why: It needs the release name and namespace, and changes the app.
+
+  - part: learn
+    title: Kustomize changes plain YAML
+    body: |
+      Kustomize has no templates. A **base** holds normal manifests, and an **overlay** lists what
+      is different. It is built into `kubectl`.
+
+      ```yaml
+      # overlays/prod/kustomization.yaml
+      resources: [../../base]
+      namespace: sales
+      images:
+        - { name: orders-api, newTag: "2.4.1" }
+      replicas:
+        - { name: orders-api, count: 4 }
+      configMapGenerator:
+        - name: orders-config
+          literals: [LOG_LEVEL=info]
+      ```
+
+      ```bash
+      kubectl kustomize overlays/prod    # print only
+      kubectl apply -k overlays/prod
+      ```
+
+      Generated ConfigMaps and Secrets get a hash in their name. New content gives a new name, so
+      the Deployment changes and rolls out by itself.
+    diagram: k8s-config-hash
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You change `LOG_LEVEL` in a `configMapGenerator` and run `kubectl apply -k`. The pods
+        restart, although you did not touch the Deployment. Why?
+      hint: Look at the name of the ConfigMap.
+      options:
+        - text: The ConfigMap has a new name with a new hash
+          correct: true
+          why: Kustomize updates the reference in the pod template, which starts a rollout.
+        - text: The kubelet restarts pods when a file changes
+          correct: false
+          why: It refreshes mounted files but does not restart containers.
+        - text: The apply -k command restarts all pods it finds
+          correct: false
+          why: It applies objects; without a change nothing restarts.
+        - text: The Deployment watches all of its ConfigMaps
+          correct: false
+          why: A Deployment reacts only to changes of itself.
+
+  - part: learn
+    title: A CRD teaches the API a new kind
+    body: |
+      A **CustomResourceDefinition** (CRD) adds a kind to the API. From then on `kubectl`, RBAC and
+      etcd treat it like a built-in one.
+
+      ```yaml
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata: { name: backups.shop.example.com }
+      spec:
+        group: shop.example.com
+        scope: Namespaced
+        names: { kind: Backup, plural: backups }
+        versions:
+          - name: v1
+            served: true
+            storage: true
+            schema:
+              openAPIV3Schema:
+                type: object
+                properties:
+                  spec:
+                    type: object
+                    properties:
+                      schedule: { type: string }
+      ```
+
+      ```bash
+      kubectl get crd
+      kubectl explain backup.spec
+      ```
+
+      The name must be `<plural>.<group>`. Deleting a CRD deletes **every object** of that kind.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `kubectl apply` of a chart's file fails: `no matches for kind "Certificate" in version
+        "cert-manager.io/v1"`. The YAML is copied from the official docs. What is missing?
+      hint: Does the API know this kind?
+      options:
+        - text: The CRDs of cert-manager on this cluster
+          correct: true
+          why: The API server learns the kind from its CRD; install cert-manager first.
+        - text: The right to create any Certificate object
+          correct: false
+          why: That would say Forbidden.
+        - text: The namespace called cert-manager for it
+          correct: false
+          why: A missing namespace gives a NotFound error for the namespace.
+        - text: The newest version of the kubectl client
+          correct: false
+          why: The kinds come from the server.
+
+  - part: learn
+    title: An operator acts on the new kind
+    body: |
+      A CRD alone only stores data. An **operator** is a controller, usually a Deployment, that
+      watches the new kind and does the work: it creates StatefulSets, takes backups or runs
+      upgrades.
+
+      ```bash
+      kubectl get deploy -n cnpg-system   # the operator
+      kubectl get clusters -A             # what you want
+      kubectl describe cluster orders-db -n data
+      kubectl logs -n cnpg-system deploy/cnpg-controller-manager
+      ```
+
+      To install one: apply its CRDs, then the operator with its service account and RBAC, then
+      create a custom object. When nothing happens, read the object's `status` and events, and then
+      the operator's log.
+    diagram: k8s-operator-loop
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You create a `Cluster` object for Postgres. The API accepts it, but ten minutes later it has
+        no status, no events, and no pods exist. What do you check first?
+      hint: Who should react to the object?
+      options:
+        - text: Whether the operator's pod is running
+          correct: true
+          why: The CRD accepts the object, but only the operator turns it into pods.
+        - text: Whether the scheduler has free nodes
+          correct: false
+          why: No pod was created, so there is nothing to schedule.
+        - text: Whether the object needs a new label
+          correct: false
+          why: An operator watches its kind and needs no extra label.
+        - text: Whether the CRD should be recreated
+          correct: false
+          why: The API accepted the object, so the CRD works.
+
+  - part: learn
+    title: CRI, CNI and CSI
+    body: |
+      Kubernetes leaves three jobs to plugins, each with a standard interface:
+
+      - **CRI**: runs containers. containerd or CRI-O; the kubelet talks to its socket.
+      - **CNI**: connects pods. Configuration in `/etc/cni/net.d`, programs in `/opt/cni/bin`.
+      - **CSI**: makes and attaches volumes. A controller plus a pod on each node.
+
+      ```bash
+      kubectl get nodes -o wide    # CONTAINER-RUNTIME
+      kubectl get csidrivers
+      sudo crictl info             # runtime and CNI state
+      ls /etc/cni/net.d
+      ```
+
+      The error often names the interface: `failed to create pod sandbox` points to CRI or CNI,
+      and `driver name ... not found in the list of registered CSI drivers` to CSI.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A pod hangs in `ContainerCreating` on one node: `driver name ebs.csi.aws.com not found in
+        the list of registered CSI drivers`. What is missing there?
+      hint: Which interface is about volumes?
+      options:
+        - text: The storage driver's pod on that node
+          correct: true
+          why: A CSI driver runs a pod on every node, which registers with the kubelet.
+        - text: The network plugin's file on that node
+          correct: false
+          why: That is CNI, and its errors speak about the sandbox or network.
+        - text: The container runtime's socket on it
+          correct: false
+          why: Without CRI the node would not run any pods.
+        - text: The StorageClass for the claim used
+          correct: false
+          why: The volume exists; attaching it on this node fails.
+
+  - part: see
+    title: Install an operator in any order
+    body: >-
+      Apply the CRD, the operator and a `Backup` object in the order you like. See what the API
+      server accepts, who does the work, and what disappears when you delete the CRD.
+    visual: k8s-crd-operator
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `helm upgrade` of `orders` to chart 3.2 broke the app. `helm history` shows revision 7
+          deployed and revision 6 superseded. How do you go back quickly?
+        hint: Helm keeps the old revisions.
+        options:
+          - text: helm rollback orders 6
+            correct: true
+            why: It applies revision 6 again and records it as revision 8.
+          - text: helm uninstall orders
+            correct: false
+            why: It removes the app completely.
+          - text: helm install orders 6
+            correct: false
+            why: The release exists, and 6 is not a chart.
+          - text: helm repo update orders
+            correct: false
+            why: It only refreshes the list of charts.
+
+      - level: 3
+        type: single
+        prompt: >-
+          Three environments differ in image tag, replicas and one hostname. The manifests are your
+          own, and nobody else installs them. Which tool gives the least extra work?
+        hint: Do you need a package, or small differences?
+        options:
+          - text: Kustomize, with one base and three overlays
+            correct: true
+            why: The manifests stay plain YAML, and each overlay lists only the differences.
+          - text: Helm, with a chart in a public repository
+            correct: false
+            why: A public package is useful when others install it.
+          - text: An operator, with a CRD for environments
+            correct: false
+            why: It needs code and care for a small difference.
+          - text: Three copies of all of the manifest files
+            correct: false
+            why: The copies drift apart after a few changes.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A teammate cleans up and runs `kubectl delete crd clusters.postgresql.cnpg.io`. Minutes
+          later all Postgres pods that the operator managed are gone. Why?
+        hint: What happens to the objects of a deleted kind?
+        options:
+          - text: All Cluster objects were deleted with the CRD
+            correct: true
+            why: >-
+              The pods belong to those objects, so garbage collection removed the pods with their
+              owner.
+          - text: The operator crashed and took its pods along
+            correct: false
+            why: Pods keep running when their controller is down.
+          - text: The API server restarted without the new kind
+            correct: false
+            why: A restart does not delete anything.
+          - text: The scheduler evicted pods of unknown kinds
+            correct: false
+            why: Pods are a built-in kind, and the scheduler does not do that.
+
+      - level: 4
+        type: single
+        prompt: >-
+          An operator's log repeats: `secrets is forbidden: User "system:serviceaccount:ops:backup-
+          operator" cannot create resource "secrets" in namespace "data"`. Custom objects in `ops`
+          work. What fits?
+        hint: Compare the reach of its rights with the namespaces.
+        options:
+          - text: It has a RoleBinding in ops, but none in data
+            correct: true
+            why: Bind its role in data, or cluster-wide if it should serve all namespaces.
+          - text: Its CRD is defined for the namespace ops only
+            correct: false
+            why: A CRD exists for the whole cluster.
+          - text: Its image is too old to create those Secrets
+            correct: false
+            why: The API refused the request because of rights.
+          - text: Its pod is missing a token for the API server
+            correct: false
+            why: The server knows its name, so it logged in.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Your team of three needs one Postgres with nightly backups and failover on Kubernetes. No
+          one has written a controller before. Which way do you choose?
+        hint: Who carries the work at 3 a.m.?
+        options:
+          - text: A known Postgres operator, installed by Helm
+            correct: true
+            why: It brings tested failover and backups; you write one custom object.
+          - text: A self-written operator that has its own CRD
+            correct: false
+            why: You would own the hardest code, without experience.
+          - text: A StatefulSet, plus a backup script by cron
+            correct: false
+            why: It works for one server, but failover would be manual.
+          - text: A Deployment with three replicas of Postgres
+            correct: false
+            why: The replicas would not copy data to each other.
+
+  - part: recap
+    cards:
+      - title: Helm
+        items:
+          - 'Chart + values = release, with revisions'
+          - '`helm upgrade --install`, `history`, `rollback`'
+          - '`helm list -A`: releases live in namespaces'
+      - title: Kustomize
+        items:
+          - '`kubectl apply -k`; base and overlays'
+          - Generated names carry a hash, so changes roll out
+      - title: CRD and operator
+        items:
+          - 'CRD: the kind; operator: the work'
+          - '`no matches for kind`: the CRD is missing'
+          - Deleting a CRD deletes all its objects
+      - title: Interfaces
+        items:
+          - 'CRI containers, CNI network, CSI storage'
+          - '`crictl info`, `/etc/cni/net.d`, `kubectl get csidrivers`'
