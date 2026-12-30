@@ -1,0 +1,302 @@
+id: de6-spark/11-aggregations-and-windows
+title: Aggregations and window functions
+minutes: 18
+source:
+  id: learning-spark-2e
+  sections:
+    - ch. 5
+steps:
+  - part: learn
+    title: Group and aggregate
+    body: |
+      ```python
+      per_customer = (orders
+          .groupBy("customer")
+          .agg(F.count("*").alias("orders"),
+               F.count("amount").alias("with_amount"),
+               F.sum("amount").alias("total"),
+               F.count_distinct("order_date").alias("days"),
+               F.max_by("order_id", "amount").alias("biggest"))
+          .filter(F.col("total") > 50))
+      ```
+
+      - `count("*")` counts rows. `count("amount")` counts rows where the amount is **not NULL**.
+      - `sum` and `avg` skip NULLs. The average of 10, 20 and NULL is 15.
+      - `max_by(a, b)` returns `a` from the row with the largest `b`.
+      - A filter after `agg` is what SQL calls HAVING.
+      - Use `F.sum`, not `sum`. The latter is Python's own function and fails with a strange error.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A quality report divides `F.sum("score")` by `F.count("*")`. It is lower than `F.avg("score")`
+        on the same data. Why?
+      hint: Which of them counts rows without a score?
+      options:
+        - text: count("*") also counts rows with a NULL score
+          correct: true
+          why: avg divides only by the rows that have a score.
+        - text: avg rounds each of the scores up beforehand
+          correct: false
+          why: avg does not round its input.
+        - text: sum leaves out all the scores that are equal
+          correct: false
+          why: sum adds every value that is not NULL.
+        - text: count("*") counts each of the rows two times
+          correct: false
+          why: It counts each row once.
+  - part: learn
+    title: A window keeps every row
+    body: |
+      `groupBy` returns one row per group. A **window function** calculates over a group as well, but
+      keeps all rows.
+
+      ```python
+      from pyspark.sql import Window
+
+      w = Window.partitionBy("customer")
+      share = orders.withColumn(
+          "share", F.col("amount") / F.sum("amount").over(w))
+
+      by_day = w.orderBy("order_date")
+      gaps = orders.withColumn(
+          "previous", F.lag("order_date").over(by_day))
+      ```
+
+      - `partitionBy`: which rows belong together
+      - `orderBy`: their order, needed for `lag`, `lead` and ranks
+      - `lag` / `lead`: a value from the row before or after
+
+      Spark must bring each group together and sort it, so a window costs a **shuffle**. Without
+      `partitionBy`, all rows go to **one** task, and Spark logs a warning.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job adds `F.row_number().over(Window.orderBy("ts"))` to 2 billion rows. One task runs
+        for hours, and the others are done. What causes it?
+      hint: How many groups does this window have?
+      options:
+        - text: Without partitionBy all rows go to one task
+          correct: true
+          why: One group means one partition for the sort.
+        - text: row_number needs an action for every row
+          correct: false
+          why: It is computed inside the same job.
+        - text: The column ts holds many NULLs at its start
+          correct: false
+          why: NULLs are sorted like any other value.
+        - text: Two billion is too large for an integer
+          correct: false
+          why: That would be an error, not one slow task.
+  - part: learn
+    title: Keep the newest row per key
+    body: |
+      The most frequent use of a window: several versions of a row arrive, and you want the newest one.
+
+      ```python
+      newest = Window.partitionBy("order_id").orderBy(
+          F.desc("updated_at"), F.desc("file_name"))
+
+      latest = (updates
+          .withColumn("rn", F.row_number().over(newest))
+          .filter(F.col("rn") == 1)
+          .drop("rn"))
+      ```
+
+      A window function is not allowed inside `filter`, so make a column first.
+
+      With equal values, the three rankings differ:
+
+      - `row_number`: 1, 2, 3 (one winner, chosen by chance if all sort columns are equal)
+      - `rank`: 1, 1, 3
+      - `dense_rank`: 1, 1, 2
+
+      `dropDuplicates(["order_id"])` also leaves one row, but you **cannot choose** which one.
+    diagram: spark-rank-ties
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A deduplication with `row_number` ordered by `updated_at` gives other rows on each run.
+        Some versions share the same timestamp. What do you add?
+      hint: Who decides between two equal rows?
+      options:
+        - text: A second sort column that breaks the tie
+          correct: true
+          why: The order is then fixed on every run.
+        - text: A dropDuplicates before the row number
+          correct: false
+          why: It picks a row you cannot choose.
+        - text: rank in the place of the row_number
+          correct: false
+          why: Both rows would get rank 1 and stay.
+        - text: A cache of the input before the window
+          correct: false
+          why: It does not define the order of equal rows.
+  - part: learn
+    title: 'The frame: which rows are added'
+    body: |
+      With `orderBy`, an aggregate runs over a **frame**, by default from the first row up to the
+      current **value**:
+
+      ```python
+      w = Window.partitionBy("shop").orderBy("day")
+      running = F.sum("amount").over(w)
+
+      rows = w.rowsBetween(Window.unboundedPreceding,
+                           Window.currentRow)
+      exact = F.sum("amount").over(rows)
+
+      last3 = w.rowsBetween(-2, Window.currentRow)
+      moving = F.avg("amount").over(last3)
+      ```
+
+      The default is a **range** frame: rows with the same `day` are added together, so both show the
+      same total. A **rows** frame counts row by row.
+
+      The same default surprises with `last()`: it returns the current value, because the frame ends
+      there. Extend the frame to `Window.unboundedFollowing` to see the real last row.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A running total per shop shows 70 on **both** rows of 2 March, although one should show
+        40. The window has `orderBy("day")` and no frame. What fixes it?
+      hint: Both rows have the same day.
+      options:
+        - text: A frame with rowsBetween up to the current row
+          correct: true
+          why: It adds row by row, not all rows of the day at once.
+        - text: A groupBy on shop and day before the window
+          correct: false
+          why: It would merge the two rows into one.
+        - text: A partitionBy on day in addition to the shop
+          correct: false
+          why: The total would start again every day.
+        - text: An orderBy on the amount in place of the day
+          correct: false
+          why: The running total would follow the amounts.
+  - part: see
+    title: Move through the window
+    body: >-
+      Choose the frame and step through the rows of one shop. The rows inside the frame are marked,
+      and you see how each total is made.
+    visual: spark-window-frame
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          You need each order together with the total of its customer, to flag orders above 50% of
+          it. Which way needs no second join?
+        hint: Keep all rows, add one value.
+        options:
+          - text: A sum over a window by customer
+            correct: true
+            why: Each row keeps its columns and gets the total.
+          - text: A groupBy on customer with a sum
+            correct: false
+            why: It returns one row per customer.
+          - text: A pivot on customer with its sum
+            correct: false
+            why: It makes one column per customer.
+          - text: A rollup on customer and order
+            correct: false
+            why: It adds subtotal rows to the result.
+      - level: 3
+        type: single
+        prompt: >-
+          A table should have months as columns: `groupBy("shop").pivot("month").sum("amount")`. It
+          works but starts with an extra job. How do you avoid that job?
+        hint: What does Spark not know before it starts?
+        options:
+          - text: Pass the list of months to pivot
+            correct: true
+            why: Spark need not search for the distinct values first.
+          - text: Cache the result after the pivot
+            correct: false
+            why: The extra job runs before the pivot.
+          - text: Sort the rows by month beforehand
+            correct: false
+            why: It adds a shuffle and saves nothing.
+          - text: Use a window in place of groupBy
+            correct: false
+            why: A window makes no columns from values.
+      - level: 4
+        type: single
+        prompt: >-
+          `F.last("status").over(w)` with `w` partitioned by order and sorted by time should give
+          the final status. It returns the status of the row itself. What is missing?
+        hint: Where does the default frame end?
+        options:
+          - text: A frame that reaches to the end of the group
+            correct: true
+            why: By default the frame stops at the current row.
+          - text: A descending sort order of the same window
+            correct: false
+            why: last would then see the newest rows first.
+          - text: A filter that removes all of the NULL status
+            correct: false
+            why: The result is wrong without any NULL too.
+          - text: A second window that has no partitionBy set
+            correct: false
+            why: It would mix the orders.
+      - level: 4
+        type: single
+        prompt: >-
+          A window by `customer_id` is slow: one task takes 40 minutes, the others 20 seconds. 30%
+          of the rows have a NULL `customer_id`, and you do not need them. What do you do?
+        hint: NULL is one group as well.
+        options:
+          - text: Filter out the NULL keys before the window
+            correct: true
+            why: All NULL rows form one group in one task.
+          - text: Raise the number of the shuffle partitions
+            correct: false
+            why: One group always stays in one task.
+          - text: Replace row_number by rank in this window
+            correct: false
+            why: Both need the same sort of the group.
+          - text: Broadcast the table to all of the executors
+            correct: false
+            why: A window has no second table to broadcast.
+      - level: 5
+        type: single
+        prompt: >-
+          Three teams need the newest version of each customer from a 4 TB change log, every hour.
+          Today each team runs its own window over everything. What do you build?
+        hint: What changed in the last hour?
+        options:
+          - text: One table that merges the changes of each hour
+            correct: true
+            why: Only new changes are read, and the result is shared.
+          - text: One view with the window that all three can use
+            correct: false
+            why: Each query would still scan 4 TB.
+          - text: Three caches, one in each session of the teams
+            correct: false
+            why: Each cache is built from 4 TB again.
+          - text: One larger cluster, on which all three can run
+            correct: false
+            why: It costs more and repeats the same work.
+  - part: recap
+    cards:
+      - title: Aggregate
+        items:
+          - '`count("*")` rows, `count("x")` rows with a value'
+          - '`avg` and `sum` skip NULL'
+          - '`max_by(a, b)`: a of the row with the largest b'
+      - title: Window
+        items:
+          - '`Window.partitionBy(key).orderBy(time)`'
+          - Keeps all rows; costs a shuffle and a sort
+          - No `partitionBy` → one task
+      - title: Newest per key
+        items:
+          - '`row_number()` = 1, with a column that breaks ties'
+          - '`dropDuplicates` keeps a row you cannot choose'
+      - title: Frame
+        items:
+          - 'Default: up to the current value; ties are added together'
+          - '`rowsBetween(-2, 0)`: the last three rows'

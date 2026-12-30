@@ -1,0 +1,303 @@
+id: de6-spark/10-nulls-casts-dates
+title: Nulls, casts and dates
+minutes: 17
+source:
+  id: learning-spark-2e
+  sections:
+    - ch. 3
+    - ch. 5
+steps:
+  - part: learn
+    title: NULL is neither true nor false
+    body: |
+      NULL means "unknown". A comparison with an unknown value is unknown as well, and `filter` keeps
+      only rows where the condition is **true**.
+
+      ```python
+      orders.filter(F.col("status") != "paid")      # drops NULL
+      orders.filter(F.col("status").isNull())       # finds NULL
+      orders.filter(
+          ~F.col("status").eqNullSafe("paid"))      # keeps NULL
+      ```
+
+      `eqNullSafe` (`<=>` in SQL) always answers true or false. For it, two NULLs are equal.
+
+      Joins follow the same rule: a NULL key matches nothing, not even another NULL.
+    diagram: spark-null-logic
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `orders` has 100 rows: 60 `paid`, 30 `open`, 10 with a NULL status. How many rows does `filter(F.col("status")
+        != "paid")` return?
+      hint: Is NULL different from paid? Spark cannot know.
+      options:
+        - text: 30, only the open ones
+          correct: true
+          why: For NULL the condition is unknown, so those rows are dropped.
+        - text: 40, open and NULL ones
+          correct: false
+          why: A comparison with NULL is not true.
+        - text: 10, only the NULL ones
+          correct: false
+          why: They are the ones that get lost.
+        - text: 100, all of the rows
+          correct: false
+          why: The paid rows are filtered out.
+  - part: learn
+    title: Fill, replace and choose
+    body: |
+      ```python
+      clean = (orders
+          .withColumn("status",
+              F.coalesce("status", F.lit("unknown")))
+          .withColumn("size",
+              F.when(F.col("amount") >= 100, "big")
+               .when(F.col("amount") >= 20, "medium")
+               .otherwise("small"))
+          .na.drop(subset=["order_id"]))
+      ```
+
+      - `coalesce` returns the first value that is not NULL. (`df.coalesce(n)` is something else: it
+        merges partitions.)
+      - `when` branches are tested **from top to bottom**, and the first true one wins. Without
+        `otherwise` the rest is NULL.
+      - A NULL amount fails both tests above and ends up as `small`. Test for NULL first if it means
+        something else.
+      - `fillna("x")` fills only the string columns. It skips the others without an error.
+    diagram: spark-when-order
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `F.when(amount >= 20, "medium").when(amount >= 100, "big").otherwise("small")` never returns
+        `big`, although many amounts are above 100. Why?
+      hint: Which branch does 150 reach first?
+      options:
+        - text: The first true branch wins, and 150 is >= 20
+          correct: true
+          why: Put the narrowest condition first.
+        - text: when() may be called only once per column
+          correct: false
+          why: It can be chained as often as you like.
+        - text: Amounts above 100 are cast to a NULL here
+          correct: false
+          why: No cast happens here.
+        - text: otherwise() replaces the last of the names
+          correct: false
+          why: It is used only when no branch is true.
+  - part: learn
+    title: A bad cast stops the job
+    body: |
+      Since Spark 4, **ANSI mode** is on. A value that cannot be converted raises an error instead of
+      becoming NULL.
+
+      ```python
+      F.col("qty").cast("int")          # 'n/a' -> CAST_INVALID_INPUT
+      F.col("qty").try_cast("int")      # 'n/a' -> NULL
+      F.try_divide("amount", "qty")     # 1 / 0 -> NULL
+      ```
+
+      Choose on purpose:
+
+      - Use `cast` when a bad value means a broken input. The job should stop.
+      - Use `try_cast` when bad values are expected. Then **count** the new NULLs:
+
+      ```python
+      broken = orders_raw.filter(
+          F.col("qty").isNotNull()
+          & F.col("qty").try_cast("int").isNull())
+      broken.count()
+      ```
+
+      Money belongs in `DECIMAL`, not in `DOUBLE`: doubles cannot hold 0.1 exactly.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After the move from Spark 3.5 to 4.3 a job fails with `[CAST_INVALID_INPUT] The value 'n/a'`.
+        In 3.5 it ran. What changed?
+      hint: Spark 3 was more silent.
+      options:
+        - text: Bad casts now raise an error, not a NULL
+          correct: true
+          why: ANSI mode is the default since Spark 4.
+        - text: Spark 4 cannot cast strings to integers
+          correct: false
+          why: It can, if the text is a number.
+        - text: The value n/a was allowed as an integer
+          correct: false
+          why: It became NULL in silence.
+        - text: Spark 4 reads CSV files in another order
+          correct: false
+          why: The order of rows does not matter here.
+  - part: learn
+    title: Dates, timestamps and time zones
+    body: |
+      ```python
+      events = (raw
+          .withColumn("ts", F.to_timestamp("ts_text"))
+          .withColumn("day", F.to_date("ts"))
+          .withColumn("month", F.trunc("day", "month"))
+          .withColumn("due", F.date_add("day", 14))
+          .withColumn("late", F.datediff("due", "day")))
+
+      F.to_date("d", "dd.MM.yyyy")      # own format
+      F.try_to_date("d", "dd.MM.yyyy")  # NULL if it does not fit
+      ```
+
+      A TIMESTAMP is a point in time. The **session time zone** decides how it is shown and to which
+      day it belongs:
+
+      ```python
+      spark.conf.set("spark.sql.session.timeZone", "UTC")
+      ```
+
+      `2026-03-01 23:30 UTC` is already 2 March in Hanoi. Set the zone in every job. If you do not,
+      Spark takes the one of the machine, and a daily sum can differ between laptop and cluster.
+    diagram: spark-day-zone
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The same job gives 1,204 orders for 1 March on a laptop and 1,187 on the cluster. The input
+        is identical, and the day comes from `F.to_date("ts")`. What do you compare?
+      hint: Which day is 23:30 UTC?
+      options:
+        - text: The session time zone of both
+          correct: true
+          why: The zone decides the day of a timestamp.
+        - text: The number of the executors
+          correct: false
+          why: It never changes a result.
+        - text: The size of the shuffle files
+          correct: false
+          why: It changes speed, not days.
+        - text: The compression of the input
+          correct: false
+          why: The rows are the same.
+  - part: see
+    title: Which rows survive the filter?
+    body: >-
+      Four orders, one of them with a NULL status. Choose a condition and predict how many rows
+      stay. Then look at what Spark works out for each row.
+    visual: spark-null-filter
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `orders` joins `customers` on `customer_id`, inner join. 5% of the orders are missing in
+          the result, and these have a NULL `customer_id`. The report must show them as "guest". What
+          do you do?
+        hint: Does NULL match anything?
+        options:
+          - text: Use a left join, then coalesce the name to guest
+            correct: true
+            why: The left join keeps the orders, and coalesce names them.
+          - text: Use eqNullSafe in the inner join for NULL keys
+            correct: false
+            why: customers has no NULL key to match.
+          - text: Use an inner join and then fillna with "guest"
+            correct: false
+            why: The rows are already lost at that point.
+          - text: Use a cross join and filter on NULL customers
+            correct: false
+            why: It pairs each order with every customer.
+      - level: 3
+        type: single
+        prompt: >-
+          `fillna(0)` runs on a DataFrame with `amount DECIMAL` and `note STRING`. Afterwards `note`
+          still has NULLs. Why?
+        hint: Look at the type of the fill value.
+        options:
+          - text: A number fills only the number columns
+            correct: true
+            why: Columns of another type are skipped without an error.
+          - text: fillna changes only the first column
+            correct: false
+            why: It works on all columns that fit.
+          - text: NULLs in strings cannot be replaced
+            correct: false
+            why: fillna("") would do it.
+          - text: fillna needs an action before it runs
+            correct: false
+            why: It is a normal transformation.
+      - level: 4
+        type: single
+        prompt: >-
+          A filter `~F.col("country").isin(blocked)` returns no rows at all today. `blocked` is a
+          Python list from a table, and since yesterday it contains `None`. What is the reason?
+        hint: 'x NOT IN (a, NULL): can that ever be true?'
+        options:
+          - text: With a NULL in the list the answer is never true
+            correct: true
+            why: Each row is either in the list or unknown.
+          - text: A list from a table is always empty on workers
+            correct: false
+            why: The list is sent with the plan.
+          - text: isin accepts at most one hundred of the values
+            correct: false
+            why: There is no such limit.
+          - text: The country column has turned into a number
+            correct: false
+            why: The type did not change.
+      - level: 4
+        type: single
+        prompt: >-
+          A table stores 3 million payments as `DOUBLE`. The sum differs from the bank by 0.03, and
+          changes in the last digits between runs. What is the lasting repair?
+        hint: Which type holds 0.1 exactly?
+        options:
+          - text: Store and sum the amounts as DECIMAL
+            correct: true
+            why: Decimals are exact, in any order of adding.
+          - text: Round the total to two digits at the end
+            correct: false
+            why: It hides the error most days, not always.
+          - text: Sum them all in one single partition
+            correct: false
+            why: The order would be fixed, the error stays.
+          - text: Sort the payments before adding them up
+            correct: false
+            why: It gives a stable, but still wrong, sum.
+      - level: 5
+        type: single
+        prompt: >-
+          A supplier feed has a text column `qty`. About 0.1% of the values are junk such as `-` and
+          are harmless. On a bad day half of them were junk, and nobody noticed. What do you build?
+        hint: Accept a little, stop at a lot.
+        options:
+          - text: try_cast, and stop when more than 1% become NULL
+            correct: true
+            why: Normal junk passes, and a broken feed stops the job.
+          - text: cast, so that every single junk value stops the job
+            correct: false
+            why: It would stop every day for harmless values.
+          - text: try_cast, and fill all of the NULLs with a zero
+            correct: false
+            why: It hides the bad day again, as wrong numbers.
+          - text: Turn off ANSI mode so that the old behavior is back
+            correct: false
+            why: It is just as silent as before.
+  - part: recap
+    cards:
+      - title: 'NULL'
+        items:
+          - Comparison with NULL → unknown → row is dropped
+          - '`isNull()`, `isNotNull()`, `eqNullSafe()`'
+          - NULL keys never match in a join
+      - title: Choose values
+        items:
+          - '`F.coalesce(a, b)`: first that is not NULL'
+          - '`when` chain: first true branch wins'
+          - '`fillna(value)` touches only columns of that type'
+      - title: Convert
+        items:
+          - '`cast` stops at bad values, `try_cast` gives NULL'
+          - Count what `try_cast` turned into NULL
+          - 'Money: `DECIMAL`'
+      - title: Time
+        items:
+          - Set `spark.sql.session.timeZone`
+          - '`to_timestamp`, `to_date`, `trunc`, `date_add`, `datediff`'

@@ -296,3 +296,382 @@ questions:
       - text: Move it to a 1-second trigger to finish sooner
         correct: false
         why: A shorter trigger keeps the cluster busier, not cheaper.
+
+  - id: scan-tasks-default
+    level: 1
+    type: single
+    prompt: >-
+      A daily job reads 64 Parquet files of `payments`, each 1 GB. With default settings, about
+      how many scan tasks does Spark start?
+    hint: Divide by the default split size.
+    options:
+      - text: About 512, one per 128 MB split
+        correct: true
+        why: Each 1 GB file is cut into 8 splits of 128 MB, so 64 × 8 = 512.
+      - text: About 64, one for every input file
+        correct: false
+        why: Parquet files are splittable, so a big file becomes several tasks.
+      - text: About 200, the shuffle partition count
+        correct: false
+        why: That setting applies after a shuffle, not to a file scan.
+      - text: About 8, one for each executor core
+        correct: false
+        why: Task count follows splits; cores decide how many run at once.
+
+  - id: fewer-cores-less-spill
+    level: 2
+    type: single
+    prompt: >-
+      With 8 GB executors and 4 cores, a sort spills. With 8 GB executors and 2 cores, the same
+      sort does not spill. A teammate asks why fewer cores helped.
+    hint: Who shares execution memory?
+    options:
+      - text: Each task gets twice the execution memory
+        correct: true
+        why: Two tasks share the pool instead of four, so each holds more before spilling.
+      - text: Fewer cores give the JVM a larger heap size
+        correct: false
+        why: The heap is set by executor memory, which did not change.
+      - text: Spill is turned off for executors under 4 cores
+        correct: false
+        why: There is no such rule; memory per task changed.
+      - text: The sort runs on fewer rows with fewer cores
+        correct: false
+        why: The data is the same; it is spread over fewer tasks at a time.
+
+  - id: overwrite-static-mode
+    level: 3
+    type: single
+    prompt: >-
+      A daily job overwrites one day of `clickstream` in a table partitioned by `event_date`,
+      with plain Parquet files. You want it to leave the other days alone. What do you set?
+    hint: Which overwrite mode replaces only the days in the new data?
+    options:
+      - text: partitionOverwriteMode set to dynamic
+        correct: true
+        why: Dynamic mode replaces only the partitions present in the new data.
+      - text: Append mode, then delete the old files
+        correct: false
+        why: It works only if the delete is right; a failed run leaves duplicates.
+      - text: maxRecordsPerFile set to a small value
+        correct: false
+        why: That splits files and has nothing to do with what is deleted.
+      - text: Static overwrite with a repartition first
+        correct: false
+        why: Static overwrite still deletes every day before writing.
+
+  - id: many-small-day-files
+    level: 4
+    type: multi
+    prompt: >-
+      Readers of `orders` say queries on one day got slow. The day folders now hold 4,000 files
+      of 2 MB each, up from 4 files. Which changes to the writer could explain it?
+    hint: What decides files per folder?
+    options:
+      - text: A coalesce(4) before the write was removed
+        correct: true
+        why: With it, 4 tasks wrote one file per day each; without it, every upstream task does.
+      - text: Its final stage went from 4 to 4,000 tasks
+        correct: true
+        why: Each task holding a day's rows writes its own file for that day.
+      - text: It switched overwrite from static to dynamic
+        correct: false
+        why: The overwrite mode decides what is replaced, not how many files.
+      - text: It started pushing filters down into Parquet
+        correct: false
+        why: Pushdown affects reads, not how many files are written.
+
+  - id: stream-dedup-watermark
+    level: 5
+    type: single
+    prompt: >-
+      A streaming job deduplicates `clickstream` by `event_id`. Duplicates come from client
+      retries within 5 minutes. State is 600 GB and growing. Product wants no duplicates and
+      fresh data. What do you pick?
+    hint: How long must an id be remembered?
+    options:
+      - text: Watermark of 10 minutes with dropDuplicatesWithinWatermark
+        correct: true
+        why: It keeps each id only as long as retries can happen, so state stays small.
+      - text: Keep dropDuplicates on event_id with no watermark
+        correct: false
+        why: State keeps every id forever and the job fails as it grows.
+      - text: Deduplicate in a nightly batch over the whole table
+        correct: false
+        why: It works, but data stays duplicated for up to a day.
+      - text: Raise executor memory until the state fits in RAM
+        correct: false
+        why: State still grows forever; more memory only delays the failure.
+
+  - id: drop-returns-new
+    level: 1
+    type: single
+    prompt: >-
+      In a notebook, `orders.drop("note")` runs in one cell. The next cell shows that `note` is
+      still in `orders`. Why?
+    hint: What does drop give back?
+    options:
+      - text: drop returns a new DataFrame; orders is the same
+        correct: true
+        why: Assign the result to use it.
+      - text: drop needs an action before the column is gone
+        correct: false
+        why: The plan changes without an action, but only in the result.
+      - text: drop works only for columns that have no values
+        correct: false
+        why: It removes any column.
+      - text: drop removes the column when the session is over
+        correct: false
+        why: It has nothing to do with the session.
+
+  - id: look-at-five-rows
+    level: 1
+    type: single
+    prompt: >-
+      You want to see 5 rows of a 3 TB table in a notebook. Which call is safe for the driver?
+    hint: Few rows only.
+    options:
+      - text: orders.limit(5).show()
+        correct: true
+        why: It reads just enough for five rows.
+      - text: orders.collect()[0:5]
+        correct: false
+        why: It brings all rows first.
+      - text: orders.toPandas().head()
+        correct: false
+        why: It also brings all rows first.
+      - text: list(orders.toPandas().T)
+        correct: false
+        why: It brings the whole table to the driver first.
+
+  - id: json-multiline
+    level: 2
+    type: single
+    prompt: >-
+      A JSON file with one object per line loads well. A new partner sends one object over many
+      lines, and all fields are NULL. What do you set?
+    hint: Where does a record end?
+    options:
+      - text: multiLine to true for these files
+        correct: true
+        why: Spark then parses whole files and not single lines.
+      - text: inferSchema to true for the files
+        correct: false
+        why: Types are not the problem.
+      - text: mode to DROPMALFORMED for them
+        correct: false
+        why: It would drop everything.
+      - text: header to true for all the files
+        correct: false
+        why: JSON has no header line.
+
+  - id: avg-ignores-null
+    level: 2
+    type: single
+    prompt: >-
+      `F.avg("rating")` is 4.6. A colleague fills missing ratings with 0 first and gets 3.1. Which
+      statement is right?
+    hint: How does avg treat NULL?
+    options:
+      - text: avg skips NULL, while a 0 counts as a rating
+        correct: true
+        why: Filling changes the meaning of "no rating".
+      - text: avg counts NULL as 0, so both should be 3.1
+        correct: false
+        why: It leaves NULL out.
+      - text: avg fails when more than half are NULL here
+        correct: false
+        why: It returns the average of the others.
+      - text: avg rounds up when some values are missing
+        correct: false
+        why: There is no such rule.
+
+  - id: ambiguous-key
+    level: 2
+    type: single
+    prompt: >-
+      After `orders.join(customers, orders.cid == customers.cid)`, `select("cid")` fails with `AMBIGUOUS_REFERENCE`.
+      What is the simplest change?
+    hint: Both tables bring the column.
+    options:
+      - text: Join with on="cid", the name of the column
+        correct: true
+        why: Then the key appears only once.
+      - text: Sort both tables by cid before the join
+        correct: false
+        why: Sorting does not remove a column.
+      - text: Cache customers before the join starts
+        correct: false
+        why: It changes no columns.
+      - text: Add a broadcast hint to the small table
+        correct: false
+        why: It changes only how the join runs.
+
+  - id: lag-day-before
+    level: 3
+    type: single
+    prompt: >-
+      You need the change of each day against the day before, per shop. Which function do you use
+      with a window by shop, sorted by day?
+    hint: One row back.
+    options:
+      - text: F.lag("revenue", 1)
+        correct: true
+        why: It returns the value of the row before.
+      - text: F.first("revenue")
+        correct: false
+        why: It returns the first day of the shop.
+      - text: F.rank() of the days
+        correct: false
+        why: It gives a position, not a value.
+      - text: F.lead("revenue", 1)
+        correct: false
+        why: It returns the value of the next day.
+
+  - id: pandas-udf-batch-max
+    level: 3
+    type: single
+    prompt: >-
+      A pandas UDF normalizes with `x / x.max()`. Results differ from run to run with another number
+      of partitions. What is wrong?
+    hint: Whose maximum is it?
+    options:
+      - text: max() covers one batch, not the whole column
+        correct: true
+        why: Compute the maximum in Spark first, then divide.
+      - text: max() in pandas gives a random row for ties
+        correct: false
+        why: Equal values give the same maximum.
+      - text: The function should return integers instead
+        correct: false
+        why: The type is not the cause.
+      - text: Arrow changes the precision of the doubles
+        correct: false
+        why: Arrow keeps doubles exactly.
+
+  - id: test-schema-bigint
+    level: 3
+    type: single
+    prompt: >-
+      A test creates its expected rows with `spark.createDataFrame([(1, "a")], ["id", "v"])`. It
+      fails with `DIFFERENT_SCHEMA`, although `id` is 1 on both sides. How do you repair the test?
+    hint: What type does a Python 1 get?
+    options:
+      - text: Give the expected rows a schema with id INT
+        correct: true
+        why: Without it, Python integers become BIGINT.
+      - text: Compare only the counts of the two results
+        correct: false
+        why: It would hide wrong rows.
+      - text: Cast the id of the job to BIGINT for tests
+        correct: false
+        why: The job should not change for a test.
+      - text: Sort both sides by id before you compare
+        correct: false
+        why: Order is not the difference.
+
+  - id: count-bad-rows
+    level: 4
+    type: single
+    prompt: >-
+      A job counts bad rows with `DROPMALFORMED`: total rows by `count()` before, minus rows written
+      after. Since an update it always reports 0 bad rows for one file type, though some are missing.
+      What do you change?
+    hint: count() may skip the parsing.
+    options:
+      - text: Read with a corrupt-record column and count that
+        correct: true
+        why: It shows each broken line, whatever columns a query needs.
+      - text: Call count() twice and use the larger of the two
+        correct: false
+        why: Both calls skip the parsing.
+      - text: Read the file with more partitions than before
+        correct: false
+        why: The parsing does not depend on it.
+      - text: Use an estimate from the file size for the total
+        correct: false
+        why: It says nothing exact about bad rows.
+
+  - id: connection-in-udf
+    level: 4
+    type: single
+    prompt: >-
+      A UDF opens a database connection at the top of the script and uses it inside. It fails before
+      any task starts: `cannot pickle`. Which design works?
+    hint: What can travel to the executors?
+    options:
+      - text: Open it inside mapInPandas, once per task
+        correct: true
+        why: The connection is made where it is used.
+      - text: Open it on the driver, and broadcast it later
+        correct: false
+        why: A connection cannot be sent either way.
+      - text: Open it in the UDF, once for each of the rows
+        correct: false
+        why: It would work, with millions of connections.
+      - text: Open it in a second script before the main one
+        correct: false
+        why: It lives in another process.
+
+  - id: running-total-rows
+    level: 4
+    type: single
+    prompt: >-
+      A running total over `orderBy("minute")` shows the same value for all rows of one minute.
+      The report needs it row by row. Which two changes are needed for a **stable** result?
+    hint: Frame, and order within the minute.
+    options:
+      - text: A rows frame, and a unique column in the sort
+        correct: true
+        why: The frame goes row by row, and the order is fixed.
+      - text: A range frame, and a filter on empty minutes
+        correct: false
+        why: range is what adds equal rows together.
+      - text: A groupBy by minute, and a join to the orders
+        correct: false
+        why: It gives one total per minute again.
+      - text: A cache, and one single partition for the job
+        correct: false
+        why: They do not change the frame.
+
+  - id: date-as-argument
+    level: 5
+    type: single
+    prompt: >-
+      A daily job must write yesterday's numbers even if it is started again a week later. It uses
+      `F.current_date()` in nine places. What do you do?
+    hint: One source for the date.
+    options:
+      - text: Take the date as an argument and pass it on to all nine
+        correct: true
+        why: Any day can be repeated, and tests can fix the date.
+      - text: Replace it by Python's own date.today() in all nine
+        correct: false
+        why: It has the same problem.
+      - text: Subtract the delay by hand when the job is repeated
+        correct: false
+        why: It depends on someone who remembers it.
+      - text: Keep it, and never start the job on any other day
+        correct: false
+        why: Failures will force you to.
+
+  - id: events-wide-json
+    level: 5
+    type: single
+    prompt: >-
+      JSON events have 400 possible fields; reports use 15 of them, and new ones appear weekly.
+      Storage as text makes each report parse the JSON again. What do you propose?
+    hint: Fast for reports, open for new fields.
+    options:
+      - text: 15 typed columns, and a VARIANT with the whole event
+        correct: true
+        why: Reports read columns, and new fields can be reached at once.
+      - text: 400 typed columns, with a weekly change of the table
+        correct: false
+        why: Most would be empty, and new fields always come late.
+      - text: The text column, and a larger cluster for the reports
+        correct: false
+        why: Parsing is repeated and paid for on every read.
+      - text: Only the 15 columns, and nothing else from the events
+        correct: false
+        why: New questions could not be answered later.

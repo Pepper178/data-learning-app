@@ -49,3 +49,33 @@ cards:
       - 'Checkpoint: offsets before each batch, state, commits; one per query'
       - 'Watermark = max event time − delay; older rows dropped, closed windows removed'
       - 'Exactly-once: replayable source + checkpoint + idempotent sink; Kafka sink is at-least-once'
+  - title: 'PySpark: read and select'
+    items:
+      - '`spark.read.csv(path, header=True, schema="id INT, …")`'
+      - '`mode`: PERMISSIVE (NULL), DROPMALFORMED (row gone), FAILFAST (stop)'
+      - '`(cond1) & (cond2)`, `|`, `~`, always with parentheses'
+      - '`withColumns({...})` or one `select`, no loop of `withColumn`'
+      - '`join(b, "key", "left_anti")`, `unionByName`'
+  - title: NULL, casts and dates
+    items:
+      - 'NULL != "x" is unknown: the row is dropped; use `isNull`, `eqNullSafe`'
+      - '`F.coalesce(a, b)`, `F.when(...).otherwise(...)`, first true branch wins'
+      - '`cast` stops, `try_cast` gives NULL: count them'
+      - '`spark.sql.session.timeZone` decides the day of a timestamp'
+  - title: Windows
+    items:
+      - '`Window.partitionBy(k).orderBy(t)`; no `partitionBy` = one task'
+      - 'Newest per key: `row_number()` = 1, with a tie-breaker'
+      - 'Default frame adds equal rows together; `rowsBetween(-2, 0)` counts rows'
+  - title: Nested data
+    items:
+      - '`from_json(col, schema)`; broken text gives NULL'
+      - '`explode` drops empty arrays and repeats the other columns'
+      - '`transform`, `filter`, `aggregate` work inside the array'
+      - '`try_parse_json` + `try_variant_get(v, "$.a", "int")`'
+  - title: Python code and tests
+    items:
+      - 'Built-in > `pandas_udf` > `udf`; one group: `applyInPandas`; load once: `mapInPandas`'
+      - '`toPandas()` and `collect()` bring all rows to the driver'
+      - '`df.transform(f)`; `assertDataFrameEqual(result, expected)`'
+      - '`spark-submit --deploy-mode cluster --py-files x.zip job.py --date …`'

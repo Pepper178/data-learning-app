@@ -22,26 +22,6 @@ questions:
   - level: 1
     type: single
     prompt: >-
-      A daily job reads 64 Parquet files of `payments`, each 1 GB. With default settings, about
-      how many scan tasks does Spark start?
-    hint: Divide by the default split size.
-    options:
-      - text: About 512, one per 128 MB split
-        correct: true
-        why: Each 1 GB file is cut into 8 splits of 128 MB, so 64 × 8 = 512.
-      - text: About 64, one for every input file
-        correct: false
-        why: Parquet files are splittable, so a big file becomes several tasks.
-      - text: About 200, the shuffle partition count
-        correct: false
-        why: That setting applies after a shuffle, not to a file scan.
-      - text: About 8, one for each executor core
-        correct: false
-        why: Task count follows splits; cores decide how many run at once.
-
-  - level: 1
-    type: single
-    prompt: >-
       The plan of a nightly join shows `BroadcastHashJoin` with `products` (5 MB) as the build
       side. A teammate asks what each executor receives. What do you answer?
     hint: Which side is copied?
@@ -58,6 +38,26 @@ questions:
       - text: Nothing, because the driver does the join
         correct: false
         why: The driver only sends the copy; executors run the join.
+
+  - level: 1
+    type: single
+    prompt: >-
+      A script reads a CSV without a schema and without `inferSchema`. `df.filter(F.col("amount")
+      > 9)` behaves strangely. What type does `amount` have?
+    hint: What does Spark know about a CSV column?
+    options:
+      - text: STRING, like each column of this file
+        correct: true
+        why: Without a schema or inference, every CSV column is text.
+      - text: DOUBLE, as Spark detects the numbers
+        correct: false
+        why: It does so only with inferSchema.
+      - text: DECIMAL, as amounts are always money
+        correct: false
+        why: Spark does not look at column names.
+      - text: NULL, until an action has been called
+        correct: false
+        why: A column has a type from the start.
 
   - level: 2
     type: single
@@ -82,26 +82,6 @@ questions:
   - level: 2
     type: single
     prompt: >-
-      With 8 GB executors and 4 cores, a sort spills. With 8 GB executors and 2 cores, the same
-      sort does not spill. A teammate asks why fewer cores helped.
-    hint: Who shares execution memory?
-    options:
-      - text: Each task gets twice the execution memory
-        correct: true
-        why: Two tasks share the pool instead of four, so each holds more before spilling.
-      - text: Fewer cores give the JVM a larger heap size
-        correct: false
-        why: The heap is set by executor memory, which did not change.
-      - text: Spill is turned off for executors under 4 cores
-        correct: false
-        why: There is no such rule; memory per task changed.
-      - text: The sort runs on fewer rows with fewer cores
-        correct: false
-        why: The data is the same; it is spread over fewer tasks at a time.
-
-  - level: 2
-    type: single
-    prompt: >-
       A streaming count of `payments` per 5-minute window uses a 15-minute watermark. Late
       events from a mobile app arrive up to 40 minutes late and do not show up. Why?
     hint: Compare the lateness with the delay.
@@ -118,6 +98,26 @@ questions:
       - text: The checkpoint lost them while restarting
         correct: false
         why: No restart is involved; the watermark drops them.
+
+  - level: 2
+    type: single
+    prompt: >-
+      `orders.filter(F.col("region") != "EU")` should give all orders outside the EU. Orders without
+      a region are missing. How do you keep them?
+    hint: What is NULL != "EU"?
+    options:
+      - text: Add an or-condition with isNull()
+        correct: true
+        why: For NULL the comparison is unknown, so it needs its own test.
+      - text: Add a distinct after this filter
+        correct: false
+        why: It removes rows and brings none back.
+      - text: Put the filter behind a cache()
+        correct: false
+        why: A cache changes no result.
+      - text: Use where in place of filter
+        correct: false
+        why: Both are the same method.
 
   - level: 3
     type: single
@@ -142,26 +142,6 @@ questions:
   - level: 3
     type: single
     prompt: >-
-      A daily job overwrites one day of `clickstream` in a table partitioned by `event_date`,
-      with plain Parquet files. You want it to leave the other days alone. What do you set?
-    hint: Which overwrite mode replaces only the days in the new data?
-    options:
-      - text: partitionOverwriteMode set to dynamic
-        correct: true
-        why: Dynamic mode replaces only the partitions present in the new data.
-      - text: Append mode, then delete the old files
-        correct: false
-        why: It works only if the delete is right; a failed run leaves duplicates.
-      - text: maxRecordsPerFile set to a small value
-        correct: false
-        why: That splits files and has nothing to do with what is deleted.
-      - text: Static overwrite with a repartition first
-        correct: false
-        why: Static overwrite still deletes every day before writing.
-
-  - level: 3
-    type: single
-    prompt: >-
       A PySpark UDF parses a date out of `user_agent` strings with a regex for 3 TB of
       `clickstream`. Python workers use 90 % of CPU time. What is the best first fix?
     hint: Can the JVM do this without Python?
@@ -178,6 +158,26 @@ questions:
       - text: Lower shuffle partitions to cut overhead
         correct: false
         why: The cost is per row in Python, not per task.
+
+  - level: 3
+    type: single
+    prompt: >-
+      An hourly file has several versions of each order. You need the newest per `order_id`, and
+      the same result on each run. Which code does it?
+    hint: Choose the row, and break ties.
+    options:
+      - text: row_number by updated_at and a second column, keep 1
+        correct: true
+        why: The order is fixed, so the winner is always the same.
+      - text: dropDuplicates on order_id after a sort by updated_at
+        correct: false
+        why: The sort does not decide which row is kept.
+      - text: groupBy order_id with F.first on all other columns
+        correct: false
+        why: first takes any row of the group.
+      - text: rank by updated_at only, and then keep all rank 1
+        correct: false
+        why: Rows with the same time would all stay.
 
   - level: 4
     type: single
@@ -221,24 +221,24 @@ questions:
         why: Partition count does not push a container past its limit by itself.
 
   - level: 4
-    type: multi
+    type: single
     prompt: >-
-      Readers of `orders` say queries on one day got slow. The day folders now hold 4,000 files
-      of 2 MB each, up from 4 files. Which changes to the writer could explain it?
-    hint: What decides files per folder?
+      After a new step with `F.explode("items")`, the daily revenue from `sum("order_total")` doubled,
+      while the number of distinct orders fell a little. What explains **both**?
+    hint: More rows per order, and none for some.
     options:
-      - text: A coalesce(4) before the write was removed
+      - text: Totals repeat per item, and empty orders are dropped
         correct: true
-        why: With it, 4 tasks wrote one file per day each; without it, every upstream task does.
-      - text: Its final stage went from 4 to 4,000 tasks
-        correct: true
-        why: Each task holding a day's rows writes its own file for that day.
-      - text: It switched overwrite from static to dynamic
+        why: explode copies the other columns and drops empty arrays.
+      - text: The shuffle sent rows twice and lost a few of them
         correct: false
-        why: The overwrite mode decides what is replaced, not how many files.
-      - text: It started pushing filters down into Parquet
+        why: Spark does not lose or double rows in a shuffle.
+      - text: The items hold prices, which are added to the totals
         correct: false
-        why: Pushdown affects reads, not how many files are written.
+        why: The sum uses only order_total.
+      - text: Late orders were counted twice, others not at all
+        correct: false
+        why: Nothing here depends on time.
 
   - level: 5
     type: single
@@ -264,27 +264,6 @@ questions:
   - level: 5
     type: single
     prompt: >-
-      A streaming job deduplicates `clickstream` by `event_id`. Duplicates come from client
-      retries within 5 minutes. State is 600 GB and growing. Product wants no duplicates and
-      fresh data. What do you pick?
-    hint: How long must an id be remembered?
-    options:
-      - text: Watermark of 10 minutes with dropDuplicatesWithinWatermark
-        correct: true
-        why: It keeps each id only as long as retries can happen, so state stays small.
-      - text: Keep dropDuplicates on event_id with no watermark
-        correct: false
-        why: State keeps every id forever and the job fails as it grows.
-      - text: Deduplicate in a nightly batch over the whole table
-        correct: false
-        why: It works, but data stays duplicated for up to a day.
-      - text: Raise executor memory until the state fits in RAM
-        correct: false
-        why: State still grows forever; more memory only delays the failure.
-
-  - level: 5
-    type: single
-    prompt: >-
       Your team's jobs keep hitting either spill or tiny tasks. Daily data varies from 5 GB to
       500 GB per run. You set one cluster default for shuffle partitions. What do you choose?
     hint: Which direction can AQE fix?
@@ -301,3 +280,23 @@ questions:
       - text: One partition per core, so every task runs at once
         correct: false
         why: Fixed to cores, tasks still grow with the data.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A team has 60 Python UDFs in its nightly job: text cleaning, code lookups and one ML model.
+      The job takes 5 hours. What is the best plan?
+    hint: Which of them really need Python?
+    options:
+      - text: Replace cleaning and lookups, keep the model in batches
+        correct: true
+        why: Built-ins and joins stay in the JVM; only the model needs Python.
+      - text: Rewrite all of the 60 as pandas UDFs in one large change
+        correct: false
+        why: Text and lookups would still travel to Python.
+      - text: Double the executors, and leave all of the code as it is
+        correct: false
+        why: It costs twice as much for the same waste.
+      - text: Collect the data and run the 60 functions on the driver
+        correct: false
+        why: One machine cannot hold or process it.

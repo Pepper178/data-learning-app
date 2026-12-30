@@ -126,6 +126,16 @@ steps:
       - a filter that could have been pushed to the files now runs on cached rows instead.
 
       Call `unpersist()` when you are done.
+
+      ```python
+      from pyspark import StorageLevel
+
+      paid = orders.filter("status = 'paid'")
+      paid.persist(StorageLevel.MEMORY_AND_DISK)
+      paid.count()          # an action fills the cache
+      # ... several reports read paid ...
+      paid.unpersist()
+      ```
     diagram: spark-cache-pays
     check:
       level: 2
