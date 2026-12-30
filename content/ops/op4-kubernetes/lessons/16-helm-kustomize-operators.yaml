@@ -309,8 +309,8 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          An operator's log repeats: `secrets is forbidden: User "system:serviceaccount:ops:backup-
-          operator" cannot create resource "secrets" in namespace "data"`. Custom objects in `ops`
+          An operator's log repeats:
+          `secrets is forbidden: User "system:serviceaccount:ops:backup-operator" cannot create resource "secrets" in namespace "data"`. Custom objects in `ops`
           work. What fits?
         hint: Compare the reach of its rights with the namespaces.
         options:

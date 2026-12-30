@@ -234,9 +234,10 @@ steps:
       - level: 3
         type: single
         prompt: >-
-          A pod with containers `app` and `proxy` restarts. `kubectl logs web-6c --previous` fails:
-          `a container name must be specified`. `app` has restarted 5 times. Which command helps?
-        hint: Name the container that crashed.
+          A pod has the containers `proxy` and `app`. `kubectl logs web-6c --previous` fails:
+          `previous terminated container "proxy" in pod "web-6c" not found`. `app` has restarted 5
+          times. Which command helps?
+        hint: Without a name, kubectl takes the first container.
         options:
           - text: kubectl logs web-6c -c app --previous
             correct: true
@@ -274,7 +275,7 @@ steps:
       - level: 4
         type: single
         prompt: >-
-          At 09:00 `ingest-api` had errors at 08:10. `kubectl logs` starts at 08:52, and the pod did
+          At 09:00 `ingest-api` had errors at 08:30. `kubectl logs` starts at 08:52, and the pod did
           not restart. The app logs 1 MiB a minute. Where are the older lines?
         hint: Ten minutes fill one file.
         options:
