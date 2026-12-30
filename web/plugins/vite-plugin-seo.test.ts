@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs'
 
 import { sitemapPaths, sitemapXml, syllabusComponentIds } from './vite-plugin-seo.ts'
 
-test('the sitemap covers all 19 components, existing parts and lessons, and no personal pages', () => {
+test('the sitemap covers all 20 components, existing parts and lessons, and no personal pages', () => {
   const ids = syllabusComponentIds(readFileSync('src/content/syllabus.ts', 'utf8'))
-  expect(ids).toHaveLength(19)
+  expect(ids).toHaveLength(20)
   expect(ids).toContain('de1-postgres')
   expect(ids).toContain('op8-dataops')
   const paths = sitemapPaths(ids, [
