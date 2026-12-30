@@ -506,6 +506,22 @@ export const doubled = (s: PageState) => s.got.length - new Set(s.got).size
 /** Orders that were there from start to end and were never read. */
 export const missed = (s: PageState) =>
   s.done ? FIRST.filter((o) => s.shop.includes(o) && !s.got.includes(o)).length : 0
+export function pageTable(s: PageState): TableData {
+  const orders = [...(s.added ? [108] : []), ...FIRST]
+  return table(
+    'Orders, newest first',
+    ['order', 'in the shop', 'in your copy'],
+    orders.map((o) => {
+      const there = s.shop.includes(o)
+      const times = s.got.filter((g) => g === o).length
+      const cells = [o, there ? 'yes' : 'deleted', times === 2 ? 'twice' : times ? 'yes' : '–']
+      if (times === 2) return row(cells, 'failed', 'double')
+      if (times === 1) return row(cells, 'active')
+      if (!s.done || !there) return row(cells)
+      return o === 108 ? row(cells, undefined, 'for the next run') : row(cells, 'failed', 'missed')
+    }),
+  )
+}
 export const PAGES = each(PAGINGS, (how): Machine<PageState, PageEvent> => ({
   initial: { shop: FIRST, got: [], pages: 0, added: false, deleted: false, done: false },
   intro: 'Seven orders, newest first, in pages of three. Read a page, then change the shop.',

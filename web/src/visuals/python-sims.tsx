@@ -77,14 +77,14 @@ const LOOKUP_CODE: Record<M.Lookup, readonly string[]> = {
   list: [
     'for order in orders:',
     '    for c in customers:',
-    '        if c["id"] == order["cust"]:',
+    '        if c["id"] == order.cust:',
     '            break',
   ],
   dict: [
     'by_id = {c["id"]: c',
     '         for c in customers}',
     'for order in orders:',
-    '    c = by_id[order["cust"]]',
+    '    c = by_id[order.cust]',
   ],
 }
 const LOOKUP_LARGE: Record<M.Lookup, string> = { list: '50 billion', dict: '1.1 million' }
@@ -459,27 +459,7 @@ function PageRun({ how }: { how: M.Paging }) {
   return (
     <Layout<M.PageState, M.PageEvent>
       sim={sim}
-      tables={[
-        table(
-          'Orders in the shop',
-          ['order'],
-          s.shop.map((o) =>
-            s.got.includes(o)
-              ? row([o], 'active', 'read')
-              : row(
-                  [o],
-                  s.done && o < 108 ? 'failed' : undefined,
-                  !s.done ? 'open' : o < 108 ? 'missed' : 'for the next run',
-                ),
-          ),
-        ),
-        table(
-          'Your copy',
-          ['order'],
-          s.got.map((o, i) => (s.got.indexOf(o) < i ? row([o], 'failed', 'double') : row([o]))),
-          'empty',
-        ),
-      ]}
+      tables={[M.pageTable(s)]}
       code={PAGE_CODE[how]}
       stats={[
         { value: String(s.pages), label: 'pages read' },
@@ -614,10 +594,10 @@ export const PyLazyReading = () => (
 )
 
 const LANE_CODE: Record<M.Lane, readonly string[]> = {
-  serial: ['results = [work(j) for j in jobs]'],
-  threads: ['with ThreadPoolExecutor(4) as p:', '    results = list(p.map(work, jobs))'],
-  processes: ['with ProcessPoolExecutor(4) as p:', '    results = list(p.map(work, jobs))'],
-  async: ['results = await asyncio.gather(', '    *(work(j) for j in jobs))'],
+  serial: ['out = [work(j) for j in jobs]'],
+  threads: ['with ThreadPoolExecutor(4) as p:', '    out = list(p.map(work, jobs))'],
+  processes: ['with ProcessPoolExecutor(4) as p:', '    out = list(p.map(work, jobs))'],
+  async: ['out = await asyncio.gather(', '    *(work(j) for j in jobs))'],
 }
 
 function LaneRun({ work, lane }: { work: M.Work; lane: M.Lane }) {
