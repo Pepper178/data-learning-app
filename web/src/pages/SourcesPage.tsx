@@ -38,18 +38,22 @@ function SyllabusSources({ syllabus }: { syllabus: SyllabusInfo }) {
             </tr>
           </thead>
           <tbody>
-            {componentsOf(syllabus.id).map((c) => (
-              <tr key={c.id}>
-                <td>{c.title}</td>
-                <td>
-                  <a href={c.source.url} rel="noopener noreferrer" target="_blank">
-                    {c.source.title}
-                    <span className="visually-hidden"> (opens in a new tab)</span>
-                  </a>
-                </td>
-                <td>{c.source.edition}</td>
-              </tr>
-            ))}
+            {componentsOf(syllabus.id)
+              .flatMap((c) =>
+                [c.source, ...(c.docs ? [c.docs] : [])].map((source) => ({ c, source })),
+              )
+              .map(({ c, source }) => (
+                <tr key={`${c.id} ${source.id}`}>
+                  <td>{c.title}</td>
+                  <td>
+                    <a href={source.url} rel="noopener noreferrer" target="_blank">
+                      {source.title}
+                      <span className="visually-hidden"> (opens in a new tab)</span>
+                    </a>
+                  </td>
+                  <td>{source.edition}</td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>

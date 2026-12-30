@@ -1,0 +1,314 @@
+id: op4-kubernetes/12-ingress-and-gateway
+title: Let traffic into the cluster
+minutes: 19
+source: { id: k8s-docs, sections: ['Service', 'Ingress', 'Gateway API', 'EndpointSlices'] }
+steps:
+  - part: learn
+    title: Three Service types, one on top of the other
+    body: |
+      - **ClusterIP**: an address that works only inside the cluster.
+      - **NodePort**: a ClusterIP plus one port, 30000-32767, on **every** node.
+      - **LoadBalancer**: usually a NodePort plus an external load balancer in front.
+
+      ```yaml
+      kind: Service
+      spec:
+        type: NodePort
+        selector: { app: orders-api }
+        ports:
+          - port: 80          # the Service
+            targetPort: 8080  # the container
+            nodePort: 30080   # every node
+      ```
+
+      A LoadBalancer Service needs something that creates the load balancer: a cloud provider, or
+      MetalLB on your own machines. Without it, `EXTERNAL-IP` stays `<pending>`.
+    diagram: k8s-service-ports
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        On your own servers you create a Service of type LoadBalancer for `orders-api`. After an
+        hour `EXTERNAL-IP` is still `<pending>`. Why?
+      hint: Who should create the load balancer?
+      options:
+        - text: Nothing in the cluster provides one
+          correct: true
+          why: Clouds do this for you; on your own machines you install something like MetalLB.
+        - text: The pods fail their readiness probe
+          correct: false
+          why: That empties the endpoints, but it does not hold back the address.
+        - text: A NodePort must be created before it
+          correct: false
+          why: Kubernetes allocates the NodePort by itself.
+        - text: The selector does not match any pods
+          correct: false
+          why: The address does not depend on the pods.
+
+  - part: learn
+    title: Selector and targetPort must match the pods
+    body: |
+      A Service that answers with errors usually has one of two mistakes. Ask for its endpoints:
+
+      ```bash
+      kubectl get endpointslices -n sales \
+        -l kubernetes.io/service-name=orders-api
+      kubectl get pods -n sales --show-labels
+      ```
+
+      - **No endpoints**: the selector matches no pod, or the pods are not Ready.
+      - **Endpoints exist, connection refused**: `targetPort` is not the port on which the app
+        listens.
+
+      `kubectl expose deployment orders-api --port=80 --target-port=8080` copies the selector from
+      the Deployment, which avoids the first mistake.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `kubectl get endpointslices` lists three addresses with port 80 for `orders-api`. The app
+        logs `listening on :8080`. Calls to the Service are refused. What do you change?
+      hint: Compare the two ports.
+      options:
+        - text: targetPort of the Service, to 8080
+          correct: true
+          why: Traffic reaches the pods on port 80, where nothing listens.
+        - text: port of the same Service, to 8080
+          correct: false
+          why: That changes what clients call; the pods would still get the wrong port.
+        - text: The selector, to match more pods
+          correct: false
+          why: It already finds three pods.
+        - text: The Service type, to a NodePort
+          correct: false
+          why: The type does not fix a wrong target port.
+
+  - part: learn
+    title: Ingress routes HTTP by host and path
+    body: |
+      One LoadBalancer per app is expensive. An **Ingress** shares one entry point:
+
+      ```yaml
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata: { name: shop, namespace: sales }
+      spec:
+        ingressClassName: nginx
+        rules:
+          - host: shop.example.com
+            http:
+              paths:
+                - path: /orders
+                  pathType: Prefix
+                  backend:
+                    service:
+                      name: orders-api
+                      port: { number: 80 }
+      ```
+
+      The object is only a wish. An **ingress controller**, which you install yourself, reads it and
+      forwards the traffic. `ingressClassName` says which controller. The Service must be in the
+      same namespace as the Ingress.
+    diagram: k8s-path-match
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        On a new kubeadm cluster you apply an Ingress. `kubectl get ingress` lists it, with an empty
+        ADDRESS. No request to the host gets an answer. What is missing?
+      hint: Who acts on an Ingress?
+      options:
+        - text: An ingress controller in the cluster
+          correct: true
+          why: Kubernetes stores the object, but a controller has to serve it.
+        - text: A LoadBalancer Service for each path
+          correct: false
+          why: Backends are normally plain ClusterIP Services.
+        - text: A NetworkPolicy that allows ingress
+          correct: false
+          why: Without a policy everything is allowed.
+        - text: A DNS record in CoreDNS for the host
+          correct: false
+          why: The host must resolve outside the cluster, and ADDRESS would still be empty.
+
+  - part: learn
+    title: Gateway API splits the work
+    body: |
+      The **Gateway API** is the successor of Ingress. It has three kinds, for three roles:
+
+      - **GatewayClass**: which controller does the work
+      - **Gateway**: the entry point, with ports and TLS; owned by the platform team
+      - **HTTPRoute**: hosts, paths and backends; owned by the app team
+
+      ```yaml
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata: { name: orders, namespace: sales }
+      spec:
+        parentRefs:
+          - { name: public, namespace: infra }
+        hostnames: [shop.example.com]
+        rules:
+          - matches:
+              - path: { type: PathPrefix, value: /orders }
+            backendRefs:
+              - { name: orders-v1, port: 80, weight: 90 }
+              - { name: orders-v2, port: 80, weight: 10 }
+      ```
+
+      These kinds are not built in. You install their CRDs and a controller. By default a Gateway
+      accepts routes only from its **own namespace**; `allowedRoutes` opens it to others.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The HTTPRoute `orders` in `sales` names Gateway `public` in `infra`. Requests get a 404, and
+        the route's status says `NotAllowedByListeners`. Who changes what?
+      hint: The Gateway decides whom it trusts.
+      options:
+        - text: The platform team, allowedRoutes on the Gateway
+          correct: true
+          why: The listener must accept routes from other namespaces.
+        - text: The app team, the hostnames on the HTTPRoute
+          correct: false
+          why: The reason is about permission to attach, not about the host.
+        - text: The platform team, a new GatewayClass object
+          correct: false
+          why: The class only names the controller, which works.
+        - text: The app team, a ClusterRoleBinding for itself
+          correct: false
+          why: RBAC decides who may write objects, not which routes attach.
+
+  - part: see
+    title: Follow a request through the Gateway
+    body: >-
+      Send requests with different hosts and paths. Attach the route, change whom the Gateway
+      trusts, and break the Service. Each stop says why the request went on or came back.
+    visual: k8s-gateway-routing
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          An Ingress has path `/orders`, `pathType: Exact`. `/orders` works, but `/orders/17`
+          returns 404. What is the smallest fix?
+        hint: Which type covers what is below a path?
+        options:
+          - text: Change pathType from Exact to Prefix
+            correct: true
+            why: Prefix matches /orders and everything below it.
+          - text: Add a rule for each order number
+            correct: false
+            why: The list would never end.
+          - text: Change the path to the value /orders*
+            correct: false
+            why: Prefix compares whole path elements; a star is not a pattern there.
+          - text: Set the targetPort of the Service
+            correct: false
+            why: /orders works, so the Service is fine.
+
+      - level: 3
+        type: multi
+        prompt: >-
+          You replace an Ingress with the Gateway API on a cluster that never used it. What must
+          exist before an HTTPRoute can carry traffic?
+        hint: Kinds, a worker, and an entry point.
+        options:
+          - text: The Gateway API CRDs and a controller
+            correct: true
+            why: The kinds are not part of a plain cluster, and something must implement them.
+          - text: A Gateway that accepts the new route
+            correct: true
+            why: A route attaches to a Gateway and does nothing alone.
+          - text: An IngressClass with the same name
+            correct: false
+            why: IngressClass belongs to the Ingress API.
+          - text: A NodePort Service for every route
+            correct: false
+            why: Backends can be ordinary ClusterIP Services.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `curl http://10.0.0.12:30080` works from the office for nodes 1 and 2, but times out for
+          node 3. The Service is a NodePort with `externalTrafficPolicy: Local`. Two pods run, on
+          nodes 1 and 2. Why?
+        hint: What does Local promise?
+        options:
+          - text: Node 3 has no pod, and Local does not forward
+            correct: true
+            why: With Local a node serves only its own pods; Cluster would forward to other nodes.
+          - text: Node 3 has a kubelet that is of an older version
+            correct: false
+            why: A supported older kubelet does not change NodePorts.
+          - text: Node 3 opens the port only after a pod restart
+            correct: false
+            why: Node ports do not depend on restarts.
+          - text: Node 3 was tainted, so its ports were closed
+            correct: false
+            why: A taint affects scheduling, not Service traffic.
+
+      - level: 4
+        type: single
+        prompt: >-
+          Through the Ingress, `orders-api` answers 503. `kubectl port-forward` to one pod works.
+          `kubectl get endpointslices` for the Service shows no addresses, though all pods are
+          `1/1 Running`. What is wrong?
+        hint: The pods are Ready, yet not found.
+        options:
+          - text: The Service selector does not match the labels
+            correct: true
+            why: Ready pods are missing from the endpoints only when the selector misses them.
+          - text: The Ingress refers to the wrong path of the app
+            correct: false
+            why: That gives a 404 and does not empty the endpoints.
+          - text: The pods fail their readiness probe right now
+            correct: false
+            why: They show 1/1, which means Ready.
+          - text: The controller needs a restart after a deploy
+            correct: false
+            why: The endpoints are empty before the controller plays a role.
+
+      - level: 5
+        type: single
+        prompt: >-
+          Eight teams share one public entry point. Teams change their paths daily, but only the
+          platform team may touch TLS and ports. One team wants 5% canary traffic. What do you
+          choose?
+        hint: Which API separates these roles?
+        options:
+          - text: One Gateway, and an HTTPRoute per team
+            correct: true
+            why: Ownership is split by object, and weights are part of the route.
+          - text: One Ingress object that all teams edit
+            correct: false
+            why: Every team could change TLS, and rules collide.
+          - text: One LoadBalancer Service for each team
+            correct: false
+            why: That gives eight entry points and no path routing.
+          - text: One NodePort for each team and its app
+            correct: false
+            why: Odd ports, no TLS and no weights.
+
+  - part: recap
+    cards:
+      - title: Service types
+        items:
+          - 'ClusterIP inside, NodePort on every node, LoadBalancer outside'
+          - '`port` is the Service, `targetPort` the container'
+          - 'EXTERNAL-IP pending: nothing provides a load balancer'
+      - title: Broken Service
+        items:
+          - 'No endpoints: selector or readiness'
+          - 'Endpoints but refused: `targetPort`'
+      - title: Ingress
+        items:
+          - Needs a controller and `ingressClassName`
+          - 'Prefix matches whole path elements'
+          - Backend Service in the same namespace
+      - title: Gateway API
+        items:
+          - 'GatewayClass → Gateway → HTTPRoute → Service'
+          - '`allowedRoutes`: own namespace by default'
+          - Weights split traffic

@@ -15,6 +15,14 @@ lessons:
   - op4-kubernetes/05-services-and-rollouts
   - op4-kubernetes/06-debugging-pods
   - op4-kubernetes/07-network-policies
+  - op4-kubernetes/08-kubeadm-clusters
+  - op4-kubernetes/09-upgrades-and-etcd
+  - op4-kubernetes/10-high-availability
+  - op4-kubernetes/11-access-control
+  - op4-kubernetes/12-ingress-and-gateway
+  - op4-kubernetes/13-dns-and-pod-network
+  - op4-kubernetes/14-storage-classes
+  - op4-kubernetes/15-autoscaling-and-admission
 outline:
   - id: op4-kubernetes/01-pods-and-controllers
     title: Pods, controllers and the reconcile loop
@@ -72,3 +80,67 @@ outline:
       - Start a namespace from deny-all and avoid the empty-rule trap
       - Restrict egress without breaking DNS
     visuals: [k8s-network-policy]
+  - id: op4-kubernetes/08-kubeadm-clusters
+    title: Build a cluster with kubeadm
+    goals:
+      - Prepare machines with a runtime, no swap and the right packages
+      - Start a control plane with kubeadm init and add a pod network
+      - Join workers and replace an expired token
+      - Tell a blocked port from a service that is down
+    visuals: [k8s-kubeadm-bootstrap]
+  - id: op4-kubernetes/09-upgrades-and-etcd
+    title: Upgrade a cluster and back up etcd
+    goals:
+      - Upgrade control plane and workers in the supported order
+      - Drain and uncordon nodes without losing capacity
+      - Save an etcd snapshot and restore it into a new directory
+      - Check and renew cluster certificates
+    visuals: [k8s-cluster-upgrade]
+  - id: op4-kubernetes/10-high-availability
+    title: A control plane that survives a failure
+    goals:
+      - Say what still works without a control plane
+      - Compute the etcd quorum and the failures it survives
+      - Choose stacked or external etcd
+      - Join more control plane nodes with kubeadm
+    visuals: [k8s-ha-control-plane]
+  - id: op4-kubernetes/11-access-control
+    title: Users, service accounts and RBAC
+    goals:
+      - Tell authentication, authorization and admission apart
+      - Combine roles and bindings for the right reach
+      - Test permissions as another identity
+      - Create a user with a signed certificate
+    visuals: [k8s-rbac-check]
+  - id: op4-kubernetes/12-ingress-and-gateway
+    title: Let traffic into the cluster
+    goals:
+      - Choose between ClusterIP, NodePort and LoadBalancer
+      - Repair a Service with a wrong selector or targetPort
+      - Route HTTP by host and path with an Ingress
+      - Split the work between a Gateway and its routes
+    visuals: [k8s-gateway-routing]
+  - id: op4-kubernetes/13-dns-and-pod-network
+    title: Pod networking and CoreDNS
+    goals:
+      - Say what the CNI plugin, kube-proxy and CoreDNS each do
+      - Predict how a short name is resolved
+      - Send one domain to another DNS server
+      - Find the broken layer between a client and a pod
+    visuals: [k8s-network-debug]
+  - id: op4-kubernetes/14-storage-classes
+    title: Volumes, storage classes and reclaim
+    goals:
+      - Match a claim with a volume
+      - Create volumes on demand with a StorageClass
+      - Keep data when a claim is deleted
+      - Pick an access mode for one node, many nodes or one pod
+    visuals: [k8s-volume-lifecycle]
+  - id: op4-kubernetes/15-autoscaling-and-admission
+    title: Autoscaling, quotas and admission
+    goals:
+      - Compute the replicas an autoscaler asks for
+      - Find out why a target is unknown
+      - Limit a namespace with quotas and defaults
+      - Use priority and Pod Security levels
+    visuals: [k8s-autoscaler]

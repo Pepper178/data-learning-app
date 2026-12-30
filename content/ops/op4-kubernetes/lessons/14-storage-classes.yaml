@@ -1,0 +1,348 @@
+id: op4-kubernetes/14-storage-classes
+title: Volumes, storage classes and reclaim
+minutes: 18
+source:
+  {
+    id: k8s-docs,
+    sections: ['Persistent volumes', 'Storage classes', 'Dynamic volume provisioning', 'Volumes'],
+  }
+steps:
+  - part: learn
+    title: A claim finds a volume
+    body: |
+      A **PersistentVolume** (PV) is a piece of storage in the cluster. A
+      **PersistentVolumeClaim** (PVC) is a request for one. For a hand-made PV, four things must
+      fit: the storage class, the access mode, the size, and any label selector.
+
+      ```yaml
+      kind: PersistentVolume
+      metadata: { name: archive-1 }
+      spec:
+        capacity: { storage: 20Gi }
+        accessModes: [ReadWriteOnce]
+        storageClassName: manual
+        persistentVolumeReclaimPolicy: Retain
+        hostPath: { path: /srv/archive }   # tests only
+      ---
+      kind: PersistentVolumeClaim
+      metadata: { name: archive, namespace: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: manual
+        resources: { requests: { storage: 15Gi } }
+      ```
+
+      The claim gets the **whole** volume, 20 GiB here. One PV serves one PVC.
+    diagram: k8s-claim-match
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A claim asks for 15Gi, class `manual`, `ReadWriteMany`. The only free volume has 20Gi, class
+        `manual`, `ReadWriteOnce`. The claim stays `Pending`. Why?
+      hint: Compare the four properties one by one.
+      options:
+        - text: The volume lacks the access mode
+          correct: true
+          why: A claim binds only to a volume that offers every mode it asks for.
+        - text: The volume is larger than needed
+          correct: false
+          why: A larger volume is fine; the claim gets all of it.
+        - text: The volume needs a default class
+          correct: false
+          why: Both name the class manual.
+        - text: The volume must be mounted first
+          correct: false
+          why: Binding comes before mounting.
+
+  - part: learn
+    title: A StorageClass makes volumes on demand
+    body: |
+      Nobody wants to create volumes by hand. A **StorageClass** names a provisioner, which makes a
+      PV for each new claim.
+
+      ```yaml
+      apiVersion: storage.k8s.io/v1
+      kind: StorageClass
+      metadata:
+        name: fast
+        annotations:
+          storageclass.kubernetes.io/is-default-class: "true"
+      provisioner: ebs.csi.aws.com
+      parameters: { type: gp3 }
+      reclaimPolicy: Retain
+      allowVolumeExpansion: true
+      volumeBindingMode: WaitForFirstConsumer
+      ```
+
+      A claim **without** `storageClassName` gets the default class. A claim with
+      `storageClassName: ""` asks for no class at all, so only a hand-made PV can serve it.
+
+      `kubectl get storageclass` marks the default one.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        On a kubeadm cluster, a chart's claim stays `Pending`: `no persistent volumes available for
+        this claim and no storage class is set`. What is the lasting fix?
+      hint: What did the claim leave out?
+      options:
+        - text: Install a provisioner and a default class
+          correct: true
+          why: Claims without a class then get a volume by themselves.
+        - text: Create one hostPath volume for this claim
+          correct: false
+          why: It ties data to one node, and the next claim hangs again.
+        - text: Set the claim's storageClassName to ""
+          correct: false
+          why: That asks for no class on purpose.
+        - text: Delete the claim and install it again
+          correct: false
+          why: The new claim meets the same cluster.
+
+  - part: learn
+    title: Create the volume where the pod runs
+    body: |
+      Many disks exist in one zone or on one node. `volumeBindingMode` decides when the disk is
+      made:
+
+      - **Immediate** (the default): at once, before anyone knows where the pod will run. The disk
+        can be in zone a while only zone b has room for the pod.
+      - **WaitForFirstConsumer**: after a pod uses the claim, in a place where that pod fits.
+
+      ```bash
+      kubectl get pvc -n data
+      # NAME   STATUS    STORAGECLASS
+      # stage  Pending   fast
+      kubectl describe pvc stage -n data
+      # waiting for first consumer to be created
+      ```
+
+      With the second mode, a `Pending` claim without a pod is **normal**.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You create a claim with class `fast` and no pod yet. It is `Pending` with `waiting for first
+        consumer to be created before binding`. What do you do?
+      hint: Read the message as an instruction.
+      options:
+        - text: Create the pod that uses this claim
+          correct: true
+          why: The volume is made once the scheduler knows where the pod goes.
+        - text: Create a volume by hand to match it
+          correct: false
+          why: The class will make one as soon as a pod exists.
+        - text: Set another storage class as default
+          correct: false
+          why: The claim already names a class that works.
+        - text: Restart the provisioner's own pods
+          correct: false
+          why: It works as designed.
+
+  - part: learn
+    title: Delete the claim, keep the data?
+    body: |
+      The **reclaim policy** decides what happens after the PVC is deleted:
+
+      - **Delete**: the PV and the real disk are removed. This is the default of a StorageClass.
+      - **Retain**: both stay. The PV becomes `Released`, and no new claim can bind it, because the
+        old data is still there.
+
+      ```bash
+      kubectl patch pv pvc-74a4 -p \
+       '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+      ```
+
+      Changing the StorageClass affects only **new** volumes; patch the existing ones. To use a
+      Released volume again, remove its `spec.claimRef`, and give the new claim `volumeName`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Someone deletes the claim of `orders-db` by mistake. Its volume was made by hand, with policy
+        `Retain`. A new claim stays `Pending`, and the PV is `Released`. Is the data lost?
+      hint: What does Released say?
+      options:
+        - text: No; clear the claimRef and bind it again
+          correct: true
+          why: The PV still points to the old claim; without that it becomes Available.
+        - text: Yes; Released means the disk is removed
+          correct: false
+          why: That is what the Delete policy does.
+        - text: No; the new claim binds after some time
+          correct: false
+          why: A Released volume never binds by itself.
+        - text: Yes; Retain keeps the PV but not data
+          correct: false
+          why: Retain keeps both.
+
+  - part: learn
+    title: Access modes are about nodes
+    body: |
+      - `ReadWriteOnce` (RWO): read and write from **one node**. Several pods on that node may
+        share it.
+      - `ReadOnlyMany` (ROX): read from many nodes.
+      - `ReadWriteMany` (RWX): write from many nodes. It needs shared storage such as NFS or CephFS.
+      - `ReadWriteOncePod` (RWOP): **one pod** in the whole cluster.
+
+      ```bash
+      kubectl get pv -o custom-columns=\
+      NAME:.metadata.name,MODES:.spec.accessModes
+      kubectl patch pvc stage -n data -p \
+       '{"spec":{"resources":{"requests":{"storage":"50Gi"}}}}'
+      ```
+
+      The second command grows a volume, if the class has `allowVolumeExpansion: true`. Volumes
+      cannot shrink.
+    diagram: k8s-access-modes
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A Deployment with an RWO volume runs one pod on `worker-1`. During a rolling update the new
+        pod lands on `worker-2` and hangs: `Multi-Attach error for volume`. What fits best?
+      hint: The old pod leaves only after the new one is Ready.
+      options:
+        - text: Use the Recreate strategy for the Deployment
+          correct: true
+          why: The old pod goes first and frees the volume for the other node.
+        - text: Use ReadWriteOncePod for this same volume
+          correct: false
+          why: It is stricter, so the new pod would wait even on the same node.
+        - text: Raise maxSurge so that more pods can start
+          correct: false
+          why: More pods would wait for the same volume.
+        - text: Set the reclaim policy of the PV to Retain
+          correct: false
+          why: It only matters when the claim is deleted.
+
+  - part: see
+    title: The life of a volume
+    body: >-
+      Choose the binding mode and the reclaim policy. Then create a claim, use it, and delete it in
+      any order. Watch what stays behind, and try to get the data back.
+    visual: k8s-volume-lifecycle
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `kubectl delete pvc stage` does not return, and the claim shows `Terminating` for ten
+          minutes. The pod `etl-0` still runs and mounts it. What is going on?
+        hint: Something protects a claim in use.
+        options:
+          - text: The claim waits until no pod uses it
+            correct: true
+            why: A finalizer keeps a claim in use; it disappears after etl-0 is gone.
+          - text: The disk is erased before it returns
+            correct: false
+            why: Nothing happens to the disk while the pod uses it.
+          - text: The reclaim policy blocks a deletion
+            correct: false
+            why: The policy acts after the claim is gone.
+          - text: The API server lost contact to etcd
+            correct: false
+            why: Then every command would fail.
+
+      - level: 3
+        type: single
+        prompt: >-
+          Three web pods on three nodes must write uploads to one shared directory. Your only class
+          creates cloud block disks. What do you need?
+        hint: Which mode allows many writers on many nodes?
+        options:
+          - text: A class with shared files, for RWX claims
+            correct: true
+            why: A block disk attaches to one node; NFS or CephFS can serve many.
+          - text: A second RWO claim for each of the nodes
+            correct: false
+            why: That gives three separate directories.
+          - text: The same class with ReadWriteMany claims
+            correct: false
+            why: Asking for the mode does not teach the disk to do it.
+          - text: A hostPath with the same path on each node
+            correct: false
+            why: The path is a different disk on every node.
+
+      - level: 4
+        type: single
+        prompt: >-
+          A pod is `Pending`: `0/6 nodes are available: 3 node(s) had volume node affinity conflict,
+          3 Insufficient cpu`. Its class uses `Immediate`. What happened?
+        hint: Where is the disk, and where is room?
+        options:
+          - text: The disk is in a zone without free CPU
+            correct: true
+            why: The disk was made first; the nodes of its zone are full, and others cannot use it.
+          - text: The disk is too small for all the nodes
+            correct: false
+            why: Size plays no role in node affinity.
+          - text: The claim lost its storage class name
+            correct: false
+            why: The volume exists and is bound.
+          - text: The nodes with the disk are cordoned
+            correct: false
+            why: That gives an unschedulable message.
+
+      - level: 4
+        type: single
+        prompt: >-
+          You change `reclaimPolicy` from `Delete` to `Retain` in a manifest and apply it to the
+          existing class. The API answers `updates to reclaimPolicy are forbidden`. What now?
+        hint: Is a class editable, and which volumes would it affect?
+        options:
+          - text: Recreate the class, and patch existing PVs
+            correct: true
+            why: The field cannot be edited, and old volumes keep the policy they were created with.
+          - text: Recreate all the claims under a new name
+            correct: false
+            why: With Delete, removing the claims would destroy the data.
+          - text: Restart the provisioner to load a change
+            correct: false
+            why: The API refused the change; there is nothing to load.
+          - text: Edit each claim to carry the new policy
+            correct: false
+            why: A claim has no reclaim policy.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You define the default class for a cluster in three zones. Teams run databases on block
+          disks and sometimes delete namespaces by mistake. Which settings do you choose?
+        hint: One setting for the place, one for mistakes.
+        options:
+          - text: WaitForFirstConsumer with policy Retain
+            correct: true
+            why: Disks are made in the pod's zone, and a deleted claim leaves the disk behind.
+          - text: WaitForFirstConsumer with policy Delete
+            correct: false
+            why: A deleted namespace would delete the disks of its databases.
+          - text: Immediate binding with a policy of Retain
+            correct: false
+            why: Disks can end up in a zone where the pod does not fit.
+          - text: Immediate binding with a policy of Delete
+            correct: false
+            why: It has both problems.
+
+  - part: recap
+    cards:
+      - title: Binding
+        items:
+          - 'Class, access mode, size and selector must fit'
+          - One PV per PVC, and the claim gets all of it
+      - title: StorageClass
+        items:
+          - 'No `storageClassName`: the default class'
+          - '`""`: no class, hand-made volumes only'
+          - '`WaitForFirstConsumer`: Pending until a pod exists'
+      - title: Reclaim
+        items:
+          - '`Delete` (default of a class): the disk goes too'
+          - '`Retain`: PV is Released; clear `claimRef` to reuse it'
+          - Patch existing PVs; a class change is for new ones
+      - title: Access modes
+        items:
+          - 'RWO: one node; RWX: many nodes; RWOP: one pod'
+          - 'Multi-Attach error: RWO on two nodes'

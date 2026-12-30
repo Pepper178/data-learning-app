@@ -1,0 +1,351 @@
+id: op4-kubernetes/08-kubeadm-clusters
+title: Build a cluster with kubeadm
+minutes: 20
+source:
+  {
+    id: k8s-docs,
+    sections: ['Installing kubeadm', 'Creating a cluster with kubeadm', 'Ports and protocols'],
+  }
+steps:
+  - part: learn
+    title: Prepare every machine first
+    body: |
+      kubeadm does not install an operating system or a runtime. Each node needs these first:
+
+      - a **container runtime** that speaks CRI, such as containerd
+      - **swap** off, or a kubelet configured to accept it
+      - packet forwarding between interfaces
+      - `kubelet`, `kubeadm` and `kubectl` from the repository of **one minor version**
+
+      ```bash
+      sudo swapoff -a          # until reboot; also edit /etc/fstab
+      echo 'net.ipv4.ip_forward = 1' | \
+        sudo tee /etc/sysctl.d/k8s.conf
+      sudo sysctl --system
+      sudo apt-get install -y kubelet kubeadm kubectl
+      sudo apt-mark hold kubelet kubeadm kubectl
+      ```
+
+      `hold` keeps a routine `apt upgrade` from moving Kubernetes to another version.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A new worker ran fine for a week. After a reboot its kubelet exits with an error about swap.
+        You had run `swapoff -a` during setup. What was missed?
+      hint: How long does swapoff last?
+      options:
+        - text: Swap was not removed from /etc/fstab
+          correct: true
+          why: swapoff lasts until reboot; the fstab entry turned swap on again.
+        - text: The kubelet package was not put on hold
+          correct: false
+          why: A hold stops version changes; it has nothing to do with swap.
+        - text: The node was not joined a second time
+          correct: false
+          why: A node joins once and keeps its credentials across reboots.
+        - text: The runtime was not told about swap
+          correct: false
+          why: It is the kubelet that refuses to start when it finds swap.
+
+  - part: learn
+    title: kubeadm init starts the control plane
+    body: |
+      Run `kubeadm init` on the first node only. It checks the machine, creates certificates in
+      `/etc/kubernetes/pki`, and writes four **static pod** manifests.
+
+      ```bash
+      sudo kubeadm init \
+        --pod-network-cidr=10.244.0.0/16 \
+        --control-plane-endpoint=k8s-api.internal:6443
+      ls /etc/kubernetes/manifests
+      # etcd.yaml                 kube-apiserver.yaml
+      # kube-controller-manager.yaml  kube-scheduler.yaml
+      ```
+
+      The kubelet watches that folder and runs what it finds, without asking the API server. That
+      is how the API server itself can start.
+
+      Set `--control-plane-endpoint` even for one node: kubeadm does not support adding high
+      availability later without it.
+    diagram: k8s-static-pods
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You run `kubectl delete pod kube-scheduler-cp1 -n kube-system`. Seconds later the pod is
+        listed again, and the scheduler never stopped. Why?
+      hint: Who really runs this pod?
+      options:
+        - text: The kubelet runs it from a file on the node
+          correct: true
+          why: The API server only holds a mirror of a static pod; the manifest file decides.
+        - text: A Deployment in kube-system replaced the pod
+          correct: false
+          why: kubeadm runs the control plane as static pods, not as Deployments.
+        - text: The scheduler placed itself on the node again
+          correct: false
+          why: Static pods are not scheduled at all.
+        - text: RBAC silently refused the delete for that pod
+          correct: false
+          why: A refused request returns Forbidden; this one was accepted.
+
+  - part: learn
+    title: Give kubectl access, then add a network
+    body: |
+      `init` prints two things to do next. First, a kubeconfig for your user:
+
+      ```bash
+      mkdir -p $HOME/.kube
+      sudo cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+      sudo chown $(id -u):$(id -g) $HOME/.kube/config
+      ```
+
+      Then a **pod network** (CNI plugin). Until one is installed, nodes stay `NotReady` and CoreDNS
+      stays `Pending`.
+
+      ```bash
+      kubectl apply -f calico.yaml
+      kubectl get nodes
+      kubectl get pods -n kube-system
+      ```
+
+      The plugin's pod range must match `--pod-network-cidr` and must not overlap the network of
+      your machines.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `kubeadm init` succeeded. Ten minutes later the node is `NotReady` and both CoreDNS pods are
+        `Pending`. The API server answers normally. What do you do?
+      hint: What does kubeadm leave for you to install?
+      options:
+        - text: Install a CNI network plugin in the cluster
+          correct: true
+          why: Without a pod network the node is not ready, so CoreDNS cannot be placed.
+        - text: Restart the two CoreDNS pods by deleting them
+          correct: false
+          why: The new pods would wait for the same missing network.
+        - text: Run kubeadm init again with the same flags
+          correct: false
+          why: The control plane is fine, and init refuses to run over an existing one.
+        - text: Join a worker so that CoreDNS has a node
+          correct: false
+          why: The worker would be NotReady too, for the same reason.
+
+  - part: learn
+    title: Join workers with a token
+    body: |
+      `init` ends with a `kubeadm join` command. Run it on each worker as root:
+
+      ```bash
+      sudo kubeadm join k8s-api.internal:6443 \
+        --token <token> \
+        --discovery-token-ca-cert-hash sha256:<hash>
+      ```
+
+      The **token** proves the node to the cluster. The **hash** proves the cluster to the node.
+      Tokens expire after 24 hours, so for a later node make a new command on the control plane:
+
+      ```bash
+      sudo kubeadm token create --print-join-command
+      ```
+
+      Anyone with a valid token can add a node. Treat it as a secret.
+    diagram: k8s-join-token
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Three days after setup you add a fourth worker with the join command from your notes. The
+        node cannot authenticate. What do you run on the control plane?
+      hint: How long does a join token live?
+      options:
+        - text: kubeadm token create --print-join-command
+          correct: true
+          why: The old token expired after 24 hours; this prints a complete new command.
+        - text: kubeadm init phase upload-certs with a new key
+          correct: false
+          why: That shares certificates for joining control plane nodes, not workers.
+        - text: kubeadm certs renew all, then restart etcd
+          correct: false
+          why: Cluster certificates are valid for a year by default; the token expired.
+        - text: kubeadm reset, then init with a longer TTL
+          correct: false
+          why: It would destroy a working cluster to replace one token.
+
+  - part: learn
+    title: Ports that must be open
+    body: |
+      Firewalls between nodes cause many failed joins. The default ports, all TCP inbound:
+
+      - Control plane: `6443` API server, `2379-2380` etcd, `10250` kubelet, `10259` scheduler,
+        `10257` controller manager
+      - Workers: `10250` kubelet, `10256` kube-proxy, `30000-32767` NodePort services (also UDP)
+
+      The CNI plugin needs its own ports as well. Test from the machine that connects:
+
+      ```bash
+      nc -zv -w 2 k8s-api.internal 6443
+      ```
+
+      `refused` means the host answered but nothing listens. A **timeout** points to a firewall or
+      a route.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Pods run on `worker-3`, and the node is `Ready`. But `kubectl logs` and `kubectl exec` time
+        out for every pod on that node only. Which port do you check?
+      hint: Who connects to whom for logs?
+      options:
+        - text: 10250 on worker-3, from the control plane
+          correct: true
+          why: The API server opens a connection to the node's kubelet for logs and exec.
+        - text: 6443 on the control plane, from worker-3
+          correct: false
+          why: The node is Ready, so its kubelet reaches the API server.
+        - text: 2379 on worker-3, from the control plane
+          correct: false
+          why: etcd runs on the control plane, not on workers.
+        - text: 30000 on worker-3, from your own laptop
+          correct: false
+          why: NodePorts carry Service traffic, not logs or exec.
+
+  - part: see
+    title: Bring up a cluster in the right order
+    body: >-
+      You have three prepared machines. Run the commands in any order you like and watch the nodes
+      and CoreDNS. Try joining before the network exists, and let the token expire.
+    visual: k8s-kubeadm-bootstrap
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `kubeadm init` stops at preflight: `[ERROR Port-10250]: Port 10250 is in use`. The machine
+          was a worker in an old test cluster. What do you do?
+        hint: Something from the old cluster still runs.
+        options:
+          - text: Run kubeadm reset, then run init again
+            correct: true
+            why: reset stops the old kubelet setup and removes its files, which frees the port.
+          - text: Skip the check with an ignore flag
+            correct: false
+            why: The old kubelet would still hold the port, with the old configuration.
+          - text: Open port 10250 in the firewall rules
+            correct: false
+            why: The port is taken by a process, not blocked.
+          - text: Give init another port for the API server
+            correct: false
+            why: 10250 belongs to the kubelet, not to the API server.
+
+      - level: 3
+        type: single
+        prompt: >-
+          A single-node test cluster has only a control plane. Every `orders-api` pod is `Pending`
+          with `untolerated taint {node-role.kubernetes.io/control-plane: }`. How do you let it run?
+        hint: The trailing dash matters.
+        options:
+          - text: Remove the control-plane taint from the node
+            correct: true
+            why: >-
+              `kubectl taint nodes --all node-role.kubernetes.io/control-plane-` allows pods there,
+              which is fine for a test cluster.
+          - text: Uncordon the control plane node with kubectl
+            correct: false
+            why: Uncordon undoes a cordon; it does not touch this taint.
+          - text: Raise the CPU and memory requests of the pods
+            correct: false
+            why: The event names a taint, not a lack of resources.
+          - text: Install the network plugin a second time over
+            correct: false
+            why: A missing network makes the node NotReady, which is another taint.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `kubeadm join` on a new worker hangs, then reports a timeout to `k8s-api.internal:6443`.
+          From a worker that already joined, `nc -zv` to the same address works at once. What is
+          most likely?
+        hint: The server is fine for others.
+        options:
+          - text: A firewall or route blocks the new worker
+            correct: true
+            why: The API server answers others, and a timeout means packets are lost on the way.
+          - text: The join token expired some hours ago
+            correct: false
+            why: An expired token gives an authentication failure, after a connection.
+          - text: The API server is down on the first node
+            correct: false
+            why: The other worker connects at this moment.
+          - text: The new worker still has its swap enabled
+            correct: false
+            why: That fails on the machine itself, not on the network.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After installing the network plugin, pods get addresses in `192.168.0.0/16`. Pods can no
+          longer reach the Postgres server at `192.168.10.5`, outside the cluster. Why?
+        hint: Who owns 192.168.10.5 now?
+        options:
+          - text: The pod range overlaps the machine network
+            correct: true
+            why: Nodes treat that address as a pod address, so packets never leave for Postgres.
+          - text: A NetworkPolicy blocks egress by default
+            correct: false
+            why: Without a policy, all egress is allowed.
+          - text: CoreDNS cannot resolve the Postgres name
+            correct: false
+            why: The pods use an IP address, so no lookup happens.
+          - text: Postgres needs a Service with a cluster IP
+            correct: false
+            why: Pods can connect to outside addresses without a Service.
+
+      - level: 5
+        type: single
+        prompt: >-
+          You set up one control plane node today. The team wants three next quarter, without
+          rebuilding. No load balancer exists yet. How do you run `init`?
+        hint: Which name goes into the certificates?
+        options:
+          - text: With a DNS name as control-plane-endpoint
+            correct: true
+            why: The name points to this node now and to a load balancer later; nothing is reissued.
+          - text: With this node's IP, and change it later on
+            correct: false
+            why: kubeadm does not support turning such a cluster into a highly available one.
+          - text: With no endpoint, then edit admin.conf later
+            correct: false
+            why: Every kubelet and certificate would still use the first node's address.
+          - text: With three replicas of the API server set
+            correct: false
+            why: Static pods have no replicas; each control plane node runs its own.
+
+  - part: recap
+    cards:
+      - title: Before init
+        items:
+          - CRI runtime, swap off, IP forwarding on
+          - '`kubelet kubeadm kubectl` from one minor version, on hold'
+      - title: Order
+        items:
+          - '`kubeadm init` → kubeconfig → CNI plugin → `kubeadm join`'
+          - 'NotReady nodes and Pending CoreDNS: no network yet'
+          - Set `--control-plane-endpoint` from day one
+      - title: Join
+        items:
+          - Token lives 24 h
+          - '`kubeadm token create --print-join-command`'
+      - title: Files
+        items:
+          - '`/etc/kubernetes/manifests`: static pods'
+          - '`/etc/kubernetes/pki`: certificates'
+          - '`/etc/kubernetes/admin.conf`: admin access'
+      - title: Ports
+        items:
+          - 6443 API, 2379-2380 etcd, 10250 kubelet
+          - 30000-32767 NodePort
+          - 'Refused: nothing listens; timeout: firewall or route'
