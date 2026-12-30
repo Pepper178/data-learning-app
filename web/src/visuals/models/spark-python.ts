@@ -16,7 +16,7 @@ export function readMode(mode: ReadMode): Case {
   return {
     code: [
       '# file: 1,20.50 | 2,n/a | 3,35.00',
-      'spark.read.csv(path, schema=schema,',
+      'spark.read.csv(path, schema=s,',
       `    mode="${mode}")`,
     ],
     tables: [
@@ -50,7 +50,7 @@ export interface StepsState {
 }
 export type StepsEvent = { type: Op } | { type: 'show' }
 const OP_CODE: Record<Op, string> = {
-  filter: '  .filter(F.col("status") == "paid")',
+  filter: '  .filter(status == "paid")',
   tax: '  .withColumn("tax", amount * 0.1)',
   drop: '  .drop("amount")',
 }
@@ -143,12 +143,13 @@ export function nullLogic(pick: StatusPick): Case {
     tables: [
       table(
         'The condition for this row',
-        ['Condition', 'Answer', 'Row'],
+        ['Condition', 'Answer'],
         (['eq', 'ne', 'isnull', 'nullsafe'] as const).map((c) => {
           const t = CONDITIONS[c].test(status)
           return row(
-            [CONDITIONS[c].code, say(t), t === true ? 'stays' : 'dropped'],
+            [CONDITIONS[c].code, say(t)],
             t === true ? 'active' : undefined,
+            t === true ? 'row stays' : 'row dropped',
           )
         }),
       ),
@@ -385,7 +386,7 @@ export function explodeRows(fn: Explode): Case {
   const pos = fn === 'posexplode'
   const r = (id: number, p: number, sku: string) => row(pos ? [id, p, sku] : [id, sku])
   return {
-    code: ['# order 1: [a, b]   order 2: []', `orders.select("id", F.${fn}("skus"))`],
+    code: ['# order 1: [a, b]   order 2: []', 'orders.select("id",', `  F.${fn}("skus"))`],
     tables: [
       table('Result', pos ? ['id', 'pos', 'col'] : ['id', 'col'], [
         r(1, 0, 'a'),
@@ -517,10 +518,11 @@ export function jsonTable(how: Flatten, stage: number): TableData {
       )
 }
 export const jsonCode = (how: Flatten): string[] => [
-  'raw.select(F.from_json("raw", schema)',
-  '           .alias("j")).select("j.*")',
-  how === 'aggregate' ? 'F.aggregate("items", F.lit(0), add_qty)' : `F.${how}("items")`,
-  'F.sum("total"), F.count_distinct("id")',
+  'j = F.from_json("raw", schema)',
+  '(raw.select(j.alias("j"))',
+  '    .select("j.*"))',
+  how === 'aggregate' ? 'F.aggregate("items", F.lit(0), add)' : `F.${how}("items")`,
+  'F.sum("total")',
 ]
 
 // ---------- 13: Python functions ----------
@@ -534,10 +536,10 @@ export function pythonBatches(way: Way): Case {
   return {
     code: {
       builtin: ['F.upper("name")'],
-      udf: ['@F.udf("string")', 'def up(name):         # one value', '    return name.upper()'],
+      udf: ['@F.udf("string")', 'def up(name):    # one value', '    return name.upper()'],
       pandas: [
         '@F.pandas_udf("string")',
-        'def up(names):        # a Series',
+        'def up(names):   # a Series',
         '    return names.str.upper()',
       ],
     }[way],

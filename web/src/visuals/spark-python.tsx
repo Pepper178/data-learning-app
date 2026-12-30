@@ -244,7 +244,7 @@ function JsonRun({ how }: { how: Flatten }) {
       sim={sim}
       tables={[jsonTable(how, stage)]}
       code={jsonCode(how)}
-      {...(stage > 0 && { current: stage === 1 ? [0, 1] : stage })}
+      {...(stage > 0 && { current: stage === 1 ? [0, 1, 2] : stage + 1 })}
       stats={[
         {
           value: end ? String(revenue(how)) : '?',
@@ -320,7 +320,7 @@ export function SparkPythonTool() {
                   ? row([j.title, choice], 'active', 'solved')
                   : s.last?.verdict === 'no'
                     ? row([j.title, choice], 'failed', 'wrong result')
-                    : row([j.title, choice], 'new', s.last ? 'works, but costly' : 'now')
+                    : row([j.title, choice], undefined, s.last ? 'works, but costly' : 'now')
               }),
             ),
           ]}
