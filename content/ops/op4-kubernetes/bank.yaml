@@ -356,3 +356,488 @@ questions:
       - text: A Service that points at the partner's IP
         correct: false
         why: A Service does not bypass the egress policy.
+
+  - id: nightly-cleanup-object
+    level: 1
+    type: single
+    prompt: >-
+      You need a nightly cleanup of old files in the `landing` bucket, at 01:30 local time, run
+      by the cluster itself. Which object do you create?
+    hint: A Job on a schedule.
+    options:
+      - text: A CronJob with a timeZone set
+        correct: true
+        why: It creates a Job at the scheduled time in the given zone.
+      - text: A Deployment with one replica
+        correct: false
+        why: Deployments run all the time, not on a schedule.
+      - text: A DaemonSet on every node
+        correct: false
+        why: It runs one pod per node, always on.
+      - text: A Service of type ClusterIP
+        correct: false
+        why: Services route traffic; they run nothing.
+
+  - id: configmap-read-once
+    level: 2
+    type: single
+    prompt: >-
+      A pod reads its Kafka broker list from a mounted ConfigMap file, read once at startup. You
+      edit the ConfigMap. When does the app use the new list?
+    hint: The file changes; does the app read it again?
+    options:
+      - text: Only after the app restarts and reads it
+        correct: true
+        why: The file updates in place, but this app reads it only at start.
+      - text: Within a second, on every request it makes
+        correct: false
+        why: The app reads the file only once.
+      - text: Never, since ConfigMap files cannot change
+        correct: false
+        why: Mounted ConfigMap files are refreshed by the kubelet.
+      - text: After the ConfigMap is copied to a Secret
+        correct: false
+        why: A Secret behaves the same way.
+
+  - id: indexed-backfill-retry
+    level: 3
+    type: single
+    prompt: >-
+      A 12-day backfill runs as an Indexed Job, `completions: 12`, `parallelism: 4`. Index 7
+      failed twice, then succeeded. What did the other indexes do meanwhile?
+    hint: Is a failed index the whole Job?
+    options:
+      - text: They kept running; only index 7 was retried
+        correct: true
+        why: Each index is retried on its own while the others continue.
+      - text: They all stopped until index 7 passed
+        correct: false
+        why: Indexes do not wait for each other.
+      - text: They all ran again from the very start
+        correct: false
+        why: Finished indexes are not rerun.
+      - text: The Job failed and dropped the other days
+        correct: false
+        why: Two failures are below the default backoffLimit of 6.
+
+  - id: replace-policy-long-run
+    level: 4
+    type: single
+    prompt: >-
+      A nightly CronJob `fx-rates` uses `concurrencyPolicy: Replace`. A slow API made last
+      night's run last 25 hours, and today's rates table is half written. What went wrong?
+    hint: What does Replace do to a running Job?
+    options:
+      - text: Replace stopped the old run mid-write
+        correct: true
+        why: The new run killed the old Job's pod while it was writing.
+      - text: Replace ran two copies at the same time
+        correct: false
+        why: That is Allow; Replace stops the old one first.
+      - text: Replace skipped tonight's run entirely
+        correct: false
+        why: Forbid holds back the new run; Replace starts it.
+      - text: Replace lowered the Job's backoffLimit
+        correct: false
+        why: The policy does not change retries.
+
+  - id: password-out-of-git
+    level: 5
+    type: single
+    prompt: >-
+      The `ingest-api` needs its DB password. Today it is in a ConfigMap, in Git, read as an env
+      var. Rotation is every 30 days. What setup do you move to?
+    hint: Out of Git, limited readers, no restarts to rotate.
+    options:
+      - text: Synced Secret, mounted as a file, RBAC limited
+        correct: true
+        why: The value stays out of Git, few can read it, and rotations reach the file.
+      - text: The same ConfigMap with the value in base64
+        correct: false
+        why: Base64 is readable and the value stays in Git.
+      - text: A Secret manifest in Git with the real value
+        correct: false
+        why: Committed values stay in Git history.
+      - text: The password baked into the container image
+        correct: false
+        why: Anyone with the image can read it, and rotation needs a rebuild.
+
+  - id: objects-for-three-workloads
+    level: 5
+    type: single
+    prompt: >-
+      A team wants to run an always-on CDC connector, a nightly export and a 30-day backfill on
+      the cluster. Which objects fit the three?
+    hint: Always on, on a schedule, run to completion.
+    options:
+      - text: Deployment, CronJob, Indexed Job
+        correct: true
+        why: A Deployment keeps the connector up, a CronJob schedules, an Indexed Job splits days.
+      - text: CronJob, Deployment, StatefulSet
+        correct: false
+        why: A CronJob does not keep a connector running, and the backfill holds no state.
+      - text: Three bare pods, run by hand
+        correct: false
+        why: Nothing recreates them, schedules them or retries them.
+      - text: DaemonSet, Job, Deployment
+        correct: false
+        why: One connector per node duplicates the CDC stream.
+
+  - id: join-token-expired
+    level: 1
+    type: single
+    prompt: >-
+      A new worker cannot join: its token is from last week. You are on the control plane node.
+      Which command prints a complete new join command?
+    hint: 'Create, and print.'
+    options:
+      - text: 'kubeadm token create --print-join-command'
+        correct: true
+        why: 'It makes a new token and prints the full command.'
+      - text: 'kubeadm token list --print-join-command'
+        correct: false
+        why: 'list shows tokens and creates nothing.'
+      - text: 'kubeadm init --print-join-command again'
+        correct: false
+        why: 'init is for a new cluster.'
+      - text: 'kubeadm certs renew --print-join-command'
+        correct: false
+        why: 'It renews certificates, not tokens.'
+
+  - id: static-pod-folder
+    level: 1
+    type: single
+    prompt: >-
+      You want a small agent to run on `cp1` even when the API server is down. Where do you put
+      its pod manifest?
+    hint: 'The kubelet watches one folder.'
+    options:
+      - text: 'In /etc/kubernetes/manifests on cp1'
+        correct: true
+        why: 'The kubelet starts static pods from there without the API server.'
+      - text: 'In a ConfigMap in kube-system on cp1'
+        correct: false
+        why: 'Reading it needs the API server.'
+      - text: 'In /etc/kubernetes/pki on that cp1'
+        correct: false
+        why: 'That folder holds certificates.'
+      - text: 'In a DaemonSet with a node selector'
+        correct: false
+        why: 'Its pods are created through the API server.'
+
+  - id: top-needs-metrics
+    level: 1
+    type: single
+    prompt: >-
+      On a fresh kubeadm cluster `kubectl top nodes` says `Metrics API not available`. What do
+      you install?
+    hint: 'An add-on that asks the kubelets.'
+    options:
+      - text: 'The metrics-server add-on'
+        correct: true
+        why: 'It collects CPU and memory and serves the metrics API.'
+      - text: 'The CoreDNS add-on again'
+        correct: false
+        why: 'It answers name lookups.'
+      - text: 'A new CNI network plugin'
+        correct: false
+        why: 'It connects pods.'
+      - text: 'The Gateway API CRDs'
+        correct: false
+        why: 'They add kinds for HTTP routing.'
+
+  - id: clusterip-ping
+    level: 2
+    type: single
+    prompt: >-
+      A developer reports that `ping` to the ClusterIP of `search` gets no answer, so "the
+      Service is down". The app in the browser works. What do you explain?
+    hint: 'Does any machine own this address?'
+    options:
+      - text: 'The address exists only as a rule for its ports'
+        correct: true
+        why: "Rules match the Service's ports; test with a request to the port."
+      - text: 'The Service blocks ping by a NetworkPolicy'
+        correct: false
+        why: 'No policy is needed for this effect.'
+      - text: 'The Service has lost all of its endpoints now'
+        correct: false
+        why: 'Then the app would not work.'
+      - text: 'The address changes each time a pod restarts'
+        correct: false
+        why: 'A ClusterIP stays the same.'
+
+  - id: drain-daemonset
+    level: 2
+    type: single
+    prompt: >-
+      `kubectl drain worker-1` stops: `cannot delete DaemonSet-managed Pods:
+      kube-system/calico-node-x2`. What do you do?
+    hint: 'These pods would come straight back.'
+    options:
+      - text: 'Add --ignore-daemonsets to the command'
+        correct: true
+        why: 'DaemonSet pods stay, and all others are evicted.'
+      - text: 'Delete the DaemonSet calico-node first'
+        correct: false
+        why: 'It would cut the network of all nodes.'
+      - text: 'Add --force and repeat it until it works'
+        correct: false
+        why: 'force is for pods without a controller.'
+      - text: 'Stop the kubelet on worker-1 and go on'
+        correct: false
+        why: 'The other pods would not be moved cleanly.'
+
+  - id: limitrange-running-pods
+    level: 2
+    type: single
+    prompt: >-
+      You add a LimitRange with a default CPU limit to `data`. A colleague expects the running
+      pods to get it. What happens to them?
+    hint: 'When does admission run?'
+    options:
+      - text: 'Nothing, until they are created again'
+        correct: true
+        why: 'Defaults are filled in only when a pod is created.'
+      - text: 'They restart one by one with the limit'
+        correct: false
+        why: 'A LimitRange restarts nothing.'
+      - text: 'They get the limit without any restart'
+        correct: false
+        why: 'Admission does not touch existing pods.'
+      - text: 'They are evicted if they are above it'
+        correct: false
+        why: 'It does not evict.'
+
+  - id: restore-static-pods
+    level: 3
+    type: single
+    prompt: >-
+      You must restore an etcd snapshot on a kubeadm control plane. What do you do before you
+      run `etcdutl snapshot restore`?
+    hint: 'Nobody should write meanwhile.'
+    options:
+      - text: 'Move kube-apiserver.yaml out of manifests'
+        correct: true
+        why: 'The kubelet stops the API server, so nothing writes during the restore.'
+      - text: 'Drain and delete all of the worker nodes'
+        correct: false
+        why: 'Workers do not take part in the restore.'
+      - text: 'Renew all of the certificates by kubeadm'
+        correct: false
+        why: 'The restore does not depend on their dates.'
+      - text: 'Run kubeadm reset on that control plane'
+        correct: false
+        why: 'It would remove the control plane that you repair.'
+
+  - id: subresource-exec
+    level: 3
+    type: single
+    prompt: >-
+      Support staff can `get` and `list` pods in `sales`, and now also need `kubectl exec`.
+      Which rule do you add to their Role?
+    hint: 'exec is a part of a pod with its own name.'
+    options:
+      - text: 'create on the resource pods/exec'
+        correct: true
+        why: 'exec opens a session, which is a create on this subresource.'
+      - text: 'update on the resource named pods'
+        correct: false
+        why: 'It allows changing pods, not running commands.'
+      - text: 'get on the resource called pods/log'
+        correct: false
+        why: 'It allows reading logs.'
+      - text: 'exec as a new verb for all the pods'
+        correct: false
+        why: 'There is no such verb.'
+
+  - id: hpa-no-request
+    level: 3
+    type: single
+    prompt: >-
+      An autoscaler for `quotes-api` shows `cpu: <unknown>/70%`. Autoscalers of other apps in
+      the namespace work. What do you compare first?
+    hint: 'The others have a base for the percentage.'
+    options:
+      - text: 'The CPU requests in the pod templates'
+        correct: true
+        why: 'Without a request there is no percentage.'
+      - text: 'The version of the metrics-server pods'
+        correct: false
+        why: 'It works for the other apps.'
+      - text: 'The number of nodes in this cluster now'
+        correct: false
+        why: 'It has no effect on the value.'
+      - text: 'The quota of the namespace for its pods'
+        correct: false
+        why: 'A quota does not hide metrics.'
+
+  - id: expand-volume
+    level: 3
+    type: single
+    prompt: >-
+      The volume of `pg` is 90% full. Its class has `allowVolumeExpansion: true`. How do you
+      give it 100 GiB instead of 50?
+    hint: 'Which object states the wish?'
+    options:
+      - text: 'Raise the storage request of the PVC'
+        correct: true
+        why: 'The driver then grows the volume behind it.'
+      - text: 'Raise the capacity field of the PV first'
+        correct: false
+        why: 'The claim is where size is requested.'
+      - text: 'Raise the size in the StorageClass now'
+        correct: false
+        why: 'A class has no size.'
+      - text: 'Raise the memory limit of the database'
+        correct: false
+        why: 'Memory is not disk.'
+
+  - id: multi-port-forward-debug
+    level: 3
+    type: single
+    prompt: >-
+      `web` has no shell in its image. From the same network view as the app you must test
+      whether `cache:6379` answers. What do you use?
+    hint: 'Join the pod from outside.'
+    options:
+      - text: 'kubectl debug with a busybox image'
+        correct: true
+        why: "The ephemeral container shares the pod's network."
+      - text: 'kubectl exec with /bin/bash as shell'
+        correct: false
+        why: 'The image has no shell at all.'
+      - text: 'kubectl cp to bring in a shell first'
+        correct: false
+        why: 'cp needs tar in the image.'
+      - text: 'kubectl logs of all its containers'
+        correct: false
+        why: 'It shows output and tests nothing.'
+
+  - id: pending-no-events
+    level: 4
+    type: single
+    prompt: >-
+      After an edit on `cp1`, new pods in all namespaces are `Pending`. `describe` shows no
+      events. `kubectl get pods -n kube-system` lists no scheduler at all. Where is the reason?
+    hint: 'Who should have started it?'
+    options:
+      - text: 'In the kubelet log on cp1, about the manifest'
+        correct: true
+        why: 'The file is broken, so the kubelet cannot create the static pod.'
+      - text: 'In the events of the pods that stay Pending'
+        correct: false
+        why: 'There are none, because nobody handles them.'
+      - text: "In the logs of the scheduler's last container"
+        correct: false
+        why: 'No container was made from a file that cannot be read.'
+      - text: 'In the quota objects of all those namespaces'
+        correct: false
+        why: 'A quota refuses pods instead of leaving them Pending.'
+
+  - id: dns-after-policy
+    level: 4
+    type: single
+    prompt: >-
+      `crm` was deployed with a new egress policy that allows `app: postgres` on 5432. Its log
+      says `could not translate host name "postgres" to address`. Postgres accepts other
+      clients. Cause?
+    hint: 'Read the error word by word.'
+    options:
+      - text: 'The policy blocks lookups on port 53'
+        correct: true
+        why: 'Egress to CoreDNS must be allowed as well.'
+      - text: 'The policy selects the wrong Postgres'
+        correct: false
+        why: 'The connection was never tried.'
+      - text: 'The Postgres Service has no endpoints'
+        correct: false
+        why: 'That gives a refused connection, after the lookup.'
+      - text: 'The password of crm in Postgres is old'
+        correct: false
+        why: 'The app did not get that far.'
+
+  - id: cert-expired-year
+    level: 4
+    type: single
+    prompt: >-
+      A cluster built 12 months ago stops accepting `kubectl`: `certificate has expired`. You
+      run `kubeadm certs renew all`, but the error stays the same. What was forgotten?
+    hint: 'Who still uses the old files?'
+    options:
+      - text: 'Restart the static pods and copy admin.conf'
+        correct: true
+        why: 'Running components and your kubeconfig still hold the old certificates.'
+      - text: 'Join all of the workers again with a token'
+        correct: false
+        why: 'Kubelets renew their own certificates.'
+      - text: 'Restore the last etcd snapshot on the node'
+        correct: false
+        why: 'The data is not the problem.'
+      - text: 'Create a new cluster CA for the next years'
+        correct: false
+        why: 'The CA lasts ten years.'
+
+  - id: ingress-empty-address
+    level: 4
+    type: single
+    prompt: >-
+      The Ingress for `shop` has an empty ADDRESS on the new cluster, and works on the old one.
+      The controller's log on the new cluster says it ignores the Ingress: no matching class.
+      What do you fix?
+    hint: 'Who claims this Ingress?'
+    options:
+      - text: 'The ingressClassName in the Ingress object'
+        correct: true
+        why: 'It must name a class that the controller serves.'
+      - text: 'The targetPort of the Service behind shop'
+        correct: false
+        why: 'It matters only after the controller accepts it.'
+      - text: 'The TLS certificate that is used for shop'
+        correct: false
+        why: 'A wrong certificate still gives an address.'
+      - text: 'The replica count of the shop Deployment'
+        correct: false
+        why: 'The controller does not look at it here.'
+
+  - id: operator-or-chart
+    level: 5
+    type: single
+    prompt: >-
+      You need Redis as a cache for one app. Losing its data is harmless, and one instance is
+      enough. The team knows Helm but no operators. What do you choose?
+    hint: 'What would an operator add here?'
+    options:
+      - text: 'A small Helm chart with one replica'
+        correct: true
+        why: 'It is simple, and nothing here needs automated failover.'
+      - text: 'A Redis operator with three replicas'
+        correct: false
+        why: 'It brings CRDs and a controller for a need you do not have.'
+      - text: 'A StatefulSet with its nightly backup'
+        correct: false
+        why: 'The data is not worth a backup.'
+      - text: 'A new operator written by the team'
+        correct: false
+        why: 'It is much work for a cache.'
+
+  - id: etcd-backup-plan
+    level: 5
+    type: single
+    prompt: >-
+      Everything in the cluster is deployed from Git. A colleague wants to stop the etcd backups
+      to save effort. What do you decide?
+    hint: 'What is in etcd but not in Git?'
+    options:
+      - text: 'Keep them; some state is not in Git'
+        correct: true
+        why: 'Secrets, volume bindings and objects made by operators exist only in etcd.'
+      - text: 'Stop them; Git can rebuild all of it'
+        correct: false
+        why: 'Bindings between claims and volumes would be lost.'
+      - text: 'Keep them, but only for the pod logs'
+        correct: false
+        why: 'Logs are not in etcd.'
+      - text: 'Stop them; three members are a backup'
+        correct: false
+        why: 'A wrong delete is copied to all members.'
