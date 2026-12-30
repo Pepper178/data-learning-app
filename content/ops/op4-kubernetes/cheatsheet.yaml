@@ -38,3 +38,53 @@ cards:
       - 'Deny all: `podSelector: {}` with `ingress: []`; `[{}]` allows everything'
       - 'Egress-only needs `policyTypes: [Egress]`; allow DNS on 53 first'
       - 'Only an enforcing CNI blocks traffic (Calico, Cilium; not Flannel alone)'
+  - title: Build and upgrade
+    items:
+      - '`kubeadm init` → kubeconfig → CNI → `kubeadm join`'
+      - '`kubeadm token create --print-join-command` (token lives 24 h)'
+      - 'Upgrade: kubeadm → `upgrade apply` or `upgrade node` → drain → kubelet → uncordon'
+      - 'One minor version at a time; kubelet up to 3 older, never newer'
+      - '`kubeadm certs check-expiration`, `renew all`, then restart the static pods'
+  - title: etcd
+    items:
+      - '`etcdctl snapshot save` with endpoint, cacert, cert and key'
+      - 'Restore: stop the API server, `etcdutl snapshot restore --data-dir`, change the hostPath'
+      - 'Quorum is more than half: 3 members survive 1 failure, 5 survive 2'
+  - title: Access
+    items:
+      - '401: who are you? 403: not allowed, or refused by admission'
+      - 'RoleBinding: one namespace; ClusterRoleBinding: everywhere'
+      - '`kubectl auth can-i <verb> <resource> --as system:serviceaccount:<ns>:<name>`'
+      - 'CSR → `kubectl certificate approve` → kubeconfig → binding'
+  - title: Ingress, Gateway and DNS
+    items:
+      - 'Ingress needs a controller and `ingressClassName`'
+      - 'GatewayClass → Gateway (`allowedRoutes`) → HTTPRoute → Service'
+      - 'No endpoints: selector or readiness; refused: `targetPort`'
+      - 'Debug: `nslookup` → ClusterIP → pod IP; Corefile in ConfigMap `coredns`'
+  - title: Volumes
+    items:
+      - 'A claim matches class, access mode and size'
+      - '`WaitForFirstConsumer`: Pending until a pod uses it'
+      - '`Retain` keeps the disk; clear `claimRef` to use it again'
+  - title: Scaling and limits
+    items:
+      - 'HPA: `ceil(pods × use / target)`; needs metrics-server and CPU requests'
+      - 'ResourceQuota: total; LimitRange: defaults per container'
+      - 'Pod Security labels: `enforce`, `warn`, `audit`'
+  - title: Packages and extensions
+    items:
+      - '`helm upgrade --install`, `helm history`, `helm rollback`, `helm list -A`'
+      - '`kubectl apply -k <overlay>`'
+      - 'CRD defines the kind; the operator does the work'
+  - title: Repair a cluster
+    items:
+      - 'Node NotReady: `systemctl status kubelet`, `journalctl -u kubelet`'
+      - 'kubectl refused: `crictl ps -a`, `crictl logs`, `/etc/kubernetes/manifests`'
+      - 'Pending without events: scheduler; no pods created: controller manager'
+  - title: Work fast
+    items:
+      - '`--dry-run=client -o yaml` writes the manifest'
+      - '`kubectl explain <path> --recursive`'
+      - '`kubectl config set-context --current --namespace=<ns>`'
+      - '`kubectl debug -it <pod> --image=busybox:1.37 --target=<container>`'

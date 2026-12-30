@@ -42,22 +42,22 @@ questions:
   - level: 1
     type: single
     prompt: >-
-      You need a nightly cleanup of old files in the `landing` bucket, at 01:30 local time, run
-      by the cluster itself. Which object do you create?
-    hint: A Job on a schedule.
+      After `kubeadm init`, a teammate asks for a file that lets `kubectl` manage the new
+      cluster from the control plane node. Which one do you name?
+    hint: 'It is copied to ~/.kube/config.'
     options:
-      - text: A CronJob with a timeZone set
+      - text: '/etc/kubernetes/admin.conf'
         correct: true
-        why: It creates a Job at the scheduled time in the given zone.
-      - text: A Deployment with one replica
+        why: 'It is the kubeconfig that kubeadm makes for the administrator.'
+      - text: '/etc/kubernetes/kubelet.conf'
         correct: false
-        why: Deployments run all the time, not on a schedule.
-      - text: A DaemonSet on every node
+        why: "It is the identity of the node's kubelet, with few rights."
+      - text: '/etc/kubernetes/pki/ca.crt'
         correct: false
-        why: It runs one pod per node, always on.
-      - text: A Service of type ClusterIP
+        why: "It proves the cluster's identity and gives no access."
+      - text: '/var/lib/kubelet/config.yaml'
         correct: false
-        why: Services route traffic; they run nothing.
+        why: "It holds the kubelet's settings."
 
   - level: 2
     type: single
@@ -102,22 +102,22 @@ questions:
   - level: 2
     type: single
     prompt: >-
-      A pod reads its Kafka broker list from a mounted ConfigMap file, read once at startup. You
-      edit the ConfigMap. When does the app use the new list?
-    hint: The file changes; does the app read it again?
+      `kubectl get pvc` shows `reports` as `Pending`: `waiting for first consumer to be created
+      before binding`. The team asks you to repair the storage. What do you answer?
+    hint: 'Who is the first consumer?'
     options:
-      - text: Only after the app restarts and reads it
+      - text: 'Nothing is broken; it waits for a pod'
         correct: true
-        why: The file updates in place, but this app reads it only at start.
-      - text: Within a second, on every request it makes
+        why: 'The class makes the disk once a pod that uses the claim is scheduled.'
+      - text: 'The storage class has been deleted'
         correct: false
-        why: The app reads the file only once.
-      - text: Never, since ConfigMap files cannot change
+        why: 'Then the message would name a missing class.'
+      - text: 'The disk is too small for the claim'
         correct: false
-        why: Mounted ConfigMap files are refreshed by the kubelet.
-      - text: After the ConfigMap is copied to a Secret
+        why: 'No disk exists yet.'
+      - text: 'The claim needs a hand-made volume'
         correct: false
-        why: A Secret behaves the same way.
+        why: 'The class will make one by itself.'
 
   - level: 3
     type: single
@@ -142,26 +142,6 @@ questions:
   - level: 3
     type: single
     prompt: >-
-      A 12-day backfill runs as an Indexed Job, `completions: 12`, `parallelism: 4`. Index 7
-      failed twice, then succeeded. What did the other indexes do meanwhile?
-    hint: Is a failed index the whole Job?
-    options:
-      - text: They kept running; only index 7 was retried
-        correct: true
-        why: Each index is retried on its own while the others continue.
-      - text: They all stopped until index 7 passed
-        correct: false
-        why: Indexes do not wait for each other.
-      - text: They all ran again from the very start
-        correct: false
-        why: Finished indexes are not rerun.
-      - text: The Job failed and dropped the other days
-        correct: false
-        why: Two failures are below the default backoffLimit of 6.
-
-  - level: 3
-    type: single
-    prompt: >-
       A Postgres StatefulSet `pg` has 3 replicas. You scale it to 2. Which pod is removed, and
       what happens to its PVC?
     hint: Ordered stop; volumes outlive pods.
@@ -178,6 +158,26 @@ questions:
       - text: pg-2 goes, and its PVC is wiped at once
         correct: false
         why: Claims stay unless a retention policy deletes them.
+
+  - level: 3
+    type: single
+    prompt: >-
+      The on-call account `ops:viewer` must read pods and their logs in every namespace, also in
+      future ones, and nothing more. What do you create?
+    hint: 'Two resources, and one kind of binding for all namespaces.'
+    options:
+      - text: 'A ClusterRole with a ClusterRoleBinding'
+        correct: true
+        why: 'It covers pods and pods/log in all namespaces, now and later.'
+      - text: 'A ClusterRole with a RoleBinding in ops'
+        correct: false
+        why: 'The binding would limit it to namespace ops.'
+      - text: 'A Role and a RoleBinding per namespace'
+        correct: false
+        why: 'New namespaces would be missing.'
+      - text: 'A binding to the ClusterRole cluster-admin'
+        correct: false
+        why: 'It allows everything, also deleting.'
 
   - level: 4
     type: single
@@ -222,22 +222,23 @@ questions:
   - level: 4
     type: single
     prompt: >-
-      A nightly CronJob `fx-rates` uses `concurrencyPolicy: Replace`. A slow API made last
-      night's run last 25 hours, and today's rates table is half written. What went wrong?
-    hint: What does Replace do to a running Job?
+      `kubectl` is refused on a one-node control plane. `crictl ps -a` shows `kube-apiserver`
+      exited. Its log ends with `dial tcp 127.0.0.1:2379: connect: connection refused`. What do
+      you check next?
+    hint: 'What listens on 2379?'
     options:
-      - text: Replace stopped the old run mid-write
+      - text: 'The etcd container and its own log'
         correct: true
-        why: The new run killed the old Job's pod while it was writing.
-      - text: Replace ran two copies at the same time
+        why: 'The API server stops because it cannot reach etcd.'
+      - text: 'The kubelet on each of the workers'
         correct: false
-        why: That is Allow; Replace stops the old one first.
-      - text: Replace skipped tonight's run entirely
+        why: 'Workers play no part in this connection.'
+      - text: 'The admin certificate for kubectl'
         correct: false
-        why: Forbid holds back the new run; Replace starts it.
-      - text: Replace lowered the Job's backoffLimit
+        why: 'A refused connection is not about certificates.'
+      - text: 'The CoreDNS pods and the Corefile'
         correct: false
-        why: The policy does not change retries.
+        why: 'The address is an IP, so no lookup happens.'
 
   - level: 5
     type: single
@@ -263,39 +264,40 @@ questions:
   - level: 5
     type: single
     prompt: >-
-      The `ingest-api` needs its DB password. Today it is in a ConfigMap, in Git, read as an env
-      var. Rotation is every 30 days. What setup do you move to?
-    hint: Out of Git, limited readers, no restarts to rotate.
+      Four control plane machines are offered for a new cluster with stacked etcd. The budget
+      does not grow. How many do you use as control plane nodes?
+    hint: 'Compare how many failures 3 and 4 survive.'
     options:
-      - text: Synced Secret, mounted as a file, RBAC limited
+      - text: 'Three, and the fourth as a worker'
         correct: true
-        why: The value stays out of Git, few can read it, and rotations reach the file.
-      - text: The same ConfigMap with the value in base64
+        why: 'Three survive one failure, just like four, and the fourth does useful work.'
+      - text: 'Four, as each one adds more safety'
         correct: false
-        why: Base64 is readable and the value stays in Git.
-      - text: A Secret manifest in Git with the real value
+        why: 'With four, the quorum is 3, so still only one may fail.'
+      - text: 'Two, with two of them as workers'
         correct: false
-        why: Committed values stay in Git history.
-      - text: The password baked into the container image
+        why: 'Two members survive no failure.'
+      - text: 'One, with a snapshot of it every hour'
         correct: false
-        why: Anyone with the image can read it, and rotation needs a rebuild.
+        why: 'A single node is an outage at each failure.'
 
   - level: 5
     type: single
     prompt: >-
-      A team wants to run an always-on CDC connector, a nightly export and a 30-day backfill on
-      the cluster. Which objects fit the three?
-    hint: Always on, on a schedule, run to completion.
+      The cluster runs 1.36 and must go to 1.37. `payments-api` has 2 replicas, a disruption
+      budget with `minAvailable: 2`, and must not go down. What do you do before draining
+      workers?
+    hint: 'Can any of the two pods ever be evicted?'
     options:
-      - text: Deployment, CronJob, Indexed Job
+      - text: 'Scale it to 3 replicas for the upgrade'
         correct: true
-        why: A Deployment keeps the connector up, a CronJob schedules, an Indexed Job splits days.
-      - text: CronJob, Deployment, StatefulSet
+        why: 'One pod can then be evicted while two keep serving.'
+      - text: 'Delete the disruption budget for a day'
         correct: false
-        why: A CronJob does not keep a connector running, and the backfill holds no state.
-      - text: Three bare pods, run by hand
+        why: 'A drain could then take both pods at once.'
+      - text: 'Drain with --disable-eviction and force'
         correct: false
-        why: Nothing recreates them, schedules them or retries them.
-      - text: DaemonSet, Job, Deployment
+        why: 'It bypasses the budget and can cause an outage.'
+      - text: 'Upgrade the kubelets without a drain'
         correct: false
-        why: One connector per node duplicates the CDC stream.
+        why: 'A minor kubelet upgrade is not supported on a node with pods.'
