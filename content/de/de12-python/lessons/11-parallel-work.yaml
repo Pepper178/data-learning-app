@@ -73,7 +73,7 @@ steps:
       - `max_workers` limits how many run at once. Respect the limits of the API and of the database.
       - An error in a thread is **kept** until you call `result()`. If you never do, you never see it.
       - Python runs the code of only **one** thread at a time. The reason is a lock, the **GIL**. While a
-        thread waits, the others can work.
+        thread waits, the others can work. (A separate build of Python without this lock exists.)
       - Threads share memory. Do not change the same list or dict from several threads without a `Lock`;
         return results instead.
     check:
