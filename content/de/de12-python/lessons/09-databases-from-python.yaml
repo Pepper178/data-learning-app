@@ -1,0 +1,347 @@
+id: de12-python/09-databases-from-python
+title: Work with databases
+minutes: 17
+source:
+  id: python-docs
+  sections:
+    - 'Library: sqlite3'
+    - 'PEP 249: Database API'
+steps:
+  - part: learn
+    title: Connect, ask, commit
+    body: |
+      ```python
+      import psycopg
+
+      with psycopg.connect(DSN) as conn:
+          conn.execute("""CREATE TABLE IF NOT EXISTS orders (
+              id int PRIMARY KEY, customer text,
+              amount numeric(10,2), day date)""")
+          rows = conn.execute(
+              "SELECT id, amount FROM orders").fetchall()
+      ```
+
+      Python libraries for databases share the same style (**DB-API**): connect, execute, fetch, commit.
+      Here you see `psycopg` for Postgres.
+
+      - `with` commits at the end, or rolls back after an error, and closes the connection.
+      - Without `with` and without `commit()`, your changes are **gone** when the connection closes. There
+        is no error.
+      - Values arrive as Python types: `numeric` as `Decimal`, `date` as `date`, NULL as `None`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A script inserts 500 rows, reads them back in the same connection and sees all 500. Later
+        the table is empty. What was forgotten?
+      hint: Who else could see the rows?
+      options:
+        - text: The commit at the end of the script
+          correct: true
+          why: Without it the changes end with the connection.
+        - text: The index on the first of the columns
+          correct: false
+          why: An index changes only the speed.
+        - text: The fetch after each of the inserts
+          correct: false
+          why: An insert needs no fetch.
+        - text: The close of the cursor at the end
+          correct: false
+          why: It does not decide about the data.
+  - part: learn
+    title: Never build SQL from text
+    body: |
+      ```python
+      name = "x' OR '1'='1"
+
+      # wrong: the text becomes part of the command
+      conn.execute(f"SELECT * FROM orders WHERE customer = '{name}'")
+
+      # right: command and value travel apart
+      conn.execute(
+          "SELECT * FROM orders WHERE customer = %s", (name,))
+      ```
+
+      With the first form, a value can change the command. This is **SQL injection**. It also breaks for
+      harmless names such as `O'Brien`.
+
+      - The parameters are a tuple. One value needs a comma: `(name,)`.
+      - `%s` is a placeholder and not Python's text formatting. Do not put quotes around it.
+      - Names of tables and columns cannot be parameters. Take them from a fixed list, or use
+        `psycopg.sql.Identifier`.
+    diagram: py-sql-values
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An export fails for one customer with `syntax error at or near "Brien"`. The code is `f"...
+        WHERE name = '{name}'"`. A colleague wants to replace `'` in names by a space. What is right?
+      hint: The text is mixed with the command.
+      options:
+        - text: Pass the name as a parameter
+          correct: true
+          why: The database then never reads it as a command.
+        - text: Replace the quote as proposed
+          correct: false
+          why: The name is wrong, and other attacks still work.
+        - text: Put the name in double quotes
+          correct: false
+          why: Then it means a column.
+        - text: Skip customers with a quote
+          correct: false
+          why: They would be missing in the export.
+  - part: learn
+    title: Load many rows fast
+    body: |
+      ```python
+      rows = [(i, f"c{i}", 10) for i in range(1, 1001)]
+
+      with psycopg.connect(DSN) as conn, conn.cursor() as cur:
+          cur.executemany(
+              "INSERT INTO orders (id, customer, amount) "
+              "VALUES (%s, %s, %s)", rows)
+
+      with psycopg.connect(DSN) as conn, conn.cursor() as cur:
+          with cur.copy("COPY orders (id, customer, amount) "
+                        "FROM STDIN") as copy:
+              for i in range(1001, 2001):
+                  copy.write_row((i, f"c{i}", 10))
+      ```
+
+      A test with a local Postgres:
+
+      - one `INSERT` with its own commit per row: 5,000 rows in 4.1 s
+      - `executemany` in one transaction: 20,000 rows in 0.7 s
+      - `COPY`: 20,000 rows in 0.08 s
+
+      Most of the time of the first way is waiting: for the network and for the disk at each commit. Over a
+      real network the difference is even larger.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A load of 2 million rows runs with one INSERT and one commit per row, and takes 5 hours.
+        Which change brings the most?
+      hint: Fewer trips, fewer commits.
+      options:
+        - text: COPY in one transaction
+          correct: true
+          why: All rows go in one stream, with one commit.
+        - text: A faster processor for it
+          correct: false
+          why: The time is spent waiting.
+        - text: An index on every column
+          correct: false
+          why: Each insert would get slower.
+        - text: A pause after 1,000 rows
+          correct: false
+          why: It adds even more waiting.
+  - part: learn
+    title: All or nothing, and safe to repeat
+    body: |
+      A job that replaces a day should do it in **one transaction**. Readers then see the old day or the new
+      day, and never a half:
+
+      ```python
+      def replace_day(conn, day, rows):
+          with conn.transaction():
+              conn.execute("DELETE FROM orders WHERE day = %s", (day,))
+              with conn.cursor() as cur:
+                  cur.executemany(
+                      "INSERT INTO orders VALUES (%s, %s, %s, %s)",
+                      [(i, c, a, day) for i, c, a in rows])
+      ```
+
+      For single rows that may exist already, use an **upsert**:
+
+      ```python
+      UPSERT = """
+      INSERT INTO orders (id, customer, amount)
+      VALUES (%s, %s, %s)
+      ON CONFLICT (id) DO UPDATE
+      SET customer = excluded.customer, amount = excluded.amount"""
+      ```
+
+      Both can run twice with the same result. This is called **idempotent**.
+
+      After an error inside a transaction, Postgres refuses all further commands until you roll back:
+      `current transaction is aborted`. Look for the **first** error in the log.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job deletes yesterday, commits, and inserts the new rows. At 02:10 it crashed between
+        the two, and the report at 07:00 had no data for yesterday. What do you change?
+      hint: When may others see the change?
+      options:
+        - text: Do both steps in one transaction
+          correct: true
+          why: A crash then leaves the old rows in place.
+        - text: Insert first, then delete the day
+          correct: false
+          why: The new rows would be deleted too.
+        - text: Commit after each of the inserts
+          correct: false
+          why: Even more half states are visible.
+        - text: Start the job at 01:00 every day
+          correct: false
+          why: It can crash at any time.
+  - part: learn
+    title: Read large results in pieces
+    body: |
+      ```python
+      with psycopg.connect(DSN) as conn:
+          with conn.cursor(name="export") as cur:
+              cur.itersize = 5000
+              cur.execute("SELECT id, amount FROM orders")
+              total = sum(amount for _, amount in cur)
+      print(total)
+      ```
+
+      - `fetchall()` puts **all** rows in memory. So does a normal cursor in psycopg, already at `execute`.
+      - A cursor with a **name** stays on the server and sends the rows in pieces.
+      - Let the database do what it does well: `SELECT sum(amount)` returns one row. Do not fetch a million
+        rows to add them up in Python.
+      - One query per row in a loop (**N+1 queries**) is slow. Ask once: `WHERE id = ANY(%s)` with a list.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A script reads 5,000 customers, and then runs one query per customer for the last order.
+        It takes 6 minutes, and the database is almost idle. Why is it slow?
+      hint: Count the trips.
+      options:
+        - text: 5,000 queries wait for the network one by one
+          correct: true
+          why: One query with a join or a list does it in one trip.
+        - text: 5,000 customers are too many for one table
+          correct: false
+          why: This is a small table.
+        - text: The database needs a rest after every query
+          correct: false
+          why: It is idle, since the script is waiting.
+        - text: The results come back in a random order
+          correct: false
+          why: The order does not change the time.
+  - part: see
+    title: Crash in the middle
+    body: >-
+      Load three orders and let the job crash after the second. Then run it again. Compare three
+      ways to write.
+    visual: py-load-crash
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `conn.execute("... WHERE city = %s", ("Hue"))` fails: `query parameters should be a sequence
+          or a mapping, got str`. What is wrong?
+        hint: What makes a tuple?
+        options:
+          - text: 'The comma is missing: ("Hue",)'
+            correct: true
+            why: Parentheses alone do not make a tuple.
+          - text: "The quotes are missing: '%s'"
+            correct: false
+            why: The placeholder must have no quotes.
+          - text: 'The city needs a type hint: str'
+            correct: false
+            why: Hints do not matter here.
+          - text: The city must be a list of letters
+            correct: false
+            why: Each letter would become a parameter.
+      - level: 3
+        type: single
+        prompt: >-
+          A log ends with 400 lines of `current transaction is aborted, commands ignored`. Where is
+          the real error?
+        hint: Which command broke the transaction?
+        options:
+          - text: In the command just before the first of these lines
+            correct: true
+            why: That one failed, and all others were refused.
+          - text: In the last command, as it was the end of the script
+            correct: false
+            why: It was refused like the ones before.
+          - text: In the connection, which was closed by the network
+            correct: false
+            why: Then the message would be another one.
+          - text: In the table, which was locked by another program
+            correct: false
+            why: A lock makes a command wait.
+      - level: 4
+        type: single
+        prompt: >-
+          A loader inserts orders with plain INSERTs in one transaction. A repeated run of the same
+          file fails with `duplicate key`. The file may contain corrected amounts. What do you use?
+        hint: The row may exist, with an old value.
+        options:
+          - text: INSERT with ON CONFLICT DO UPDATE
+            correct: true
+            why: New rows are added, and existing ones corrected.
+          - text: INSERT with ON CONFLICT DO NOTHING
+            correct: false
+            why: The corrected amounts would be lost.
+          - text: INSERT without the primary key
+            correct: false
+            why: Every run would add the rows again.
+          - text: INSERT in a try with except pass
+            correct: false
+            why: The first error rolls back all rows.
+      - level: 4
+        type: single
+        prompt: >-
+          An export of 40 million rows is killed by the memory limit, at `cur.execute(...)` already,
+          before the loop. The code loops over the cursor. What do you change?
+        hint: Where does psycopg keep the result?
+        options:
+          - text: Give the cursor a name, so the rows stay on the server
+            correct: true
+            why: They then arrive in pieces of itersize.
+          - text: Call fetchone in a loop, and not the cursor itself
+            correct: false
+            why: The full result has already arrived.
+          - text: Sort the result in SQL, before the loop will start
+            correct: false
+            why: The same 40 million rows arrive.
+          - text: Commit before the loop, to give the memory back
+            correct: false
+            why: A commit does not free the result.
+      - level: 5
+        type: single
+        prompt: >-
+          A web shop writes to a Postgres all day. Your job must copy 30 million rows from it every
+          night, without slowing the shop. What do you propose?
+        hint: Read less, in pieces, and not from the busiest place.
+        options:
+          - text: Read only changed rows, in pieces, from a replica
+            correct: true
+            why: Little data, little memory, and no load on the shop.
+          - text: Read all of the rows with fetchall() in one query
+            correct: false
+            why: It needs huge memory, and one very long query.
+          - text: Read each row by its id, with a pause in between
+            correct: false
+            why: 30 million trips never end in one night.
+          - text: Lock the tables first, and copy them undisturbed
+            correct: false
+            why: The shop would stand still.
+  - part: recap
+    cards:
+      - title: Connection
+        items:
+          - '`with psycopg.connect(...)`: commit or rollback'
+          - No commit = no data, without an error
+      - title: SQL
+        items:
+          - '`execute("... = %s", (value,))`, never an f-string'
+          - 'Names of tables: fixed list or `sql.Identifier`'
+      - title: Write
+        items:
+          - 'Fastest first: `COPY`, `executemany`, one by one'
+          - Delete + insert in one transaction, or upsert
+      - title: Read
+        items:
+          - Named cursor for large results
+          - One query with a list, not one per row
+          - Add up in SQL

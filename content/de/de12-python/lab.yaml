@@ -1,0 +1,247 @@
+image: python:3.14.11-slim
+steps:
+  - title: Start Postgres and Python
+    purpose: Two containers in a network of their own. No port is opened on your machine.
+    command: |
+      docker network create learn-lab-de12-python > /dev/null
+      docker run -d --name learn-lab-de12-python-pg --network learn-lab-de12-python \
+        -e POSTGRES_PASSWORD=lab postgres:17.12-alpine > /dev/null
+      docker run -d --name learn-lab-de12-python-run --network learn-lab-de12-python \
+        -e DB_URL=postgresql://postgres:lab@learn-lab-de12-python-pg/postgres -w /work \
+        python:3.14.11-slim sleep infinity > /dev/null
+      docker exec learn-lab-de12-python-run pip install -q --root-user-action=ignore \
+        "psycopg[binary]==3.3.11" pytest==9.2.0
+      docker exec learn-lab-de12-python-run python --version
+    expected: |-
+      Python 3.14.11
+  - title: Create a file with typical problems
+    purpose:
+      '400,000 orders as Excel would save them: with a hidden mark at the start, a doubled order, a bad amount
+      and a name with special letters.'
+    command: |
+      docker exec -i learn-lab-de12-python-run sh -c 'cat > /work/make.py' <<'EOF'
+      from pathlib import Path
+      rows = ["id,customer,amount"]
+      rows += [f"{i},c{i % 500},{i % 90}.50" for i in range(1, 400_001)]
+      rows += ["7,c7,99.00", '400001,"Müller, Jörg",12.00', "400002,ana,n/a"]
+      Path("orders.csv").write_text("\n".join(rows) + "\n",
+                                    encoding="utf-8-sig")
+      EOF
+      docker exec learn-lab-de12-python-run python make.py
+      docker exec learn-lab-de12-python-run sh -c "wc -l < orders.csv; tail -n 3 orders.csv"
+    expected: |-
+      400004
+      7,c7,99.00
+      400001,"Müller, Jörg",12.00
+      400002,ana,n/a
+  - title: See the hidden mark
+    purpose: Read only the names of the columns, with two encodings.
+    command: |
+      docker exec -i learn-lab-de12-python-run sh -c 'cat > /work/head.py' <<'EOF'
+      import csv
+      for encoding in ("utf-8", "utf-8-sig"):
+          with open("orders.csv", encoding=encoding, newline="") as f:
+              print(encoding, csv.DictReader(f).fieldnames)
+      EOF
+      docker exec learn-lab-de12-python-run python head.py
+    expected: |-
+      utf-8 ['\ufeffid', 'customer', 'amount']
+      utf-8-sig ['id', 'customer', 'amount']
+  - title: Compare a list with a generator
+    purpose: Add up all amounts in two ways, and measure the most memory that Python needed.
+    command: |
+      docker exec -i learn-lab-de12-python-run sh -c 'cat > /work/memory.py' <<'EOF'
+      import csv
+      import tracemalloc
+
+      def rows():
+          with open("orders.csv", encoding="utf-8-sig", newline="") as f:
+              yield from csv.DictReader(f)
+
+      def amount(row):
+          try:
+              return float(row["amount"])
+          except ValueError:
+              return 0.0
+
+      def with_list():
+          return sum(amount(r) for r in list(rows()))
+
+      def with_generator():
+          return sum(amount(r) for r in rows())
+
+      for job in (with_list, with_generator):
+          tracemalloc.start()
+          total = job()
+          peak = tracemalloc.get_traced_memory()[1] / 1_000_000
+          tracemalloc.stop()
+          print(job.__name__, total, "more than 50 MB" if peak > 50 else "less than 1 MB" if peak < 1 else "between")
+      EOF
+      docker exec learn-lab-de12-python-run python memory.py
+    expected: |-
+      with_list 17999151.0 more than 50 MB
+      with_generator 17999151.0 less than 1 MB
+  - title: Write the pipeline
+    purpose: A dataclass for an order, a source, a sink, and a pipeline that is put together from them.
+    command: |
+      docker exec -i learn-lab-de12-python-run sh -c 'cat > /work/pipeline.py' <<'EOF'
+      import csv
+      import os
+      import sys
+      from collections.abc import Iterable, Iterator
+      from dataclasses import dataclass
+      from decimal import Decimal, InvalidOperation
+      from typing import Protocol
+
+      import psycopg
+
+      @dataclass(frozen=True, slots=True)
+      class Order:
+          id: int
+          customer: str
+          amount: Decimal
+
+      class Sink(Protocol):
+          def replace(self, orders: Iterable[Order]) -> None: ...
+
+      class CsvSource:
+          def __init__(self, path: str):
+              self.path = path
+
+          def read(self) -> Iterator[dict]:
+              with open(self.path, encoding="utf-8-sig", newline="") as f:
+                  yield from csv.DictReader(f)
+
+      class PostgresSink:
+          def __init__(self, url: str, crash_after: int | None = None):
+              self.url, self.crash_after = url, crash_after
+
+          def replace(self, orders: Iterable[Order]) -> None:
+              with psycopg.connect(self.url) as conn, conn.cursor() as cur:
+                  cur.execute("""CREATE TABLE IF NOT EXISTS orders (
+                      id int PRIMARY KEY, customer text, amount numeric(10,2))""")
+                  cur.execute("DELETE FROM orders")
+                  with cur.copy("COPY orders FROM STDIN") as copy:
+                      for n, o in enumerate(orders):
+                          if n == self.crash_after:
+                              raise RuntimeError("power cut")
+                          copy.write_row((o.id, o.customer, o.amount))
+
+      class Pipeline:
+          def __init__(self, source, sink: Sink, max_bad: int = 10):
+              self.source, self.sink, self.max_bad = source, sink, max_bad
+
+          def run(self) -> tuple[int, list[str]]:
+              orders: dict[int, Order] = {}
+              bad: list[str] = []
+              for line, row in enumerate(self.source.read(), start=2):
+                  try:
+                      order = Order(int(row["id"]), row["customer"], Decimal(row["amount"]))
+                  except (KeyError, ValueError, InvalidOperation):
+                      bad.append(f"line {line}: {row}")
+                      continue
+                  orders[order.id] = order
+              if len(bad) > self.max_bad:
+                  raise RuntimeError(f"{len(bad)} bad rows, first: {bad[0]}")
+              self.sink.replace(orders.values())
+              return len(orders), bad
+
+      if __name__ == "__main__":
+          crash = int(sys.argv[1]) if len(sys.argv) > 1 else None
+          job = Pipeline(CsvSource("orders.csv"), PostgresSink(os.environ["DB_URL"], crash))
+          count, bad = job.run()
+          print("loaded", count)
+          print("bad", bad)
+      EOF
+      docker exec learn-lab-de12-python-run python pipeline.py
+    expected: |-
+      loaded 400001
+      bad ["line 400004: {'id': '400002', 'customer': 'ana', 'amount': 'n/a'}"]
+  - title: Run it again
+    purpose:
+      The same command a second time. The number of rows must not change, and the corrected order 7 must have
+      its new amount.
+    command: |
+      docker exec learn-lab-de12-python-run python pipeline.py | head -n 1
+      docker exec learn-lab-de12-python-pg psql -U postgres -c \
+        "SELECT count(*), max(amount) FILTER (WHERE id = 7) AS order_7 FROM orders"
+    expected: |-
+      loaded 400001
+       count  | order_7
+      --------+---------
+       400001 |   99.00
+      (1 row)
+  - title: Break it in the middle
+    purpose:
+      The sink stops after 1,000 rows. The delete had already run in the same transaction. Look at what is
+      left.
+    command: |
+      docker exec learn-lab-de12-python-run python pipeline.py 1000 2>&1 | tail -n 1
+      docker exec learn-lab-de12-python-pg psql -U postgres -At -c "SELECT count(*) FROM orders"
+    expected: |-
+      RuntimeError: power cut
+      400001
+  - title: Test without a database
+    purpose: A list takes the place of the source and of the sink.
+    command: |
+      docker exec -i learn-lab-de12-python-run sh -c 'cat > /work/test_pipeline.py' <<'EOF'
+      import pytest
+      from pipeline import Pipeline
+
+      class ListSource:
+          def __init__(self, rows):
+              self.rows = rows
+
+          def read(self):
+              yield from self.rows
+
+      class ListSink:
+          def replace(self, orders):
+              self.saved = list(orders)
+
+      def row(id, amount="1.00"):
+          return {"id": id, "customer": "ana", "amount": amount}
+
+      def test_last_version_wins():
+          sink = ListSink()
+          Pipeline(ListSource([row("1"), row("1", "2.00")]), sink).run()
+          assert [str(o.amount) for o in sink.saved] == ["2.00"]
+
+      def test_bad_row_is_set_aside():
+          count, bad = Pipeline(ListSource([row("1"), row("x")]), ListSink()).run()
+          assert count == 1 and len(bad) == 1
+
+      def test_too_many_bad_rows_stop_the_job():
+          with pytest.raises(RuntimeError):
+              Pipeline(ListSource([row("x")] * 3), ListSink(), max_bad=2).run()
+      EOF
+      docker exec learn-lab-de12-python-run python -m pytest -q -p no:cacheprovider | sed 's/ in .*//'
+    expected: |-
+      ...                                                                      [100%]
+      3 passed
+  - title: Try an attack on the query
+    purpose: The same value once as part of the text and once as a parameter.
+    command: |
+      docker exec -i learn-lab-de12-python-run sh -c 'cat > /work/inject.py' <<'EOF'
+      import os
+      import psycopg
+      value = "x' OR '1'='1"
+      with psycopg.connect(os.environ["DB_URL"]) as conn:
+          text = f"SELECT count(*) FROM orders WHERE customer = '{value}'"
+          print("f-string: ", conn.execute(text).fetchone()[0])
+          safe = "SELECT count(*) FROM orders WHERE customer = %s"
+          print("parameter:", conn.execute(safe, (value,)).fetchone()[0])
+      EOF
+      docker exec learn-lab-de12-python-run python inject.py
+    expected: |-
+      f-string:  400001
+      parameter: 0
+  - title: Clean up
+    purpose: Remove both containers and the network.
+    command: |
+      docker rm -f -v learn-lab-de12-python-run learn-lab-de12-python-pg
+      docker network rm learn-lab-de12-python
+    expected: |-
+      learn-lab-de12-python-run
+      learn-lab-de12-python-pg
+      learn-lab-de12-python

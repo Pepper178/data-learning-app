@@ -1,0 +1,81 @@
+cards:
+  - title: Containers
+    items:
+      - 'list: order; dict: by key; set: is it there?; tuple: fixed, can be a key'
+      - '`b = a` is a second name; `a.copy()` is shallow; `copy.deepcopy` copies all'
+      - '`Counter`, `defaultdict(list)`, `zip(a, b, strict=True)`'
+  - title: Numbers and dates
+    items:
+      - 'Money: `Decimal("9.90")`, never `Decimal(9.9)`'
+      - 'Floats: `math.isclose(a, b)`'
+      - '`datetime.now(timezone.utc)`: always with a zone'
+  - title: Functions
+    items:
+      - '`def f(x, *, dry_run=False)`: flags only by name'
+      - 'Mutable default: `None`, then create it inside'
+      - 'Hints are not checked at run time: use mypy or pyright'
+  - title: Classes
+    items:
+      - '`__init__` for data of the object; no list in the class body'
+      - '`@dataclass(frozen=True, slots=True)` for records'
+      - '`@property`: computed, read-only; `_name`: internal'
+      - '`__repr__` for logs'
+  - title: Reuse
+    items:
+      - 'Composition first: `Pipeline(source, steps, sink)`'
+      - '`ABC` + `@abstractmethod`: error when the object is made'
+      - '`Protocol`: fits by its methods, no parent'
+      - '`super()` = next class in the MRO'
+  - title: Files
+    items:
+      - '`with path.open(encoding="utf-8", newline="") as f:`'
+      - '`KÃ¶ln` = UTF-8 read as Latin-1; `\ufeff` = use `utf-8-sig`'
+      - '`csv.DictReader`: all values are texts'
+      - Write to a temporary name, then `os.replace`
+  - title: Generators
+    items:
+      - '`yield`: one row at a time; the body runs at the first `next`'
+      - Used up after one loop, without an error
+      - '`itertools.batched(rows, 5000)`, `islice(rows, 10)`'
+  - title: Errors
+    items:
+      - Narrow `except`; `raise X("...") from error`
+      - 'Retry only what passes: 1, 2, 4 s + chance, with a limit'
+      - Bad rows aside with a reason; too many → fail
+  - title: Logging
+    items:
+      - '`logging.basicConfig(level=logging.INFO)`'
+      - '`log.exception(...)` inside `except`'
+      - Table, day, rows, seconds; never secrets
+  - title: APIs
+    items:
+      - '`requests.get(url, timeout=(5, 30))`, then `raise_for_status()`'
+      - '429: wait for `Retry-After`; 5xx: again; other 4xx: correct it'
+      - Cursor before offset; save `last_seen` after the write
+  - title: Databases
+    items:
+      - '`execute("... = %s", (value,))`, never an f-string'
+      - '`COPY` for many rows; one transaction per day'
+      - 'Upsert: `ON CONFLICT (id) DO UPDATE`'
+      - 'Large result: `conn.cursor(name="export")`'
+  - title: pandas
+    items:
+      - '`read_csv(path, dtype={"zip": "str"})`'
+      - '`df.loc[mask, "col"] = value`'
+      - '`merge(..., validate="many_to_one", indicator=True)`'
+      - No `apply(axis=1)`, no `iterrows`
+  - title: Polars and DuckDB
+    items:
+      - '`pl.scan_parquet(p).filter(...).select(...).collect()`'
+      - '`duckdb.sql("SELECT ... FROM ''file.parquet''")`'
+      - Missing keys match only in pandas
+  - title: Parallel
+    items:
+      - 'Waiting: `ThreadPoolExecutor(max_workers=n)`, or async for hundreds'
+      - 'Computing: `ProcessPoolExecutor` + main guard'
+      - Call `result()`, or errors stay hidden
+  - title: Project
+    items:
+      - '`uv add`, `uv run pytest`, `uv sync --locked`'
+      - Settings once at the start; `bool("false")` is true
+      - '`run(day)`: the day is an argument, the output is replaced'

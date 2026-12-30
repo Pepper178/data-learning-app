@@ -1,0 +1,301 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      `staging = production` and then `staging.clear()` in a script empties the dict `production`
+      as well. A colleague asks how that is possible.
+    hint: How many dicts are there?
+    options:
+      - text: Both names point to one dict
+        correct: true
+        why: An assignment makes no copy.
+      - text: clear() empties every dict
+        correct: false
+        why: It empties only this one.
+      - text: The dicts have the same keys
+        correct: false
+        why: Two dicts with equal keys are independent.
+      - text: Python joins equal dicts
+        correct: false
+        why: It never does that.
+
+  - level: 1
+    type: single
+    prompt: >-
+      A job must look up the price of 4 million sales in a table of 80,000 products, in plain Python.
+      How should the products be stored?
+    hint: Find by key.
+    options:
+      - text: In a dict with the product id as the key
+        correct: true
+        why: Each lookup takes one step.
+      - text: In a list that is sorted by the product id
+        correct: false
+        why: A normal search still goes item by item.
+      - text: In a set with the pairs of id and price
+        correct: false
+        why: You would need the price to find the pair.
+      - text: In a tuple, because products do not change
+        correct: false
+        why: A tuple is searched like a list.
+
+  - level: 1
+    type: single
+    prompt: >-
+      A job calls a partner API with `requests.get(url)`. Some nights it hangs until somebody stops
+      it. Which argument is missing?
+    hint: How long may it take?
+    options:
+      - text: timeout
+        correct: true
+        why: Without it, requests waits without a limit.
+      - text: headers
+        correct: false
+        why: They do not limit the time.
+      - text: params
+        correct: false
+        why: They only build the address.
+      - text: stream
+        correct: false
+        why: It changes how the body is read.
+
+  - level: 2
+    type: single
+    prompt: >-
+      `class Report:` has `lines = []` in its body. The PDF of the second customer contains the
+      lines of the first one. What do you change?
+    hint: Whose list is it?
+    options:
+      - text: Create the list in __init__
+        correct: true
+        why: Then every report has a list of its own.
+      - text: Create the class two times
+        correct: false
+        why: The next customer brings the same problem.
+      - text: Create the list as a global
+        correct: false
+        why: It would be shared even more.
+      - text: Create the PDF file earlier
+        correct: false
+        why: The lines are still shared.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A city shows up as `DÃ¼sseldorf` in a report, and the import had no errors. What was wrong
+      at reading?
+    hint: Two signs stand for one letter.
+    options:
+      - text: A UTF-8 file was read as Latin-1
+        correct: true
+        why: Each of the two bytes became a letter.
+      - text: A Latin-1 file was read as UTF-8
+        correct: false
+        why: Python would have raised an error.
+      - text: A CSV file was read without quotes
+        correct: false
+        why: Quotes do not change letters.
+      - text: A file with a BOM was read twice
+        correct: false
+        why: A BOM only changes the start of the file.
+
+  - level: 2
+    type: single
+    prompt: >-
+      A script logs `len(list(rows))` and then loops over `rows`, a generator. The log says 9,000
+      and the loop does nothing. Why?
+    hint: What did list() do?
+    options:
+      - text: list() has used up the generator
+        correct: true
+        why: Nothing is left for the loop.
+      - text: list() has changed it to a tuple
+        correct: false
+        why: It built a separate list.
+      - text: list() has raised a hidden error
+        correct: false
+        why: There was none.
+      - text: list() has locked the open file
+        correct: false
+        why: No lock is involved.
+
+  - level: 3
+    type: single
+    prompt: >-
+      A pipeline class creates its `PostgresSink()` inside `__init__`. Tests therefore need a database.
+      What makes it testable?
+    hint: Who should choose the sink?
+    options:
+      - text: Take the sink as an argument
+        correct: true
+        why: A test can pass a sink that is a list.
+      - text: Take the sink from a subclass
+        correct: false
+        why: Each test needs one more class.
+      - text: Make the sink a global object
+        correct: false
+        why: Tests would change it for each other.
+      - text: Make the sink start up faster
+        correct: false
+        why: The database is still needed.
+
+  - level: 3
+    type: single
+    prompt: >-
+      `cur.execute(f"DELETE FROM users WHERE email = '{email}'")` runs in an admin tool. The email
+      comes from a form. What is the right repair?
+    hint: Value and command must not mix.
+    options:
+      - text: execute("... WHERE email = %s", (email,))
+        correct: true
+        why: The value can never become a command.
+      - text: execute(f"... WHERE email = {email!r}")
+        correct: false
+        why: Python quotes are not SQL quotes.
+      - text: execute("... WHERE email = '%s'" % email)
+        correct: false
+        why: It builds the same text in another way.
+      - text: execute(f"...", timeout=5) with a short limit
+        correct: false
+        why: An attack takes no longer than that.
+
+  - level: 3
+    type: single
+    prompt: >-
+      600 files must be downloaded, half a second each. The processor is idle, and the server allows
+      20 connections. What do you use?
+    hint: It waits.
+    options:
+      - text: A thread pool with 20 workers
+        correct: true
+        why: '600 waits in 30 rounds: about 15 seconds.'
+      - text: A process pool with 600 workers
+        correct: false
+        why: Much memory, and far over the limit.
+      - text: A faster processor, with one loop
+        correct: false
+        why: The time is spent waiting.
+      - text: A generator that yields the files
+        correct: false
+        why: It still loads them one by one.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A job deletes a day, commits, loads the day, and commits. Twice a month the morning report
+      shows an empty day. Which change removes the cause?
+    hint: What does the report see in between?
+    options:
+      - text: Delete and load in one transaction
+        correct: true
+        why: Nobody sees the state in between, also after a crash.
+      - text: Load the day twice, to be sure of it
+        correct: false
+        why: The empty day is visible in the same way.
+      - text: Start the report later in the morning
+        correct: false
+        why: A crash would still leave the day empty.
+      - text: Log each step of the job in more detail
+        correct: false
+        why: You see it better, and it still happens.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A left join in pandas gives 1,040,000 rows from 1,000,000 orders. The totals per city are
+      too high. What do you do first?
+    hint: Which side has repeats?
+    options:
+      - text: Find the repeated keys in the right table
+        correct: true
+        why: Then remove them, and set validate="many_to_one".
+      - text: Find the largest orders, and leave them out
+        correct: false
+        why: The orders themselves are right.
+      - text: Drop all duplicates from the joined result
+        correct: false
+        why: Real equal orders would be lost, too.
+      - text: Change the left join to an inner join
+        correct: false
+        why: Repeated keys multiply there as well.
+
+  - level: 4
+    type: single
+    prompt: >-
+      A loader has `except Exception: log.warning("skipped")` around each row. Since Tuesday it
+      skips 60% of the rows, and nobody has noticed. What do you add?
+    hint: A few bad rows are normal, many are not.
+    options:
+      - text: A limit for skipped rows that fails the job
+        correct: true
+        why: And keep the rows with their reasons.
+      - text: A second log line with the text "skipped!"
+        correct: false
+        why: Nobody reads the first one either.
+      - text: A retry for each row that has been skipped
+        correct: false
+        why: Bad rows stay bad.
+      - text: A pass, so that the log does not get too long
+        correct: false
+        why: It hides the last trace.
+
+  - level: 5
+    type: single
+    prompt: >-
+      You review a connector: `class SalesApi(Logger, DateUtils, RetryMixin, BaseApi)`. It fails
+      when `RetryMixin` and `BaseApi` both define `run`. What do you suggest?
+    hint: How many of these are "is a"?
+    options:
+      - text: Keep only BaseApi, and pass or call the other parts
+        correct: true
+        why: An API client is no logger; each part becomes clear and can be tested.
+      - text: Change the order of the parents until all tests pass
+        correct: false
+        why: The next change in a parent breaks it again.
+      - text: Rename run in one of them, and keep the four parents
+        correct: false
+        why: The next equal name is only a matter of time.
+      - text: Put all methods of the four parents into one large class
+        correct: false
+        why: The parts can no longer be used alone.
+
+  - level: 5
+    type: single
+    prompt: >-
+      A script loads 40 GB of CSV with pandas on a 32 GB machine: filter one country, sum per day.
+      It must run tonight, on the same machine. What do you do?
+    hint: Most of the data is not needed.
+    options:
+      - text: Run the query with DuckDB or lazy Polars on the files
+        correct: true
+        why: They read in parts and keep only the sums.
+      - text: Run pandas with twice as many processes as there are now
+        correct: false
+        why: Each needs memory, so it fails sooner.
+      - text: Run pandas after deleting some of the files, for tonight
+        correct: false
+        why: The sums would be wrong.
+      - text: Run a Spark cluster of three machines, set up this evening
+        correct: false
+        why: Too much for one filter and one sum.
+
+  - level: 5
+    type: single
+    prompt: >-
+      An API allows 1,000 requests an hour, with pages of 200. The first load is 3 million orders,
+      and later there are 20,000 changes a day. Orders change up to 3 days later. What do you plan?
+    hint: 15,000 requests, then 100 a day.
+    options:
+      - text: A first load over about 15 hours that can go on after a stop; then changes since the
+          last run
+        correct: true
+        why: It fits the limit, and the change time also brings late changes.
+      - text: A first load in one hour with 15 accounts at a time; then a full load on each Sunday
+        correct: false
+        why: It evades the limit, and data is a week old.
+      - text: No first load, only the orders that are created from today on; then a load once a day
+        correct: false
+        why: 3 million orders are missing, and late changes too.
+      - text: A first load over 15 hours that starts again after each error; then orders created yesterday
+        correct: false
+        why: One error costs hours, and changes after a day are lost.

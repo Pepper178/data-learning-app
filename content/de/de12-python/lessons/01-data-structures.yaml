@@ -1,0 +1,335 @@
+id: de12-python/01-data-structures
+title: Lists, dicts and sets
+minutes: 16
+source:
+  id: python-docs
+  sections:
+    - 'Tutorial: Data Structures'
+    - 'Library: collections'
+    - 'Library: decimal'
+steps:
+  - part: learn
+    title: A name points to a value
+    body: |
+      In Python a variable is a **name** that points to an object. An assignment copies the pointer, not
+      the object:
+
+      ```python
+      orders = [101, 102]
+      backup = orders            # the same list, a second name
+      backup.append(103)
+      print(orders)              # [101, 102, 103]
+
+      copy = orders.copy()       # a new list
+      copy.append(104)
+      print(len(orders))         # 3
+      ```
+
+      Lists, dicts and sets are **mutable**: they can change in place, and every name that points to them
+      sees it. Numbers, strings and tuples cannot change, so they are safe to share.
+
+      `copy()` is shallow. A dict inside the list is still shared; `copy.deepcopy` copies everything.
+    diagram: py-shared-list
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A cleaning function runs `rows = raw` and then deletes bad items from `rows`. Later, `raw`
+        is shorter too. Why?
+      hint: How many lists exist here?
+      options:
+        - text: Both names point to the same list
+          correct: true
+          why: The assignment made no copy.
+        - text: Deleting works on all lists at once
+          correct: false
+          why: It changes only the one list.
+        - text: raw is read from the file once more
+          correct: false
+          why: Nothing reads the file again.
+        - text: Python cleans up any unused items
+          correct: false
+          why: It never removes items from a list in use.
+  - part: learn
+    title: Choose the right container
+    body: |
+      ```python
+      rows = ["a", "b", "a"]                   # list: order, duplicates
+      by_id = {101: "paid", 102: "open"}       # dict: key -> value
+      seen = {"a", "b"}                        # set: unique values
+      key = ("DE", "2026-03-01")               # tuple: fixed, can be a key
+      ```
+
+      - **list**: rows in order. To find a value, Python looks at one item after the other.
+      - **dict**: find a value by its key, at once, however large it is.
+      - **set**: is it there or not? Also as fast as a dict.
+      - **tuple**: a few values that belong together, such as a key of two columns.
+
+      In a list with a million numbers, one search for the last item took 13 ms here. In a set it took
+      less than a microsecond.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A script checks for each of 2 million events: `if event_id in done`, where `done` is a list
+        with 500,000 ids. It runs for hours. Which small change helps most?
+      hint: How does Python search a list?
+      options:
+        - text: Make done a set in place of a list
+          correct: true
+          why: A set finds a value without looking at each item.
+        - text: Sort the list done before the loop
+          correct: false
+          why: in still looks at one item after the other.
+        - text: Make done a tuple, which is fixed
+          correct: false
+          why: A tuple is searched like a list.
+        - text: Split the events in several files
+          correct: false
+          why: The number of searches stays the same.
+  - part: learn
+    title: Loop and build
+    body: |
+      A **comprehension** builds a new container from an old one:
+
+      ```python
+      orders = [{"id": 1, "cust": "ana", "amount": 20},
+                {"id": 2, "cust": "ben", "amount": 5},
+                {"id": 3, "cust": "ana", "amount": 35}]
+
+      big = [o["id"] for o in orders if o["amount"] > 10]
+      by_id = {o["id"]: o for o in orders}
+      customers = {o["cust"] for o in orders}
+
+      for n, order in enumerate(orders, start=1):
+          print(n, order["id"])
+
+      for o, rate in zip(orders, [1, 1, 2], strict=True):
+          print(o["amount"] * rate)
+      ```
+
+      - A dict comprehension with a **repeated key** keeps only the last value, without an error.
+      - `zip` stops at the shorter list. `strict=True` raises an error if the lengths differ.
+      - Do not remove items from a list while you loop over it. Build a new list.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `{r["email"]: r for r in rows}` has 9,800 entries, but `rows` has 10,000. There was no error.
+        What happened to the other 200?
+      hint: Can a key exist twice?
+      options:
+        - text: Their email was a repeat, and the last one won
+          correct: true
+          why: A dict holds each key once and overwrites it in silence.
+        - text: Their email was too long to be a key of a dict
+          correct: false
+          why: There is no such limit.
+        - text: They were empty rows, which a dict always skips
+          correct: false
+          why: An empty text is a valid key.
+        - text: They are still there, but len counts only a part
+          correct: false
+          why: len counts all entries.
+  - part: learn
+    title: Group and count
+    body: |
+      ```python
+      from collections import Counter, defaultdict
+
+      status = Counter(["paid", "open", "paid"])
+      print(status.most_common(1))        # [('paid', 2)]
+
+      totals = defaultdict(int)
+      for o in orders:
+          totals[o["cust"]] += o["amount"]
+      print(dict(totals))                 # {'ana': 55, 'ben': 5}
+      ```
+
+      A missing key raises `KeyError`. Decide what you want:
+
+      - `d["city"]`: the key **must** be there. An error is right if it is not.
+      - `d.get("city")`: gives `None` if it is missing.
+      - `d.get("city", "unknown")`: gives your default.
+
+      `get` everywhere hides broken data. Use `d["..."]` for fields that every row must have.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A loader uses `row.get("amount", 0)` everywhere. The supplier renames the field to `total`.
+        What will you see?
+      hint: What does get do with a missing key?
+      options:
+        - text: A load without errors, and all amounts are 0
+          correct: true
+          why: The default hides that the field is gone.
+        - text: A KeyError in the first row, with its name
+          correct: false
+          why: That happens with row["amount"].
+        - text: A load that skips each row without amount
+          correct: false
+          why: get does not skip rows.
+        - text: An amount from total, as the names are close
+          correct: false
+          why: Python does not guess names.
+  - part: learn
+    title: Money and other exact numbers
+    body: |
+      ```python
+      from decimal import Decimal
+
+      print(0.1 + 0.2)                          # 0.30000000000000004
+      print(Decimal("0.1") + Decimal("0.2"))    # 0.3
+      print(round(2.5), round(3.5))             # 2 4
+      ```
+
+      A `float` is stored in binary, and 0.1 has no exact binary form. The error is tiny, but a sum over
+      millions of rows shows it, and two "equal" sums may differ.
+
+      - Use `Decimal` for **money**, and create it from a **string**. `Decimal(0.1)` copies the error of
+        the float.
+      - `round` goes to the **even** neighbour when the value is exactly in the middle.
+      - For floats use `math.isclose(a, b)`, not `==`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A check compares two totals with `==`: 1204.30 from the bank and a sum of 9,000 floats.
+        It fails on most days, though the numbers look the same. What do you change?
+      hint: Can a float hold 0.1?
+      options:
+        - text: Use Decimal for the amounts, from strings
+          correct: true
+          why: Decimals add up exactly.
+        - text: Sort the amounts before you add them up
+          correct: false
+          why: The rounding errors stay.
+        - text: Turn both totals into strings beforehand
+          correct: false
+          why: The strings would differ as well.
+        - text: Repeat the sum until both are the same
+          correct: false
+          why: The same floats give the same sum.
+  - part: see
+    title: Find the customer of each order
+    body: >-
+      Join orders to customers, once with a list and once with a dict. Step through the search and
+      compare the number of looks.
+    visual: py-join-lookup
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          You must remove duplicate events by `event_id`, keep the **first** of each, and keep the
+          order. The list has 5 million dicts. What do you write?
+        hint: One pass, one fast question for each row.
+        options:
+          - text: One loop with a set of the ids already seen
+            correct: true
+            why: Each check is fast, and the order stays.
+          - text: set(events), since a set has no duplicates
+            correct: false
+            why: Dicts cannot be put into a set, and the order would be lost.
+          - text: Two loops that compare each with all others
+            correct: false
+            why: 25 trillion comparisons would never end.
+          - text: A dict by event_id, filled in a normal loop
+            correct: false
+            why: It keeps the last one of each id, not the first.
+      - level: 3
+        type: single
+        prompt: >-
+          `counts = {}` and then `counts[city] += 1` in a loop fails with `KeyError: 'Hue'`. Which
+          change is the clearest?
+        hint: The first time, there is no value yet.
+        options:
+          - text: Use a Counter in place of the dict
+            correct: true
+            why: A missing key counts as 0 there.
+          - text: Put a try and except around the loop
+            correct: false
+            why: It would stop at the first city.
+          - text: Add all the cities by hand up front
+            correct: false
+            why: New cities would fail again.
+          - text: Use a list with one entry per city
+            correct: false
+            why: You would have to search it each time.
+      - level: 4
+        type: single
+        prompt: >-
+          A config is `base = {"retries": 3, "tags": []}`. Each job starts with `cfg = base.copy()`
+          and adds its own tag. After ten jobs every job has ten tags. Why?
+        hint: What does copy() copy?
+        options:
+          - text: The copy is shallow, so all share one tags list
+            correct: true
+            why: copy() copies the pointer to the inner list.
+          - text: copy() returns the same dict and not a new one
+            correct: false
+            why: It returns a new dict, with shared inner values.
+          - text: The jobs run at the same time in many threads
+            correct: false
+            why: It happens in one thread as well.
+          - text: append adds an item to all of the lists it finds
+            correct: false
+            why: 'It changes one list: the shared one.'
+      - level: 4
+        type: single
+        prompt: >-
+          A nightly check compares two files with `zip(old, new)` and reports "no differences". One
+          day the new file lost its last 4,000 rows, and the check was still green. What is missing?
+        hint: Where does zip stop?
+        options:
+          - text: strict=True, so that unequal lengths raise an error
+            correct: true
+            why: zip stops at the end of the shorter file.
+          - text: sorted() on both, so that all of the rows line up
+            correct: false
+            why: It would still stop at the shorter one.
+          - text: set() on both, so that the duplicates are left out
+            correct: false
+            why: Order and repeats would be lost, and zip would still stop early.
+          - text: enumerate() on both, so that the rows have numbers
+            correct: false
+            why: Numbers do not make zip go on.
+      - level: 5
+        type: single
+        prompt: >-
+          A script joins 3 million orders to 200,000 customers with two nested loops. It would take
+          days. You may change the code, but not add tools. What do you do?
+        hint: How often is each customer searched?
+        options:
+          - text: Build a dict of the customers once, then loop over orders
+            correct: true
+            why: Each order needs one fast lookup.
+          - text: Sort both lists, and keep the two nested loops as they are
+            correct: false
+            why: The inner loop still runs over all customers.
+          - text: Run the nested loops in four parts, and join the results
+            correct: false
+            why: A quarter of days is still days.
+          - text: Make both tuples, since they are faster to read than lists
+            correct: false
+            why: The number of comparisons does not change.
+  - part: recap
+    cards:
+      - title: Names
+        items:
+          - '`b = a` makes a second name, not a copy'
+          - '`copy()` is shallow, `deepcopy` copies all'
+      - title: Containers
+        items:
+          - 'list: order; dict: by key; set: is it there?; tuple: fixed'
+          - Search a list = look at each item; dict and set = at once
+      - title: Traps
+        items:
+          - A repeated key overwrites in silence
+          - '`zip(..., strict=True)`'
+          - '`d["x"]` if it must exist, `get` if it may be missing'
+      - title: Numbers
+        items:
+          - 'Money: `Decimal("0.1")`'
+          - 'Floats: `math.isclose`'

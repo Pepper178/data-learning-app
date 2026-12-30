@@ -1,0 +1,357 @@
+id: de12-python/07-errors-and-logging
+title: Errors, retries and logging
+minutes: 17
+source:
+  id: python-docs
+  sections:
+    - 'Tutorial: Errors and Exceptions'
+    - 'Library: logging'
+    - 'Library: contextlib'
+steps:
+  - part: learn
+    title: Catch what you can handle
+    body: |
+      ```python
+      def parse_amount(text: str) -> float:
+          try:
+              value = float(text)
+          except ValueError as error:
+              raise ValueError(f"bad amount: {text!r}") from error
+          else:
+              return round(value, 2)
+          finally:
+              print("checked", text)
+
+      print(parse_amount("20.5"))
+      ```
+
+      - `except` runs only for the named error. `else` runs if there was none. `finally` **always** runs.
+      - Catch the **narrowest** error, around the fewest lines.
+      - `raise ... from error` adds what you know and keeps the first cause in the log.
+
+      A job that stops with a clear error is better than one that goes on with wrong data. If you cannot
+      repair the problem, do not catch it.
+    diagram: py-try-order
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A load is wrapped in `try: ... except Exception: pass`. It has been green for a month, and
+        the table has been empty for three weeks. What is the first repair?
+      hint: What does pass do with the error?
+      options:
+        - text: Remove it, so that the job fails when it should
+          correct: true
+          why: The error then reaches the log and the scheduler.
+        - text: Put a second try around it to be on the safe side
+          correct: false
+          why: Two silent layers hide even more.
+        - text: Run the job twice a day, so one of the runs works
+          correct: false
+          why: Both runs fail in silence.
+        - text: Replace pass by print("ok") at the same position
+          correct: false
+          why: The log would even claim success.
+  - part: learn
+    title: Clean up with context managers
+    body: |
+      Files, connections and locks must be closed, also after an error. `with` does it. You can write your
+      own:
+
+      ```python
+      import time
+      from contextlib import contextmanager
+
+      @contextmanager
+      def timed(name):
+          start = time.perf_counter()
+          try:
+              yield
+          finally:
+              seconds = time.perf_counter() - start
+              print(f"{name} took {seconds:.0f} s")
+
+      with timed("load"):
+          rows = [1, 2, 3]
+      ```
+
+      The code before `yield` runs at the start, the part in `finally` at the end. In a class, the methods
+      `__enter__` and `__exit__` do the same.
+
+      Good uses: a temporary folder, a database transaction, a lock, a time measurement.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After some failed runs the database refuses new connections: too many are open. The script
+        has `conn = connect()`, the work, and `conn.close()`. What is the reason?
+      hint: What runs when the work fails?
+      options:
+        - text: An error in the work jumps over close()
+          correct: true
+          why: with closes in every case.
+        - text: close() only works after three minutes
+          correct: false
+          why: It works at once, if it is called.
+        - text: connect() opens two connections a time
+          correct: false
+          why: It opens one.
+        - text: The work is too fast for the database
+          correct: false
+          why: The number stays, it does not depend on speed.
+  - part: learn
+    title: Retry only what can get better
+    body: |
+      Networks fail for a moment. Then trying again helps, if you do it with care:
+
+      ```python
+      import random
+      import time
+
+      def with_retry(call, attempts=4, base=1.0):
+          for n in range(1, attempts + 1):
+              try:
+                  return call()
+              except (TimeoutError, ConnectionError):
+                  if n == attempts:
+                      raise
+                  wait = base * 2 ** (n - 1)
+                  time.sleep(wait + random.uniform(0, wait))
+      ```
+
+      - **What**: timeouts and lost connections, yes. A wrong password or a missing column fails every time:
+        no.
+      - **How often**: a fixed number, then raise the error.
+      - **When**: wait longer each time (1, 2, 4 s) and add some chance (*jitter*), so that 50 jobs do not
+        come back in the same second.
+      - Only repeat an action that is safe to run **twice**.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A database comes back after a restart. 200 workers retry every 5 seconds, all at the same
+        moment, and it goes down again. What do you change?
+      hint: They all knock together.
+      options:
+        - text: Longer waits, each with a random part
+          correct: true
+          why: The load is spread out over time.
+        - text: Shorter waits, with more tries for all
+          correct: false
+          why: The database gets even more requests.
+        - text: The same wait, but with 400 workers
+          correct: false
+          why: Twice as many knock at once.
+        - text: No limit, so that each one gets through
+          correct: false
+          why: It never gets a rest.
+  - part: learn
+    title: Log for the person at 3 a.m.
+    body: |
+      ```python
+      import logging
+
+      logging.basicConfig(
+          level=logging.INFO,
+          format="%(asctime)s %(levelname)s %(name)s %(message)s")
+      log = logging.getLogger("orders")
+
+      log.info("loaded table=%s rows=%d day=%s",
+               "orders", 1200, "2026-03-01")
+      try:
+          1 / 0
+      except ZeroDivisionError:
+          log.exception("rate failed day=%s", "2026-03-01")
+      ```
+
+      - Without `basicConfig` you see only WARNING and higher. `log.info` seems to do nothing.
+      - `log.exception` adds the traceback. Use it inside `except`.
+      - Write **facts**: which table, which day, how many rows, how long. "Something went wrong" helps
+        nobody.
+      - Never log passwords, tokens or personal data.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You added `log.info("rows=%d", n)` to a script, but nothing appears. `log.warning(...)`
+        does appear. What is missing?
+      hint: Which level is shown by default?
+      options:
+        - text: basicConfig with the level INFO
+          correct: true
+          why: The default shows WARNING and higher.
+        - text: A print after each of the log lines
+          correct: false
+          why: It would not make the log work.
+        - text: A file with the name of the logger
+          correct: false
+          why: Logs go to the terminal by default.
+        - text: The word rows in the logger's name
+          correct: false
+          why: The name does not decide what is shown.
+  - part: learn
+    title: 'Bad rows: stop or set aside?'
+    body: |
+      One broken row in a million should not stop the load. Half of them should:
+
+      ```python
+      def load(rows, max_bad=0.01):
+          good, bad = [], []
+          for n, row in enumerate(rows, start=1):
+              try:
+                  good.append({"id": int(row["id"])})
+              except (KeyError, ValueError) as error:
+                  bad.append({"line": n, "row": row,
+                              "error": repr(error)})
+          if bad and len(bad) > max_bad * (len(good) + len(bad)):
+              raise RuntimeError(f"{len(bad)} bad rows: {bad[0]}")
+          return good, bad
+
+      good, bad = load([{"id": str(i)} for i in range(200)] + [{}])
+      print(len(good), len(bad))        # 200 1
+      ```
+
+      Keep the bad rows with their line and the reason, in a table or a file. This is often called a **dead
+      letter** store. Somebody can repair them and load them again.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A supplier file has 2 to 5 broken rows a day among 80,000. The load must be complete by
+        7:00. What does a good loader do with them?
+      hint: Neither stop nor forget.
+      options:
+        - text: Keep them aside with the reason, and load the rest
+          correct: true
+          why: It stops only if there are too many.
+        - text: Stop at the first one, and wait for the supplier
+          correct: false
+          why: The load would be late every day.
+        - text: Fill in zeros, so that the number of rows is right
+          correct: false
+          why: Wrong values are worse than missing ones.
+        - text: Skip them, and write "done" in the log at the end
+          correct: false
+          why: Nobody would ever learn about them.
+  - part: see
+    title: Try again, or give up?
+    body: >-
+      A call fails. Choose the kind of error and how many attempts are allowed, and watch the waiting
+      times and the result.
+    visual: py-retry-waits
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `except:` without a type is used in a loop of a long job. Pressing Ctrl+C does not stop
+          it, it only prints "row failed". Why?
+        hint: Ctrl+C is an exception as well.
+        options:
+          - text: It also catches KeyboardInterrupt
+            correct: true
+            why: Name the error, or at least write except Exception.
+          - text: It switches off the keyboard for Python
+            correct: false
+            why: Nothing like that happens.
+          - text: It works only in the first row of a loop
+            correct: false
+            why: It works in each of them.
+          - text: It needs a finally to see the keyboard
+            correct: false
+            why: finally does not decide what is caught.
+      - level: 3
+        type: single
+        prompt: >-
+          The log shows `RuntimeError: load failed`, and nothing about the reason. The code is `except
+          Exception: raise RuntimeError("load failed") from None`. What do you change?
+        hint: Which part hides the cause?
+        options:
+          - text: Write "as error" and "from error"
+            correct: true
+            why: The first error is then shown as the cause.
+          - text: Write "load failed" in more detail
+            correct: false
+            why: The real cause would still be hidden.
+          - text: Write a second raise directly below
+            correct: false
+            why: It would never be reached.
+          - text: Write print(error) in place of raise
+            correct: false
+            why: The job would go on after the failure.
+      - level: 4
+        type: single
+        prompt: >-
+          A retry around `POST /payments` ran after a timeout. Some customers paid twice. The first
+          call had worked, only the answer was lost. What makes the retry safe?
+        hint: How can the server know that it is the same payment?
+        options:
+          - text: A key per payment that the server checks for repeats
+            correct: true
+            why: The second call then returns the first result.
+          - text: A longer timeout, so that the answer always arrives
+            correct: false
+            why: An answer can be lost with any timeout.
+          - text: A longer wait between the first and the second call
+            correct: false
+            why: It pays twice, only later.
+          - text: A log line before each call, to find the double ones
+            correct: false
+            why: It finds the damage afterwards.
+      - level: 4
+        type: single
+        prompt: >-
+          A job retries every error five times with long waits. A typing error in a column name now
+          takes 31 minutes to appear. What do you change?
+        hint: Which errors can get better by waiting?
+        options:
+          - text: Retry only errors that pass, such as timeouts
+            correct: true
+            why: All others are raised at once.
+          - text: Retry without any waits between the attempts
+            correct: false
+            why: Useless tries remain, and real outages get no time.
+          - text: Retry ten times, as five were not enough here
+            correct: false
+            why: It takes even longer.
+          - text: Retry never, as errors should always be seen
+            correct: false
+            why: A short network problem would stop the job.
+      - level: 5
+        type: single
+        prompt: >-
+          A nightly load of 12 tables runs in one script. When table 4 fails, 5 to 12 are missing
+          in the morning. The tables do not depend on each other. What do you want to see at 7:00?
+        hint: Partial success, clearly reported.
+        options:
+          - text: 11 tables loaded, and a failed job that names table 4
+            correct: true
+            why: Work that can be done is done, and the failure is visible.
+          - text: 11 tables loaded, and a green job with a line in the log
+            correct: false
+            why: Nobody reads the log of a green job.
+          - text: No tables loaded, since all 12 must be from the same night
+            correct: false
+            why: Nothing here needs that, and 11 teams would wait.
+          - text: 3 tables loaded, and a mail that asks to start by hand
+            correct: false
+            why: Avoidable work for the person on call.
+  - part: recap
+    cards:
+      - title: Errors
+        items:
+          - Catch the narrowest error, few lines
+          - '`raise New("...") from error`'
+          - 'Never `except: pass`'
+      - title: Clean up
+        items:
+          - '`with`, or `@contextmanager` + `finally`'
+      - title: Retry
+        items:
+          - Only errors that pass; limited; 1, 2, 4 s + chance
+          - Only if running twice is safe
+      - title: Log
+        items:
+          - '`logging.basicConfig(level=logging.INFO)`'
+          - '`log.exception` in `except`'
+          - Table, day, rows, time; no secrets

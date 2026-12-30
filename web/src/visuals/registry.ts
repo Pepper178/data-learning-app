@@ -1189,6 +1189,131 @@ export const registry = {
     description:
       'A result is compared with expected rows. Another row order, a tiny difference in a double and a NOT NULL column pass. A repeated row, 1.01 for 1.0, BIGINT for INT, an empty text for NULL, and another order with checkRowOrder fail.',
   },
+  'py-shared-list': {
+    title: 'One list, two names',
+    description:
+      'With b = orders there is one list with two names, so b.append(103) also changes orders. With orders.copy() there are two lists, and orders keeps two items.',
+  },
+  'py-main-guard': {
+    title: 'What runs at import?',
+    description:
+      'Running the file starts the load. Importing it with a main guard only defines the function. Importing it without the guard starts the load as well.',
+  },
+  'py-class-attribute': {
+    title: 'Where is the list made?',
+    description:
+      'A list in the class body is shared: an error added to object a also shows in b. A list made in __init__ belongs to one object.',
+  },
+  'py-method-lookup': {
+    title: 'Which method runs?',
+    description:
+      'Python looks in ListSource, then in Source, then in object. read is found in ListSource, describe in Source, and close nowhere, which gives an AttributeError.',
+  },
+  'py-encoding-pairs': {
+    title: 'Same bytes, other letters',
+    description:
+      'The word Köln. Read with the same encoding it is right. UTF-8 bytes read as Latin-1 give wrong letters without an error. Latin-1 bytes read as UTF-8 stop with an error. A file from Excel starts with a hidden mark.',
+  },
+  'py-csv-quotes': {
+    title: 'A comma inside a value',
+    description:
+      'The line 7, "Hue, VN", 0012 and an empty field. split cuts it into five fields and breaks the city. The csv module gives four correct fields, all of them texts.',
+  },
+  'py-used-generator': {
+    title: 'Read it twice',
+    description:
+      'The sum of 10, 20 and 30, two times. A list gives 60 and 60. A generator gives 60 and then 0, without an error.',
+  },
+  'py-try-order': {
+    title: 'Which parts run?',
+    description:
+      'With the text 20.5, try, else and finally run. With n/a, try stops, except raises a clearer error, and finally still runs.',
+  },
+  'py-status-action': {
+    title: 'What does the answer mean?',
+    description:
+      '200: use the data. 404: do not repeat. 429: repeat after the time in Retry-After. 503: try again with longer waits.',
+  },
+  'py-sql-values': {
+    title: 'Text or parameter?',
+    description:
+      "Three values in a query. The name ana works both ways. O'Brien breaks the query built from text. An attack returns all orders with the text query and none with a parameter.",
+  },
+  'py-missing-keys': {
+    title: 'Do two missing keys match?',
+    description:
+      'An order without a customer is joined to a table that also has a row without a customer. pandas matches the two, Polars and SQL do not.',
+  },
+  'py-blocking-call': {
+    title: 'A call that blocks',
+    description:
+      'Three async tasks of one second. With asyncio.sleep all end after 1 second. With time.sleep they run one after the other and end after 1, 2 and 3 seconds.',
+  },
+  'py-run-again': {
+    title: 'The same job, again',
+    description:
+      'A day with 100 orders. A job that appends has 100, 200 and 300 rows after one, two and three starts. A job that replaces the day always has 100.',
+  },
+  'py-join-lookup': {
+    title: 'Find the customer of each order',
+    description:
+      'Three orders look for their customer among four. In a list every search starts at the top: 10 looks. A dict needs 4 looks to be built and then 1 per order: 7. For 1 million orders and 100,000 customers it is about 50 billion against 1.1 million.',
+  },
+  'py-default-argument': {
+    title: 'Who remembers what?',
+    description:
+      'A function that adds a row to a list. With batch=[] the default list is made once and keeps the rows of earlier calls. With batch=None each call without a list starts empty. With batch=() the function returns a new list and never changes yours.',
+  },
+  'py-batch-objects': {
+    title: 'Two objects of one class',
+    description:
+      'Two batches with their own rows. A row added to orders does not appear in clicks. After close, orders refuses more rows. Setting count and creating a batch of size 0 give errors.',
+  },
+  'py-pipeline-parts': {
+    title: 'How many classes?',
+    description:
+      'Two sources and two targets. With inheritance each pair is a class, so a third source adds two classes and a third target three more, nine in all. With composition each part is one class: seven in all, with the pipeline.',
+  },
+  'py-format-roundtrip': {
+    title: 'What comes back?',
+    description:
+      'A row with a text, a missing amount, a date and a flag is written and read. CSV returns only texts, so one of four values is unchanged. JSON loses the date type, three are unchanged. Parquet keeps all four.',
+  },
+  'py-generator-pipe': {
+    title: 'Pull a row through the pipe',
+    description:
+      'Four amounts, and the sum of those of 10 or more. With lists all rows are read first and up to six values are in memory. With generators each row runs through all steps before the next is read, so one is in memory. The total is 50 both times.',
+  },
+  'py-retry-waits': {
+    title: 'Try again, or give up?',
+    description:
+      'Attempts start after 0, 1, 3 and 7 seconds. A short network fault is over at the third attempt, so four attempts succeed and two do not. If the server stays down, the job fails after the last attempt. A wrong password fails at once.',
+  },
+  'py-page-drift': {
+    title: 'Pages that move',
+    description:
+      'Seven orders are read in pages of three, newest first. With an offset, a new order in between makes one order appear twice, and a deleted order makes one go missing. With a cursor neither happens.',
+  },
+  'py-load-crash': {
+    title: 'Crash in the middle',
+    description:
+      'Three orders are loaded, and the job crashes after two and starts again. Plain inserts with a commit each leave five orders. One transaction shows nothing after the crash and three after the second run. An upsert shows two and then three.',
+  },
+  'py-lazy-reading': {
+    title: 'Read less',
+    description:
+      'A Parquet file with 4 groups of rows and 6 columns, 24 blocks. Loading first reads all 24, whatever you filter later. Planning first reads 6 with the filter, 8 with two columns, and 2 with both.',
+  },
+  'py-parallel-lanes': {
+    title: 'Four jobs, four lanes',
+    description:
+      'Four jobs of one second. If they wait, one by one takes 4 seconds, and threads, processes and async take 1. If they compute in Python, only processes take 1 second, and all others take 4.',
+  },
+  'py-safe-rerun': {
+    title: 'Run it again',
+    description:
+      'Three orders are written to a file, and the job crashes after two and starts again. Append leaves five orders. Overwrite shows two after the crash and three later. A new file with a rename never shows a half day.',
+  },
   'ds-request-path': {
     title: 'One request, many services',
     description:

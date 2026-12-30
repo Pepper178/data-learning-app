@@ -1,0 +1,385 @@
+id: de12-python/03-classes-and-objects
+title: Classes and objects
+minutes: 18
+source:
+  id: python-docs
+  sections:
+    - 'Tutorial: Classes'
+    - 'Library: dataclasses'
+    - 'Reference: Data model'
+steps:
+  - part: learn
+    title: Why classes?
+    body: |
+      **Object-oriented programming** (OOP) puts data and the functions that work on it into one unit. A
+      **class** is the plan. An **object** is one thing made from it.
+
+      ```python
+      class Batch:
+          def __init__(self, name: str, size: int):
+              self.name = name          # data of this object
+              self.size = size
+              self.rows = []
+
+          def add(self, row) -> None:   # a method
+              self.rows.append(row)
+
+          def is_full(self) -> bool:
+              return len(self.rows) >= self.size
+
+      orders = Batch("orders", size=2)
+      clicks = Batch("clicks", size=500)
+      orders.add({"id": 1})
+      print(len(orders.rows), len(clicks.rows))    # 1 0
+      ```
+
+      - `__init__` runs when you create an object. `self` is the object itself.
+      - Each object has its **own** data. The methods are shared.
+
+      A class pays off when several functions pass the same data around. For one calculation, a function is
+      enough.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Five functions all take `conn, table, batch_size, buffer` and hand them to each other. A
+        new parameter means five changes. What fits best?
+      hint: Data and functions that belong together.
+      options:
+        - text: A class that holds these four values
+          correct: true
+          why: The methods share them through self.
+        - text: A global variable for all four values
+          correct: false
+          why: Two loads at once would mix them up.
+        - text: A single function of about 300 lines
+          correct: false
+          why: It is hard to read and to test.
+        - text: A longer list of default parameters
+          correct: false
+          why: The same four still travel everywhere.
+  - part: learn
+    title: Attributes of the class and of the object
+    body: |
+      ```python
+      class Loader:
+          retries = 3              # one value for the class
+          errors = []              # wrong: one list for all objects
+
+          def __init__(self, table):
+              self.table = table   # one value per object
+
+      a, b = Loader("orders"), Loader("clicks")
+      a.errors.append("timeout")
+      print(b.errors)              # ['timeout']
+      ```
+
+      An attribute in the class body belongs to the **class**, and all objects see it. That is fine for
+      constants such as `retries`. A list or dict there is **shared**, so an error of one loader appears in
+      the other.
+
+      Create mutable data in `__init__`:
+
+      ```python
+      class Loader:
+          def __init__(self, table):
+              self.table = table
+              self.errors = []
+      ```
+    diagram: py-class-attribute
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Two loaders run one after the other. The second reports errors, although it had none: they
+        are from the first. `errors = []` stands directly under `class Loader:`. Why?
+      hint: How many lists were made?
+      options:
+        - text: The one list of the class is used by all
+          correct: true
+          why: Create it in __init__, one per object.
+        - text: The second loader is a copy of the first
+          correct: false
+          why: Each call of Loader makes a new object.
+        - text: Errors are stored in a file by Python
+          correct: false
+          why: Nothing here writes a file.
+        - text: Methods can never change a list safely
+          correct: false
+          why: They can, if the list is their own.
+  - part: learn
+    title: Dataclasses for records
+    body: |
+      Most classes in data work only hold fields. `@dataclass` writes the routine code for you:
+
+      ```python
+      from dataclasses import dataclass, field
+      from decimal import Decimal
+
+      @dataclass(frozen=True, slots=True)
+      class Order:
+          order_id: int
+          amount: Decimal
+          status: str = "open"
+
+      @dataclass
+      class Report:
+          day: str
+          orders: list[Order] = field(default_factory=list)
+
+      o = Order(1, Decimal("20.50"))
+      print(o)          # Order(order_id=1, amount=Decimal('20.50'), status='open')
+      print(o == Order(1, Decimal("20.50")))       # True
+      ```
+
+      - You get `__init__`, a readable output and a comparison **by value**.
+      - `frozen=True` forbids changes. A frozen object can be a dict key or an element of a set.
+      - A mutable default needs `default_factory`. A plain `= []` is refused with an error.
+      - The types are **not** checked: `Order("x", 5)` works. To check input from outside, use a library
+        such as Pydantic.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You want to remove duplicates with `set(orders)`, where `Order` is a normal `@dataclass`.
+        Python says `unhashable type: 'Order'`. What do you change?
+      hint: May the element of a set change?
+      options:
+        - text: Declare it with frozen=True
+          correct: true
+          why: Objects that cannot change can be put into a set.
+        - text: Declare it with order=True
+          correct: false
+          why: That adds < and >, but no hash.
+        - text: Turn the set into a sorted list
+          correct: false
+          why: It keeps the duplicates.
+        - text: Remove all of its type hints
+          correct: false
+          why: Without hints they are no fields at all.
+  - part: learn
+    title: Protect the rules of an object
+    body: |
+      An object should never be in a state that makes no sense. Check at the door:
+
+      ```python
+      class Batch:
+          def __init__(self, size: int):
+              if size <= 0:
+                  raise ValueError(f"size must be positive: {size}")
+              self._size = size
+              self._rows: list = []
+              self._closed = False
+
+          def add(self, row) -> None:
+              if self._closed:
+                  raise RuntimeError("batch is closed")
+              self._rows.append(row)
+
+          def close(self) -> None:
+              self._closed = True
+
+          @property
+          def count(self) -> int:
+              return len(self._rows)
+      ```
+
+      - A leading underscore, `_rows`, says "internal, do not touch". Python does not enforce it; it is an
+        agreement.
+      - A **property** looks like a field but runs code: `batch.count`, without parentheses. Without a
+        setter it is read-only.
+
+      This is **encapsulation**: the rest of the program uses `add` and `count`, and you can change the
+      inside later.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Somebody sets `batch.count = 0` "to reset it" and gets an error: the property has no setter.
+        Why is this good design?
+      hint: What would count = 0 change?
+      options:
+        - text: count is computed, so setting it makes no sense
+          correct: true
+          why: The rows would still be there.
+        - text: count is a method, so it needs its parentheses
+          correct: false
+          why: It is a property, used without them.
+        - text: count is private, so nobody is allowed to read it
+          correct: false
+          why: Reading works; it is meant for that.
+        - text: count is a constant, so its value is always zero
+          correct: false
+          why: It follows the number of rows.
+  - part: learn
+    title: Special methods
+    body: |
+      Methods with two underscores on each side let your object work with Python's own syntax:
+
+      ```python
+      class Orders:
+          def __init__(self, rows):
+              self._rows = list(rows)
+
+          def __len__(self):
+              return len(self._rows)
+
+          def __iter__(self):
+              return iter(self._rows)
+
+          def __repr__(self):
+              return f"Orders({len(self)} rows)"
+
+      day = Orders([{"id": 1}, {"id": 2}])
+      print(len(day), day)            # 2 Orders(2 rows)
+      for row in day:
+          print(row["id"])
+      ```
+
+      - `__len__` serves `len(x)`, `__iter__` serves `for`, `__eq__` serves `==`.
+      - `__repr__` is what you see in logs and in the debugger. Add one: `<Orders object at 0x7f…>` helps
+        nobody. Leave out passwords.
+      - An object with `__len__` equal to 0 counts as **false** in `if day:`. Write `if day is not None:`
+        when you mean that.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `if result:` skips the step "write report". `result` is an object of your class and not
+        `None`. It has a `__len__` that returned 0. What do you write?
+      hint: An empty container is false.
+      options:
+        - text: if result is not None
+          correct: true
+          why: It asks whether there is an object, not whether it has rows.
+        - text: if result == True
+          correct: false
+          why: An object is not equal to True.
+        - text: if len(result) >= 0
+          correct: false
+          why: It works, but fails with an error for None.
+        - text: if bool(result)
+          correct: false
+          why: It gives the same false.
+  - part: see
+    title: Two objects, one class
+    body: >-
+      Use the two batches. Each object keeps its own rows and its own state. Then try to break the
+      rules.
+    visual: py-batch-objects
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A class `Customer` has only `id`, `name` and `city`, and 40 lines for `__init__`, `__eq__`
+          and `__repr__`. What do you use in its place?
+        hint: Let Python write it.
+        options:
+          - text: A dataclass with three fields
+            correct: true
+            why: It writes the three methods from the fields.
+          - text: A dict with the same three keys
+            correct: false
+            why: You lose the fixed names and the hints.
+          - text: A class with three properties
+            correct: false
+            why: It is even more code.
+          - text: A tuple with the three values
+            correct: false
+            why: row[2] tells nobody that it is the city.
+      - level: 3
+        type: single
+        prompt: >-
+          A log line reads `failed for <Job object at 0x7f3a91>`. Nobody knows which job it was. What
+          do you add to the class?
+        hint: What does Python print for an object?
+        options:
+          - text: A __repr__ with the name of the job
+            correct: true
+            why: It is used in logs, lists and the debugger.
+          - text: A __len__ with the size of the job
+            correct: false
+            why: It answers len(), not print().
+          - text: A __iter__ over the steps of a job
+            correct: false
+            why: It serves for loops.
+          - text: A second log line after each error
+            correct: false
+            why: Every place that logs would need it.
+      - level: 4
+        type: single
+        prompt: >-
+          `Order` is a dataclass with `amount: Decimal`. A row from a CSV gives `Order(7, "12,50")`,
+          and the job fails two steps later in a sum. How do you make it fail at the right place?
+        hint: Who checks the types of a dataclass?
+        options:
+          - text: Convert and check when the object is made
+            correct: true
+            why: Bad data then stops at the row that holds it.
+          - text: Add frozen=True, so that no value can change
+            correct: false
+            why: The wrong text would be frozen in.
+          - text: 'Write amount: str, so that hint and value agree'
+            correct: false
+            why: The sum would still fail.
+          - text: Catch the error in the sum, and count it as zero
+            correct: false
+            why: It hides money that is missing.
+      - level: 4
+        type: single
+        prompt: >-
+          A class `Pipeline` has 1,900 lines. It reads files, cleans, talks to the database, sends
+          mails and draws charts. Each change breaks something else. What is the first step?
+        hint: One reason to change per class.
+        options:
+          - text: Move one task, such as mails, to its own class
+            correct: true
+            why: Each part gets one job and can be tested alone.
+          - text: Split it into four files of about equal length
+            correct: false
+            why: The parts would still depend on everything.
+          - text: Turn all its attributes into class attributes
+            correct: false
+            why: Even more state would be shared.
+          - text: Add comments that explain each of the methods
+            correct: false
+            why: The dependencies stay.
+      - level: 5
+        type: single
+        prompt: >-
+          A script of 60 lines reads one file, sums a column and prints it, once a month. A new colleague
+          wants to rebuild it with six classes "as good practice". What do you say?
+        hint: What would a class hold here?
+        options:
+          - text: Two or three functions are enough for this task
+            correct: true
+            why: There is no shared state to protect.
+          - text: Six classes are right, since OOP is always better
+            correct: false
+            why: More parts without a need are harder to read.
+          - text: One class with a single method is the best of both
+            correct: false
+            why: That is a function with extra steps.
+          - text: Leave it as one block, as it runs only once a month
+            correct: false
+            why: Small functions would still help to test it.
+  - part: recap
+    cards:
+      - title: Class
+        items:
+          - Plan for objects; `__init__` sets the data of `self`
+          - Lists and dicts belong in `__init__`, not in the class body
+      - title: Dataclass
+        items:
+          - '`@dataclass(frozen=True, slots=True)`'
+          - '`field(default_factory=list)`'
+          - Types are not checked
+      - title: Rules
+        items:
+          - Check in `__init__`, raise `ValueError`
+          - '`_name` = internal; `@property` = computed, read-only'
+      - title: Special methods
+        items:
+          - '`__repr__` for logs, `__len__`, `__iter__`, `__eq__`'
+          - An empty object is false in `if`

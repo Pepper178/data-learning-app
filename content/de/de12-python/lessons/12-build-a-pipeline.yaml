@@ -1,0 +1,385 @@
+id: de12-python/12-build-a-pipeline
+title: Project, tests and a safe pipeline
+minutes: 18
+source:
+  id: python-docs
+  sections:
+    - 'Tutorial: Virtual Environments'
+    - 'Library: tomllib'
+    - 'Library: argparse'
+steps:
+  - part: learn
+    title: A project that others can run
+    body: |
+      ```bash
+      uv init orders-pipeline
+      cd orders-pipeline
+      uv add requests "psycopg[binary]"
+      uv add --dev pytest ruff
+      uv run python main.py
+      uv sync --locked            # in CI and in production
+      ```
+
+      - Every project has its **own environment**. Two projects may need two versions of a library.
+      - `pyproject.toml` says what you **want**, for example `requests>=2.34`. The lock file `uv.lock` says
+        what you **got**, down to the exact version of every package. Commit both.
+      - `uv sync --locked` installs exactly that, and stops if the lock file is out of date.
+      - `ruff` checks and formats the code.
+
+      "It works on my machine" is mostly a missing lock file.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A pipeline that nobody changed fails after a rebuild of its image. The Dockerfile has `pip
+        install pandas requests`. What happened, most likely?
+      hint: Which version was installed?
+      options:
+        - text: A newer version of a package was installed
+          correct: true
+          why: Without exact versions, each build may differ.
+        - text: The code has expired after a few months
+          correct: false
+          why: Code does not expire.
+        - text: The image was built on the wrong weekday
+          correct: false
+          why: The day only matters because new versions appear.
+        - text: pip installs its packages in random order
+          correct: false
+          why: The order is not the problem.
+  - part: learn
+    title: Settings from outside
+    body: |
+      The same code should run on your laptop and in production. What differs comes from outside:
+
+      ```python
+      import os
+      from dataclasses import dataclass
+
+      @dataclass(frozen=True)
+      class Settings:
+          db_url: str
+          batch_size: int = 5000
+
+          @classmethod
+          def from_env(cls, env=os.environ):
+              return cls(
+                  db_url=env["DB_URL"],
+                  batch_size=int(env.get("BATCH_SIZE", "5000")))
+
+      print(Settings.from_env({"DB_URL": "postgresql://test"}))
+      ```
+
+      - Read the settings **once**, at the start, and pass the object on. A missing value then stops the job
+        in the first second.
+      - Values from the environment are **text**. `bool("false")` is true, so convert them on purpose.
+      - Secrets come from the environment or a secret store, never from the code.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `DRY_RUN=false` is set, but the job always runs as a dry run. The code is `dry_run = bool(os.environ["DRY_RUN"])`.
+        Why?
+      hint: What type has the value?
+      options:
+        - text: The text "false" is not empty, so it is true
+          correct: true
+          why: 'Compare: value.lower() == "true".'
+        - text: The variable is read before it has been set
+          correct: false
+          why: Then there would be a KeyError.
+        - text: The environment only allows numbers, 0 or 1
+          correct: false
+          why: It allows any text.
+        - text: The name DRY_RUN is reserved by the system
+          correct: false
+          why: It is a normal name.
+  - part: learn
+    title: Tests for the logic
+    body: |
+      ```python
+      # test_clean.py
+      import pytest
+      from clean import clean
+
+      def test_keeps_newest_version():
+          rows = [{"id": 1, "v": 1}, {"id": 1, "v": 2}]
+          assert clean(rows) == [{"id": 1, "v": 2}]
+
+      @pytest.mark.parametrize("bad", [{}, {"id": None, "v": 1}])
+      def test_rejects_rows_without_id(bad):
+          with pytest.raises(ValueError):
+              clean([bad])
+
+      def test_empty_input():
+          assert clean([]) == []
+      ```
+
+      ```python
+      # clean.py
+      def clean(rows):
+          newest = {}
+          for row in rows:
+              if row.get("id") is None:
+                  raise ValueError(f"no id: {row}")
+              old = newest.get(row["id"])
+              if old is None or row["v"] > old["v"]:
+                  newest[row["id"]] = row
+          return list(newest.values())
+      ```
+
+      - Test the logic with small data and **no** network. That is easy if functions take data and return
+        data.
+      - Test the edges: empty, double, missing, out of order.
+      - Every error in production becomes a new test first, then a repair.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A bug in `clean()` was repaired in March. In June it is back, after a change by a colleague.
+        What was forgotten in March?
+      hint: What guards a repair?
+      options:
+        - text: A test that fails with the old bug
+          correct: true
+          why: It would have stopped the change in June.
+        - text: A comment that explains the old bug
+          correct: false
+          why: Nobody has to read it.
+        - text: A mail to the whole team about the bug
+          correct: false
+          why: It is forgotten by June.
+        - text: A copy of the function in its old form
+          correct: false
+          why: It does not guard anything.
+  - part: learn
+    title: Safe to run twice
+    body: |
+      Jobs crash, are started again, or run twice by mistake. An **idempotent** job gives the same result
+      each time:
+
+      ```python
+      import json
+      import os
+      from pathlib import Path
+
+      def run(day: str, rows: list[dict], out: Path) -> Path:
+          target = out / f"day={day}" / "orders.jsonl"
+          target.parent.mkdir(parents=True, exist_ok=True)
+          tmp = target.with_suffix(".tmp")
+          with tmp.open("w", encoding="utf-8") as f:
+              for row in rows:
+                  f.write(json.dumps(row) + "\n")
+          os.replace(tmp, target)
+          return target
+
+      out = Path("/data/out")
+      run("2026-03-01", [{"id": 1}], out)
+      print(run("2026-03-01", [{"id": 1}], out).read_text())
+      ```
+
+      - The **day is an argument**. The job never asks for today's date, so you can repeat any day.
+      - It **replaces** the output of its day and does not append.
+      - It writes to a temporary name first, so nobody reads half a file.
+    diagram: py-run-again
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job appends its rows to `orders.csv`. After a crash the scheduler starts it again, and
+        all orders of the day are counted twice. What is the best change?
+      hint: What should a second run do?
+      options:
+        - text: Write one file per day, and replace it
+          correct: true
+          why: A second run then gives the same file.
+        - text: Tell the scheduler never to start again
+          correct: false
+          why: Then a crash leaves the day incomplete.
+        - text: Remove the double rows once a month
+          correct: false
+          why: The reports are wrong until then.
+        - text: Append only if the file is quite small
+          correct: false
+          why: The size says nothing about the day.
+  - part: learn
+    title: Put it all together
+    body: |
+      ```python
+      import logging
+      from collections.abc import Callable, Iterable
+
+      log = logging.getLogger("pipeline")
+
+      class Pipeline:
+          def __init__(self, extract: Callable[[str], Iterable[dict]],
+                       clean: Callable[[Iterable[dict]], list[dict]],
+                       load: Callable[[str, list[dict]], int]):
+              self.extract, self.clean, self.load = extract, clean, load
+
+          def run(self, day: str) -> int:
+              rows = self.clean(self.extract(day))
+              if not rows:
+                  raise RuntimeError(f"no rows for {day}")
+              count = self.load(day, rows)
+              log.info("done day=%s rows=%d", day, count)
+              return count
+
+      saved = {}
+
+      def save(day, rows):
+          saved[day] = rows
+          return len(rows)
+
+      job = Pipeline(lambda day: [{"id": 1}], list, save)
+      print(job.run("2026-03-01"), saved)
+      ```
+
+      The parts of this topic meet here: composition, generators, clear errors, logging, a day as an
+      argument, and a load that can be repeated.
+
+      - A day **without rows** is an error here. Decide that on purpose: an empty source is mostly a fault.
+      - An orchestrator such as Airflow calls `run(day)` for each day. The logic knows nothing about it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The source was empty by mistake. The pipeline replaced yesterday's table with nothing, and
+        the job was green. Which line would have stopped it?
+      hint: Is zero rows normal?
+      options:
+        - text: A check that raises an error for no rows
+          correct: true
+          why: The old data stays, and somebody is told.
+        - text: A log line that prints the number of rows
+          correct: false
+          why: It is written, and the table is empty.
+        - text: A retry that starts the job three times
+          correct: false
+          why: Three times nothing is nothing.
+        - text: A faster load, so that the gap is short
+          correct: false
+          why: The table stays empty.
+  - part: see
+    title: Run it again
+    body: >-
+      Three ways to write a day. Run the job, let it crash, run it again, and count the rows that
+      a report would see.
+    visual: py-safe-rerun
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A colleague adds `import polars` and it works locally. In CI the tests fail: `No module
+          named polars`. What did they forget?
+        hint: Where do dependencies stand?
+        options:
+          - text: uv add polars, and to commit the lock file
+            correct: true
+            why: CI installs only what the project lists.
+          - text: uv run polars, before the tests in CI begin
+            correct: false
+            why: It runs a program, it does not add a library.
+          - text: uv init, to start the project from scratch
+            correct: false
+            why: The project exists already.
+          - text: uv python, to install a new Python version
+            correct: false
+            why: The version is not the problem.
+      - level: 3
+        type: single
+        prompt: >-
+          `def run(): day = date.today() - timedelta(days=1)`. The job of Friday failed, and it is
+          Monday. How do you load Friday now, and what do you change?
+        hint: Who decides the day?
+        options:
+          - text: Make the day an argument, then run it for Friday
+            correct: true
+            why: The same command then works for every day.
+          - text: Change the 1 to a 3, and change it back tomorrow
+            correct: false
+            why: Changing code for each repeat is a risk.
+          - text: Set the clock of the server back to Saturday
+            correct: false
+            why: It disturbs everything else on it.
+          - text: Wait until next Friday, and load both together
+            correct: false
+            why: The data would be missing for a week.
+      - level: 4
+        type: single
+        prompt: >-
+          A pipeline has 95% test coverage. In production it broke because the API now sends `amount`
+          as a text. All tests use an `amount` that is a number. What do you add?
+        hint: Tests check your code, not their data.
+        options:
+          - text: A check of incoming rows that stops with a clear message
+            correct: true
+            why: It protects against changes by others, on each run.
+          - text: More tests with other numbers, until coverage is at 100%
+            correct: false
+            why: The data of the partner is not in your tests.
+          - text: A try with pass around each use of the field amount
+            correct: false
+            why: The amounts would be missing in silence.
+          - text: A nightly run of all the tests in the production system
+            correct: false
+            why: They still use your own numbers.
+      - level: 4
+        type: single
+        prompt: >-
+          A backfill runs 90 days in parallel. Each run writes to `/tmp/orders.tmp` and then renames
+          it. Some days contain the rows of another day. Why?
+        hint: Which name do they all use?
+        options:
+          - text: All runs share one temporary file
+            correct: true
+            why: Put the day or a random part into its name.
+          - text: All runs have the same row number
+            correct: false
+            why: Row numbers are not used here.
+          - text: The rename works for one day only
+            correct: false
+            why: It works for each call.
+          - text: Python mixes up its 90 processes
+            correct: false
+            why: Each works alone; the file is shared.
+      - level: 5
+        type: single
+        prompt: >-
+          You take over a script: it reads an API, cleans, and appends to a table. No tests, a password
+          in the code, and it fails twice a week. You have three days. In which order do you work?
+        hint: First stop the damage, then make change safe.
+        options:
+          - text: Revoke the password, make reruns safe, then add tests
+            correct: true
+            why: The leak and the double rows do harm today.
+          - text: Write tests for all lines, then look at the failures
+            correct: false
+            why: Three days are gone, and the leak is still open.
+          - text: Rewrite all of it with classes, then change the password
+            correct: false
+            why: The risk stays open the longest.
+          - text: Move it to Airflow, then let it retry until it is green
+            correct: false
+            why: Retries of an append double the rows.
+  - part: recap
+    cards:
+      - title: Project
+        items:
+          - '`uv add`, `uv run`, `uv sync --locked`'
+          - Commit `pyproject.toml` and `uv.lock`
+      - title: Settings
+        items:
+          - Read once at the start, from the environment
+          - 'Values are text: `"false"` is true'
+      - title: Tests
+        items:
+          - 'Logic without network: data in, data out'
+          - Every bug becomes a test first
+      - title: Safe job
+        items:
+          - The day is an argument
+          - Replace the day, never append
+          - Temporary name with the day in it, then rename
+          - No rows → error

@@ -95,12 +95,12 @@ test('sources are grouped by syllabus', async () => {
   expect(tables[1]).not.toHaveTextContent('Spark')
 })
 
-test('sources list all 26 components, each linking to an https page, and no private reference', async () => {
+test('sources list all 27 components, each linking to an https page, and no private reference', async () => {
   await renderAt('/sources')
   const rows = screen.getAllByRole('row').filter((r) => r.querySelector('td'))
   // Kubernetes has two sources: a book and the documentation.
-  expect(rows).toHaveLength(27)
-  expect(new Set(rows.map((r) => r.querySelector('td')?.textContent)).size).toBe(26)
+  expect(rows).toHaveLength(28)
+  expect(new Set(rows.map((r) => r.querySelector('td')?.textContent)).size).toBe(27)
   for (const row of rows) {
     expect(row.querySelector('a')?.getAttribute('href')).toMatch(/^https:\/\//)
   }

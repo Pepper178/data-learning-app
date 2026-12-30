@@ -1,0 +1,337 @@
+id: de12-python/06-iterators-and-generators
+title: Iterators and generators
+minutes: 15
+source:
+  id: python-docs
+  sections:
+    - 'Tutorial: Classes'
+    - 'Library: itertools'
+    - 'HOWTO: Functional Programming'
+steps:
+  - part: learn
+    title: What a for loop does
+    body: |
+      A `for` loop asks an object for an **iterator** and then calls `next()` until there is nothing left:
+
+      ```python
+      it = iter(["a", "b"])
+      print(next(it))       # a
+      print(next(it))       # b
+      next(it)              # StopIteration
+      ```
+
+      - An **iterable** can give you an iterator: a list, a dict, a file, a query result.
+      - An **iterator** remembers where it is, and gives one item at a time.
+
+      A file is an iterator of lines. So `for line in f` needs memory for one line, even if the file has
+      200 GB. `f.read()` and `f.readlines()` need memory for all of it.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A container with 2 GB of memory is killed at `lines = f.readlines()` for a file of 9 GB.
+        The loop below handles one line at a time. What do you write?
+      hint: What does the loop really need?
+      options:
+        - text: for line in f, without readlines()
+          correct: true
+          why: The file gives one line at a time.
+        - text: for line in list(f), in small steps
+          correct: false
+          why: list(f) loads everything as well.
+        - text: for line in f.read(), after opening
+          correct: false
+          why: It loads all and then loops over letters.
+        - text: for line in sorted(f), to save space
+          correct: false
+          why: Sorting needs all of the lines.
+  - part: learn
+    title: 'Generators: functions that pause'
+    body: |
+      A function with `yield` returns a **generator**. It runs up to the `yield`, hands out one value and
+      waits there until the next one is wanted:
+
+      ```python
+      def read_rows(path):
+          with open(path, encoding="utf-8") as f:
+              next(f)                        # skip the header
+              for line in f:
+                  yield line.rstrip("\n").split(";")
+
+      rows = read_rows("/data/in/big.csv")   # nothing is read yet
+      first = next(rows)                     # reads one row
+      ```
+
+      - The call alone runs **no line** of the function. An error, such as a wrong path, shows up at the
+        first `next`.
+      - `(x * 2 for x in rows)` in round brackets is a generator as well. With square brackets it is a
+        complete list.
+
+      A sum over a million numbers needed 40 MB with a list, and less than 1 KB with a generator.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `rows = read_rows("/wrong/path.csv")` raises no error. The error comes 40 lines later, in
+        the loop. Why?
+      hint: When does the body of a generator run?
+      options:
+        - text: The body starts only at the first next()
+          correct: true
+          why: The file is opened when the first row is wanted.
+        - text: The error is kept until the file is closed
+          correct: false
+          why: No file was ever opened.
+        - text: open() never checks whether the path exists
+          correct: false
+          why: It does, at the moment it runs.
+        - text: Python runs the functions from the bottom up
+          correct: false
+          why: The order of the code is normal.
+  - part: learn
+    title: Chain the steps
+    body: |
+      Generators fit together like pipes. Each step takes rows from the one before:
+
+      ```python
+      def parse(rows):
+          for r in rows:
+              yield {"id": int(r[0]), "amount": float(r[1])}
+
+      def only_big(rows, limit):
+          for r in rows:
+              if r["amount"] >= limit:
+                  yield r
+
+      rows = read_rows("/data/in/big.csv")
+      total = sum(r["amount"] for r in only_big(parse(rows), 10))
+      ```
+
+      The last step **pulls**. One row runs through the whole chain before the second one is read, so the
+      memory stays small, however long the file is.
+
+      Some steps break this, because they need all rows: `sorted`, `list`, a group over the whole file.
+      Let a database or DuckDB do those.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        In a chain `read → parse → filter → write` of generators, how many rows are in memory at
+        a time?
+      hint: Who pulls, and when is the next row read?
+      options:
+        - text: About one, as each row runs through first
+          correct: true
+          why: The next is read when the last step asks.
+        - text: All rows, as read has to be done first
+          correct: false
+          why: read gives one row and waits.
+        - text: Four times all, one copy for each step
+          correct: false
+          why: No step makes a list.
+        - text: All rows that the filter has let through
+          correct: false
+          why: They are written and forgotten.
+  - part: learn
+    title: A generator can be used once
+    body: |
+      ```python
+      amounts = (a for a in [10, 20, 30])
+      print(sum(amounts))      # 60
+      print(sum(amounts))      # 0, it is empty now
+      ```
+
+      After the last item an iterator is finished for good. The second loop gets nothing, and there is
+      **no error**. This is behind many reports full of zeros.
+
+      If you need the data twice:
+
+      - compute both results in **one** loop,
+      - or call the function again to get a new generator,
+      - or make a `list`, if it fits into memory.
+
+      `len()` does not work on a generator, because nobody knows how many items will come.
+    diagram: py-used-generator
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A job logs `sum(1 for _ in rows)` and then writes `rows` to a table. The log says 50,000,
+        and the table is empty. Why?
+      hint: What did the count do to rows?
+      options:
+        - text: The count has used up the generator
+          correct: true
+          why: The loop that writes finds nothing more.
+        - text: The count was rolled back at the end
+          correct: false
+          why: No transaction is involved.
+        - text: The log was written before the table
+          correct: false
+          why: The order is not the problem by itself.
+        - text: The table ignores rows with a number
+          correct: false
+          why: Nothing here filters rows.
+  - part: learn
+    title: Work in batches
+    body: |
+      One insert per row is slow, and all rows at once need too much memory. The middle way is a **batch**:
+
+      ```python
+      from itertools import batched, islice
+
+      for batch in batched(range(5), 2):
+          print(batch)                  # (0, 1) then (2, 3) then (4,)
+
+      sample = list(islice(read_rows("/data/in/big.csv"), 100))
+      ```
+
+      - `itertools.batched` (Python 3.12 and later) cuts any iterable into tuples of n items. The last one
+        may be shorter.
+      - `islice` takes the first items without reading the rest.
+      - `itertools.chain(a, b)` puts sources one after the other.
+
+      Good batch sizes for a database are between 1,000 and 10,000 rows. Measure it.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You insert 3 million rows from a generator. One insert per row takes 50 minutes, and one
+        insert with all rows needs too much memory. What do you use?
+      hint: Neither one nor all.
+      options:
+        - text: batched(rows, 5000), one insert per batch
+          correct: true
+          why: Few round trips, and little memory.
+        - text: list(rows), and then one single insert
+          correct: false
+          why: All rows are in memory.
+        - text: sorted(rows), and then an insert for each
+          correct: false
+          why: It needs all rows, and is as slow as before.
+        - text: next(rows), until the memory is all used
+          correct: false
+          why: It is still one row at a time.
+  - part: see
+    title: Pull a row through the pipe
+    body: >-
+      The same work, once with lists and once with generators. Step through it, and watch how many
+      rows are held in memory.
+    visual: py-generator-pipe
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `errors = (r for r in rows if not valid(r))`. The job writes `errors` to a file and then
+          tests `if errors:` to send a mail. A mail is sent every day, also without errors. Why?
+        hint: Is a generator ever empty in an if?
+        options:
+          - text: A generator object is always true
+            correct: true
+            why: It has no length; count while you write.
+          - text: The file has always one empty line
+            correct: false
+            why: The test looks at the object, not the file.
+          - text: valid() returns None for good rows
+            correct: false
+            why: Then good rows would be in the file.
+          - text: if waits until the generator ends
+            correct: false
+            why: It does not run the generator.
+      - level: 3
+        type: single
+        prompt: >-
+          A function opens a database cursor and yields rows inside `with`. The caller stops after
+          10 rows with `break`. What should you know about the connection?
+        hint: Where is the function waiting?
+        options:
+          - text: It stays open until the generator is closed or removed
+            correct: true
+            why: The with block ends only then.
+          - text: It was closed before the first of the rows was yielded
+            correct: false
+            why: Then no row could be read.
+          - text: It is closed when the caller has read exactly ten rows
+            correct: false
+            why: The function does not know about the break.
+          - text: It can never be closed, once a break has been carried out
+            correct: false
+            why: closing the generator leaves the with block.
+      - level: 4
+        type: single
+        prompt: >-
+          A step does `for r in sorted(rows, key=...)` in the middle of a chain of generators. Memory
+          grew from 60 MB to 14 GB. What is the best repair, if the order is really needed?
+        hint: Which step holds everything?
+        options:
+          - text: Let the database or DuckDB sort, then stream the result
+            correct: true
+            why: They sort on disk when memory is short.
+          - text: Use a generator expression inside of the sorted() call
+            correct: false
+            why: sorted still collects all rows.
+          - text: Call sorted() on every batch of 1,000 rows, one by one
+            correct: false
+            why: Each batch is sorted, the whole is not.
+          - text: Give the container 32 GB, and look at it next year again
+            correct: false
+            why: The data grows as well.
+      - level: 4
+        type: single
+        prompt: >-
+          Two reports need the same 80 GB file: a count per day, and a sum per shop. Today the job
+          reads it twice with two generators, which takes 40 minutes. How do you halve that?
+        hint: What takes the time?
+        options:
+          - text: Update both results in one loop over the rows
+            correct: true
+            why: The file is read once.
+          - text: Store all rows in a list, and loop over it twice
+            correct: false
+            why: 80 GB do not fit into memory.
+          - text: Pass the same generator to both of the functions
+            correct: false
+            why: The second one would get nothing.
+          - text: Read the file backwards for the second report
+            correct: false
+            why: It is read twice all the same.
+      - level: 5
+        type: single
+        prompt: >-
+          A script loads API data into a list, cleans it into a second list, and inserts it. With
+          200,000 rows it was fine; next month there will be 60 million. You have one day. What do
+          you change?
+        hint: Which parts need all rows at once?
+        options:
+          - text: Turn the steps into generators, and insert in batches
+            correct: true
+            why: The logic stays, and memory no longer grows with the data.
+          - text: Rent a server with enough memory for the two of the lists
+            correct: false
+            why: It costs a lot, and breaks at the next growth.
+          - text: Move all of the work to a Spark cluster by tomorrow night
+            correct: false
+            why: Too much for a day, and not needed for one row at a time.
+          - text: Delete the first list, once the second one has been built
+            correct: false
+            why: Both exist at the same time while it is built.
+  - part: recap
+    cards:
+      - title: Iterate
+        items:
+          - '`for line in f`: one line in memory'
+          - '`next(it)` until `StopIteration`'
+      - title: Generator
+        items:
+          - '`yield` pauses the function'
+          - The body runs at the first `next`, not at the call
+          - Used up after one loop, without an error
+      - title: Chain
+        items:
+          - The last step pulls, one row at a time
+          - '`sorted` and `list` hold everything'
+      - title: Batches
+        items:
+          - '`itertools.batched(rows, 5000)`'
+          - '`islice(rows, 100)` for a sample'

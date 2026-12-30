@@ -1,0 +1,344 @@
+id: de12-python/08-calling-apis
+title: Get data from an API
+minutes: 17
+source:
+  id: python-docs
+  sections:
+    - 'Library: urllib'
+    - 'HOWTO: Fetch Internet Resources'
+    - 'Library: json'
+steps:
+  - part: learn
+    title: One request, done right
+    body: |
+      ```python
+      import requests
+
+      response = requests.get(
+          "https://api.example.com/orders",
+          params={"since": "2026-03-01", "limit": 100},
+          headers={"Accept": "application/json"},
+          timeout=(5, 30))
+      response.raise_for_status()
+      orders = response.json()["items"]
+      print(len(orders))
+      ```
+
+      - **timeout**: 5 seconds to connect, 30 seconds to wait for data. `requests` has **no** timeout by
+        default, so a silent server can block a job forever.
+      - **raise_for_status**: turns 4xx and 5xx into an error. Without it, an error page is handled like
+        data.
+      - **params**: builds the address and escapes special characters for you.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A nightly job has been "running" for 14 hours. It hangs in `requests.get(url)`; the server
+        accepted the connection and never answered. What was missing?
+      hint: How long does requests wait?
+      options:
+        - text: A timeout for the request
+          correct: true
+          why: By default it waits without any limit.
+        - text: A header with the language
+          correct: false
+          why: The server would still not answer.
+        - text: A second request in parallel
+          correct: false
+          why: Then two requests would hang.
+        - text: A larger memory for the job
+          correct: false
+          why: It is waiting, not computing.
+  - part: learn
+    title: What the status code tells you
+    body: |
+      - **2xx**: it worked.
+      - **400, 422**: your request is wrong. Do not repeat it, correct it.
+      - **401, 403**: the login or the rights are wrong.
+      - **404**: not there.
+      - **429**: too many requests. Wait as long as the header `Retry-After` says.
+      - **500, 502, 503, 504**: a problem of the server. Try again later.
+
+      A session with a retry policy handles this in one place:
+
+      ```python
+      from requests.adapters import HTTPAdapter
+      from urllib3.util import Retry
+
+      retry = Retry(total=5, backoff_factor=1,
+                    status_forcelist=[429, 500, 502, 503, 504])
+      session = requests.Session()
+      session.mount("https://", HTTPAdapter(max_retries=retry))
+      ```
+
+      It respects `Retry-After` and does **not** repeat a POST by itself, because a POST may create
+      something twice. A session also reuses the connection, which is faster for many calls.
+    diagram: py-status-action
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An API answers `429` with `Retry-After: 30`. The script sends the same request again at
+        once, up to 100 times, and then the account is blocked. What is right?
+      hint: The server names a time.
+      options:
+        - text: Wait 30 seconds, then send it again
+          correct: true
+          why: The server tells you when it is ready.
+        - text: Send it with another account at once
+          correct: false
+          why: It evades the limit and breaks the rules.
+        - text: Treat it as a 404, and skip the data
+          correct: false
+          why: The data exists and would be missing.
+        - text: Send it as a POST and not as a GET
+          correct: false
+          why: The limit counts all requests.
+  - part: learn
+    title: Read all pages
+    body: |
+      APIs return long lists in pages. A generator hides that from the rest of the program:
+
+      ```python
+      def all_orders(session, url, since):
+          cursor = None
+          while True:
+              params = {"since": since, "limit": 100}
+              if cursor:
+                  params["cursor"] = cursor
+              r = session.get(url, params=params, timeout=(5, 30))
+              r.raise_for_status()
+              page = r.json()
+              yield from page["items"]
+              cursor = page.get("next_cursor")
+              if not cursor:
+                  return
+      ```
+
+      Two kinds of paging:
+
+      - **offset**: "skip 200, give 100". If a row is added or removed meanwhile, rows are doubled or
+        **missed**.
+      - **cursor**: "give 100 after this one". It is stable while the data changes. Take it if you can
+        choose.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An import always has exactly 100 orders, though the shop had 3,000 that day. There are no
+        errors. What do you check?
+      hint: A round number is suspicious.
+      options:
+        - text: Whether the script asks for further pages
+          correct: true
+          why: The first page has 100 rows and a hint to more.
+        - text: Whether the API needs a longer timeout
+          correct: false
+          why: A timeout would raise an error.
+        - text: Whether the table has a limit on rows
+          correct: false
+          why: Tables have no such limit.
+        - text: Whether 2,900 orders were duplicates
+          correct: false
+          why: That would be an odd shop.
+  - part: learn
+    title: Secrets stay out of the code
+    body: |
+      ```python
+      import os
+
+      token = os.environ["ORDERS_API_TOKEN"]     # KeyError if missing
+      session.headers["Authorization"] = f"Bearer {token}"
+      ```
+
+      - Read tokens from the environment or a secret store. `os.environ["..."]` fails at the start if the
+        value is missing, and that is good.
+      - A token in Git stays in the history, even after you delete the line. **Revoke** it and make a new
+        one.
+      - Do not put a token in the address (`?token=...`). Addresses end up in logs.
+      - Give the token only the rights that the job needs, for example read-only.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You find an API token in a commit from last week. The repository is shared with 30 people.
+        What is the first step?
+      hint: Can you take a secret back?
+      options:
+        - text: Revoke the token, and create a new one
+          correct: true
+          why: It must be treated as known.
+        - text: Delete the line, and commit it again
+          correct: false
+          why: The old commit still has it.
+        - text: Make the repository read-only for all
+          correct: false
+          why: They can still read the token.
+        - text: Rename the variable with the token
+          correct: false
+          why: The value is still there.
+  - part: learn
+    title: Fetch only what is new
+    body: |
+      Loading everything each night gets slower every day. Remember how far you came:
+
+      ```python
+      from datetime import datetime, timedelta, timezone
+
+      def window(last_seen: datetime, overlap=timedelta(minutes=10)):
+          until = datetime.now(timezone.utc) - timedelta(minutes=1)
+          return last_seen - overlap, until
+
+      since, until = window(datetime(2026, 3, 1, tzinfo=timezone.utc))
+      print(since.isoformat())       # 2026-02-28T23:50:00+00:00
+      ```
+
+      - Store the last time **after** the data is saved, never before.
+      - Fetch with a small **overlap**, because rows can appear late. Then remove duplicates by id when you
+        write.
+      - Use times with a zone, in UTC. Python refuses to compare a time with a zone to one without.
+      - Save the raw answer first, and parse it later. If your parser has an error, you need not ask the API
+        again.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An incremental load saves `last_seen = now()` first and then fetches the data. After a crash
+        in the middle, some orders are missing forever. What is the right order?
+      hint: What does the next run believe?
+      options:
+        - text: Fetch, write the data, then save last_seen
+          correct: true
+          why: A crash repeats the work and loses nothing.
+        - text: Save last_seen, fetch, then write the data
+          correct: false
+          why: This is what has lost the orders.
+        - text: Fetch, save last_seen, then write the data
+          correct: false
+          why: A crash before the write loses them too.
+        - text: Write last_seen twice, before and at the end
+          correct: false
+          why: The first one does the damage.
+  - part: see
+    title: Pages that move
+    body: >-
+      A shop has seven orders, and you read them in pages of three. While you read, orders are added
+      or removed. Compare offset and cursor.
+    visual: py-page-drift
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A script stores the answer of an API in a table. One night 4,000 rows contain `{"error":
+          "internal"}`. The job was green. Which line was missing?
+        hint: Who looks at the status?
+        options:
+          - text: response.raise_for_status()
+            correct: true
+            why: A 500 then stops the job before it stores anything.
+          - text: response.encoding = "utf-8"
+            correct: false
+            why: The text was readable, but it was an error.
+          - text: response.close() at the end
+            correct: false
+            why: It frees the connection only.
+          - text: response.json() in a loop
+            correct: false
+            why: It parses the error page as well.
+      - level: 3
+        type: single
+        prompt: >-
+          You need details for 20,000 products, one call each, 0.2 s per call. One after the other
+          this takes over an hour. The API allows 20 calls at a time. What do you try **first**?
+        hint: Is there a better question to ask?
+        options:
+          - text: Look for a call that returns many products at once
+            correct: true
+            why: 200 calls with 100 products each beat 20,000 calls.
+          - text: Start 200 threads, and slow down when errors appear
+            correct: false
+            why: It breaks the limit from the first second.
+          - text: Split the work over the nights of the next two weeks
+            correct: false
+            why: The data would be two weeks old.
+          - text: Lower the timeout to 0.1 s, so that calls are faster
+            correct: false
+            why: Then all of them fail.
+      - level: 4
+        type: single
+        prompt: >-
+          An offset import of 50,000 changing orders finishes without errors, but each day 5 to 20
+          orders are missing. Repeating it finds them. The API has no cursor. What do you do?
+        hint: Rows move while you read.
+        options:
+          - text: Sort by a fixed id, and ask for ids above the last one
+            correct: true
+            why: 'It acts like a cursor: rows that change do not shift the pages.'
+          - text: Use larger pages, so that there are fewer requests to make
+            correct: false
+            why: It misses fewer, but still some.
+          - text: Read the pages in the reverse order, from the last to first
+            correct: false
+            why: Added and removed rows still move the pages.
+          - text: Compare the count with the first page before you continue
+            correct: false
+            why: It shows that something is missing, not what.
+      - level: 4
+        type: single
+        prompt: >-
+          A parser error changed all prices for a month. The API gives only the last 7 days. Which
+          habit would have made the repair easy?
+        hint: What did you throw away?
+        options:
+          - text: Keeping the raw answers in files before parsing
+            correct: true
+            why: You could parse the old answers again.
+          - text: Keeping a second copy of the wrong price table
+            correct: false
+            why: It has the same wrong prices.
+          - text: Running the same parser twice in every night
+            correct: false
+            why: It makes the same error twice.
+          - text: Writing more log lines about the parsed rows
+            correct: false
+            why: They show the wrong prices.
+      - level: 5
+        type: single
+        prompt: >-
+          You plan a load from a partner API: 2 million orders, 50,000 changes a day, a limit of 10,000
+          requests a day, pages of 100. Late changes are common. What do you build?
+        hint: Count the requests.
+        options:
+          - text: One full load over some days, then changes with an overlap
+            correct: true
+            why: 20,000 requests once, then about 500 a day, and late rows are caught.
+          - text: A full load every night, as it is simple and always right
+            correct: false
+            why: 20,000 requests are twice the limit.
+          - text: Only the changes from today on, without the older orders
+            correct: false
+            why: 2 million orders would be missing.
+          - text: One request for each order, whenever a user looks at it
+            correct: false
+            why: Reports over all orders would be impossible.
+  - part: recap
+    cards:
+      - title: Request
+        items:
+          - '`timeout=(5, 30)` always'
+          - '`raise_for_status()` before you use the data'
+          - A `Session` for many calls
+      - title: Status
+        items:
+          - '4xx: correct it; 429: wait; 5xx: try again'
+          - No automatic retry for POST
+      - title: Pages
+        items:
+          - Loop until there is no next cursor
+          - Offset misses rows while data changes
+      - title: Incremental
+        items:
+          - Save `last_seen` after the write
+          - Overlap + remove duplicates by id
+          - Keep the raw answer

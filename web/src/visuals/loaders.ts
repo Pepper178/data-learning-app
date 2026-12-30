@@ -381,6 +381,43 @@ export const loaders = {
     import('./spark-python.tsx').then((m) => ({ default: m.SparkPythonTool })),
   'spark-dataframe-test': () =>
     import('./spark-python.tsx').then((m) => ({ default: m.SparkDataframeTest })),
+  'py-shared-list': () => import('./python-views.tsx').then((m) => ({ default: m.PySharedList })),
+  'py-main-guard': () => import('./python-views.tsx').then((m) => ({ default: m.PyMainGuard })),
+  'py-class-attribute': () =>
+    import('./python-views.tsx').then((m) => ({ default: m.PyClassAttribute })),
+  'py-method-lookup': () =>
+    import('./python-views.tsx').then((m) => ({ default: m.PyMethodLookup })),
+  'py-encoding-pairs': () =>
+    import('./python-views.tsx').then((m) => ({ default: m.PyEncodingPairs })),
+  'py-csv-quotes': () => import('./python-views.tsx').then((m) => ({ default: m.PyCsvQuotes })),
+  'py-used-generator': () =>
+    import('./python-views.tsx').then((m) => ({ default: m.PyUsedGenerator })),
+  'py-try-order': () => import('./python-views.tsx').then((m) => ({ default: m.PyTryOrder })),
+  'py-status-action': () =>
+    import('./python-views.tsx').then((m) => ({ default: m.PyStatusAction })),
+  'py-sql-values': () => import('./python-views.tsx').then((m) => ({ default: m.PySqlValues })),
+  'py-missing-keys': () => import('./python-views.tsx').then((m) => ({ default: m.PyMissingKeys })),
+  'py-blocking-call': () =>
+    import('./python-views.tsx').then((m) => ({ default: m.PyBlockingCall })),
+  'py-run-again': () => import('./python-views.tsx').then((m) => ({ default: m.PyRunAgain })),
+  'py-join-lookup': () => import('./python-sims.tsx').then((m) => ({ default: m.PyJoinLookup })),
+  'py-default-argument': () =>
+    import('./python-sims.tsx').then((m) => ({ default: m.PyDefaultArgument })),
+  'py-batch-objects': () =>
+    import('./python-sims.tsx').then((m) => ({ default: m.PyBatchObjects })),
+  'py-pipeline-parts': () =>
+    import('./python-sims.tsx').then((m) => ({ default: m.PyPipelineParts })),
+  'py-format-roundtrip': () =>
+    import('./python-sims.tsx').then((m) => ({ default: m.PyFormatRoundtrip })),
+  'py-generator-pipe': () =>
+    import('./python-sims.tsx').then((m) => ({ default: m.PyGeneratorPipe })),
+  'py-retry-waits': () => import('./python-sims.tsx').then((m) => ({ default: m.PyRetryWaits })),
+  'py-page-drift': () => import('./python-sims.tsx').then((m) => ({ default: m.PyPageDrift })),
+  'py-load-crash': () => import('./python-sims.tsx').then((m) => ({ default: m.PyLoadCrash })),
+  'py-lazy-reading': () => import('./python-sims.tsx').then((m) => ({ default: m.PyLazyReading })),
+  'py-parallel-lanes': () =>
+    import('./python-sims.tsx').then((m) => ({ default: m.PyParallelLanes })),
+  'py-safe-rerun': () => import('./python-sims.tsx').then((m) => ({ default: m.PySafeRerun })),
   'k8s-pod-debug': () => import('./k8s-pod-debug.tsx'),
   'k8s-command-sources': () =>
     import('./k8s-pod-debug.tsx').then((m) => ({ default: m.K8sCommandSources })),

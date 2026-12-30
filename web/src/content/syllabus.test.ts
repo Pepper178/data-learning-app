@@ -4,6 +4,7 @@ import { components, componentsOf, findLesson, lessonsOf } from './syllabus'
 const EXPECTED_IDS = [
   'de1-postgres',
   'de2-modeling',
+  'de12-python',
   'de3-mongodb',
   'de4-file-formats',
   'de5-duckdb',
@@ -30,17 +31,19 @@ const EXPECTED_IDS = [
   'dbx7-governance',
 ]
 
-test('has exactly the 26 component ids, in syllabus order', () => {
+test('has exactly the 27 component ids, in syllabus order', () => {
   expect(components.map((c) => c.id)).toEqual(EXPECTED_IDS)
-  expect(componentsOf('de')).toHaveLength(11)
+  expect(componentsOf('de')).toHaveLength(12)
   expect(componentsOf('ops')).toHaveLength(8)
   expect(componentsOf('dbx')).toHaveLength(7)
 })
 
-test('component codes match their ids', () => {
-  for (const c of components) {
-    expect(c.id.startsWith(c.code.toLowerCase() + '-')).toBe(true)
-  }
+test('component codes are numbered in page order', () => {
+  // Ids are permanent, because saved progress uses them; the code follows the order.
+  for (const s of ['de', 'ops', 'dbx'] as const)
+    componentsOf(s).forEach((c, i) =>
+      expect(c.code).toBe(`${s === 'ops' ? 'OP' : s.toUpperCase()}${i + 1}`),
+    )
 })
 
 test('lesson ids follow <componentId>/<nn>-<slug>', () => {
