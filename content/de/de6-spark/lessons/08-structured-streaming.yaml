@@ -16,6 +16,13 @@ steps:
       - `trigger(availableNow=True)`: process everything available, in batches, then stop. Good
         for jobs scheduled by Airflow.
       - Default (no trigger): start the next batch as soon as the last one finishes.
+
+      ```python
+      orders = (spark.readStream
+                .schema("order_id INT, amount INT, ts TIMESTAMP")
+                .json("/data/incoming"))
+      paid = orders.filter(F.col("amount") > 0)
+      ```
     diagram: spark-micro-batches
     check:
       level: 1
@@ -52,6 +59,16 @@ steps:
       committed, with the same offsets. Two queries must never share a checkpoint, and you
       cannot change a query in any way you like and keep its checkpoint; changing aggregations
       or keys usually needs a new one.
+
+      ```python
+      query = (paid.writeStream
+               .format("parquet")
+               .option("path", "/data/paid")
+               .option("checkpointLocation", "/data/chk/paid")
+               .trigger(availableNow=True)
+               .start())
+      query.awaitTermination()
+      ```
     diagram: spark-checkpoint
     check:
       level: 2
@@ -122,6 +139,13 @@ steps:
 
       The delay is a trade-off: longer keeps more late events but holds more state and delays
       results. Late rows are counted in the query progress as `numRowsDroppedByWatermark`.
+
+      ```python
+      per_window = (orders
+          .withWatermark("ts", "15 minutes")
+          .groupBy(F.window("ts", "5 minutes"))
+          .count())
+      ```
     diagram: spark-watermark-line
     check:
       level: 2

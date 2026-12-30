@@ -1,0 +1,304 @@
+id: de6-spark/13-udfs-and-pandas
+title: Your own Python code in Spark
+minutes: 17
+source:
+  id: learning-spark-2e
+  sections:
+    - ch. 5
+    - ch. 12
+steps:
+  - part: learn
+    title: First look for a built-in function
+    body: |
+      A **UDF** (user-defined function) lets Spark call your Python code for a column. It is slower than
+      a built-in function, because the data must travel to a Python process and back.
+
+      ```python
+      # slow: a UDF for something Spark can do
+      @F.udf("string")
+      def domain(email):
+          return email.split("@")[1].lower() if email else None
+
+      # fast: the same with built-in functions
+      orders.withColumn("domain", F.lower(
+          F.split_part("email", F.lit("@"), F.lit(2))))
+      ```
+
+      Good reasons for a UDF: a Python library, a model, or logic that nobody can read as an
+      expression.
+
+      A UDF gets **None** for NULL, so test for it. State the return type: without one the result is a
+      string.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A UDF does `name.strip().title()`. The job fails with `'NoneType' object has no attribute
+        'strip'`. What is the better change?
+      hint: Spark can do this by itself.
+      options:
+        - text: F.initcap(F.trim("name")), without a UDF
+          correct: true
+          why: Built-in functions handle NULL and are faster.
+        - text: A try and except around the whole job
+          correct: false
+          why: The task fails on the executor, not there.
+        - text: A filter that removes rows with no name
+          correct: false
+          why: It loses rows that may be needed.
+        - text: A larger memory for the Python process
+          correct: false
+          why: Memory is not the problem.
+  - part: learn
+    title: 'Batches: pandas UDFs'
+    body: |
+      A normal UDF is called once per **row**. A **pandas UDF** gets a whole batch as a pandas Series,
+      so NumPy can work on all values at once:
+
+      ```python
+      import pandas as pd
+
+      @F.pandas_udf("double")
+      def zscore(x: pd.Series) -> pd.Series:
+          return (x - 100.0) / 15.0
+
+      scores.withColumn("z", zscore("points"))
+      ```
+
+      - Both kinds move data with **Arrow** when pandas and PyArrow are installed. The gain of a
+        pandas UDF is that your code has no Python loop.
+      - A batch is **not** a group and not a partition. It has up to 10,000 rows
+        (`spark.sql.execution.arrow.maxRecordsPerBatch`). So `x.mean()` is the mean of a batch, which
+        is almost never what you want.
+    diagram: spark-python-batches
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A pandas UDF returns `x - x.mean()`. The results change when the number of partitions changes.
+        Why?
+      hint: Of which rows is this the mean?
+      options:
+        - text: mean() sees only one batch of rows
+          correct: true
+          why: The batches depend on the partitions; use a window or a group.
+        - text: pandas rounds the mean for each row
+          correct: false
+          why: Rounding is not that visible.
+        - text: mean() counts the NULL values as zero
+          correct: false
+          why: pandas skips missing values.
+        - text: Arrow sends the rows in random order
+          correct: false
+          why: The order does not change a mean.
+  - part: learn
+    title: 'Whole groups: applyInPandas'
+    body: |
+      Sometimes the function needs a complete group, for example to fit a curve for each shop:
+
+      ```python
+      import numpy as np
+
+      def curve(pdf: pd.DataFrame) -> pd.DataFrame:
+          bend = np.polyfit(pdf["day_no"], pdf["amount"], 2)[0]
+          return pd.DataFrame({"shop": [pdf["shop"].iloc[0]],
+                               "bend": [bend]})
+
+      result = sales.groupBy("shop").applyInPandas(
+          curve, schema="shop string, bend double")
+      ```
+
+      - Spark shuffles by the key and gives each group to one call as a pandas DataFrame.
+      - **The whole group must fit into the memory** of one Python process. One very large shop can
+        stop the job.
+      - The returned columns must match the schema.
+
+      `mapInPandas` has no groups: it gets an iterator of batches. Use it to load a model **once** and
+      then apply it to many batches.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `applyInPandas` by `customer_id` works on test data. In production one task dies: the Python
+        worker ran out of memory. One customer has 90 million rows. What is the cause?
+      hint: How much does one call receive?
+      options:
+        - text: All rows of one group must fit in one process
+          correct: true
+          why: The large customer is one pandas DataFrame.
+        - text: All groups are first collected on the driver
+          correct: false
+          why: They stay on the executors.
+        - text: pandas cannot work with more than 1 million rows
+          correct: false
+          why: It has no such limit, only memory.
+        - text: Arrow keeps a copy of every group on each node
+          correct: false
+          why: A group goes to one task.
+  - part: learn
+    title: Python on the driver, Python on the executors
+    body: |
+      Know where each line runs:
+
+      ```python
+      rates = {"EUR": 1.0, "USD": 0.92}          # driver
+
+      @F.udf("double")
+      def to_eur(amount, currency):              # executors
+          if amount is None:
+              return None
+          return float(amount) * rates[currency]
+
+      pdf = summary.toPandas()                   # to the driver
+      ```
+
+      - What a UDF uses is packed and sent with it. A database connection or an open file **cannot**
+        be sent: open it inside `mapInPandas`.
+      - Every executor needs the same **Python packages** as the driver. `ModuleNotFoundError` inside a
+        task means that they are missing there.
+      - `toPandas()` and `collect()` bring **all rows** to the driver. Aggregate or `limit` first.
+      - An error in a UDF shows up only when an action runs. Look for the last lines of the Python
+        traceback in the long Java message.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A notebook imports `phonenumbers` without a problem. The UDF that uses it fails with `ModuleNotFoundError:
+        phonenumbers`. How is that possible?
+      hint: Which machine runs the UDF?
+      options:
+        - text: The package is missing on the executors
+          correct: true
+          why: The import on the driver says nothing about them.
+        - text: The package cannot be used by any UDF
+          correct: false
+          why: Any Python package can be used.
+        - text: The import must be after the action
+          correct: false
+          why: The order in the notebook is not the reason.
+        - text: The UDF has a wrong return type set
+          correct: false
+          why: That gives NULLs or another error.
+  - part: see
+    title: The cheapest tool that works
+    body: >-
+      Four jobs for Python in Spark. Choose a tool for each. You see whether it gives the right
+      result and what it costs.
+    visual: spark-python-tool
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A UDF looks up a country name in a Python dictionary with 250 entries, for 4 billion rows.
+          Which change makes it much faster?
+        hint: A lookup is a join.
+        options:
+          - text: A broadcast join with a small table of names
+            correct: true
+            why: It runs in the JVM without a trip to Python.
+          - text: A second UDF that caches the names it found
+            correct: false
+            why: Each row still goes to Python.
+          - text: An applyInPandas with a group per country
+            correct: false
+            why: It adds a shuffle and still uses Python.
+          - text: A toPandas and then the map method of pandas
+            correct: false
+            why: 4 billion rows do not fit on the driver.
+      - level: 3
+        type: single
+        prompt: >-
+          A UDF loads a 400 MB model from disk on every call. Scoring 10 million rows would take weeks.
+          Which form loads it once per task?
+        hint: Setup first, then a loop over batches.
+        options:
+          - text: mapInPandas, with the load before the loop
+            correct: true
+            why: The function runs once per task and gets an iterator.
+          - text: pandas_udf, with the load in its first line
+            correct: false
+            why: It would load again for each batch.
+          - text: applyInPandas, with one group for each row
+            correct: false
+            why: It would load for every group.
+          - text: A normal UDF with a cache of its results
+            correct: false
+            why: The model is still loaded on each call.
+      - level: 4
+        type: single
+        prompt: >-
+          A UDF is declared with `F.udf(parse)`, no type. It returns a number, and a later `max("n")`
+          says that 9 is larger than 120. Why?
+        hint: What is the default return type?
+        options:
+          - text: Without a type the result is a string
+            correct: true
+            why: '"9" is larger than "120" in text order.'
+          - text: max works only for the first partition
+            correct: false
+            why: It combines all partitions.
+          - text: Numbers from Python are sorted downwards
+            correct: false
+            why: They are normal numbers when typed.
+          - text: The UDF has returned 120 as a NULL value
+            correct: false
+            why: Then it would be missing, not smaller.
+      - level: 4
+        type: single
+        prompt: >-
+          `df.toPandas()` stops with an out-of-memory error in the driver. The team wants a chart
+          of daily revenue from 800 million rows. What do you propose?
+        hint: How many points does the chart have?
+        options:
+          - text: groupBy the day in Spark, then toPandas
+            correct: true
+            why: Some hundred rows reach the driver.
+          - text: collect the rows, then build the DataFrame
+            correct: false
+            why: It moves the same rows to the driver.
+          - text: Give the driver as much memory as needed
+            correct: false
+            why: It is slow and costly for a few points.
+          - text: cache the rows on the executors beforehand
+            correct: false
+            why: They still have to fit on the driver.
+      - level: 5
+        type: single
+        prompt: >-
+          Data scientists deliver a pandas function that needs each customer's complete history. The
+          largest history has 2,000 rows, and there are 30 million customers. How do you run it?
+        hint: Are the groups small?
+        options:
+          - text: applyInPandas by customer, tested with one group
+            correct: true
+            why: Small groups fit in memory, and the function stays as it is.
+          - text: Rewrite it with window functions before any use
+            correct: false
+            why: It costs weeks and may add mistakes.
+          - text: toPandas, then a groupby on a very large driver
+            correct: false
+            why: 30 million customers do not fit on one machine.
+          - text: A pandas UDF on the columns without any grouping
+            correct: false
+            why: A batch does not hold complete histories.
+  - part: recap
+    cards:
+      - title: Order of choice
+        items:
+          - Built-in function → pandas UDF → normal UDF
+          - A lookup is a join, not a UDF
+      - title: UDF rules
+        items:
+          - State the return type, the default is string
+          - NULL arrives as `None`
+          - Packages must be on every executor
+      - title: pandas
+        items:
+          - '`pandas_udf`: a batch, not a group'
+          - '`applyInPandas`: one whole group, must fit in memory'
+          - '`mapInPandas`: iterator, set up once'
+      - title: To the driver
+        items:
+          - '`toPandas()` and `collect()` bring every row'
+          - Aggregate or `limit` first

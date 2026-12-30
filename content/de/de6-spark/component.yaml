@@ -5,7 +5,8 @@ source: learning-spark-2e
 summary: >-
   How Spark turns DataFrame code into jobs, stages and tasks, why shuffles, joins, skew and
   memory decide run time, how to write files that later reads can use, and how Structured
-  Streaming keeps state. Checked against Spark 4.3.
+  Streaming keeps state. Then PySpark in practice: schemas, columns, NULLs, windows, JSON,
+  Python functions and tests. Checked against Spark 4.3.
 lessons:
   - de6-spark/01-architecture
   - de6-spark/02-catalyst
@@ -15,6 +16,12 @@ lessons:
   - de6-spark/06-memory-and-spill
   - de6-spark/07-writing-files
   - de6-spark/08-structured-streaming
+  - de6-spark/09-pyspark-dataframes
+  - de6-spark/10-nulls-casts-dates
+  - de6-spark/11-aggregations-and-windows
+  - de6-spark/12-nested-data
+  - de6-spark/13-udfs-and-pandas
+  - de6-spark/14-testing-and-jobs
 outline:
   - id: de6-spark/01-architecture
     title: Driver, executors and lazy plans
@@ -79,3 +86,46 @@ outline:
       - Choose the output mode a sink and query allow
       - Get exactly-once results from a replayable source and an idempotent sink
     visuals: [spark-watermark]
+  - id: de6-spark/09-pyspark-dataframes
+    title: 'PySpark: read, select and filter'
+    goals:
+      - Read files with a schema and a mode for bad rows
+      - Build column expressions with filter, select and withColumn
+      - Join and combine tables without wrong or doubled columns
+    visuals: [spark-dataframe-steps]
+  - id: de6-spark/10-nulls-casts-dates
+    title: 'Nulls, casts and dates'
+    goals:
+      - Predict which rows a filter with NULL keeps
+      - Choose between cast and try_cast
+      - Get the same day from a timestamp on every machine
+    visuals: [spark-null-filter]
+  - id: de6-spark/11-aggregations-and-windows
+    title: 'Aggregations and window functions'
+    goals:
+      - Aggregate with NULLs in mind
+      - Keep the newest row per key with a window
+      - Choose the right frame for a running total
+    visuals: [spark-window-frame]
+  - id: de6-spark/12-nested-data
+    title: 'JSON, arrays and structs'
+    goals:
+      - Parse JSON with a schema or as VARIANT
+      - Explode arrays without wrong sums
+      - Work inside an array without new rows
+    visuals: [spark-json-flatten]
+  - id: de6-spark/13-udfs-and-pandas
+    title: 'Your own Python code in Spark'
+    goals:
+      - Prefer built-in functions to a UDF
+      - Choose between udf, pandas_udf, mapInPandas and applyInPandas
+      - Know which code runs on the driver
+    visuals: [spark-python-tool]
+  - id: de6-spark/14-testing-and-jobs
+    title: 'Test and run a PySpark job'
+    goals:
+      - Split a job into functions that can be tested
+      - Write a test with assertDataFrameEqual
+      - Submit a job that can repeat a past day
+      - Find the cause in a long Spark error
+    visuals: [spark-dataframe-test]

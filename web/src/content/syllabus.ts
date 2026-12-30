@@ -197,7 +197,7 @@ export const components: readonly ComponentInfo[] = (
       code: 'DE6',
       syllabus: 'de',
       title: 'Spark',
-      lessonCount: 8,
+      lessonCount: 14,
       source: {
         id: 'learning-spark-2e',
         title: 'Learning Spark, 2nd ed.',

@@ -1119,6 +1119,76 @@ export const registry = {
     description:
       'A container writes logs, and the node starts a new file every 10 MiB. kubectl logs reads only the newest file. The node keeps 5 files, and the oldest lines are deleted after that.',
   },
+  'spark-read-modes': {
+    title: 'A bad value in the file',
+    description:
+      'A CSV file with three rows, one with the amount n/a. PERMISSIVE keeps the row with NULL, DROPMALFORMED removes the row, and FAILFAST stops the job.',
+  },
+  'spark-null-logic': {
+    title: 'True, false or NULL',
+    description:
+      'Four conditions for one row whose status is NULL, open or paid. For NULL, both the equal and the not-equal test answer NULL, so the row is dropped. isNull and eqNullSafe always answer true or false.',
+  },
+  'spark-when-order': {
+    title: 'The first true branch wins',
+    description:
+      'Two chains of when with the same tests in another order. An amount of 150 is big if the test for 100 comes first, but medium if the test for 20 comes first. A NULL amount ends in otherwise.',
+  },
+  'spark-day-zone': {
+    title: 'One moment, two days',
+    description:
+      'An order at 23:30 UTC on 1 March 2026. With the session time zone UTC or New York it belongs to 1 March, with Hanoi to 2 March.',
+  },
+  'spark-rank-ties': {
+    title: 'Three ways to number equal rows',
+    description:
+      'Amounts 30, 30 and 10. row_number gives 1, 2, 3; rank gives 1, 1, 3; dense_rank gives 1, 1, 2.',
+  },
+  'spark-explode-rows': {
+    title: 'What happens to an empty array?',
+    description:
+      'Order 1 has the items a and b, order 2 has none. explode gives two rows and loses order 2. explode_outer keeps order 2 with NULL. posexplode adds the position.',
+  },
+  'spark-python-batches': {
+    title: 'How often is your function called?',
+    description:
+      'One partition with 25,000 rows. A udf is called 25,000 times, a pandas_udf 3 times with up to 10,000 rows each, and a built-in function needs no Python at all.',
+  },
+  'spark-job-layers': {
+    title: 'Same logic, other ends',
+    description:
+      'In production the job reads 40 million rows and writes a table. In a test, five rows come in and the result is compared. The functions in the middle are the same.',
+  },
+  'spark-dataframe-steps': {
+    title: 'Nothing runs until you ask',
+    description:
+      'A query on three orders. You add a filter, a tax column or drop the amount, in any order. The rows it would give change, but Spark runs no job until show is called. Adding the tax after dropping the amount gives an error at once.',
+  },
+  'spark-null-filter': {
+    title: 'Which rows survive the filter?',
+    description:
+      'Four orders with the status paid, open, NULL and paid pass a filter one by one. Not equal to paid keeps one row, equal to paid two, isNull one, the negated eqNullSafe two, and NOT IN with a NULL in the list none.',
+  },
+  'spark-window-frame': {
+    title: 'Move through the window',
+    description:
+      'Four sales of 10, 30, 30 and 5, two of them on the same day. The default frame gives the totals 10, 70, 70, 75. A rows frame gives 10, 40, 70, 75. The last two rows give 10, 40, 60, 35, and the whole group always 75.',
+  },
+  'spark-json-flatten': {
+    title: 'From one text to clean rows',
+    description:
+      'Three orders as JSON with totals 50, 20 and 10. After explode, the sum is 120 and one order is lost. After explode_outer, the sum is 130 and all orders are there. Adding up inside the array keeps one row per order, and the sum is right: 80.',
+  },
+  'spark-python-tool': {
+    title: 'The cheapest tool that works',
+    description:
+      'Four jobs and five tools. A domain in lower case needs only built-in functions. A phone library fits a udf. A model that loads slowly fits mapInPandas. A curve for each shop needs applyInPandas.',
+  },
+  'spark-dataframe-test': {
+    title: 'Will this test pass?',
+    description:
+      'A result is compared with expected rows. Another row order, a tiny difference in a double and a NOT NULL column pass. A repeated row, 1.01 for 1.0, BIGINT for INT, an empty text for NULL, and another order with checkRowOrder fail.',
+  },
   'ds-request-path': {
     title: 'One request, many services',
     description:

@@ -1,0 +1,299 @@
+id: de6-spark/09-pyspark-dataframes
+title: 'PySpark: read, select and filter'
+minutes: 18
+source:
+  id: learning-spark-2e
+  sections:
+    - ch. 2
+    - ch. 3
+    - ch. 4
+steps:
+  - part: learn
+    title: Start a session and read with a schema
+    body: |
+      Every PySpark program starts from a **SparkSession**. It reads files, runs SQL and holds the
+      settings.
+
+      ```python
+      from pyspark.sql import SparkSession
+      from pyspark.sql import functions as F
+
+      spark = (SparkSession.builder
+               .appName("orders-daily")
+               .getOrCreate())
+
+      schema = """order_id INT, customer STRING,
+                  amount DECIMAL(10,2), status STRING,
+                  order_date DATE"""
+      orders = spark.read.csv("/data/orders.csv",
+                              header=True, schema=schema)
+      orders.printSchema()
+      ```
+
+      Give CSV and JSON a **schema**. Without one, every CSV column is a string. With
+      `inferSchema=True`, Spark reads the file one extra time and guesses, so one bad value can turn a
+      number column into strings. Parquet files bring their own schema.
+    diagram: spark-read-modes
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A daily CSV load uses `inferSchema=True`. Today the `amount` column is a string, and `sum`
+        fails. One row holds `n/a`. What do you change?
+      hint: Who decides the type?
+      options:
+        - text: Pass a schema with the column types
+          correct: true
+          why: The types no longer depend on the data of the day.
+        - text: Read the file twice to infer better
+          correct: false
+          why: It guesses from the same values again.
+        - text: Convert the file to UTF-8 beforehand
+          correct: false
+          why: The encoding is not the problem.
+        - text: Set more partitions for this reading
+          correct: false
+          why: Partitions do not change types.
+  - part: learn
+    title: Decide what happens to bad rows
+    body: |
+      A row may not fit the schema. The `mode` option decides:
+
+      - **PERMISSIVE** (default): the bad value becomes NULL, and the row stays.
+      - **DROPMALFORMED**: the row disappears without a message.
+      - **FAILFAST**: the job stops at the first bad row.
+
+      The default is quiet too: a NULL looks like a missing amount. Add a column that keeps the
+      original line, and count it:
+
+      ```python
+      bad = "_corrupt_record"
+      raw = spark.read.csv("/data/orders.csv", header=True,
+                           schema=schema + f", {bad} STRING")
+      raw = raw.cache()
+      print(raw.filter(F.col(bad).isNotNull()).count())
+      ```
+
+      `cache()` matters here: Spark refuses a query that reads only the corrupt-record column from
+      the raw file.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A CSV load with the default mode runs green for weeks. Finance finds 2% of the amounts NULL,
+        but the file has a value in every row. What happened?
+      hint: What does PERMISSIVE do with a value like 1.200,50?
+      options:
+        - text: Values that do not fit the type became NULL
+          correct: true
+          why: PERMISSIVE keeps the row and drops only the value.
+        - text: Rows without an amount were added by Spark
+          correct: false
+          why: Spark adds no rows.
+        - text: Two tasks wrote the same rows with a NULL
+          correct: false
+          why: Reading does not write rows.
+        - text: The header line was read as a normal row
+          correct: false
+          why: That would be one row per file, not 2%.
+  - part: learn
+    title: Columns are expressions
+    body: |
+      `F.col("amount")` is not a value. It is a description of a calculation that Spark runs later, on
+      every row.
+
+      ```python
+      paid = (orders
+          .filter((F.col("status") == "paid")
+                  & (F.col("amount") > 10))
+          .withColumn("tax", F.round(F.col("amount") * 0.1, 2))
+          .select("order_id", "customer", "amount", "tax"))
+      paid.show(5)
+      ```
+
+      - Combine conditions with `&`, `|` and `~`, and put **every comparison in parentheses**. The
+        Python words `and`, `or` and `not` do not work on columns.
+      - `withColumn` adds or replaces one column. For many columns, use one `select` or
+        `withColumns({...})`: hundreds of `withColumn` calls in a loop make the plan huge and slow to
+        analyze.
+      - A DataFrame never changes. Each method returns a new one, so assign the result.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `orders.filter(F.col("status") == "paid" & F.col("amount") > 10)` stops with `CANNOT_CONVERT_COLUMN_INTO_BOOL`.
+        What is wrong?
+      hint: In Python, & binds tighter than ==.
+      options:
+        - text: Parentheses around each comparison are missing
+          correct: true
+          why: Without them Python evaluates "paid" & amount first.
+        - text: The words and / or must be used for the columns
+          correct: false
+          why: They cause the same error.
+        - text: The amount column must become a string first
+          correct: false
+          why: Its type is fine for this comparison.
+        - text: The filter must be written after an action ran
+          correct: false
+          why: A filter needs no action before it.
+  - part: learn
+    title: Join and combine without surprises
+    body: |
+      ```python
+      joined = orders.join(customers, "customer", "left")
+
+      o, c = orders.alias("o"), customers.alias("c")
+      joined2 = (o.join(c, F.col("o.customer") == F.col("c.customer"))
+                  .select("o.order_id", "c.city"))
+
+      both = orders.unionByName(late_orders,
+                                allowMissingColumns=True)
+      ```
+
+      - Join by **name** and the key column appears once. Join by a condition and both key columns
+        stay, so a later `select("customer")` fails with `AMBIGUOUS_REFERENCE`. Aliases solve it.
+      - `left_semi` keeps rows that have a match, `left_anti` rows that have none. Neither adds
+        columns or duplicates rows.
+      - `union` matches columns by **position**. Use `unionByName`, or two swapped columns of the same
+        type mix without an error.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After `a.union(b)` some rows have the city in `country` and the country in `city`. Both
+        columns are strings, and `b` lists them in another order. What do you use?
+      hint: How does union match the columns?
+      options:
+        - text: unionByName, which matches the names
+          correct: true
+          why: It pairs columns by name, whatever their order.
+        - text: union with a distinct at the very end
+          correct: false
+          why: distinct removes duplicates, not mix-ups.
+        - text: crossJoin and then a filter by country
+          correct: false
+          why: It pairs every row with every other row.
+        - text: union after both have been sorted by city
+          correct: false
+          why: Sorting rows does not reorder columns.
+  - part: see
+    title: Build a query step by step
+    body: >-
+      Add steps to a DataFrame in any order. Watch the columns and rows that each step would give,
+      and see that Spark reads nothing until you ask for a result.
+    visual: spark-dataframe-steps
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          You need all customers that have **no** order in 2026. Each customer may have many orders.
+          Which join gives each of them once, without extra columns?
+        hint: You want rows without a match.
+        options:
+          - text: left_anti join of customers with orders
+            correct: true
+            why: It keeps customers with no match and adds nothing.
+          - text: left_semi join of customers with orders
+            correct: false
+            why: It keeps those that do have a match.
+          - text: inner join of customers with all orders
+            correct: false
+            why: It returns only customers with orders, repeated.
+          - text: right join of customers with the orders
+            correct: false
+            why: It keeps all orders.
+      - level: 3
+        type: single
+        prompt: >-
+          A notebook runs `orders.withColumn("tax", F.col("amount") * 0.1)` in one cell. In the next,
+          `orders.select("tax")` fails: the column cannot be resolved. Why?
+        hint: What does withColumn return?
+        options:
+          - text: The result was not assigned to a name
+            correct: true
+            why: withColumn returns a new DataFrame; orders is unchanged.
+          - text: An action must run before a new column
+            correct: false
+            why: Columns exist in the plan without any action.
+          - text: The new column has a wrong decimal type
+            correct: false
+            why: Its type does not hide it.
+          - text: withColumn works only on cached tables
+            correct: false
+            why: It needs no cache.
+      - level: 4
+        type: single
+        prompt: >-
+          A load uses `DROPMALFORMED`. `df.count()` gives 1,000,000, but the written table has 998,500
+          rows. The job had no errors. What explains it?
+        hint: Which columns does a count have to parse?
+        options:
+          - text: count() parsed no columns, so it saw no bad rows
+            correct: true
+            why: Rows are found malformed only when their columns are parsed.
+          - text: The writer lost 1,500 rows in failed tasks
+            correct: false
+            why: Failed tasks are repeated or fail the job.
+          - text: 1,500 rows were duplicates and were removed
+            correct: false
+            why: Nothing here removes duplicates.
+          - text: count() is an estimate from the file sizes
+            correct: false
+            why: count() is exact for what it reads.
+      - level: 4
+        type: single
+        prompt: >-
+          A job adds 400 columns in a Python loop with `withColumn`. It stays silent for 9 minutes
+          before the first task starts. Which change helps?
+        hint: The time is spent on the driver, before any task.
+        options:
+          - text: Build all columns in one select
+            correct: true
+            why: The plan gets one projection instead of 400 nested ones.
+          - text: Give the executors more memory
+            correct: false
+            why: No executor works in those 9 minutes.
+          - text: Raise the shuffle partitions
+            correct: false
+            why: There is no shuffle to speed up.
+          - text: Cache the input before the loop
+            correct: false
+            why: The delay is planning, not reading.
+      - level: 5
+        type: single
+        prompt: >-
+          Partners send CSV files daily. Some rows are always broken. The report must run every morning,
+          and broken rows must not vanish unnoticed. Which design fits?
+        hint: Neither stop nor stay silent.
+        options:
+          - text: PERMISSIVE, corrupt rows to an own table, with an alert
+            correct: true
+            why: The report runs, and the broken rows are kept and counted.
+          - text: FAILFAST, so that a person repairs the file each morning
+            correct: false
+            why: The report would fail almost every day.
+          - text: DROPMALFORMED, as broken rows are useless for any report
+            correct: false
+            why: They vanish without a trace.
+          - text: All columns as strings, so that no row can ever be broken
+            correct: false
+            why: The problem only moves to the report.
+  - part: recap
+    cards:
+      - title: Read
+        items:
+          - Pass `schema=`; infer reads twice and guesses
+          - '`mode`: PERMISSIVE → NULL, DROPMALFORMED → gone, FAILFAST → stop'
+          - '`_corrupt_record STRING` keeps the broken line'
+      - title: Columns
+        items:
+          - '`F.col("x")` is an expression, not a value'
+          - '`(a) & (b)`, `|`, `~`, always with parentheses'
+          - One `select` instead of many `withColumn` calls
+      - title: Combine
+        items:
+          - 'Join by name: one key column'
+          - '`left_semi` = has a match, `left_anti` = has none'
+          - '`unionByName` instead of `union`'

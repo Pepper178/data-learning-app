@@ -1,0 +1,305 @@
+id: de6-spark/14-testing-and-jobs
+title: Test and run a PySpark job
+minutes: 17
+source:
+  id: learning-spark-2e
+  sections:
+    - ch. 2
+    - ch. 3
+steps:
+  - part: learn
+    title: Split reading, logic and writing
+    body: |
+      A notebook that reads, changes and writes in one long chain cannot be tested. Put the logic into
+      functions that take a DataFrame and return one:
+
+      ```python
+      # job.py
+      def only_paid(orders):
+          return orders.filter(F.col("status") == "paid")
+
+      def daily_total(orders):
+          return (orders.groupBy("order_date")
+                        .agg(F.sum("amount").alias("total")))
+
+      def main(spark, source, target):
+          orders = spark.read.parquet(source)
+          result = orders.transform(only_paid).transform(daily_total)
+          result.write.mode("overwrite").parquet(target)
+      ```
+
+      `transform` chains your own functions like built-in methods. Only `main` knows the paths, so a
+      test can call the other functions with five rows.
+    diagram: spark-job-layers
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A team can test its job only with a full run on production tables, which takes an hour.
+        What do you change first?
+      hint: What needs the tables, and what does not?
+      options:
+        - text: Move the logic into functions on DataFrames
+          correct: true
+          why: Tests can then call them with a few rows.
+        - text: Copy production tables to a test cluster
+          correct: false
+          why: Tests stay slow, and data may be private.
+        - text: Run the job with more executors in tests
+          correct: false
+          why: It is still a full run on real tables.
+        - text: Add a count after each step in this job
+          correct: false
+          why: It makes the job slower and tests nothing.
+  - part: learn
+    title: Write a test with a few rows
+    body: |
+      ```python
+      # test_job.py
+      import pytest
+      from pyspark.sql import SparkSession
+      from pyspark.testing import assertDataFrameEqual
+      from job import only_paid
+
+      @pytest.fixture(scope="session")
+      def spark():
+          return (SparkSession.builder.master("local[2]")
+                  .config("spark.sql.shuffle.partitions", 2)
+                  .getOrCreate())
+
+      def test_only_paid_ignores_null(spark):
+          orders = spark.createDataFrame(
+              [(1, "paid"), (2, "open"), (3, None)],
+              "order_id INT, status STRING")
+          expected = spark.createDataFrame(
+              [(1, "paid")], "order_id INT, status STRING")
+          assertDataFrameEqual(only_paid(orders), expected)
+      ```
+
+      - One session for all tests, because the start takes seconds.
+      - `assertDataFrameEqual` compares the **schema** and the **rows**. It ignores the order of the
+        rows, unless you set `checkRowOrder=True`.
+      - Always add the hard cases: NULL, duplicates, an empty input.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A test compares `result.collect()` with a Python list. It passes on a laptop and fails sometimes
+        in CI: right rows, other order. What do you use?
+      hint: Does a DataFrame have an order?
+      options:
+        - text: assertDataFrameEqual, as it ignores the order
+          correct: true
+          why: Rows have no fixed order unless you sort them.
+        - text: collect, but only with a single executor core
+          correct: false
+          why: It hides the problem until the plan changes.
+        - text: count on both sides in the place of the rows
+          correct: false
+          why: Wrong rows with the right count would pass.
+        - text: A retry of the test up to five times in CI
+          correct: false
+          why: It hides a wrong assumption.
+  - part: learn
+    title: Submit the job
+    body: |
+      ```bash
+      spark-submit \
+        --master yarn --deploy-mode cluster \
+        --conf spark.sql.shuffle.partitions=400 \
+        --conf spark.sql.session.timeZone=UTC \
+        --py-files helpers.zip \
+        --archives env.tar.gz#env \
+        job.py --date 2026-03-01
+      ```
+
+      - **client** mode: the driver runs where you typed the command. **cluster** mode: it runs in the
+        cluster and survives the end of your terminal. Use it for scheduled jobs.
+      - `--py-files` sends your own modules, `--archives` a packed Python environment.
+      - A setting in the code (`SparkSession.builder.config`) wins over `--conf`, and `--conf` wins
+        over `spark-defaults.conf`. So do not fix sizes in the code.
+      - Pass the **date as an argument**. A job that asks for today's date cannot repeat a past day.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A nightly job is started with `spark-submit` in client mode from a small VM. When the VM
+        restarts, the job dies, though the cluster is healthy. Why?
+      hint: Where is the driver?
+      options:
+        - text: The driver was running on that VM
+          correct: true
+          why: Cluster mode puts the driver into the cluster.
+        - text: The executors were on the same VM
+          correct: false
+          why: They run in the cluster.
+        - text: The VM was holding the input files
+          correct: false
+          why: The cluster reads from shared storage.
+        - text: The VM was needed for the shuffle
+          correct: false
+          why: Shuffles run between executors.
+  - part: learn
+    title: Read an error message
+    body: |
+      A Spark error can fill three screens. Most of it does not matter. Look for the **error class** in
+      square brackets, it names the problem:
+
+      - `[UNRESOLVED_COLUMN.WITH_SUGGESTION]`: a typing error in a column name. It lists similar names.
+      - `[AMBIGUOUS_REFERENCE]`: two columns have this name after a join.
+      - `[CAST_INVALID_INPUT]`: a value does not fit the type.
+      - `PythonException`: an error in your UDF. Read the Python traceback inside.
+
+      **When** it appears helps as well. An `AnalysisException` comes at once, while the query is built,
+      and no data was read. Errors from values come only when an action runs, maybe after an hour.
+
+      ```python
+      df.printSchema()                 # names and types
+      df.explain("formatted")          # the plan
+      df.limit(20).toPandas()          # look at some rows
+      df.filter("amount IS NULL").count()
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A job fails after 50 minutes with `[CAST_INVALID_INPUT]`. A colleague asks why Spark did
+        not say so at the start, as it does for a wrong column name. What do you answer?
+      hint: What does Spark know before it reads?
+      options:
+        - text: Values are seen only when tasks read them
+          correct: true
+          why: Names and types are checked while the query is built.
+        - text: Casts are always run at the end of a job
+          correct: false
+          why: They run where the plan needs them.
+        - text: The error was hidden by a full log file
+          correct: false
+          why: It did not happen before.
+        - text: Column names are tested by the executors
+          correct: false
+          why: The driver checks them.
+  - part: see
+    title: Will this test pass?
+    body: >-
+      Compare a result with the expected rows. Change one thing at a time and predict whether `assertDataFrameEqual`
+      accepts it.
+    visual: spark-dataframe-test
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A test fails with `[DIFFERENT_SCHEMA]`. The printed rows look the same on both sides. The
+          expected data was made from a Python list without a schema. What is the likely difference?
+        hint: Python has one integer type.
+        options:
+          - text: Integers became BIGINT instead of INT
+            correct: true
+            why: Without a schema, Python integers are read as LongType.
+          - text: The rows came back in another order
+            correct: false
+            why: The order is ignored, and it is not the schema.
+          - text: The strings differ in upper and lower case
+            correct: false
+            why: That would be DIFFERENT_ROWS.
+          - text: The expected data has one row too many
+            correct: false
+            why: That would be DIFFERENT_ROWS as well.
+      - level: 3
+        type: single
+        prompt: >-
+          A job reads `date.today()` inside. Monday's run failed, and you repeat it on Tuesday. What
+          goes wrong?
+        hint: Which day does it process now?
+        options:
+          - text: It processes Tuesday, and Monday stays empty
+            correct: true
+            why: Pass the date as an argument, so that any day can be repeated.
+          - text: It processes both of the days at the same time
+            correct: false
+            why: It knows only the date of today.
+          - text: It stops, as Spark allows one run for each day
+            correct: false
+            why: Spark has no such rule.
+          - text: It writes Monday again, but with a wrong format
+            correct: false
+            why: It never looks at Monday.
+      - level: 4
+        type: single
+        prompt: >-
+          You pass `--conf spark.sql.shuffle.partitions=2000` to `spark-submit`, but the Spark UI
+          shows 200. The code has `.config("spark.sql.shuffle.partitions", 200)`. What do you do?
+        hint: Which of the two wins?
+        options:
+          - text: Remove the setting from the code
+            correct: true
+            why: A value set in the code wins over --conf.
+          - text: Pass the --conf option two times
+            correct: false
+            why: The code would still win.
+          - text: Write it to spark-defaults.conf
+            correct: false
+            why: That file has the lowest priority.
+          - text: Restart all executors of the job
+            correct: false
+            why: They get the same value again.
+      - level: 4
+        type: single
+        prompt: >-
+          All tests are green. In production `only_paid` returns no rows, since the new source writes
+          `PAID`. Which addition would have shown this **before** the report was empty?
+        hint: The tests use the values that you expect.
+        options:
+          - text: A check of the real input for unknown status values
+            correct: true
+            why: Tests prove the logic; a data check proves the input.
+          - text: A second test with the same rows in another order
+            correct: false
+            why: It repeats what is proven already.
+          - text: More rows of the same kind in the test of the job
+            correct: false
+            why: They would have the same status values.
+          - text: A larger cluster for the tests that run every night
+            correct: false
+            why: Size does not change the values.
+      - level: 5
+        type: single
+        prompt: >-
+          A 900-line notebook makes the monthly revenue. It must become a scheduled job, and the numbers
+          may not change. What is your first step?
+        hint: How will you know that nothing changed?
+        options:
+          - text: Save its result for one month, to compare with
+            correct: true
+            why: Each later change can be checked against known numbers.
+          - text: Rewrite it in clean functions, then run it live
+            correct: false
+            why: Differences would show up in the real report.
+          - text: Schedule the notebook now, and clean it up later
+            correct: false
+            why: Later seldom comes, and nothing protects the numbers.
+          - text: Write tests for each of the 900 lines in the code
+            correct: false
+            why: Tests of single lines do not protect the result.
+  - part: recap
+    cards:
+      - title: Structure
+        items:
+          - 'Functions: DataFrame in, DataFrame out'
+          - '`df.transform(f)` chains them'
+          - Only `main` knows paths; the date is an argument
+      - title: Test
+        items:
+          - '`assertDataFrameEqual`: schema and rows, order ignored'
+          - '`local[2]`, few shuffle partitions, one session'
+          - Rows with NULL, duplicates, empty input
+      - title: Run
+        items:
+          - '`--deploy-mode cluster` for scheduled jobs'
+          - Code > `--conf` > `spark-defaults.conf`
+          - '`--py-files`, `--archives`'
+      - title: Errors
+        items:
+          - Read the `[ERROR_CLASS]`
+          - '`AnalysisException`: at once; value errors: at an action'

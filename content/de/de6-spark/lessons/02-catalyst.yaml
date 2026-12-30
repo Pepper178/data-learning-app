@@ -98,6 +98,15 @@ steps:
 
       Pushdown helps only where statistics can rule values out. If `country` values are spread
       across every row group, a pushed `country = 'VN'` still reads them all.
+
+      ```python
+      day = (spark.read.parquet("/data/orders")
+             .filter(F.col("order_date") == "2026-03-01")
+             .filter(F.col("amount") > 100)
+             .select("order_id", "amount"))
+      day.explain("formatted")
+      # look for PartitionFilters, PushedFilters, ReadSchema
+      ```
     diagram: spark-row-groups
     check:
       level: 2
@@ -172,6 +181,12 @@ steps:
       (`ArrowEvalPython` in the plan). Without PyArrow, or with
       `spark.sql.execution.pythonUDF.arrow.enabled` off, they fall back to row-by-row pickling
       (`BatchEvalPython`). Either way, check the built-in functions first.
+
+      ```python
+      # built-in, stays in the JVM
+      clickstream.withColumn("version",
+          F.regexp_extract("user_agent", r"Chrome/(\d+)", 1))
+      ```
     diagram: spark-python-udf
     check:
       level: 2

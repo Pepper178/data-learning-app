@@ -1,0 +1,298 @@
+id: de6-spark/12-nested-data
+title: JSON, arrays and structs
+minutes: 17
+source:
+  id: learning-spark-2e
+  sections:
+    - ch. 4
+    - ch. 5
+steps:
+  - part: learn
+    title: Turn JSON text into columns
+    body: |
+      Events often arrive as one JSON text per row. `from_json` parses it with a schema:
+
+      ```python
+      schema = """id INT,
+                  items ARRAY<STRUCT<sku STRING, qty INT>>,
+                  user STRUCT<city STRING>"""
+
+      events = (raw
+          .withColumn("j", F.from_json("raw", schema))
+          .select("j.*"))
+
+      events.select("id", F.col("user.city").alias("city"))
+      ```
+
+      - A **struct** has named fields. Reach them with a dot: `user.city`.
+      - An **array** is a list in one cell.
+      - A text that is not valid JSON gives NULL fields, without an error. Keep the raw text and count
+        such rows.
+
+      For whole files use `spark.read.schema(schema).json(path)`. It expects one JSON object per line;
+      a file with one large array needs `multiLine=True`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `from_json` runs without errors, but all fields are NULL in 3% of the rows. What do you
+        look at first?
+      hint: from_json is a quiet function.
+      options:
+        - text: The raw text of these rows
+          correct: true
+          why: Broken JSON gives NULL fields instead of an error.
+        - text: The memory of the executors
+          correct: false
+          why: Lack of memory stops a task.
+        - text: The number of input files
+          correct: false
+          why: It does not change what is parsed.
+        - text: The city field in the struct
+          correct: false
+          why: All fields are NULL, not only this one.
+  - part: learn
+    title: One row per element with explode
+    body: |
+      ```python
+      lines = (events
+          .select("id", F.explode("items").alias("item"))
+          .select("id", "item.sku", "item.qty"))
+      ```
+
+      `explode` makes one row per element. Three things to know:
+
+      - A row with an **empty or NULL array disappears**. `explode_outer` keeps it, with NULLs.
+      - `posexplode` also gives the position in the array.
+      - All other columns are **repeated** on every new row.
+
+      The last point causes wrong sums. An order with total 50 and three items has three rows after the
+      explode, and `sum("total")` gives 150. Sum order values **before** the explode, or sum the item
+      values after it.
+    diagram: spark-explode-rows
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After an `explode` of the items, revenue from `sum("order_total")` is 2.4 times too high.
+        The input has no duplicates. Why?
+      hint: What happens to the other columns?
+      options:
+        - text: order_total is repeated for every item
+          correct: true
+          why: An order with three items adds its total three times.
+        - text: explode adds a row for each NULL array
+          correct: false
+          why: explode drops such rows.
+        - text: The shuffle has sent some rows two times
+          correct: false
+          why: Spark does not duplicate rows in a shuffle.
+        - text: order_total became a string in explode
+          correct: false
+          why: Its type stays the same.
+  - part: learn
+    title: Work inside the array
+    body: |
+      You often need no `explode`. Higher-order functions change or test an array in place, without
+      more rows and without a shuffle:
+
+      ```python
+      events.select(
+          "id",
+          F.size("items").alias("n"),
+          F.filter("items", lambda i: i.qty > 1).alias("many"),
+          F.transform("items", lambda i: i.sku).alias("skus"),
+          F.exists("items", lambda i: i.sku == "a").alias("has_a"),
+          F.aggregate("items", F.lit(0),
+                      lambda acc, i: acc + i.qty).alias("qty"))
+      ```
+
+      The lambda looks like Python, but it runs only **once**, on the driver, to build a Spark
+      expression. So use only column functions inside it. `if`, `len` or a dictionary lookup do not
+      work there.
+
+      `collect_list` is the way back: it makes an array from the rows of a group.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You need the number of units per event, from an array with up to 200 items, for 1 billion
+        events. Which way avoids 200 times as many rows and a shuffle?
+      hint: Can the array stay where it is?
+      options:
+        - text: F.aggregate over the array in each row
+          correct: true
+          why: It adds up inside the row, with no new rows.
+        - text: explode, then a groupBy on the event id
+          correct: false
+          why: It makes many more rows and shuffles them.
+        - text: collect the events and sum up in Python
+          correct: false
+          why: The driver cannot hold 1 billion events.
+        - text: A pivot on the position of the elements
+          correct: false
+          why: It needs an explode and a groupBy as well.
+  - part: learn
+    title: 'When the shape changes: VARIANT'
+    body: |
+      A schema must be known beforehand. For JSON whose fields change all the time, Spark 4 has the
+      **VARIANT** type. It stores the parsed value in a binary form, and you choose paths and types
+      when you read:
+
+      ```python
+      v = raw.withColumn("v", F.try_parse_json("raw"))
+      v.select(
+          F.try_variant_get("v", "$.user.city", "string")
+           .alias("city"),
+          F.try_variant_get("v", "$.id", "int").alias("id"))
+      ```
+
+      - `parse_json` stops at broken JSON, `try_parse_json` gives NULL.
+      - A path that does not exist gives NULL.
+      - Reading a field is faster than parsing a text again, but a real column is still faster and has
+        statistics.
+
+      Use a schema for the fields that everybody needs, and a VARIANT for the rest.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A partner adds new JSON fields every week. Analysts want to use them on the same day, without
+        a change of the load job. Which column type fits?
+      hint: The path is chosen at reading time.
+      options:
+        - text: VARIANT, filled by try_parse_json
+          correct: true
+          why: New fields are stored without a new schema.
+        - text: STRUCT, with each field known today
+          correct: false
+          why: A new field needs a new schema.
+        - text: ARRAY of strings, one for each field
+          correct: false
+          why: The names of the fields would be lost.
+        - text: MAP from the field name to INTEGER
+          correct: false
+          why: All values would need the same type.
+  - part: see
+    title: From one text to clean rows
+    body: >-
+      Three events with items, one of them without any. Choose how to flatten them, and compare
+      the rows and the sums with the right answer.
+    visual: spark-json-flatten
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `explode("items")` and a count of distinct orders gives 9,400 orders. The source has 10,000.
+          No filter was used. What do you change?
+        hint: Orders without items.
+        options:
+          - text: Use explode_outer in the place of explode
+            correct: true
+            why: It keeps the orders whose array is empty or NULL.
+          - text: Use posexplode in the place of the explode
+            correct: false
+            why: It drops the empty arrays too.
+          - text: Use a distinct before the explode is made
+            correct: false
+            why: The orders are lost in the explode itself.
+          - text: Use a larger number of shuffle partitions
+            correct: false
+            why: It has no effect on the result.
+      - level: 3
+        type: single
+        prompt: >-
+          A 6 GB file holds one JSON array, and each record is spread over several lines. `spark.read.json`
+          with the schema gives almost only NULL rows. What is the reason?
+        hint: What does Spark expect on each line?
+        options:
+          - text: Spark expects one object per line by default
+            correct: true
+            why: Set multiLine, or better, get the file as JSON Lines.
+          - text: Spark reads only the first 2 GB of any file
+            correct: false
+            why: There is no such limit.
+          - text: The schema must not be given for JSON files
+            correct: false
+            why: A schema is the better way.
+          - text: JSON files have to be compressed beforehand
+            correct: false
+            why: Compression is optional.
+      - level: 4
+        type: single
+        prompt: >-
+          `F.transform("skus", lambda s: s.upper())` fails while the query is built, not while it
+          runs. `F.upper(s)` works. Why?
+        hint: What is s inside this lambda?
+        options:
+          - text: s is a column expression, not a Python string
+            correct: true
+            why: The lambda only builds an expression, so use Spark functions.
+          - text: s is NULL in the first row of the DataFrame
+            correct: false
+            why: No row is read while the query is built.
+          - text: transform allows only numbers in the arrays
+            correct: false
+            why: It works with every element type.
+          - text: upper is not installed on all the executors
+            correct: false
+            why: The lambda never runs on an executor.
+      - level: 4
+        type: single
+        prompt: >-
+          A query explodes two arrays of the same row, `items` (20) and `tags` (10), one after the
+          other. The table grows from 5 million to 1 billion rows. What happened?
+        hint: Multiply.
+        options:
+          - text: Every item was paired with every tag of the row
+            correct: true
+            why: 20 × 10 rows come from each row; explode them in separate queries.
+          - text: The second explode was run twice after a retry
+            correct: false
+            why: A repeated task does not add rows to the result.
+          - text: Rows with empty arrays were filled with others
+            correct: false
+            why: explode drops them.
+          - text: The arrays were joined with those of other rows
+            correct: false
+            why: explode works within one row.
+      - level: 5
+        type: single
+        prompt: >-
+          Click events have 12 stable fields that all reports use, and about 80 rare ones that change.
+          The table gets 2 billion rows a day. Which layout do you choose?
+        hint: Fast for the many, flexible for the few.
+        options:
+          - text: 12 real columns, and one VARIANT for the rest
+            correct: true
+            why: Reports read narrow columns, and rare fields stay available.
+          - text: 92 real columns, with a new one for each change
+            correct: false
+            why: Each change needs a new schema and a new load.
+          - text: One VARIANT column that has all of the fields
+            correct: false
+            why: Every report would pay for reading the paths.
+          - text: One string column with the original JSON text
+            correct: false
+            why: Each query would parse the text again.
+  - part: recap
+    cards:
+      - title: Parse
+        items:
+          - '`from_json(col, schema)`: broken text → NULL fields'
+          - '`struct.field`, `select("j.*")`'
+          - One object per line, or `multiLine=True`
+      - title: explode
+        items:
+          - Drops rows with an empty array; `explode_outer` keeps them
+          - 'Repeats the other columns: do not sum them afterwards'
+          - Two arrays → every pair
+      - title: Inside the array
+        items:
+          - '`transform`, `filter`, `exists`, `aggregate`, `size`'
+          - The lambda builds an expression; use `F` functions
+      - title: VARIANT
+        items:
+          - '`try_parse_json`, `try_variant_get(v, "$.a.b", "int")`'
+          - For fields that change; real columns for the rest

@@ -16,6 +16,12 @@ steps:
         in one task.
       - Unsplittable files, such as one big `.csv.gz`, are read by a single task however large
         they are.
+
+      ```python
+      orders = spark.read.parquet("/data/orders")
+      orders.rdd.getNumPartitions()
+      spark.conf.get("spark.sql.files.maxPartitionBytes")
+      ```
     diagram: spark-input-splits
     check:
       level: 1
@@ -52,6 +58,10 @@ steps:
       A common rule of thumb: aim for roughly 100–200 MB of shuffle data per task, and at least
       as many tasks as cores. Divide the shuffle write size shown in the Spark UI by that
       target to get a starting count.
+
+      ```python
+      spark.conf.set("spark.sql.shuffle.partitions", 800)
+      ```
     diagram: spark-hash-partitions
     check:
       level: 2
@@ -87,6 +97,12 @@ steps:
 
       Use `coalesce` to cut many small output files at the very end. Use `repartition` when you
       need even partitions or more parallelism.
+
+      ```python
+      orders.repartition(200, "customer_id")   # shuffle, by key
+      orders.repartition(200)                  # shuffle, even sizes
+      orders.coalesce(10)                      # no shuffle, merges
+      ```
     diagram: spark-coalesce
     check:
       level: 2
