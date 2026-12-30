@@ -1,0 +1,351 @@
+id: op4-kubernetes/17-broken-nodes
+title: Repair nodes and the control plane
+minutes: 20
+source:
+  {
+    id: k8s-docs,
+    sections:
+      [
+        'Troubleshooting clusters',
+        'Nodes',
+        'Debugging Kubernetes nodes with crictl',
+        'Troubleshooting kubeadm',
+      ],
+  }
+steps:
+  - part: learn
+    title: Start where the error appears
+    body: |
+      One question splits all cluster problems: **does `kubectl` answer?**
+
+      - **Yes**: use `kubectl` to find the node or component that is not healthy.
+      - **No**: log in to the control plane node. `kubectl` cannot help you there.
+
+      ```bash
+      kubectl get nodes
+      kubectl get pods -n kube-system -o wide
+      kubectl describe node worker-2
+      kubectl get events -A --sort-by=.lastTimestamp
+      ```
+
+      In `describe node`, read the **conditions**. `Ready` should be `True`; `MemoryPressure`,
+      `DiskPressure` and `PIDPressure` should be `False`. `Unknown` means that the kubelet no longer
+      reports.
+    diagram: k8s-node-conditions
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `kubectl describe node worker-2` shows `Ready: Unknown` and `Kubelet stopped posting node
+        status`. Where do you go next?
+      hint: Who should send that status?
+      options:
+        - text: To worker-2, to look at its kubelet
+          correct: true
+          why: The kubelet is silent, so you need a shell on the machine.
+        - text: To etcd, to correct the node's status
+          correct: false
+          why: The status is only a report; the cause is on the node.
+        - text: To the scheduler, to read its own log
+          correct: false
+          why: It chooses nodes and does not check their health.
+        - text: To the pods, to restart them one by one
+          correct: false
+          why: Without a kubelet nobody can restart them there.
+
+  - part: learn
+    title: The kubelet is a system service
+    body: |
+      The kubelet does not run in a pod. It is a systemd unit, so use the tools for Linux services:
+
+      ```bash
+      ssh worker-2
+      sudo systemctl status kubelet
+      sudo journalctl -u kubelet -n 50 --no-pager
+      sudo systemctl enable --now kubelet
+      ```
+
+      Common causes, in the order to check them:
+
+      - stopped or disabled: start **and** enable it
+      - wrong path or typo in `/var/lib/kubelet/config.yaml` or the unit files: correct it, then
+        `daemon-reload` and `restart`
+      - `containerd` is not running: start it first
+      - swap is on, or the disk is full
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        The kubelet restarts every 10 seconds. Its journal says `failed to load kubelet config file
+        ... /var/lib/kubelet/confg.yaml: no such file`. What do you do after correcting the path in
+        the unit file?
+      hint: Does systemd know about your edit?
+      options:
+        - text: Run daemon-reload, then restart kubelet
+          correct: true
+          why: systemd reads unit files again only after a daemon-reload.
+        - text: Run kubeadm reset, then join it again
+          correct: false
+          why: It would work, but it throws away a node for a typing error.
+        - text: Run kubectl uncordon for that worker
+          correct: false
+          why: The node is not cordoned; its kubelet cannot start.
+        - text: Run kubectl delete node, then wait
+          correct: false
+          why: It removes the object and does not start the kubelet.
+
+  - part: learn
+    title: When kubectl gets no answer
+    body: |
+      The API server is a static pod. Without it, ask the **container runtime** directly:
+
+      ```bash
+      sudo crictl ps -a | grep -E 'apiserver|etcd'
+      sudo crictl logs <container-id>
+      ls -l /etc/kubernetes/manifests
+      sudo journalctl -u kubelet | tail -30
+      ```
+
+      - **No container at all**: the manifest is broken or missing. The kubelet's log says why.
+      - **Container exits again and again**: read its log. A wrong flag, a wrong certificate path, or
+        etcd is down.
+      - **etcd exits**: look at its data directory and its certificates.
+
+      Correct the file in `manifests/`. The kubelet notices the change and starts the pod again,
+      without any command from you.
+    diagram: k8s-control-plane-down
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `kubectl` says `connection refused`. `crictl ps -a` shows a running etcd and no API server
+        container, not even an exited one. Where is the reason?
+      hint: Who should have started it?
+      options:
+        - text: In the kubelet's log, about the manifest
+          correct: true
+          why: The kubelet could not read or start the file, so no container was made.
+        - text: In the API server's log, about its flags
+          correct: false
+          why: A container that never existed has no log.
+        - text: In etcd's own log, about a lost quorum
+          correct: false
+          why: The API server would then start and exit, and leave a container.
+        - text: In the scheduler's log, about free nodes
+          correct: false
+          why: Static pods are not scheduled.
+
+  - part: learn
+    title: Symptoms of each component
+    body: |
+      When `kubectl` answers but the cluster behaves strangely, the symptom names the component:
+
+      - **Scheduler** down: new pods stay `Pending` with **no events** and no node.
+      - **Controller manager** down: a Deployment changes, but no pods appear or disappear. Dead
+        nodes are not noticed.
+      - **kube-proxy** down on a node: Service addresses fail there.
+      - **CoreDNS** down: names fail, addresses work.
+
+      ```bash
+      kubectl get pods -n kube-system
+      kubectl logs -n kube-system kube-scheduler-cp1
+      kubectl get lease -n kube-system
+      ```
+
+      Running pods survive all of these. Only changes stop.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `kubectl scale deployment orders-api --replicas=8` succeeds. The Deployment shows 3/8 for
+        ten minutes, and no new pods exist, not even `Pending`. Which part is down?
+      hint: Who creates pod objects?
+      options:
+        - text: The controller manager
+          correct: true
+          why: Its controllers create the pods; without it only the wish is stored.
+        - text: The scheduler of cp1
+          correct: false
+          why: Then the pods would exist and be Pending.
+        - text: The kubelet of a node
+          correct: false
+          why: Then pods would be created and assigned to other nodes.
+        - text: The CoreDNS add-on
+          correct: false
+          why: Creating pods needs no name lookups.
+
+  - part: learn
+    title: What happens to pods on a dead node
+    body: |
+      When a node stops reporting, Kubernetes waits before it acts:
+
+      1. After a short time without a heartbeat, the node becomes `NotReady` and gets a taint.
+      2. Pods tolerate that taint for **5 minutes** by default. Then they are evicted, and their
+         controllers create new ones on other nodes.
+      3. The old pods show `Terminating` until the node is back, because no kubelet confirms.
+
+      ```bash
+      kubectl get pods -o wide | grep worker-2
+      kubectl delete node worker-2      # it never returns
+      ```
+
+      A **StatefulSet** does not start a second copy while the old pod may still run. Delete the pod
+      with `--force` only when you know that the machine is off.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `worker-2` lost power one minute ago. `orders-api` has 3 replicas, one of them there.
+        `kubectl get pods` still shows it, and no new pod exists. Is something broken?
+      hint: How long does Kubernetes tolerate a silent node?
+      options:
+        - text: No; it is replaced after about 5 minutes
+          correct: true
+          why: Pods tolerate an unreachable node for 300 seconds by default.
+        - text: Yes; the Deployment should react at once
+          correct: false
+          why: A short network problem would then move every pod.
+        - text: No; the pod waits until the node returns
+          correct: false
+          why: A Deployment's pods are replaced after the wait.
+        - text: Yes; the scheduler must have failed too
+          correct: false
+          why: There is no new pod to schedule yet.
+
+  - part: see
+    title: Repair a cluster with real commands
+    body: >-
+      Four clusters, each with another fault. Choose where to look and read the output. A repair
+      works only when you have found the cause.
+    visual: k8s-cluster-repair
+
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `worker-3` is `NotReady`. The kubelet is `inactive (dead)`, and `disabled`. You run
+          `systemctl start kubelet`, and the node is `Ready`. Which step is still missing?
+        hint: Think of the next reboot.
+        options:
+          - text: Enable kubelet on worker-3
+            correct: true
+            why: A started but disabled unit stays off after the next reboot.
+          - text: Uncordon worker-3 with kubectl
+            correct: false
+            why: Nobody cordoned it.
+          - text: Join worker-3 to the cluster
+            correct: false
+            why: It is Ready, so it is a member.
+          - text: Delete the pods on worker-3
+            correct: false
+            why: The kubelet takes care of them.
+
+      - level: 3
+        type: single
+        prompt: >-
+          New pods in every namespace are `Pending`. `kubectl describe pod` shows no events at all,
+          and the node field is empty. Nodes are `Ready`. What do you look at?
+        hint: A working scheduler would at least say why.
+        options:
+          - text: The kube-scheduler pod and its manifest
+            correct: true
+            why: No event means that nobody tried to place the pods.
+          - text: The CPU requests of all the new pods
+            correct: false
+            why: Too large requests give a FailedScheduling event.
+          - text: The quota of each of the namespaces
+            correct: false
+            why: A quota refuses pods; they would not exist.
+          - text: The kubelet service on every worker
+            correct: false
+            why: Kubelets act after a node is chosen.
+
+      - level: 4
+        type: single
+        prompt: >-
+          After someone edited `kube-apiserver.yaml`, `kubectl` is refused. `crictl logs` of the
+          exited container ends with `open /etc/kubernetes/pki/etcd/ca.cert: no such file or
+          directory`. What is the repair?
+        hint: List the folder and compare the names.
+        options:
+          - text: Correct the file name to ca.crt in the manifest
+            correct: true
+            why: The flag has a typing error; the kubelet restarts the pod after the edit.
+          - text: Create new certificates with the kubeadm tool
+            correct: false
+            why: The certificates exist under their right name.
+          - text: Restore the latest etcd snapshot on this node
+            correct: false
+            why: etcd is healthy, and a restore would lose changes.
+          - text: Restart the kubelet until the container starts
+            correct: false
+            why: The same flag gives the same error each time.
+
+      - level: 4
+        type: single
+        prompt: >-
+          `worker-1` switches between `Ready` and `NotReady`, and pods are `Evicted`. `describe
+          node` shows `DiskPressure: True`. `df -h` shows `/var` at 96%, most of it in
+          `/var/lib/containerd`. What do you do first?
+        hint: What fills that folder?
+        options:
+          - text: Remove unused images with crictl rmi --prune
+            correct: true
+            why: Old images are the usual content; then find out why the disk is so small.
+          - text: Delete the folder of containerd and reboot it
+            correct: false
+            why: It destroys the data of running containers.
+          - text: Raise the memory limits of all pods on it
+            correct: false
+            why: The pressure is on disk, not on memory.
+          - text: Remove the disk pressure taint from the node
+            correct: false
+            why: The kubelet sets it again while the disk is full.
+
+      - level: 5
+        type: single
+        prompt: >-
+          The machine of `postgres-0`, a StatefulSet pod on network storage, does not answer. The
+          pod is `Terminating` for 20 minutes, and no new one starts. You cannot reach the machine.
+          What comes first?
+        hint: What if the machine only lost its network?
+        options:
+          - text: Make sure that the machine is powered off
+            correct: true
+            why: If the old Postgres still runs, a second one on the same data can destroy it.
+          - text: Force delete the pod to start a new copy
+            correct: false
+            why: That is the second step, once the old one surely does not run.
+          - text: Scale the StatefulSet down to 0 and up to 1
+            correct: false
+            why: It waits for the same pod.
+          - text: Restore the last backup on another cluster
+            correct: false
+            why: The data is intact; a restore would lose recent orders.
+
+  - part: recap
+    cards:
+      - title: First question
+        items:
+          - '`kubectl` answers: nodes, `kube-system`, events'
+          - 'No answer: ssh, `crictl`, `journalctl`, manifests'
+      - title: Kubelet
+        items:
+          - '`systemctl status kubelet`, `journalctl -u kubelet`'
+          - 'Unit file edited: `daemon-reload`, then `restart`'
+          - 'Start and enable'
+      - title: Static pods
+        items:
+          - '`crictl ps -a`, `crictl logs`'
+          - 'No container: kubelet log; exited container: its own log'
+          - Edit the manifest; the kubelet restarts the pod
+      - title: Symptoms
+        items:
+          - 'Pending without events: scheduler'
+          - 'No pods created: controller manager'
+          - 'ClusterIP fails on one node: kube-proxy'
+      - title: Dead node
+        items:
+          - Pods move after about 5 minutes
+          - 'StatefulSet: be sure that the machine is off'

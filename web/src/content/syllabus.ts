@@ -314,7 +314,7 @@ export const components: readonly ComponentInfo[] = (
       code: 'OP4',
       syllabus: 'ops',
       title: 'Kubernetes',
-      lessonCount: 15,
+      lessonCount: 18,
       source: {
         id: 'k8s-patterns-2e',
         title: 'Kubernetes Patterns, 2nd ed.',

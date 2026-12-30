@@ -1079,6 +1079,46 @@ export const registry = {
     description:
       'A new pod in a namespace with a quota on CPU requests. Without a request it is refused. A LimitRange fills in 100m before the quota is checked, and the pod is accepted. A request in the pod itself is used as it is.',
   },
+  'k8s-crd-operator': {
+    title: 'A new kind, and who acts on it',
+    description:
+      'A simulation with three files: a CRD, an operator and a Backup object. Without the CRD the object is refused. With the CRD but no operator it is only stored. With both, the operator creates a CronJob, and creates it again when you delete it. Deleting the operator leaves the CronJob in place. Deleting the CRD removes the object and its CronJob.',
+  },
+  'k8s-config-hash': {
+    title: 'New content, new name',
+    description:
+      'A ConfigMap made by Kustomize has a hash of its content in its name. When LOG_LEVEL changes, the name changes, the pod template refers to the new name, and new pods start with the new value.',
+  },
+  'k8s-operator-loop': {
+    title: 'Compare and correct',
+    description:
+      'An object asks for a number of database instances. You ask for a third one or lose a pod. In both cases nothing happens until the operator compares wanted and real and creates what is missing.',
+  },
+  'k8s-cluster-repair': {
+    title: 'Find the cause, then repair',
+    description:
+      'Four clusters with a report each: a kubelet that stops because swap is on, an API server with a wrong flag, a scheduler with a wrong file name, and a node with a full disk. You look at nodes, system pods, the kubelet log, crictl and disk space. The right repair works only after you have seen the output that proves the cause.',
+  },
+  'k8s-node-conditions': {
+    title: 'True, False, Unknown',
+    description:
+      'Conditions of a node in three situations. Healthy: Ready is True, DiskPressure is False, no taint. Disk almost full: Ready stays True, DiskPressure is True, and no new pods come. Kubelet down: both are Unknown, and the node gets the taint unreachable.',
+  },
+  'k8s-control-plane-down': {
+    title: 'What crictl tells you',
+    description:
+      'kubectl is refused. If crictl shows no API server container, read the kubelet log. If the container exited, read its own log. If it runs, check the address in your kubeconfig, the load balancer and the firewall.',
+  },
+  'k8s-usage-requests': {
+    title: 'Used and requested',
+    description:
+      'Three nodes with 4000m CPU each are about 90% requested but mostly idle. A new pod that requests 1000m stays Pending. When you lower the request of an app that never uses it, such as wiki or search, a node has room and the pod starts.',
+  },
+  'k8s-log-files': {
+    title: 'Which lines does kubectl logs show?',
+    description:
+      'A container writes logs, and the node starts a new file every 10 MiB. kubectl logs reads only the newest file. The node keeps 5 files, and the oldest lines are deleted after that.',
+  },
   'ds-request-path': {
     title: 'One request, many services',
     description:
