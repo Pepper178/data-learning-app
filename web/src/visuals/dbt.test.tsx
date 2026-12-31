@@ -88,7 +88,7 @@ describe('the results match dbt', () => {
 
   test('the loop writes two lines for each status', () => {
     const lines = [2, 3].map((n) => M.jinjaOutput(n, M.jinjaSteps(n)).length)
-    expect(lines).toEqual([6, 8])
+    expect(lines).toEqual([7, 9])
     expect(toEnd(M.JINJA, M.JINJA.initial)).toEqual({ count: 3, at: 7 })
   })
 
@@ -131,7 +131,12 @@ describe('the results match dbt', () => {
       ...(['stg-source', 'mart-stg', 'mart-source', 'stg-mart'] as const).map(V.layerRules),
       ...V.BEHAVIORS.map(V.cosmosTasks),
     ]
-    const lines = [...cases.flatMap((c) => c.code), ...M.jinjaTemplate(3), ...M.jinjaOutput(3, 7)]
+    const lines = [
+      ...cases.flatMap((c) => c.code),
+      ...M.jinjaTemplate(2),
+      ...M.jinjaTemplate(3),
+      ...M.jinjaOutput(3, 7),
+    ]
     expect(lines.filter((l) => l.length > 35)).toEqual([])
     for (const c of cases)
       for (const t of c.tables) for (const r of t.rows) expect(r.cells).toHaveLength(t.cols.length)

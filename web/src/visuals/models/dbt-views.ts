@@ -69,6 +69,9 @@ export const PARENTS = {
 export type Node = keyof typeof PARENTS
 export const NODES = Object.keys(PARENTS) as Node[]
 export const parentsOf = (n: Node): readonly Node[] => PARENTS[n]
+/** Short enough for a phone: the three models are the first three rows. */
+export const readsText = (n: Node) =>
+  parentsOf(n).length > 2 ? 'the first three' : parentsOf(n).join(', ') || 'raw data'
 export const childrenOf = (n: Node) => NODES.filter((c) => parentsOf(c).includes(n))
 
 export type Selection = 'one' | 'after' | 'before' | 'path'
@@ -105,7 +108,7 @@ export function selectNodes(s: Selection): Case {
         'The project',
         ['Model', 'reads'],
         NODES.map((n) => {
-          const cells = [n, parentsOf(n).join(', ') || 'raw data']
+          const cells = [n, readsText(n)]
           return selected(s).includes(n)
             ? row(cells, 'active', 'built')
             : row(cells, 'stale', 'left out')

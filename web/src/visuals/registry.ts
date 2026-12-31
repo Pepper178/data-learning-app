@@ -1392,7 +1392,7 @@ export const registry = {
   'dbt-jinja-render': {
     title: 'Watch the template unfold',
     description:
-      'A template of 7 lines. With two statuses it writes 6 lines of SQL, with three statuses 8. Statements write nothing, and each turn of the loop writes two lines.',
+      'A template of 8 lines. With two statuses it writes 7 lines of SQL, with three statuses 9. Statements write nothing, and each turn of the loop writes two lines.',
   },
   'dbt-rename-column': {
     title: 'The source renames a column',

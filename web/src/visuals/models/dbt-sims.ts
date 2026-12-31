@@ -483,12 +483,12 @@ export interface JinjaState {
 }
 export type JinjaEvent = { type: 'line' | 'add' }
 export const jinjaTemplate = (count: number) => [
-  `{% set statuses = [${
+  `{% set statuses=[${
     count === 3
       ? '…3 values'
       : STATUSES.slice(0, count)
           .map((x) => `'${x}'`)
-          .join(', ')
+          .join(',')
   }] %}`,
   'select customer_id',
   '{% for s in statuses %}',
@@ -496,6 +496,7 @@ export const jinjaTemplate = (count: number) => [
   "      status = '{{ s }}')",
   '{% endfor %}',
   "from {{ ref('stg_orders') }}",
+  'group by 1',
 ]
 export const jinjaSteps = (count: number) => 4 + count
 /** The template lines that step `at` works on. */
@@ -510,15 +511,15 @@ export const jinjaCurrent = (count: number, at: number): number[] =>
           ? [2, 3, 4]
           : at === 3 + count
             ? [5]
-            : [6]
+            : [6, 7]
 export const jinjaOutput = (count: number, at: number): string[] => [
   ...(at >= 2 ? ['select customer_id'] : []),
   ...STATUSES.slice(0, Math.max(0, Math.min(count, at - 2))).flatMap(sumLine),
-  ...(at >= jinjaSteps(count) ? ['from "dev"."stg_orders"'] : []),
+  ...(at >= jinjaSteps(count) ? ['from "dev"."stg_orders"', 'group by 1'] : []),
 ]
 export const JINJA: Machine<JinjaState, JinjaEvent> = {
   initial: { count: 2, at: 0 },
-  intro: 'The template has 7 lines and a list with two statuses. The SQL is still empty.',
+  intro: 'The template has 8 lines and a list with two statuses. The SQL is still empty.',
   step(s, e) {
     if (e.type === 'add')
       return s.count === 3
