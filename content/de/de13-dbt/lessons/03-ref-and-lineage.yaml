@@ -1,0 +1,299 @@
+id: de13-dbt/03-ref-and-lineage
+title: ref, source and the graph
+minutes: 15
+source:
+  id: dbt-docs
+  sections:
+    - 'Reference: ref function'
+    - 'Reference: source function'
+    - Node selection syntax
+steps:
+  - part: learn
+    title: 'ref: name the model, not the table'
+    body: |
+      ```sql
+      -- models/marts/customer_revenue.sql
+      with orders as (
+          select * from {{ ref('stg_orders') }}
+          where status = 'paid'
+      ),
+      customers as (
+          select * from {{ ref('stg_customers') }}
+      )
+      select customers.customer_id, sum(orders.amount) as revenue
+      from customers
+      left join orders
+        on orders.customer_id = customers.customer_id
+      group by 1
+      ```
+
+      `ref('stg_orders')` does two things:
+
+      - It becomes the full name for your target, such as `"warehouse"."dev_ana"."stg_orders"`.
+      - It tells dbt that this model **depends on** `stg_orders`, which must be built first.
+
+      A table name written by hand works in SQL, but dbt does not see the dependency.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A model reads `from prod.stg_orders`, written by hand. In dev it always shows production
+        data, whatever Ana changes in `stg_orders`. What is right?
+      hint: The name should follow the target.
+      options:
+        - text: from {{ ref('stg_orders') }}
+          correct: true
+          why: It points to the schema of whoever runs it.
+        - text: from dev_ana.stg_orders as orders
+          correct: false
+          why: Now it is wrong for everybody else.
+        - text: from stg_orders without a schema
+          correct: false
+          why: It depends on the search path, and dbt sees no dependency.
+        - text: from {{ source('stg_orders') }}
+          correct: false
+          why: source is for tables that dbt does not build.
+  - part: learn
+    title: 'source: where the data comes in'
+    body: |
+      Raw tables are not built by dbt. You describe them in YAML:
+
+      ```yaml
+      # models/staging/_sources.yml
+      sources:
+        - name: raw
+          schema: raw
+          tables:
+            - name: orders
+              config:
+                loaded_at_field: loaded_at
+                freshness:
+                  warn_after: {count: 1, period: day}
+                  error_after: {count: 2, period: day}
+            - name: customers
+      ```
+
+      ```sql
+      select * from {{ source('raw', 'orders') }}
+      ```
+
+      - If the raw schema moves, you change **one** line.
+      - `dbt source freshness` compares the newest `loaded_at` with the current time. Old data gives a
+        warning or an error, before you build reports from it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Each run of dbt is green, but the reports show the numbers of last Friday. The tool that
+        loads the raw tables has been broken since then. What would have reported it?
+      hint: dbt can only transform what is there.
+      options:
+        - text: dbt source freshness with an error_after limit
+          correct: true
+          why: It fails if the newest row is too old.
+        - text: dbt compile with the option for each of the sources
+          correct: false
+          why: It only shows SQL.
+        - text: dbt build with a larger number of the threads
+          correct: false
+          why: It builds the same old rows, only faster.
+        - text: dbt debug before the start of every nightly run
+          correct: false
+          why: The connection was fine.
+  - part: learn
+    title: The graph
+    body: |
+      From all `ref` and `source` calls dbt builds a graph (a **DAG**: directed, without circles):
+
+      ```text
+      raw.orders ───► stg_orders ────┬─► fct_orders
+      raw.customers ► stg_customers ─┴─► customer_revenue
+      countries (seed) ──────────────────┘
+      ```
+
+      - dbt builds from left to right. Models that do not depend on each other run **at the same time**, up
+        to the number of threads.
+      - If a model or its test fails in `dbt build`, all models **after** it are skipped. Others go on.
+      - Two models that need each other are a circle. dbt refuses to start.
+      - After a repair, `dbt retry` runs only what failed or was skipped.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        `stg_orders` fails in a `dbt build`. The log shows `SKIP` for `customer_revenue`, but `stg_customers`
+        was built. Why was `customer_revenue` skipped?
+      hint: Follow the arrows.
+      options:
+        - text: It depends on stg_orders, which has failed
+          correct: true
+          why: Building it would use old or missing data.
+        - text: It has an error of its own in the SELECT
+          correct: false
+          why: Then it would show ERROR.
+        - text: It was built the day before, so it is new
+          correct: false
+          why: dbt does not check this here.
+        - text: It has more joins than dbt can work with
+          correct: false
+          why: The database runs the joins.
+  - part: learn
+    title: Select a part of the project
+    body: |
+      ```bash
+      dbt build --select stg_orders              # only this one
+      dbt build --select stg_orders+             # and all after it
+      dbt build --select +customer_revenue       # and all before it
+      dbt build --select path:models/marts       # a folder
+      dbt build --select tag:nightly             # a tag
+      dbt build --select config.materialized:incremental
+      dbt build --select +fct_orders --exclude stg_customers
+      ```
+
+      - The `+` stands on the side to which you want to go.
+      - `dbt ls --select ...` only prints the names. Try it before a large build.
+      - `-s` is the short form. Old projects also use `-m` and `--models`: write `--select`.
+    diagram: dbt-select-nodes
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You have changed `stg_orders`, and want to build it and everything that uses it, but not
+        the rest. Which selection is it?
+      hint: To the right of the model.
+      options:
+        - text: --select stg_orders+
+          correct: true
+          why: The plus behind the name adds what comes after it.
+        - text: --select +stg_orders
+          correct: false
+          why: This adds what comes before it.
+        - text: --select stg_orders
+          correct: false
+          why: This is only the model itself.
+        - text: --exclude stg_orders+
+          correct: false
+          why: This builds the rest and leaves these out.
+  - part: see
+    title: One model fails
+    body: >-
+      Choose where the error is and run `dbt build` step by step. First predict how many models
+      are skipped. Then repair the model and use `dbt retry`.
+    visual: dbt-failed-node
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          `dbt build` ends with "depends on a node named 'stg_ordrs' which was not found". Nothing
+          was built at all. What happened?
+        hint: When does dbt check the names?
+        options:
+          - text: A ref has a typing error, found before any SQL ran
+            correct: true
+            why: dbt reads the whole project first.
+          - text: A table was deleted while the other models were built
+            correct: false
+            why: Then some models would be built.
+          - text: A model was skipped, as one before it had failed
+            correct: false
+            why: Then you would see SKIP lines.
+          - text: A source was not fresh enough for the limit in YAML
+            correct: false
+            why: Freshness has its own command.
+      - level: 3
+        type: single
+        prompt: >-
+          `orders_enriched` uses `ref('customers_enriched')`, and `customers_enriched` uses `ref('orders_enriched')`.
+          dbt reports a cycle. What is the usual way out?
+        hint: Both need something in common.
+        options:
+          - text: Move the shared logic to a third model before both
+            correct: true
+            why: Then the arrows go in one direction again.
+          - text: Replace one of the ref calls by the full table name
+            correct: false
+            why: dbt no longer sees it, and one of them is always old.
+          - text: Run dbt two times, one time for each of the models
+            correct: false
+            why: dbt refuses to start at all.
+          - text: Set the number of threads to one to avoid the cycle
+            correct: false
+            why: The order is impossible with any number.
+      - level: 4
+        type: single
+        prompt: >-
+          A model reads a raw table with its full name, not with `source()`. The lineage in the documentation
+          starts in the middle, and nobody saw that a change of the raw table breaks this model. What
+          do you do in general?
+        hint: Which names may appear in a FROM?
+        options:
+          - text: Allow only ref and source in FROM, and check it in CI
+            correct: true
+            why: Then the graph is complete.
+          - text: Allow full names, if there is a comment beside each one
+            correct: false
+            why: dbt does not read comments.
+          - text: Allow full names only in marts, where the reports are
+            correct: false
+            why: The graph would have gaps there.
+          - text: Allow full names in dev, and replace them all in prod
+            correct: false
+            why: The code must be the same in both.
+      - level: 4
+        type: single
+        prompt: >-
+          A colleague changed a filter in `stg_payments` and ran `dbt build --select stg_payments`.
+          It is green. The dashboard still shows old numbers. What did they forget?
+        hint: Views and tables behave differently.
+        options:
+          - text: 'The tables after it: --select stg_payments+'
+            correct: true
+            why: Marts are stored tables, and must be built again.
+          - text: 'The models before it: --select +stg_payments'
+            correct: false
+            why: They have not changed.
+          - text: 'The sources before it: dbt source freshness'
+            correct: false
+            why: The raw data was fine.
+          - text: 'The seeds of the project: dbt seed --select'
+            correct: false
+            why: They have nothing to do with it.
+      - level: 5
+        type: single
+        prompt: >-
+          A project has 400 models. A nightly build takes 3 hours, and one failing model in the marketing
+          part skips nothing in finance. Finance needs its tables by 6:00, marketing by 9:00. How
+          do you use the graph?
+        hint: Select by who needs it.
+        options:
+          - text: Build with a tag for finance and what is before it first, then the rest
+            correct: true
+            why: Finance is ready early, and shared models are built for both.
+          - text: Build with two projects that hold a copy of each of the shared models
+            correct: false
+            why: Two versions of the same logic.
+          - text: Build with one thread, so that the finance models come first in line
+            correct: false
+            why: One thread is slower and gives no such order.
+          - text: Build the 400 models in the order in which the teams have asked for them
+            correct: false
+            why: The graph sets the order.
+  - part: recap
+    cards:
+      - title: Names
+        items:
+          - "`{{ ref('model') }}`: built by dbt"
+          - "`{{ source('raw', 'orders') }}`: loaded by others"
+          - No full table names in `FROM`
+      - title: Graph
+        items:
+          - The order comes from `ref`
+          - 'After a failure: all models behind it are skipped'
+          - '`dbt retry`: only failed and skipped ones'
+      - title: Select
+        items:
+          - '`model+` after it, `+model` before it'
+          - '`path:`, `tag:`, `config.`; try with `dbt ls`'
+      - title: Freshness
+        items:
+          - '`dbt source freshness`: is the raw data old?'

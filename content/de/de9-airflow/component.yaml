@@ -1,6 +1,6 @@
 id: de9-airflow
 title: Orchestration with Airflow
-order: 10
+order: 11
 source: airflow-pipelines-2e
 summary: >-
   How Airflow schedules pipelines as DAGs, why every run owns a data interval, how to write

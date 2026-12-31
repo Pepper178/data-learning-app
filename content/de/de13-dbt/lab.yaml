@@ -1,0 +1,329 @@
+image: python:3.13.18-slim
+steps:
+  - title: Start Postgres and dbt
+    purpose:
+      Two containers in a network of their own. No port is opened on your machine. The small script `brief`
+      keeps only the important lines of dbt and cuts off the times.
+    command: |
+      docker network create learn-lab-de13-dbt > /dev/null
+      docker run -d --name learn-lab-de13-dbt-pg --network learn-lab-de13-dbt \
+        -e POSTGRES_PASSWORD=lab postgres:17.12-alpine > /dev/null
+      docker run -d --name learn-lab-de13-dbt-run --network learn-lab-de13-dbt \
+        -e DB_PASSWORD=lab -e DBT_SEND_ANONYMOUS_USAGE_STATS=false -e DBT_USE_COLORS=false \
+        -w /shop python:3.13.18-slim sleep infinity > /dev/null
+      docker exec learn-lab-de13-dbt-run pip install -q --root-user-action=ignore \
+        dbt-core==1.12.8 dbt-postgres==1.11.0
+      docker exec -i learn-lab-de13-dbt-run sh -c \
+        'cat > /usr/local/bin/brief; chmod +x /usr/local/bin/brief' <<'EOF'
+      #!/bin/sh
+      sed -nE 's/^[0-9:]+ +//; s/ \.\.\.+.*//; / of [0-9]+ START/d; /^[0-9]+ of |^Done|Got /p'
+      EOF
+      docker exec learn-lab-de13-dbt-run dbt --version | grep -E "installed|postgres:"
+    expected: |2-
+        - installed: 1.12.8
+        - postgres: 1.11.0 - Up to date!
+  - title: Load raw data
+    purpose: Another tool would do this in real life. dbt only works with data that is in the database.
+    command: |
+      docker exec -i learn-lab-de13-dbt-pg psql -U postgres -q <<'EOF'
+      create schema raw;
+      create table raw.customers (id int, name text, country text);
+      insert into raw.customers values (1, 'ana', 'VN'), (2, 'ben', 'DE');
+      create table raw.orders
+        (id int, customer_id int, status text, amount numeric, loaded_at timestamp);
+      insert into raw.orders values
+        (1, 1, 'paid',  20, '2026-12-01 10:00'),
+        (2, 1, 'Open ', 50, '2026-12-01 11:00'),
+        (3, 2, 'PAID',  30, '2026-12-02 09:00');
+      EOF
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "select * from raw.orders"
+    expected: |2-
+       id | customer_id | status | amount |      loaded_at
+      ----+-------------+--------+--------+---------------------
+        1 |           1 | paid   |     20 | 2026-12-01 10:00:00
+        2 |           1 | Open   |     50 | 2026-12-01 11:00:00
+        3 |           2 | PAID   |     30 | 2026-12-02 09:00:00
+      (3 rows)
+  - title: Create the project
+    purpose: The project says what to build, and the profile says where. The password comes from the environment.
+    command: |
+      docker exec -i learn-lab-de13-dbt-run sh -c 'mkdir -p /shop && cat > /shop/dbt_project.yml' <<'EOF'
+      name: shop
+      version: "1.0.0"
+      profile: shop
+      models:
+        shop:
+          staging: {+materialized: view}
+          marts: {+materialized: table}
+      EOF
+      docker exec -i learn-lab-de13-dbt-run sh -c 'mkdir -p /shop && cat > /shop/profiles.yml' <<'EOF'
+      shop:
+        target: dev
+        outputs:
+          dev: &pg
+            type: postgres
+            host: learn-lab-de13-dbt-pg
+            port: 5432
+            user: postgres
+            password: "{{ env_var('DB_PASSWORD') }}"
+            dbname: postgres
+            schema: dev
+            threads: 1
+          prod:
+            <<: *pg
+            schema: prod
+      EOF
+      docker exec learn-lab-de13-dbt-run sh -c "dbt debug | grep -oE 'Connection test:.*'"
+    expected: |-
+      Connection test: [OK connection ok]
+  - title: Write staging models
+    purpose: 'One model for each raw table: clear names and types, clean values, and nothing more.'
+    command: |
+      docker exec -i learn-lab-de13-dbt-run sh -c 'mkdir -p /shop/models/staging && cat > /shop/models/staging/_sources.yml' <<'EOF'
+      sources:
+        - name: raw
+          schema: raw
+          tables:
+            - name: orders
+            - name: customers
+      EOF
+      docker exec -i learn-lab-de13-dbt-run sh -c 'mkdir -p /shop/models/staging && cat > /shop/models/staging/stg_orders.sql' <<'EOF'
+      select id as order_id, customer_id,
+             lower(trim(status)) as status,
+             amount::numeric(12, 2) as amount,
+             loaded_at
+      from {{ source('raw', 'orders') }}
+      EOF
+      docker exec -i learn-lab-de13-dbt-run sh -c 'mkdir -p /shop/models/staging && cat > /shop/models/staging/stg_customers.sql' <<'EOF'
+      select id as customer_id, name, country
+      from {{ source('raw', 'customers') }}
+      EOF
+      docker exec learn-lab-de13-dbt-run sh -c "dbt run | brief"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "select * from dev.stg_orders"
+    expected: |-
+      1 of 2 OK created sql view model dev.stg_customers
+      2 of 2 OK created sql view model dev.stg_orders
+      Done. PASS=2 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=2
+       order_id | customer_id | status | amount |      loaded_at
+      ----------+-------------+--------+--------+---------------------
+              1 |           1 | paid   |  20.00 | 2026-12-01 10:00:00
+              2 |           1 | open   |  50.00 | 2026-12-01 11:00:00
+              3 |           2 | paid   |  30.00 | 2026-12-02 09:00:00
+      (3 rows)
+  - title: Add a mart
+    purpose: The mart uses `ref`, so dbt knows the order. Then look at the SQL that Postgres gets.
+    command: |
+      docker exec -i learn-lab-de13-dbt-run sh -c 'mkdir -p /shop/models/marts && cat > /shop/models/marts/customer_revenue.sql' <<'EOF'
+      with orders as (
+          select * from {{ ref('stg_orders') }}
+          where status = 'paid'
+      ),
+      customers as (
+          select * from {{ ref('stg_customers') }}
+      )
+      select customers.customer_id, customers.name,
+             count(orders.order_id) as orders,
+             coalesce(sum(orders.amount), 0)::numeric(12, 2) as revenue
+      from customers
+      left join orders on orders.customer_id = customers.customer_id
+      group by 1, 2
+      EOF
+      docker exec learn-lab-de13-dbt-run sh -c "dbt build | brief"
+      docker exec learn-lab-de13-dbt-run sh -c "head -n 4 target/compiled/shop/models/marts/customer_revenue.sql"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "select * from dev.customer_revenue order by 1"
+    expected: |-
+      1 of 3 OK created sql view model dev.stg_customers
+      2 of 3 OK created sql view model dev.stg_orders
+      3 of 3 OK created sql table model dev.customer_revenue
+      Done. PASS=3 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=3
+      with orders as (
+          select * from "postgres"."dev"."stg_orders"
+          where status = 'paid'
+      ),
+       customer_id | name | orders | revenue
+      -------------+------+--------+---------
+                 1 | ana  |      1 |   20.00
+                 2 | ben  |      1 |   30.00
+      (2 rows)
+  - title: Add tests
+    purpose: Two tests for the key, one for the status, and a unit test with invented rows for the logic of the mart.
+    command: |
+      docker exec -i learn-lab-de13-dbt-run sh -c 'mkdir -p /shop/models && cat > /shop/models/_tests.yml' <<'EOF'
+      models:
+        - name: stg_orders
+          columns:
+            - name: order_id
+              data_tests: [unique, not_null]
+            - name: status
+              data_tests:
+                - accepted_values:
+                    arguments: {values: [paid, open, cancelled]}
+
+      unit_tests:
+        - name: open_orders_do_not_count
+          model: customer_revenue
+          given:
+            - input: ref('stg_orders')
+              rows:
+                - {order_id: 1, customer_id: 1, status: paid, amount: 20}
+                - {order_id: 2, customer_id: 1, status: open, amount: 50}
+            - input: ref('stg_customers')
+              rows:
+                - {customer_id: 1, name: ana}
+          expect:
+            rows:
+              - {customer_id: 1, orders: 1, revenue: 20}
+      EOF
+      docker exec learn-lab-de13-dbt-run sh -c "dbt build | brief"
+    expected: |-
+      1 of 7 OK created sql view model dev.stg_customers
+      2 of 7 OK created sql view model dev.stg_orders
+      3 of 7 PASS accepted_values_stg_orders_status__paid__open__cancelled
+      4 of 7 PASS not_null_stg_orders_order_id
+      5 of 7 PASS unique_stg_orders_order_id
+      6 of 7 PASS customer_revenue::open_orders_do_not_count
+      7 of 7 OK created sql table model dev.customer_revenue
+      Done. PASS=7 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=7
+  - title: Load an order twice
+    purpose:
+      A new order arrives, and order 3 comes a second time. The test stops the build, and the report keeps
+      its old numbers.
+    command: |
+      docker exec -i learn-lab-de13-dbt-pg psql -U postgres -q <<'EOF'
+      insert into raw.orders values
+        (4, 1, 'paid', 40, '2026-12-03 08:00'),
+        (3, 2, 'PAID', 30, '2026-12-03 08:00');
+      EOF
+      docker exec learn-lab-de13-dbt-run sh -c "dbt build | brief"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "select * from dev.customer_revenue order by 1"
+    expected: |-
+      1 of 7 OK created sql view model dev.stg_customers
+      2 of 7 OK created sql view model dev.stg_orders
+      3 of 7 PASS accepted_values_stg_orders_status__paid__open__cancelled
+      4 of 7 PASS not_null_stg_orders_order_id
+      5 of 7 FAIL 1 unique_stg_orders_order_id
+      6 of 7 SKIP unit_test open_orders_do_not_count
+      7 of 7 SKIP relation dev.customer_revenue
+      Got 1 result, configured to fail if != 0
+      Done. PASS=4 WARN=0 ERROR=1 SKIP=2 NO-OP=0 REUSED=0 TOTAL=7
+       customer_id | name | orders | revenue
+      -------------+------+--------+---------
+                 1 | ana  |      1 |   20.00
+                 2 | ben  |      1 |   30.00
+      (2 rows)
+  - title: Repair and retry
+    purpose: Remove the doubled row. `dbt retry` runs only what failed or was skipped.
+    command: |
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "delete from raw.orders where id = 3 and loaded_at > '2026-12-03'"
+      docker exec learn-lab-de13-dbt-run sh -c "dbt retry | brief"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "select * from dev.customer_revenue order by 1"
+    expected: |-
+      DELETE 1
+      1 of 3 PASS unique_stg_orders_order_id
+      2 of 3 OK created sql table model dev.customer_revenue
+      3 of 3 PASS customer_revenue::open_orders_do_not_count
+      Done. PASS=3 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=3
+       customer_id | name | orders | revenue
+      -------------+------+--------+---------
+                 1 | ana  |      2 |   60.00
+                 2 | ben  |      1 |   30.00
+      (2 rows)
+  - title: Build an incremental model
+    purpose:
+      The first run loads all orders. Then order 5 comes late, with an old time. The next run misses it, without
+      an error.
+    command: |
+      docker exec -i learn-lab-de13-dbt-run sh -c 'mkdir -p /shop/models/marts && cat > /shop/models/marts/fct_orders.sql' <<'EOF'
+      {{ config(materialized='incremental', unique_key='order_id',
+                incremental_strategy='merge') }}
+      select order_id, customer_id, status, amount, loaded_at
+      from {{ ref('stg_orders') }}
+      {% if is_incremental() %}
+      where loaded_at >= (
+          select max(loaded_at) - interval '1 hour' from {{ this }})
+      {% endif %}
+      EOF
+      docker exec learn-lab-de13-dbt-run sh -c "dbt run --select fct_orders | brief"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "insert into raw.orders values (5, 2, 'paid', 60, '2026-12-01 12:00')"
+      docker exec learn-lab-de13-dbt-run sh -c "dbt run --select fct_orders | brief"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "select (select count(*) from dev.stg_orders) as source, (select count(*) from dev.fct_orders) as fact"
+    expected: |-
+      1 of 1 OK created sql incremental model dev.fct_orders
+      Done. PASS=1 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=1
+      INSERT 0 1
+      1 of 1 OK created sql incremental model dev.fct_orders
+      Done. PASS=1 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=1
+       source | fact
+      --------+------
+            5 |    4
+      (1 row)
+  - title: Find the late order
+    purpose:
+      A full refresh builds the table from the start. In a real project you would also look back some days,
+      not one hour.
+    command: |
+      docker exec learn-lab-de13-dbt-run sh -c "dbt run --select fct_orders --full-refresh | brief"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "select (select count(*) from dev.stg_orders) as source, (select count(*) from dev.fct_orders) as fact"
+    expected: |-
+      1 of 1 OK created sql incremental model dev.fct_orders
+      Done. PASS=1 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=1
+       source | fact
+      --------+------
+            5 |    5
+      (1 row)
+  - title: Keep the history of a customer
+    purpose: Take a snapshot, change one customer and delete the other in the source, and take a second snapshot.
+    command: |
+      docker exec -i learn-lab-de13-dbt-run sh -c 'mkdir -p /shop/snapshots && cat > /shop/snapshots/customers_history.yml' <<'EOF'
+      snapshots:
+        - name: customers_history
+          relation: source('raw', 'customers')
+          config:
+            unique_key: id
+            strategy: check
+            check_cols: [name, country]
+            hard_deletes: new_record
+      EOF
+      docker exec learn-lab-de13-dbt-run sh -c "dbt snapshot | brief"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "update raw.customers set country = 'DE' where id = 1"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "delete from raw.customers where id = 2"
+      docker exec learn-lab-de13-dbt-run sh -c "dbt snapshot | brief"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "select id, country, dbt_valid_to is null as open, dbt_is_deleted as deleted from dev.customers_history order by id, dbt_valid_from, open"
+    expected: |-
+      1 of 1 OK snapshotted dev.customers_history
+      Done. PASS=1 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=1
+      UPDATE 1
+      DELETE 1
+      1 of 1 OK snapshotted dev.customers_history
+      Done. PASS=1 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=1
+       id | country | open | deleted
+      ----+---------+------+---------
+        1 | VN      | f    | False
+        1 | DE      | t    | False
+        2 | DE      | f    | False
+        2 | DE      | t    | True
+      (4 rows)
+  - title: Select, and build production
+    purpose: First only list what depends on `stg_orders`. Then build the same code in the schema `prod`.
+    command: |
+      docker exec learn-lab-de13-dbt-run sh -c "dbt ls --quiet --resource-type model --select stg_orders+"
+      docker exec learn-lab-de13-dbt-run sh -c "dbt build --target prod | brief | tail -n 1"
+      docker exec learn-lab-de13-dbt-pg psql -U postgres -c "select table_schema, count(*) from information_schema.tables where table_schema in ('dev', 'prod') group by 1 order by 1"
+    expected: |-
+      shop.marts.customer_revenue
+      shop.marts.fct_orders
+      shop.staging.stg_orders
+      Done. PASS=9 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=9
+       table_schema | count
+      --------------+-------
+       dev          |     5
+       prod         |     5
+      (2 rows)
+  - title: Clean up
+    purpose: Remove both containers, their data and the network.
+    command: |
+      docker rm -fv learn-lab-de13-dbt-run learn-lab-de13-dbt-pg > /dev/null
+      docker network rm learn-lab-de13-dbt > /dev/null
+      docker ps -a --filter name=learn-lab-de13-dbt -q | wc -l
+    expected: |-
+      0

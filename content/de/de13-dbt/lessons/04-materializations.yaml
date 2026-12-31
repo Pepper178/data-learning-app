@@ -1,0 +1,333 @@
+id: de13-dbt/04-materializations
+title: Views, tables and incremental models
+minutes: 17
+source:
+  id: dbt-docs
+  sections:
+    - Materializations
+    - Incremental models
+    - About incremental strategy
+steps:
+  - part: learn
+    title: Four ways to store a model
+    body: |
+      The **materialization** decides what dbt creates from your `SELECT`:
+
+      - **view**: only the query is stored. Always up to date. Each reader pays for the computation.
+      - **table**: the result is stored. Fast to read. Built again completely in each run.
+      - **incremental**: a table to which each run adds only new or changed rows.
+      - **ephemeral**: nothing is created. The query is copied into the models that use it.
+
+      ```sql
+      {{ config(materialized='table') }}
+      select ...
+      ```
+
+      A good start: **views** for staging, **tables** for marts. Change to incremental only if a table takes
+      too long to build. The logic gets more difficult, and so do the errors.
+    diagram: dbt-materializations
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A dashboard reads a model 500 times a day. It is a view with four large joins, and every
+        page takes 40 seconds. The data changes once a night. What do you change?
+      hint: Compute once or 500 times?
+      options:
+        - text: Make it a table, built once a night
+          correct: true
+          why: The joins run once, and reading is fast.
+        - text: Make it ephemeral, so nothing is stored
+          correct: false
+          why: Then the dashboard has nothing to read.
+        - text: Make it incremental, with a run per page
+          correct: false
+          why: Each page would have to wait for a run.
+        - text: Make it a view on top of another view
+          correct: false
+          why: The same joins run each time.
+  - part: learn
+    title: An incremental model
+    body: |
+      ```sql
+      {{ config(
+          materialized='incremental',
+          unique_key='order_id',
+          incremental_strategy='merge',
+          on_schema_change='fail'
+      ) }}
+      select order_id, customer_id, status, amount, loaded_at
+      from {{ ref('stg_orders') }}
+      {% if is_incremental() %}
+      where loaded_at >= (
+          select max(loaded_at) - interval '1 hour' from {{ this }}
+      )
+      {% endif %}
+      ```
+
+      - **First run**: the table does not exist, `is_incremental()` is false, and all rows are loaded.
+      - **Next runs**: only rows that pass the filter. `{{ this }}` is the existing table.
+      - `unique_key` and `merge`: rows with a known key are **updated**, the others are inserted.
+
+      Without a `unique_key`, dbt only appends. A changed order would then be there twice.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An incremental model without `unique_key` is filled each hour with rows from the last two
+        hours. The revenue is far too high. Why?
+      hint: What happens to a row that comes twice?
+      options:
+        - text: Rows in the overlap are appended again
+          correct: true
+          why: With unique_key and merge they would be updated.
+        - text: Rows in the overlap are rounded up
+          correct: false
+          why: No rounding happens here.
+        - text: Rows of the first run are kept as well
+          correct: false
+          why: They should be there.
+        - text: Rows without a key are counted double
+          correct: false
+          why: They are stored twice because of the overlap.
+  - part: learn
+    title: Late rows
+    body: |
+      The filter above looks at the highest `loaded_at` in the table. Two kinds of rows slip through:
+
+      - A row with an **older** `loaded_at` than the limit, because a loader was stuck and delivered it days
+        later.
+      - A row that the source changed **without** changing its time stamp.
+
+      In a test, five orders were in the source and the table had four. No error, no warning. Ways to deal
+      with it:
+
+      - Take the time at which the row was **loaded**, not when the order was placed.
+      - Look back further: 3 days, not 1 hour. `merge` makes it safe to read rows twice.
+      - Rebuild everything now and then: `dbt build --full-refresh --select fct_orders`.
+      - Compare the counts of source and table in a test.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An app sends events late when phones were offline, sometimes by two days. The incremental
+        filter is `event_time > max(event_time)`. What happens to the late events?
+      hint: Is an old time above the maximum?
+      options:
+        - text: They are never loaded, and there is no error
+          correct: true
+          why: Their time is below the maximum of the table.
+        - text: They are loaded in the next run, a bit late
+          correct: false
+          why: The filter lets only newer times pass.
+        - text: They stop the run, with an error about time
+          correct: false
+          why: dbt knows nothing about late rows.
+        - text: They replace the newest events in the table
+          correct: false
+          why: Without a match nothing is replaced.
+  - part: learn
+    title: When the merge fails
+    body: |
+      ```text
+      Database Error in model fct_orders
+        MERGE command cannot affect row a second time
+        HINT:  Ensure that not more than one source row
+        matches any one target row.
+      ```
+
+      The new batch contains the same `order_id` **twice**, and the database does not know which one wins.
+      Decide it yourself, before the merge:
+
+      ```sql
+      select * from (
+          select *, row_number() over (
+              partition by order_id order by loaded_at desc) as rn
+          from {{ ref('stg_orders') }}
+      ) as numbered
+      where rn = 1
+      ```
+
+      Keep the filter for new rows where it was. A test for `unique` on the staging model finds the problem
+      one step earlier.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        An incremental model ran for months. Today it fails with `cannot affect row a second time`.
+        The code has not changed. What do you look for?
+      hint: What is new in the data?
+      options:
+        - text: Two new rows with the same unique_key
+          correct: true
+          why: One target row would be changed twice.
+        - text: Two dbt runs with the same schedule
+          correct: false
+          why: They would block each other, or give another error.
+        - text: Two columns with the same name in it
+          correct: false
+          why: This would have failed from the start.
+        - text: Two models with the same file name
+          correct: false
+          why: dbt would not even start.
+  - part: learn
+    title: Change the columns or the logic
+    body: |
+      You add a column `channel` to an incremental model. The table exists already. What happens depends on
+      `on_schema_change`:
+
+      - `ignore` (default): the new column is **left out** without a message.
+      - `append_new_columns`: the column is added. Old rows have NULL in it.
+      - `sync_all_columns`: columns are added and removed.
+      - `fail`: the run stops. This is a safe choice, as you must decide.
+
+      A change of the **logic** is similar. If you correct how the tax is calculated, only new rows get the
+      new value. The old ones stay wrong until you rebuild:
+
+      ```bash
+      dbt build --full-refresh --select fct_orders+
+      ```
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You corrected the currency conversion in an incremental model three weeks ago. New orders
+        are right, and orders from before are still wrong. What did you forget?
+      hint: Which rows does a normal run touch?
+      options:
+        - text: A run with --full-refresh for this model
+          correct: true
+          why: Only then are the old rows calculated again.
+        - text: A run with more threads for this model
+          correct: false
+          why: It still touches only the new rows.
+        - text: A run of dbt test, to correct the old rows
+          correct: false
+          why: Tests change nothing.
+        - text: A run with the target dev, before prod
+          correct: false
+          why: It does not touch the old rows in prod.
+  - part: see
+    title: New, changed and late rows
+    body: >-
+      Orders arrive, change and come late. Run the model with two different filters, and compare
+      the table with the source.
+    visual: dbt-incremental-run
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A model with 3,000 rows is incremental and has 60 lines of special logic. A full build takes
+          0.4 seconds. What do you advise?
+        hint: What does incremental save here?
+        options:
+          - text: Make it a plain table, and remove the special logic
+            correct: true
+            why: There is no time to save, but many ways to go wrong.
+          - text: Keep it incremental, since it is the modern way to work
+            correct: false
+            why: More logic without a gain is a cost.
+          - text: Make it ephemeral, so that no rows must be stored
+            correct: false
+            why: Reports could no longer read it.
+          - text: Keep it incremental, but run it with --full-refresh each time
+            correct: false
+            why: Then the special logic is never used.
+      - level: 3
+        type: single
+        prompt: >-
+          `fct_events` is incremental. A new column `device` was added two weeks ago and reviewed,
+          all runs are green, but the table does not have the column. Why?
+        hint: What is the default of on_schema_change?
+        options:
+          - text: The default ignore leaves out new columns in silence
+            correct: true
+            why: Set it to fail or append_new_columns.
+          - text: The default fail has stopped all runs since that day
+            correct: false
+            why: The runs were green.
+          - text: The column is there, but has been hidden by the view
+            correct: false
+            why: The model is a table.
+          - text: The column needs a data test before it can be created
+            correct: false
+            why: Tests do not create columns.
+      - level: 4
+        type: single
+        prompt: >-
+          An incremental model filters `where updated_at > (select max(updated_at) from {{ this }})`.
+          Two rows have the same second. One came before the run, one after it. What can happen?
+        hint: Greater, or greater and equal?
+        options:
+          - text: 'The second row is never loaded: use >= with a unique_key'
+            correct: true
+            why: Its time equals the maximum, so > leaves it out.
+          - text: 'The second row is loaded twice: use < with a unique_key'
+            correct: false
+            why: With > it is not loaded at all.
+          - text: The first row is deleted again, once the second one comes
+            correct: false
+            why: Nothing is deleted.
+          - text: Both of the rows are loaded, so there is nothing to change
+            correct: false
+            why: The later one is lost.
+      - level: 4
+        type: single
+        prompt: >-
+          A `--full-refresh` of a table with 4 billion rows takes 9 hours and is needed after each
+          change of the logic. The change usually concerns one new column. What helps?
+        hint: Do all rows need the change?
+        options:
+          - text: Add the column with append_new_columns, and fill the old rows in parts
+            correct: true
+            why: The table stays usable, and you control the load.
+          - text: Run the full refresh each night, so that it is always up to date
+            correct: false
+            why: 9 hours of load per night.
+          - text: Change the model into a view, so that no refresh is ever needed
+            correct: false
+            why: Each query would then read billions of rows.
+          - text: Leave the old rows without a value, and tell nobody about the gap
+            correct: false
+            why: Reports would be wrong in silence.
+      - level: 5
+        type: single
+        prompt: >-
+          `fct_sales` takes 70 minutes as a table and grows by 1% each day. Corrections come for up
+          to 10 days, and rarely for older sales. Numbers must be right at the end of the month. Which
+          design do you choose?
+        hint: Fast each day, exact each month.
+        options:
+          - text: Incremental with merge and 10 days back, plus a full refresh each month
+            correct: true
+            why: Corrections are caught, and rare older ones are repaired in time.
+          - text: Incremental with only new rows, as corrections are only a small part
+            correct: false
+            why: Every correction would be missing.
+          - text: A table that is built once a month, with an estimate for each day
+            correct: false
+            why: Nobody could work with it during the month.
+          - text: A view, so that all corrections are visible at the moment they arrive
+            correct: false
+            why: Each report would wait 70 minutes.
+  - part: recap
+    cards:
+      - title: Choose
+        items:
+          - 'view: staging; table: marts'
+          - 'incremental: only if a table takes too long'
+          - 'ephemeral: no object in the database'
+      - title: Incremental
+        items:
+          - '`is_incremental()`, `{{ this }}`, `unique_key`'
+          - No `unique_key` = append only
+          - 'Same key twice in a batch: the merge fails'
+      - title: Late rows
+        items:
+          - Older than the filter = missing, without an error
+          - Look back some days, and merge
+      - title: Changes
+        items:
+          - "`on_schema_change='fail'`"
+          - 'New logic for old rows: `--full-refresh`'

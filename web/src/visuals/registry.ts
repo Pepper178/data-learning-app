@@ -1314,6 +1314,96 @@ export const registry = {
     description:
       'Three orders are written to a file, and the job crashes after two and starts again. Append leaves five orders. Overwrite shows two after the crash and three later. A new file with a rename never shows a half day.',
   },
+  'dbt-model-compile': {
+    title: 'From your SELECT to the database',
+    description:
+      'You write a SELECT. For a view, dbt sends create view, and the database stores the query. For a table, dbt fills a new table and then swaps the names.',
+  },
+  'dbt-custom-schema': {
+    title: 'In which schema is it built?',
+    description:
+      'Without a schema of its own the model is built in dev. With +schema: marts it is built in dev_marts, and with the target prod in prod_marts.',
+  },
+  'dbt-select-nodes': {
+    title: 'What does a selection build?',
+    description:
+      'Five models. stg_orders selects one. stg_orders+ adds fct_orders and customer_revenue. +customer_revenue selects it and the three that it reads. path:models/marts selects the two marts.',
+  },
+  'dbt-materializations': {
+    title: 'What does each kind cost?',
+    description:
+      'A view stores the query, and each reader runs it. A table stores all rows and is built again each time. An incremental model adds only new rows. An ephemeral model stores nothing.',
+  },
+  'dbt-test-query': {
+    title: 'A test looks for bad rows',
+    description:
+      'Five orders. The unique test finds order 2 twice, the not_null test finds a row without a key, and accepted_values finds the status refunded.',
+  },
+  'dbt-snapshot-delete': {
+    title: 'A customer is deleted',
+    description:
+      'With ignore the last version stays open, and the customer looks active. With invalidate it gets an end date. With new_record a further version says that the row was deleted.',
+  },
+  'dbt-jinja-loop': {
+    title: 'One loop, many lines',
+    description:
+      'The loop in the file has three lines. With one, two or three statuses in the list it writes two, four or six lines of SQL.',
+  },
+  'dbt-layer-rules': {
+    title: 'Who may read what?',
+    description:
+      'A staging model reads the raw table, and a mart reads a staging model: both are fine. A mart that reads the raw table, or a staging model that reads a mart, should be changed.',
+  },
+  'dbt-cosmos-tasks': {
+    title: 'Which tasks does Cosmos make?',
+    description:
+      'AFTER_EACH makes a run and a test task for a model with data tests, and no task for a unit test. BUILD makes one task per model with all its tests. AFTER_ALL adds one test task at the end. NONE makes no test tasks.',
+  },
+  'dbt-run-steps': {
+    title: 'From a file to a table',
+    description:
+      'dbt reads the files, sends create view, sends create table and ends. The database computes. When a new order is loaded later, the view shows 4 orders and the table still 3, until dbt runs again.',
+  },
+  'dbt-schema-per-target': {
+    title: 'Who builds where?',
+    description:
+      'Ana changes a model. Her build goes to dev_ana, the pull request to ci_pr_482. After the merge, prod still has version 1 until the nightly job has run.',
+  },
+  'dbt-failed-node': {
+    title: 'One model fails',
+    description:
+      'Five models. If stg_orders fails, two models are skipped, if stg_customers fails, one, and if customer_revenue fails, none. After the repair, dbt retry builds only the failed and the skipped ones.',
+  },
+  'dbt-incremental-run': {
+    title: 'New, changed and late rows',
+    description:
+      'An incremental model loads new orders and updates changed ones. An order with an old load time is never loaded with a filter of one hour, and dbt reports success. A filter of three days finds it, and so does a full refresh.',
+  },
+  'dbt-build-or-run': {
+    title: 'A bad row at 5 a.m.',
+    description:
+      'An order was loaded twice. With run and then test, the report shows the wrong 110 before the test fails. With build, the test fails first, the mart is skipped, and the report keeps the 50 of yesterday. After the repair both show 80.',
+  },
+  'dbt-snapshot-history': {
+    title: 'A customer moves twice',
+    description:
+      'Each snapshot ends the last version and adds the state of that day. If a customer moves twice between two snapshots, the first move is never seen. A deleted customer gets a version marked as deleted.',
+  },
+  'dbt-jinja-render': {
+    title: 'Watch the template unfold',
+    description:
+      'A template of 7 lines. With two statuses it writes 6 lines of SQL, with three statuses 8. Statements write nothing, and each turn of the loop writes two lines.',
+  },
+  'dbt-rename-column': {
+    title: 'The source renames a column',
+    description:
+      'Four marts that read the raw table all fail, and four files must be changed. If they read a staging model, one line in one file repairs all of them.',
+  },
+  'dbt-cosmos-retry': {
+    title: 'One box or many tasks?',
+    description:
+      'fct_orders fails once. As one task, dbt works on all five models twice, 10 in all with 2 starts. With Cosmos, only the failed model is repeated: 6 in all, but with 6 starts of dbt.',
+  },
   'ds-request-path': {
     title: 'One request, many services',
     description:

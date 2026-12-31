@@ -1,0 +1,304 @@
+id: de13-dbt/08-layers-and-docs
+title: Layers, names and documentation
+minutes: 13
+source:
+  id: dbt-docs
+  sections:
+    - How we structure our dbt projects
+    - About documentation
+    - Exposures
+steps:
+  - part: learn
+    title: 'Staging: clean once'
+    body: |
+      Each raw table has exactly **one** staging model. It gives clean names and types, and nothing more:
+
+      ```sql
+      -- models/staging/stg_orders.sql
+      select
+          id as order_id,
+          customer_id,
+          lower(trim(status)) as status,
+          amount::numeric(10, 2) as amount,
+          ordered_at,
+          loaded_at
+      from {{ source('raw', 'orders') }}
+      ```
+
+      - Rename, convert types, trim, unify spelling. No joins, no sums.
+      - Only staging models may use `source()`. All others use `ref`.
+      - Usually views: they cost nothing, and are always up to date.
+
+      If the source changes a name, you repair **one** file.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        The statuses in the raw table are `Paid`, `PAID ` and `paid`. Five marts filter on `status
+        = 'paid'`, and each has another total. Where do you clean this?
+      hint: Once, as early as possible.
+      options:
+        - text: In the staging model of the orders
+          correct: true
+          why: All models behind it get the same clean value.
+        - text: In each of the five marts, in the WHERE
+          correct: false
+          why: The sixth one will forget it.
+        - text: In the reporting tool, for each chart
+          correct: false
+          why: The marts would still be wrong.
+        - text: In the raw table, with an UPDATE
+          correct: false
+          why: The next load brings the old values back.
+  - part: learn
+    title: Intermediate and marts
+    body: |
+      ```text
+      sources ► staging      ► intermediate            ► marts
+      raw       stg_orders     int_orders_with_country   fct_orders
+                stg_customers                            dim_customers
+      ```
+
+      - **Marts** are for people: one topic each, clear names, tables. `fct_` for events, such as orders.
+        `dim_` for things, such as customers.
+      - **Intermediate** models hold a step that several marts need, or that would make a mart too long. Not
+        every project needs them at the start.
+
+      The arrows go in one direction only. A staging model never reads a mart, and a mart never reads a raw
+      table.
+    diagram: dbt-layer-rules
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Three marts contain the same 40 lines, which join orders with exchange rates. What do you
+        do with these lines?
+      hint: Used by several, shown to nobody.
+      options:
+        - text: Move them to an intermediate model for the three
+          correct: true
+          why: Written and tested once.
+        - text: Move them to the staging model of the orders
+          correct: false
+          why: Staging has no joins.
+        - text: Move them to a fourth mart that people can see
+          correct: false
+          why: It is a step, not a result for people.
+        - text: Move them to a data test for the three marts
+          correct: false
+          why: A test finds bad rows, it builds nothing.
+  - part: learn
+    title: A model that is easy to read
+    body: |
+      ```sql
+      with orders as (
+          select * from {{ ref('stg_orders') }}
+      ),
+      customers as (
+          select * from {{ ref('stg_customers') }}
+      ),
+      paid as (
+          select customer_id, sum(amount) as revenue
+          from orders
+          where status = 'paid'
+          group by 1
+      )
+      select customers.customer_id, customers.name,
+             coalesce(paid.revenue, 0) as revenue
+      from customers
+      left join paid on paid.customer_id = customers.customer_id
+      ```
+
+      - First the inputs, each in a CTE. You see at once what the model needs.
+      - Then one step per CTE, with a name that says what it does.
+      - Add up **before** you join. This avoids doubled rows.
+      - The file name is the table name. A team should agree on names once, and check the style with a tool
+        such as SQLFluff, or `dbt lint` in v2.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You open a model of 200 lines that you have never seen. Where do you want to find which
+        tables it reads?
+      hint: One fixed place.
+      options:
+        - text: At the top, in one short CTE for each input
+          correct: true
+          why: You see all inputs at a glance.
+        - text: In each JOIN, wherever it is needed
+          correct: false
+          why: You must read all 200 lines.
+        - text: At the end, in a comment with a list
+          correct: false
+          why: Comments get old.
+        - text: In a second file with the same name
+          correct: false
+          why: Two files must be kept the same.
+  - part: learn
+    title: Documentation beside the code
+    body: |
+      ```yaml
+      models:
+        - name: customer_revenue
+          description: Revenue from paid orders, one row per customer.
+          columns:
+            - name: revenue
+              description: Sum of paid orders in EUR, without tax.
+
+      exposures:
+        - name: sales_dashboard
+          type: dashboard
+          owner: {name: Sales analytics, email: sales@example.com}
+          depends_on: [ref('customer_revenue')]
+      ```
+
+      `dbt docs generate` builds a website with all models, columns, tests and the graph. `dbt docs serve`
+      shows it on your machine.
+
+      - Write what the SQL does **not** say: the unit, the exceptions, one row per what?
+      - An **exposure** names who uses a model. `dbt ls --select +exposure:sales_dashboard` lists all that
+        the dashboard needs.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You want to delete the model `int_old_prices`. How do you find out quickly whether a dashboard
+        depends on it?
+      hint: Who is behind it in the graph?
+      options:
+        - text: dbt ls --select int_old_prices+, with exposures
+          correct: true
+          why: It lists models and named dashboards after it.
+        - text: dbt ls --select +int_old_prices, with sources
+          correct: false
+          why: It lists what comes before it.
+        - text: Delete it, and wait for complaints of the users
+          correct: false
+          why: Reports are broken until then.
+        - text: Search for its name in the logs of the last run
+          correct: false
+          why: The log does not know the dashboards.
+  - part: see
+    title: The source renames a column
+    body: >-
+      The raw table changes a name. Compare a project with staging models and one where every mart
+      reads the raw table. How many files must you repair?
+    visual: dbt-rename-column
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A review shows `from {{ source('raw', 'orders') }}` in the mart `fct_returns`. The author
+          says: "The staging model lacks a column that I need." What do you ask for?
+        hint: One door for each raw table.
+        options:
+          - text: Add the column to stg_orders, and use ref here
+            correct: true
+            why: All rules for the raw table stay in one place.
+          - text: Allow it here, since it is only one single model
+            correct: false
+            why: Next time the cleaning is missing here.
+          - text: Add a second staging model with the one column
+            correct: false
+            why: Two models for the same raw table.
+          - text: Copy the cleaning from stg_orders to this mart
+            correct: false
+            why: The copies will drift apart.
+      - level: 3
+        type: single
+        prompt: >-
+          A mart is called `final_table_v2_new`. Nobody knows whether one row is an order or a customer.
+          What do you do first?
+        hint: What must a reader know?
+        options:
+          - text: Give it a clear name, and describe what one row is
+            correct: true
+            why: The meaning of a row is the most important fact.
+          - text: Give it a version number, and keep the older ones
+            correct: false
+            why: Then there are even more unclear tables.
+          - text: Give it more columns, so that all needs are covered
+            correct: false
+            why: It gets harder to understand.
+          - text: Give it a contract, so that no type can ever change
+            correct: false
+            why: Types do not explain the meaning.
+      - level: 4
+        type: single
+        prompt: >-
+          A chain has 14 models for one report: each does one small step, and many are only `select
+          *` with one more column. Finding an error takes hours. What do you change?
+        hint: Layers must earn their place.
+        options:
+          - text: Join steps that nobody else uses into a few models with CTEs
+            correct: true
+            why: Fewer files, and each one has a purpose.
+          - text: Add a description to each of the 14 models, in full detail
+            correct: false
+            why: The way through 14 files stays the same.
+          - text: Make all of the 14 models tables, so that you can look into them
+            correct: false
+            why: More storage, and just as many steps.
+          - text: Join all 14 into the staging model, since that comes first
+            correct: false
+            why: Staging should stay simple.
+      - level: 4
+        type: single
+        prompt: >-
+          Finance and sales both have a column `revenue`. One is with tax, the other without. In each
+          meeting the numbers differ. What is the best way out?
+        hint: Two meanings, one name.
+        options:
+          - text: Two clear names, such as revenue_net, defined in one model
+            correct: true
+            why: Each number has one definition and one name.
+          - text: Two clear dashboards, with the same name for the column
+            correct: false
+            why: The confusion stays.
+          - text: One average of the two numbers, so that both are happy
+            correct: false
+            why: It is right for nobody.
+          - text: One longer meeting, to explain the difference each time
+            correct: false
+            why: The next people do not know it again.
+      - level: 5
+        type: single
+        prompt: >-
+          A project has grown for two years: 220 models in one folder, marts read raw tables, names
+          have no pattern. New reports take weeks. There are two of you, and reports must go on. What
+          is your plan?
+        hint: Improve while it runs.
+        options:
+          - text: Set the rules now, check new code in CI, and move old models when you touch them
+            correct: true
+            why: It gets better every week, and nothing stands still.
+          - text: Stop all new reports for three months, and write the project new from the beginning
+            correct: false
+            why: Nobody will wait, and the old logic is not documented.
+          - text: Move all 220 files into the right folders in one day, and leave the code as it is
+            correct: false
+            why: It looks tidy, and the problems are the same.
+          - text: Write a guide of 40 pages about good structure, and send it to all of the teams
+            correct: false
+            why: Without a check in CI, few will follow it.
+  - part: recap
+    cards:
+      - title: Layers
+        items:
+          - 'staging: one per raw table, clean only'
+          - 'intermediate: shared steps'
+          - 'marts: for people, `fct_` and `dim_`'
+      - title: Rules
+        items:
+          - Only staging uses `source()`
+          - Arrows go in one direction
+      - title: Readable
+        items:
+          - Inputs as CTEs at the top
+          - Add up before you join
+      - title: Docs
+        items:
+          - '`description`: unit, exceptions, one row per ...'
+          - '`exposures`: who uses it'
+          - '`dbt docs generate`'

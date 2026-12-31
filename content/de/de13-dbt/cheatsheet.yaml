@@ -1,0 +1,95 @@
+cards:
+  - title: Commands
+    items:
+      - '`dbt build`: run + test, in order'
+      - '`dbt compile`: only the SQL'
+      - '`dbt retry`: failed and skipped ones'
+      - '`dbt debug`: test the connection'
+  - title: Project
+    items:
+      - '`dbt_project.yml`: what; `profiles.yml`: where'
+      - '`+setting` for a folder, `config()` for one file'
+      - '`target/` is not for Git'
+  - title: Targets
+    items:
+      - '`--target prod`'
+      - '`+schema: marts` gives `prod_marts`'
+      - "`env_var('DB_PASSWORD')` for secrets"
+  - title: Names in FROM
+    items:
+      - "`{{ ref('stg_orders') }}`: built by dbt"
+      - "`{{ source('raw', 'orders') }}`: loaded by others"
+      - '`{{ this }}`: the table of this model'
+  - title: Selection
+    items:
+      - '`--select model+`: and all after it'
+      - '`--select +model`: and all before it'
+      - '`path:`, `tag:`, `--exclude`; try with `dbt ls`'
+  - title: Materializations
+    items:
+      - 'view: staging'
+      - 'table: marts'
+      - 'incremental: only if a table takes too long'
+      - 'ephemeral: nothing is stored'
+  - title: Incremental
+    items:
+      - '`unique_key` + `merge` = update or insert'
+      - '`{% if is_incremental() %}` around the filter'
+      - Look back some days for late rows
+      - '`--full-refresh` after new logic'
+  - title: Data tests
+    items:
+      - '`unique` and `not_null` on each key'
+      - '`accepted_values`, `relationships`'
+      - '`severity: warn`; `--store-failures`'
+  - title: Unit tests and contracts
+    items:
+      - 'Unit test: invented rows, for logic'
+      - '`contract: {enforced: true}`: names and types'
+      - Contracts for tables that others read
+  - title: Snapshots
+    items:
+      - '`strategy: timestamp` or `check`'
+      - '`dbt_valid_to is null`: current version'
+      - '`hard_deletes: new_record`'
+      - 'Cannot be built again: back them up'
+  - title: Jinja
+    items:
+      - '`{{ }}` prints, `{% %}` does, `{# #}` is a comment'
+      - "Column names in quotes: `to_cents('amount')`"
+      - 'Errors: look at `target/compiled`'
+  - title: Values
+    items:
+      - "`var('days', 3)`; `--vars '{days: 30}'`"
+      - "`target.name == 'dev'`: less data in dev"
+  - title: Layers
+    items:
+      - 'staging: one per raw table, only clean'
+      - 'intermediate: shared steps'
+      - 'marts: `fct_` events, `dim_` things'
+  - title: Docs
+    items:
+      - '`description`: what is one row?'
+      - '`exposures`: who uses it'
+      - '`dbt docs generate`'
+  - title: CI
+    items:
+      - '`--select state:modified+`'
+      - '`--defer --state prod-state/`'
+      - A schema for each pull request
+  - title: Production
+    items:
+      - '`dbt source freshness`, then `dbt build`'
+      - Fixed versions, an own user, a loud alarm
+      - Keep `manifest.json` for CI
+  - title: Cosmos
+    items:
+      - '`DbtTaskGroup` = a task per model'
+      - 'ProfileConfig: login from an Airflow connection'
+      - '`dbt_executable_path`: dbt in its own environment'
+  - title: Cosmos settings
+    items:
+      - '`LoadMode.DBT_MANIFEST`'
+      - '`TestBehavior.BUILD`: also unit tests'
+      - '`TestIndirectSelection.CAUTIOUS`'
+      - '`ExecutionMode.WATCHER`: one run of dbt'

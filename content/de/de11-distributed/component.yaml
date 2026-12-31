@@ -1,6 +1,6 @@
 id: de11-distributed
 title: Distributed data and system design
-order: 12
+order: 13
 source: distributed-systems-4e
 summary: >-
   How a real open-source data platform is designed, one decision at a time: layers and one
