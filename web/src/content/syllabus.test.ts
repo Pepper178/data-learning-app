@@ -5,6 +5,7 @@ const EXPECTED_IDS = [
   'de1-postgres',
   'de2-modeling',
   'de12-python',
+  'de13-dbt',
   'de3-mongodb',
   'de4-file-formats',
   'de5-duckdb',
@@ -31,9 +32,9 @@ const EXPECTED_IDS = [
   'dbx7-governance',
 ]
 
-test('has exactly the 27 component ids, in syllabus order', () => {
+test('has exactly the 28 component ids, in syllabus order', () => {
   expect(components.map((c) => c.id)).toEqual(EXPECTED_IDS)
-  expect(componentsOf('de')).toHaveLength(12)
+  expect(componentsOf('de')).toHaveLength(13)
   expect(componentsOf('ops')).toHaveLength(8)
   expect(componentsOf('dbx')).toHaveLength(7)
 })

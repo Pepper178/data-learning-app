@@ -1,0 +1,342 @@
+id: de13-dbt/02-project-and-targets
+title: Project, profiles and targets
+minutes: 14
+source:
+  id: dbt-docs
+  sections:
+    - About dbt projects
+    - Connection profiles
+    - Custom schemas
+steps:
+  - part: learn
+    title: The folders of a project
+    body: |
+      ```text
+      shop/
+      ├── dbt_project.yml      # name and defaults
+      ├── models/
+      │   ├── staging/         # clean the raw tables
+      │   └── marts/           # tables for reports
+      ├── seeds/               # small CSV files
+      ├── snapshots/           # history of changing rows
+      ├── macros/              # SQL that you use again
+      ├── tests/               # your own checks
+      └── target/              # results of dbt, not in Git
+      ```
+
+      ```yaml
+      # dbt_project.yml
+      name: shop
+      version: "1.0.0"
+      profile: shop
+      models:
+        shop:
+          staging:
+            +materialized: view
+          marts:
+            +materialized: table
+      ```
+
+      Settings with a `+` apply to a folder and all that is below it. A setting in the model file itself is
+      stronger.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        All 40 models in `models/marts/` should be tables, and one of them a view. What is the shortest
+        way?
+      hint: A default and one exception.
+      options:
+        - text: Set table for the folder, and view in the one file
+          correct: true
+          why: The setting in the file wins.
+        - text: Set table in 39 files, and leave the last one empty
+          correct: false
+          why: It works, but you repeat it 39 times.
+        - text: Set view for the folder, and table in the one file
+          correct: false
+          why: That is the wrong way round.
+        - text: Set table for the folder, and move the file to tests
+          correct: false
+          why: The folder tests holds checks.
+  - part: learn
+    title: Where the connection lives
+    body: |
+      The project says **what** to build. The **profile** says **where**:
+
+      ```yaml
+      # profiles.yml
+      shop:
+        target: dev
+        outputs:
+          dev:
+            type: postgres
+            host: localhost
+            port: 5432
+            user: ana
+            password: "{{ env_var('DB_PASSWORD') }}"
+            dbname: warehouse
+            schema: dev_ana
+            threads: 4
+      ```
+
+      - dbt looks for `profiles.yml` in the current folder and then in `~/.dbt/`.
+      - Passwords come from the environment with `env_var`. If the variable is missing, dbt stops.
+      - `threads` is the number of models that dbt builds at the same time.
+      - `dbt debug` tests the connection.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A colleague wants to commit `profiles.yml` with the password of the production database,
+        "so that CI works". What do you propose?
+      hint: What may be in Git?
+      options:
+        - text: Commit it with env_var, and set the value in CI
+          correct: true
+          why: The file has no secret, and CI gets it from its own store.
+        - text: Commit it with the password, but in a private repository
+          correct: false
+          why: Everybody with access, and the history, would have it.
+        - text: Commit it with the password in base64, so it is hidden
+          correct: false
+          why: Anybody can decode that.
+        - text: Commit it now, and delete the password again next week
+          correct: false
+          why: It stays in the history.
+  - part: learn
+    title: One code, several targets
+    body: |
+      A **target** is one entry under `outputs`. The same project can be built in different places:
+
+      ```bash
+      dbt build                  # schema dev_ana
+      dbt build --target prod    # schema prod
+      ```
+
+      For the model `customer_revenue`, dbt creates `dev_ana.customer_revenue` or
+      `prod.customer_revenue`. You change nothing in the SQL.
+
+      - Every developer has a schema of their own. Nobody destroys the tables of somebody else.
+      - Only the scheduled job builds `prod`. People should not have the rights to write there.
+      - In code you can ask for `target.name`, for example to read less data in development.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Two developers work on the same model on the same day, and each `dbt run` replaces the table
+        of the other. What is set up wrong?
+      hint: Which schema do they use?
+      options:
+        - text: Both have the same schema in their profile
+          correct: true
+          why: Each needs one, such as dev_ana and dev_ben.
+        - text: Both have the same number of threads
+          correct: false
+          why: Threads only set how much runs at once.
+        - text: Both have the same project name in Git
+          correct: false
+          why: 'That is right: it is one project.'
+        - text: Both have the same version of dbt Core
+          correct: false
+          why: That is what you want.
+  - part: learn
+    title: Why is my schema called dev_marts?
+    body: |
+      You can give a folder a schema of its own:
+
+      ```yaml
+      models:
+        shop:
+          marts:
+            +schema: marts
+      ```
+
+      Many people expect the schema `marts`. dbt builds it in `dev_marts` or `prod_marts`: the schema of the
+      target, an underscore, and your name.
+
+      There is a good reason. If the name were only `marts`, the developer Ana and production would write to
+      the **same** table.
+
+      You can change the rule with a macro called `generate_schema_name`. A common version uses the short
+      name only in production, and the long one everywhere else.
+    diagram: dbt-custom-schema
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        After `+schema: marts`, a report cannot find `marts.revenue`. The run with the target `prod`
+        was successful. Where is the table?
+      hint: Target schema plus your name.
+      options:
+        - text: In prod_marts.revenue
+          correct: true
+          why: dbt puts the schema of the target in front.
+        - text: In marts_prod.revenue
+          correct: false
+          why: The order is the other way round.
+        - text: In prod.marts_revenue
+          correct: false
+          why: The name of the table does not change.
+        - text: In dev_marts.revenue
+          correct: false
+          why: That is where the target dev builds.
+  - part: learn
+    title: 'Seeds: small lists in Git'
+    body: |
+      A **seed** is a CSV file that dbt loads as a table:
+
+      ```text
+      # seeds/countries.csv
+      code,country
+      VN,Vietnam
+      DE,Germany
+      ```
+
+      `dbt seed` or `dbt build` creates the table `countries`. Models use it like any other model.
+
+      - Good for short lists that a person maintains: country codes, cost centres, test accounts.
+      - Wrong for data that grows. A CSV of 500 MB in Git slows down everybody, and dbt loads it slowly.
+      - dbt guesses the types. Codes such as `01067` need `+column_types: {zip: text}`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        The marketing team maintains a list of 30 campaign names and their channels. You need it
+        in a join. Where do you put it?
+      hint: Short, changes by hand, needs review.
+      options:
+        - text: In a seed, as a small CSV file in the project
+          correct: true
+          why: Changes are reviewed in Git, and dbt loads it.
+        - text: In a CASE with 30 branches in each of the models
+          correct: false
+          why: Each change must be made in several places.
+        - text: In a table that somebody fills by hand in production
+          correct: false
+          why: No history, and it is missing in dev.
+        - text: In a source that is loaded from an API each hour
+          correct: false
+          why: Far too much for 30 lines.
+  - part: see
+    title: Who builds where?
+    body: >-
+      Ana, the CI job and production use the same project. Let each of them build, change the code,
+      and watch which schema gets the new version.
+    visual: dbt-schema-per-target
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A developer runs `dbt build --target prod` by mistake, and an unfinished model replaces
+          the table behind the sales report. What prevents this best?
+        hint: Who should be able to write there?
+        options:
+          - text: Developers get no write access to the prod schema
+            correct: true
+            why: Then the mistake ends with an error.
+          - text: Developers promise to look at the target each time
+            correct: false
+            why: People make mistakes.
+          - text: Developers use a longer name than prod for the target
+            correct: false
+            why: It is still one wrong word away.
+          - text: Developers build only at night when no one reads it
+            correct: false
+            why: The wrong table is there in the morning.
+      - level: 3
+        type: single
+        prompt: >-
+          In development each run reads 3 years of events, and everybody waits 20 minutes. Production
+          must have them all. What do you write in the staging model?
+        hint: The code can ask where it runs.
+        options:
+          - text: A filter on 3 days inside {% if target.name == 'dev' %}
+            correct: true
+            why: dev is fast, and prod reads everything.
+          - text: A filter on 3 days, which you delete before each merge
+            correct: false
+            why: Somebody will forget it one day.
+          - text: A second copy of the model that is used only in dev
+            correct: false
+            why: The two copies will drift apart.
+          - text: A LIMIT of 1,000 rows in the model, for both targets
+            correct: false
+            why: Production would lose nearly all rows.
+      - level: 4
+        type: single
+        prompt: >-
+          CI builds each pull request in the schema `ci`. When two pull requests run together, both
+          fail in strange ways. What do you change?
+        hint: Two builds, one place.
+        options:
+          - text: Give each pull request its own schema, such as ci_pr_482
+            correct: true
+            why: They no longer overwrite each other.
+          - text: Give the CI job more threads, so that it is done sooner
+            correct: false
+            why: Overlaps are shorter and still happen.
+          - text: Give the CI job the schema prod, which is always complete
+            correct: false
+            why: Unreviewed code would reach the reports.
+          - text: Give each developer the right to restart the CI by hand
+            correct: false
+            why: The next overlap comes soon.
+      - level: 4
+        type: single
+        prompt: >-
+          The folder `target/` is in Git. Each pull request shows hundreds of changed files, and reviews
+          miss the real change. What do you do?
+        hint: What creates this folder?
+        options:
+          - text: Add target/ to .gitignore, and remove it from Git
+            correct: true
+            why: dbt creates it again in each run.
+          - text: Add target/ to the models, so dbt builds it as well
+            correct: false
+            why: It holds results and not models.
+          - text: Move target/ to the seeds folder, where files are data
+            correct: false
+            why: The noise would move with it.
+          - text: Keep target/ in Git, since production needs these files
+            correct: false
+            why: Production creates its own.
+      - level: 5
+        type: single
+        prompt: >-
+          A company has three teams and one dbt project. All of them build in one shared schema `dev`,
+          and prod is built by hand from a laptop. Which two changes matter most?
+        hint: Think of damage first, then comfort.
+        options:
+          - text: A schema per developer, and a scheduled job that alone may write to prod
+            correct: true
+            why: Nobody overwrites others, and prod is built from reviewed code.
+          - text: A dbt project per team, and a second laptop that can build prod as well
+            correct: false
+            why: Shared models would be copied, and prod still depends on a person.
+          - text: A larger database server, and a list of times when each team may build
+            correct: false
+            why: They would wait for each other.
+          - text: A longer naming rule for tables, and a chat channel to announce each build
+            correct: false
+            why: One forgotten message is enough for damage.
+  - part: recap
+    cards:
+      - title: Files
+        items:
+          - '`dbt_project.yml`: what; `profiles.yml`: where'
+          - '`+setting` for a folder; the file itself wins'
+          - '`target/` does not belong in Git'
+      - title: Targets
+        items:
+          - '`dbt build --target prod`'
+          - One schema for each developer and each pull request
+          - "Secrets: `env_var('DB_PASSWORD')`"
+      - title: Schema
+        items:
+          - '`+schema: marts` gives `dev_marts`, `prod_marts`'
+          - Change it with `generate_schema_name`
+      - title: Seeds
+        items:
+          - Small CSV lists in Git, not large data

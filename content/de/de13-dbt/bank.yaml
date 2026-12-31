@@ -1,0 +1,660 @@
+questions:
+  - id: key-of-a-table
+    level: 1
+    type: single
+    prompt: >-
+      The keys of a table must never repeat and never be empty. Which data tests do you put on the
+      column?
+    hint: Two built-in tests.
+    options:
+      - text: unique and not_null
+        correct: true
+        why: The first finds repeats, the second finds gaps.
+      - text: unique and freshness
+        correct: false
+        why: Freshness looks at the age of a source.
+      - text: not_null and contract
+        correct: false
+        why: A contract fixes names and types.
+      - text: relationships and seed
+        correct: false
+        why: A seed is a CSV file.
+  - id: list-of-shops
+    level: 1
+    type: single
+    prompt: >-
+      A list of 25 shops and their regions changes twice a year. Every change should be reviewed.
+      Where do you keep it in a dbt project?
+    hint: Small, and written by people.
+    options:
+      - text: 'As a seed: a CSV file in Git'
+        correct: true
+        why: dbt loads it as a table.
+      - text: As a macro with 25 branches
+        correct: false
+        why: Data does not belong in code.
+      - text: As a snapshot of 25 rows
+        correct: false
+        why: A snapshot needs a source table.
+      - text: As a target for each region
+        correct: false
+        why: A target is a connection.
+  - id: thirty-hours-old
+    level: 2
+    type: single
+    prompt: >-
+      A source table was last loaded 30 hours ago. The YAML says `warn_after` 1 day and `error_after`
+      2 days. What does `dbt source freshness` report?
+    hint: 30 hours lie between the limits.
+    options:
+      - text: A warning, and the job goes on
+        correct: true
+        why: It is older than one day, but not than two.
+      - text: An error, and the job stops
+        correct: false
+        why: That starts at 48 hours.
+      - text: Nothing, as the table exists
+        correct: false
+        why: It looks at the newest row.
+      - text: A new load of the raw table
+        correct: false
+        why: dbt does not load data.
+  - id: three-versions-of-one
+    level: 2
+    type: single
+    prompt: >-
+      A snapshot has `dbt_valid_from` and `dbt_valid_to`. One customer has three rows. Which is
+      the one that is valid now?
+    hint: It has not ended.
+    options:
+      - text: The one with an empty dbt_valid_to
+        correct: true
+        why: Only the current version has no end.
+      - text: The one with an empty dbt_valid_from
+        correct: false
+        why: Every version has a start.
+      - text: The one with the lowest dbt_valid_from
+        correct: false
+        why: That is the oldest version.
+      - text: The one with the highest dbt_valid_to
+        correct: false
+        why: That one has ended as well.
+  - id: join-in-staging
+    level: 3
+    type: single
+    prompt: >-
+      In review you see a staging model that joins orders with customers and adds up revenue per
+      month. What do you ask for?
+    hint: What is staging for?
+    options:
+      - text: Only clean the orders here, and move the rest to a mart
+        correct: true
+        why: Others need the clean orders without the sums.
+      - text: Only add a test here, since a join can double the rows
+        correct: false
+        why: The layer would still be mixed.
+      - text: Only rename it to a longer name that lists both tables
+        correct: false
+        why: The name is not the problem.
+      - text: Only make it a table, since a join is slow in a view
+        correct: false
+        why: It still does three jobs at once.
+  - id: which-part-of-elt
+    level: 1
+    type: single
+    prompt: >-
+      Somebody asks: "Which part of ELT is dbt?" The company already loads data with Airbyte and
+      shows it in Superset. What is the answer?
+    hint: Between loading and showing.
+    options:
+      - text: The transformation inside the database
+        correct: true
+        why: dbt works on data that is loaded.
+      - text: The loading from the source systems
+        correct: false
+        why: Airbyte does this.
+      - text: The drawing of charts for the readers
+        correct: false
+        why: Superset does this.
+      - text: The storage of the rows on the disk
+        correct: false
+        why: The database does this.
+  - id: check-the-connection
+    level: 1
+    type: single
+    prompt: >-
+      A colleague wants to know if the password and the host in `profiles.yml` work, before building
+      anything. Which command is made for it?
+    hint: It builds nothing.
+    options:
+      - text: dbt debug
+        correct: true
+        why: It checks the settings and the connection.
+      - text: dbt deps
+        correct: false
+        why: It installs packages.
+      - text: dbt seed
+        correct: false
+        why: It loads CSV files.
+      - text: dbt docs
+        correct: false
+        why: It creates documentation.
+  - id: what-is-in-fct
+    level: 1
+    type: single
+    prompt: >-
+      You join a team. In the project, some models start with `fct_` and others with `dim_`. What
+      do you expect in `fct_returns`?
+    hint: Events or things?
+    options:
+      - text: One row for each return that happened
+        correct: true
+        why: Facts are events.
+      - text: One row for each customer who exists
+        correct: false
+        why: That would be a dimension.
+      - text: One row for each test that has failed
+        correct: false
+        why: Tests are not models.
+      - text: One row for each column of a source
+        correct: false
+        why: That is documentation.
+  - id: ephemeral-not-found
+    level: 1
+    type: single
+    prompt: >-
+      The YAML of a model has the line `materialized: ephemeral`. An analyst cannot find the table
+      in the database. Why?
+    hint: What does this kind store?
+    options:
+      - text: It is only copied into other queries
+        correct: true
+        why: Nothing is created in the database.
+      - text: It is hidden from users without rights
+        correct: false
+        why: It does not exist at all.
+      - text: It is built only in the last run of a day
+        correct: false
+        why: It is never built.
+      - text: It is stored in the folder target as a file
+        correct: false
+        why: Only its SQL is there.
+  - id: meaning-of-this
+    level: 2
+    type: single
+    prompt: >-
+      A model uses `{{ this }}` inside `is_incremental()`. A colleague asks what it stands for.
+      What do you say?
+    hint: Which table exists already?
+    options:
+      - text: The table that this model has built so far
+        correct: true
+        why: Its newest row sets the filter.
+      - text: The first source of the whole dbt project
+        correct: false
+        why: That is written with source().
+      - text: The person who has started the dbt command
+        correct: false
+        why: dbt has no such value here.
+      - text: The file in which the model has been saved
+        correct: false
+        why: It stands for the table.
+  - id: warn-not-stop
+    level: 2
+    type: single
+    prompt: >-
+      A test should tell you about odd values in `phone`, but it must not stop the nightly build.
+      What do you set?
+    hint: Report, do not stop.
+    options:
+      - text: 'severity: warn for this test'
+        correct: true
+        why: It reports the rows, and the build goes on.
+      - text: 'materialized: view for this test'
+        correct: false
+        why: Tests are queries.
+      - text: 'enabled: false for this test'
+        correct: false
+        why: Then it reports nothing.
+      - text: 'hard_deletes: ignore for this'
+        correct: false
+        why: That is a setting of snapshots.
+  - id: seed-leading-zeros
+    level: 2
+    type: single
+    prompt: >-
+      The codes `007` and `012` in a seed arrive in the table as `7` and `12`. What is the repair?
+    hint: dbt guesses the type.
+    options:
+      - text: Set the column type to text for the seed
+        correct: true
+        why: Then the zeros stay.
+      - text: Add a third zero to each code in the file
+        correct: false
+        why: A number has no leading zeros.
+      - text: Run the seed with a full refresh each time
+        correct: false
+        why: It guesses the same type again.
+      - text: Move the codes to the end of the CSV file
+        correct: false
+        why: The position does not matter.
+  - id: two-ways-for-var
+    level: 2
+    type: single
+    prompt: >-
+      `dbt build` says "Required var 'region' not found". The model has `{{ var('region') }}`. What
+      are two correct ways to give it a value?
+    hint: One is permanent, one is for this run.
+    options:
+      - text: vars in dbt_project.yml, or --vars in the command
+        correct: true
+        why: Both are places for project variables.
+      - text: env in profiles.yml, or --env in the command
+        correct: false
+        why: These do not exist for variables.
+      - text: A column in the source, or a filter in the model
+        correct: false
+        why: Jinja does not read columns.
+      - text: A macro called region, or a file with this name
+        correct: false
+        why: var does not call macros.
+  - id: lock-file-missing
+    level: 2
+    type: single
+    prompt: >-
+      Two people run `dbt deps` on the same day and get different versions of a package. Which file
+      is missing in Git?
+    hint: It holds exact versions.
+    options:
+      - text: package-lock.yml
+        correct: true
+        why: It fixes the versions for everybody.
+      - text: manifest.json
+        correct: false
+        why: It describes the project.
+      - text: profiles.yml
+        correct: false
+        why: It holds connections.
+      - text: run_results.json
+        correct: false
+        why: It holds the last run.
+  - id: who-uses-this-model
+    level: 2
+    type: single
+    prompt: >-
+      A manager asks which dashboards use `customer_revenue`, and nobody knows. What could the team
+      have written in the project?
+    hint: A name for who uses a model.
+    options:
+      - text: An exposure for each dashboard
+        correct: true
+        why: It names the dashboard and its models.
+      - text: A source for each dashboard
+        correct: false
+        why: Sources are inputs.
+      - text: A snapshot for each dashboard
+        correct: false
+        why: It keeps the history of rows.
+      - text: A macro for each dashboard
+        correct: false
+        why: It writes SQL.
+  - id: cosmos-login
+    level: 2
+    type: single
+    prompt: >-
+      In a DAG with Cosmos, the login to the database comes from an Airflow connection. Which part
+      of the code sets this?
+    hint: Where dbt connects to.
+    options:
+      - text: ProfileConfig, with a profile mapping
+        correct: true
+        why: It makes the profile from the connection.
+      - text: RenderConfig, with a list of the models
+        correct: false
+        why: It decides which tasks are made.
+      - text: ProjectConfig, with the path to dbt files
+        correct: false
+        why: It names the project.
+      - text: ExecutionConfig, with the path to dbt
+        correct: false
+        why: It decides how dbt is started.
+  - id: quotes-around-var
+    level: 3
+    type: single
+    prompt: >-
+      A model filters `where country = {{ var('country') }}`, and the database reports that column
+      `de` does not exist. What is wrong?
+    hint: Look at the compiled SQL.
+    options:
+      - text: The quotes around the Jinja value are missing
+        correct: true
+        why: The SQL says country = de, a name.
+      - text: The variable has been written in small letters
+        correct: false
+        why: Then no row would match, without an error.
+      - text: The variable must be read with the env_var call
+        correct: false
+        why: The value has arrived.
+      - text: The filter must stand before the Jinja comment
+        correct: false
+        why: There is no such rule.
+  - id: sum-before-join
+    level: 3
+    type: single
+    prompt: >-
+      A mart joins orders with payments, and an order can have two payments. The sum of `orders.amount`
+      is too high. What is the best repair?
+    hint: One row per order on both sides.
+    options:
+      - text: Add up payments per order first, then join
+        correct: true
+        why: Each order then meets one row.
+      - text: Add a DISTINCT to the sum of the amounts
+        correct: false
+        why: Two orders with the same amount become one.
+      - text: Add a filter that keeps only one payment
+        correct: false
+        why: The other payment is lost.
+      - text: Add an index on the order id in payments
+        correct: false
+        why: The result stays the same.
+  - id: manual-change-is-gone
+    level: 3
+    type: single
+    prompt: >-
+      A teammate changes a mart by hand in the database with `ALTER TABLE`, as it is quicker. The
+      next morning the change has gone. Why?
+    hint: What does a table model do in each run?
+    options:
+      - text: dbt builds the table again from the model file
+        correct: true
+        why: Only changes in the code last.
+      - text: dbt repairs tables that a person has touched
+        correct: false
+        why: It does not even look.
+      - text: dbt removes columns that have no description
+        correct: false
+        why: It does not do this.
+      - text: dbt runs each night with an empty database
+        correct: false
+        why: The database is not emptied.
+  - id: slow-test-on-events
+    level: 3
+    type: single
+    prompt: >-
+      A data test on 900 million rows of events runs for 25 minutes each night. Only the rows of
+      the last day are new. What do you do?
+    hint: Old rows were tested before.
+    options:
+      - text: Limit the test to the newest days with where
+        correct: true
+        why: Old rows do not change.
+      - text: Delete the test, as it takes far too long
+        correct: false
+        why: New errors would not be found.
+      - text: Set the test to warn, so that it is faster
+        correct: false
+        why: It reads the same rows.
+      - text: Move the test to the raw data in the source
+        correct: false
+        why: The number of rows is the same.
+  - id: faster-snapshot
+    level: 3
+    type: single
+    prompt: >-
+      The source has a reliable `updated_at`, and a table of 60 million customers. A snapshot with
+      `check` on 45 columns takes an hour. What do you try?
+    hint: Compare one column instead of 45.
+    options:
+      - text: The strategy timestamp with updated_at
+        correct: true
+        why: Only one column is compared.
+      - text: The strategy check with all the columns
+        correct: false
+        why: It compares even more.
+      - text: The setting hard_deletes with new_record
+        correct: false
+        why: It adds work.
+      - text: The setting full refresh for snapshots
+        correct: false
+        why: History would be at risk.
+  - id: two-staging-models
+    level: 3
+    type: single
+    prompt: >-
+      A project has the staging model `stg_orders` and a second one, `stg_orders_clean`, which reads
+      the same raw table with other rules. Marts use both. What is the risk?
+    hint: Two answers to one question.
+    options:
+      - text: Marts count the same orders in different ways
+        correct: true
+        why: Two sets of rules give two results.
+      - text: Marts take twice as long to be built by dbt
+        correct: false
+        why: Views cost almost nothing to build.
+      - text: Marts cannot have two different parent models
+        correct: false
+        why: They can have many.
+      - text: Marts lose the rows that only one model has
+        correct: false
+        why: Each mart has what its parent has.
+  - id: own-environment-for-dbt
+    level: 3
+    type: single
+    prompt: >-
+      Airflow runs dbt in the same Python environment. After an update of Airflow, dbt no longer
+      starts because of a library. How do you prevent it?
+    hint: They should not share.
+    options:
+      - text: Install dbt in a virtual environment of its own
+        correct: true
+        why: Each one keeps the versions that it needs.
+      - text: Install dbt again after each update of Airflow
+        correct: false
+        why: Then Airflow may break.
+      - text: Install only the newest version of all the tools
+        correct: false
+        why: They can still disagree.
+      - text: Install Airflow with dbt as a part of a project
+        correct: false
+        why: They still share the libraries.
+  - id: short-of-source
+    level: 4
+    type: single
+    prompt: >-
+      An incremental model with a one-hour window is 200 rows short of its source of 4 million.
+      All runs are green. How do you find and prevent this?
+    hint: Some rows arrive with an old time.
+    options:
+      - text: Compare counts in a test, and look back several days
+        correct: true
+        why: The test shows gaps, and the window closes most.
+      - text: Run the job each minute, so that no row is ever late
+        correct: false
+        why: Late rows still have an old time.
+      - text: Remove unique_key, so that each row is inserted once
+        correct: false
+        why: Then rows in the window are doubled.
+      - text: Set on_schema_change to fail, so that gaps give errors
+        correct: false
+        why: It reacts only to new columns.
+  - id: view-to-incremental
+    level: 4
+    type: single
+    prompt: >-
+      A pull request turns a view with 12 readers into an incremental model, "to save time". The
+      view takes 2 seconds. What do you say in the review?
+    hint: Which problem is solved?
+    options:
+      - text: Keep the view, or make it a table if it is read often
+        correct: true
+        why: Incremental adds risk without a gain here.
+      - text: Make it incremental, and add a full refresh each run
+        correct: false
+        why: Then it is a table with more code.
+      - text: Make it ephemeral, so that the 12 readers are quicker
+        correct: false
+        why: Each reader would run the query itself.
+      - text: Make it a snapshot, so that the 12 readers see history
+        correct: false
+        why: Nobody asked for the history.
+  - id: add-column-to-contract
+    level: 4
+    type: single
+    prompt: >-
+      A contract is enforced on `dim_customers`. A developer needs one more column. The build fails
+      in CI with a mismatch. What is the right way?
+    hint: The promise has to change as well.
+    options:
+      - text: Add the column to the contract in the same pull request
+        correct: true
+        why: Readers can see the change in the review.
+      - text: Remove the contract, and add it again after the merge
+        correct: false
+        why: In between, nothing is protected.
+      - text: Build it with the target prod, where CI does not look
+        correct: false
+        why: Nobody would have reviewed it.
+      - text: Add the column in the dashboard, and leave the model
+        correct: false
+        why: The logic moves out of the project.
+  - id: test-in-two-tasks
+    level: 4
+    type: single
+    prompt: >-
+      With Cosmos and the default settings, the same `relationships` test appears in the log of
+      two different tasks. Is this an error?
+    hint: Which models does the test need?
+    options:
+      - text: 'No: it belongs to two models, and EAGER runs it after each'
+        correct: true
+        why: CAUTIOUS runs it only if both are part of the task.
+      - text: 'No: Airflow runs all the tests twice to be on the safe side'
+        correct: false
+        why: Airflow knows nothing about the tests.
+      - text: 'Yes: the test was written twice in the YAML of the project'
+        correct: false
+        why: One entry is enough to see this.
+      - text: 'Yes: the two tasks were started twice by a wrong schedule'
+        correct: false
+        why: Each of them ran once.
+  - id: five-hundred-starts
+    level: 4
+    type: single
+    prompt: >-
+      A DAG with Cosmos has 500 model tasks. Each model needs 1 second in the database, and the
+      DAG needs 50 minutes. Where does the time go, and what helps?
+    hint: What does each task start?
+    options:
+      - text: 'Into 500 starts of dbt: try ExecutionMode.WATCHER'
+        correct: true
+        why: One dbt run works, and the tasks watch.
+      - text: 'Into 500 slow models: try tables instead of views'
+        correct: false
+        why: The models need only a second.
+      - text: 'Into 500 test tasks: try TestBehavior.AFTER_EACH'
+        correct: false
+        why: This is the default, with more tasks.
+      - text: 'Into 500 manifest files: try LoadMode.DBT_LS'
+        correct: false
+        why: There is one manifest, and DBT_LS is slower.
+  - id: customer-comes-back
+    level: 4
+    type: single
+    prompt: >-
+      A customer is deleted in the source, and comes back a month later with the same id. The report
+      must show the gap. Which snapshot setting do you need?
+    hint: The deletion must be a version of its own.
+    options:
+      - text: 'hard_deletes: new_record'
+        correct: true
+        why: It stores the deletion, and also the return.
+      - text: 'hard_deletes: ignore'
+        correct: false
+        why: The customer would look active all the time.
+      - text: 'check_cols: [id, name]'
+        correct: false
+        why: It compares columns, and not missing rows.
+      - text: 'strategy: timestamp'
+        correct: false
+        why: Alone, it does not see deleted rows.
+  - id: move-to-v2
+    level: 5
+    type: single
+    prompt: >-
+      A company wants to move 300 models from dbt Core 1.x on Postgres to dbt v2, "because it is
+      faster". Builds take 40 minutes, and 38 of them are SQL in the database. What do you recommend?
+    hint: Which part would be faster?
+    options:
+      - text: Stay on Core, and make the slowest SQL models faster first
+        correct: true
+        why: v2 speeds up dbt, not the database, and supports Postgres only as an experiment.
+      - text: Move to v2 now, as the 40 minutes will fall to about four
+        correct: false
+        why: The 38 minutes in the database stay.
+      - text: Move half of the models to v2, and leave the rest on Core
+        correct: false
+        why: Two versions of one project, for no gain.
+      - text: Stay on Core, and never look at v2 again in the future
+        correct: false
+        why: Its support for databases grows.
+  - id: report-as-seen
+    level: 5
+    type: single
+    prompt: >-
+      A bank must be able to show any report "as it was seen on that day". Marts are rebuilt each
+      night, and logic changes monthly. What do you need?
+    hint: Data changes, and code changes.
+    options:
+      - text: Snapshots of the raw sources, and a Git version for each run
+        correct: true
+        why: Old data and old logic together give the old report.
+      - text: Snapshots of the raw sources, and always the newest logic
+        correct: false
+        why: The numbers would follow the rules of today.
+      - text: Backups of the marts for a week, and the newest version
+        correct: false
+        why: Older days are gone.
+      - text: Contracts on all of the marts, and tests for each column
+        correct: false
+        why: They protect the shape, not the past.
+  - id: random-lock
+    level: 5
+    type: single
+    prompt: >-
+      A nightly build has 600 models. A rare lock in the database makes about one random model fail
+      each night, and someone restarts everything by hand at 6:00. What do you change first?
+    hint: Repeat only what failed, without a person.
+    options:
+      - text: Retry failed models automatically, with dbt retry or Cosmos tasks
+        correct: true
+        why: The night heals itself, and then you can look for the lock.
+      - text: Start the whole build an hour earlier, so there is time for a restart
+        correct: false
+        why: A person is still needed each night.
+      - text: Set all of the tests to warn, so that no model is skipped any more
+        correct: false
+        why: A lock is not a failed test.
+      - text: Split each of the 600 models into two, so that locks become shorter
+        correct: false
+        why: Much work, and twice as many chances to fail.
+  - id: three-teams-one-project
+    level: 5
+    type: single
+    prompt: >-
+      Three teams share one dbt project with 700 models. A change by one team often breaks marts
+      of another, and it is noticed days later. What helps most, without splitting the project?
+    hint: Notice it before the merge.
+    options:
+      - text: CI with state:modified+, and contracts on models that others read
+        correct: true
+        why: A break is visible in the pull request.
+      - text: A weekly meeting, in which the teams list all of their changes
+        correct: false
+        why: It comes days too late.
+      - text: A copy of the shared models for each team, with their own names
+        correct: false
+        why: Three versions of the same numbers.
+      - text: A rule that only one team may merge on each day of the week
+        correct: false
+        why: Slower, and breaks are still found late.

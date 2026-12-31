@@ -1,0 +1,285 @@
+id: de13-dbt/01-what-dbt-does
+title: What dbt does
+minutes: 13
+source:
+  id: dbt-docs
+  sections:
+    - Introduction
+    - About dbt models
+    - Upgrading to v2
+steps:
+  - part: learn
+    title: The T in ELT
+    body: |
+      Many data teams work in this order: **extract** data from the sources, **load** it as it is into a
+      database, and **transform** it there. This is ELT. dbt does the last step only.
+
+      You write a `SELECT` for each table that you want. dbt does the rest:
+
+      ```sql
+      -- models/paid_orders.sql
+      select id as order_id, customer_id, amount
+      from raw.orders
+      where status = 'paid'
+      ```
+
+      `dbt run` turns this file into a table or a view called `paid_orders`. You never write
+      `CREATE TABLE`, and you never drop the old version by hand.
+
+      Such a file is called a **model**: one file, one `SELECT`, one result.
+    diagram: dbt-model-compile
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A new colleague adds a model that ends with `create table report as select ...`. dbt fails.
+        What belongs in a model file?
+      hint: Who creates the table?
+      options:
+        - text: Only a SELECT, as dbt adds the CREATE itself
+          correct: true
+          why: dbt wraps the query in the command that it needs.
+        - text: Only a CREATE, with the SELECT in a second file
+          correct: false
+          why: One file holds one SELECT.
+        - text: Only an INSERT, since dbt has made the table before
+          correct: false
+          why: dbt fills the table itself.
+        - text: Only a DROP, so that the old table is removed first
+          correct: false
+          why: dbt replaces the old version for you.
+  - part: learn
+    title: What dbt does not do
+    body: |
+      - It does **not load** data. Python, Airbyte or Kafka bring the rows to the database first.
+      - It does **not compute**. dbt sends SQL, and the database does the work. A slow query stays slow.
+      - It does **not schedule**. Something else starts it: cron, a CI job or Airflow.
+
+      So why use it, and not a folder of SQL scripts? Because dbt adds what software teams are used to:
+
+      - It finds the **order** of the models from the code.
+      - It runs **tests** on the data.
+      - Each developer builds in a **schema of their own**.
+      - Everything is text in Git, with reviews and history.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A dbt run takes 50 minutes. A manager wants a larger server for the machine on which dbt
+        is installed. What do you answer?
+      hint: Where does the SQL run?
+      options:
+        - text: It will not help, as the database does the work
+          correct: true
+          why: dbt mostly waits for the database.
+        - text: It will help, as dbt reads all the rows itself
+          correct: false
+          why: The rows never leave the database.
+        - text: It will help, as each model needs its own disk
+          correct: false
+          why: Models are stored in the database.
+        - text: It will not help, as dbt can use only one core
+          correct: false
+          why: That is not the reason. dbt hardly computes.
+  - part: learn
+    title: One command, one report
+    body: |
+      ```text
+      $ dbt build
+      1 of 12 OK created sql view model dev.stg_customers
+      2 of 12 OK created sql view model dev.stg_orders
+      ...
+      9 of 12 PASS unique_stg_orders_order_id
+      10 of 12 OK created sql incremental model dev.fct_orders
+      12 of 12 OK created sql table model dev.customer_revenue
+      Done. PASS=12 WARN=0 ERROR=0 SKIP=0
+      ```
+
+      The commands that you need most:
+
+      - `dbt run`: build the models.
+      - `dbt test`: check the data.
+      - `dbt build`: both, in the right order. Use this one in production.
+      - `dbt compile`: only show the SQL. Nothing is built.
+
+      If something fails, dbt ends with an exit code that is not 0. A scheduler sees that.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You want to see the exact SQL of a model before you build anything. Which command do you
+        use?
+      hint: No table should change.
+      options:
+        - text: dbt compile
+          correct: true
+          why: It writes the finished SQL and changes no table.
+        - text: dbt build
+          correct: false
+          why: It creates the tables and runs the tests.
+        - text: dbt test
+          correct: false
+          why: It runs only the checks.
+        - text: dbt run
+          correct: false
+          why: It creates the tables.
+  - part: learn
+    title: 'Two versions: Core 1.x and v2'
+    body: |
+      dbt exists in two generations:
+
+      - **dbt Core 1.x** is written in Python and open source. For each database you install an adapter,
+        such as `dbt-postgres`.
+      - **dbt v2** is a new engine written in Rust. It is much faster with large projects and checks your
+        code more strictly. It became the default for new installations in 2026.
+
+      ```bash
+      python -m pip install "dbt-core==1.12.*" dbt-postgres
+      python -m pip install dbt          # this installs v2
+      ```
+
+      At the end of 2026, v2 supports Snowflake, BigQuery, Databricks, Redshift, DuckDB and a few more, but
+      Postgres only as an experiment. This topic uses **Core 1.12 with Postgres**. All the code is written
+      so that v2 accepts it as well.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Your company runs dbt on its own Postgres server. A colleague installs dbt with `pip install
+        dbt` and gets the error that the `postgres` adapter is not supported yet. What do you suggest?
+      hint: Which package brings which generation?
+      options:
+        - text: Install dbt-core 1.x together with dbt-postgres
+          correct: true
+          why: This pair supports Postgres fully.
+        - text: Install dbt a second time, now as administrator
+          correct: false
+          why: The same version would refuse again.
+        - text: Install a newer Postgres, since this one is old
+          correct: false
+          why: The version of the server is not the point.
+        - text: Install psycopg next to it, as a driver is missing
+          correct: false
+          why: v2 does not use Python drivers.
+  - part: see
+    title: From a file to a table
+    body: >-
+      Run a project with two models step by step. Watch what dbt does, what the database does, and
+      what stays when dbt has ended.
+    visual: dbt-run-steps
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A team has 60 SQL scripts called `01_...sql` to `60_...sql`, started by cron in this order.
+          Adding a table in the middle means renaming 40 files. What does dbt change here?
+        hint: Where does the order come from?
+        options:
+          - text: dbt finds the order from the references in the code
+            correct: true
+            why: Nobody has to number the files.
+          - text: dbt runs the files in the order of the alphabet
+            correct: false
+            why: Then the numbers would still be needed.
+          - text: dbt runs the files at the same time, in any order
+            correct: false
+            why: Models that depend on others would fail.
+          - text: dbt reads the order from a list that you keep
+            correct: false
+            why: There is no such list to maintain.
+      - level: 3
+        type: single
+        prompt: >-
+          The orders of a web shop are in a MySQL server. The dbt project works on Postgres. Somebody
+          asks for a dbt model that reads directly from the MySQL server. What is missing?
+        hint: dbt is only the T.
+        options:
+          - text: A tool that loads the MySQL rows into Postgres first
+            correct: true
+            why: dbt works on data that is in its database already.
+          - text: A second dbt project that is connected to the MySQL
+            correct: false
+            why: Its results would stay in the MySQL.
+          - text: A model of the type "extract", to copy all the rows
+            correct: false
+            why: dbt has no such type.
+          - text: A faster network from the dbt server to the MySQL
+            correct: false
+            why: The rows do not pass through dbt.
+      - level: 4
+        type: single
+        prompt: >-
+          A nightly job is `dbt run; echo done`. For a week a model has failed each night, but the
+          scheduler shows green. What is the reason?
+        hint: Which exit code does the scheduler see?
+        options:
+          - text: The echo at the end always ends with exit code 0
+            correct: true
+            why: The error code of dbt run is lost. Use && or set -e.
+          - text: dbt run always ends with 0, also if a model fails
+            correct: false
+            why: It ends with a code that is not 0.
+          - text: The scheduler can only see the errors of dbt test
+            correct: false
+            why: It sees the exit code of the last command.
+          - text: A failed model is only a warning, until ten nights
+            correct: false
+            why: dbt does not count nights.
+      - level: 4
+        type: single
+        prompt: >-
+          A small team has one report: a single SQL query that runs once a week on 2,000 rows. A consultant
+          wants to introduce dbt for it. What is a fair view?
+        hint: What would dbt organise here?
+        options:
+          - text: A plain view is enough, until there are several models
+            correct: true
+            why: dbt pays off with dependencies, tests and more people.
+          - text: dbt is needed, since SQL without it cannot be scheduled
+            correct: false
+            why: Any scheduler can run SQL.
+          - text: dbt is needed, as it makes a query on 2,000 rows faster
+            correct: false
+            why: The database does the same work.
+          - text: dbt is wrong here, because it only works in a cloud
+            correct: false
+            why: It works on your own server as well.
+      - level: 5
+        type: single
+        prompt: >-
+          You plan to move 80 SQL scripts to dbt. They work, but nobody knows all dependencies. Reports
+          must stay right during the move. How do you start?
+        hint: Small steps that you can compare.
+        options:
+          - text: Move one report with its scripts, and compare old and new results
+            correct: true
+            why: You learn the way, and each step can be checked.
+          - text: Move all the scripts in one weekend, and switch the reports over
+            correct: false
+            why: An error in 80 scripts is hard to find on Monday.
+          - text: Move the largest scripts, and rewrite their logic at the same time
+            correct: false
+            why: If results differ, you do not know why.
+          - text: Move nothing, until the dependencies are written down completely
+            correct: false
+            why: dbt finds them while you move the scripts.
+  - part: recap
+    cards:
+      - title: Role
+        items:
+          - dbt = the T in ELT
+          - It sends SQL; the database computes
+          - It does not load and does not schedule
+      - title: Model
+        items:
+          - One file, one `SELECT`, one table or view
+      - title: Commands
+        items:
+          - '`dbt build` = run + test, in order'
+          - '`dbt compile`: show the SQL only'
+          - Errors give an exit code that is not 0
+      - title: Versions
+        items:
+          - 'Core 1.x: Python, adapters, supports Postgres'
+          - 'v2: Rust, stricter, default for new installs'

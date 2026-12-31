@@ -1,0 +1,362 @@
+id: de13-dbt/05-tests-and-contracts
+title: Tests, unit tests and contracts
+minutes: 16
+source:
+  id: dbt-docs
+  sections:
+    - Data tests
+    - Unit tests
+    - Model contracts
+steps:
+  - part: learn
+    title: 'Data tests: queries for bad rows'
+    body: |
+      ```yaml
+      # models/staging/_models.yml
+      models:
+        - name: stg_orders
+          columns:
+            - name: order_id
+              data_tests: [unique, not_null]
+            - name: status
+              data_tests:
+                - accepted_values:
+                    arguments:
+                      values: [paid, open, cancelled]
+            - name: customer_id
+              data_tests:
+                - relationships:
+                    arguments:
+                      to: ref('stg_customers')
+                      field: customer_id
+      ```
+
+      A data test is a query that looks for **bad rows**. If it finds none, it passes. dbt brings four:
+      `unique`, `not_null`, `accepted_values` and `relationships`.
+
+      At the least, test the key of every model with `unique` and `not_null`. Most wrong sums come from
+      doubled rows after a join.
+    diagram: dbt-test-query
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A data test returns 14 rows. What does that mean?
+      hint: What does the query look for?
+      options:
+        - text: 14 rows break the rule, so the test fails
+          correct: true
+          why: A test selects the bad rows.
+        - text: 14 rows were tested, and the others not
+          correct: false
+          why: All rows are looked at.
+        - text: 14 rows follow the rule, so it passes
+          correct: false
+          why: Good rows are not returned.
+        - text: 14 rows were removed from the table
+          correct: false
+          why: A test never changes data.
+  - part: learn
+    title: Your own data tests
+    body: |
+      Any `SELECT` in the folder `tests/` is a test:
+
+      ```sql
+      -- tests/no_negative_amounts.sql
+      select order_id, amount
+      from {{ ref('stg_orders') }}
+      where amount < 0
+      ```
+
+      You can decide how strict a test is:
+
+      ```yaml
+      data_tests:
+        - unique:
+            config:
+              severity: warn
+        - not_null
+      ```
+
+      - `severity: warn` reports the problem, but does not stop the build. Use it for things that somebody
+        should look at, not for things that make reports wrong.
+      - `dbt build --store-failures` saves the bad rows in the schema `<target>_dbt_test__audit`. You can
+        look at them at once.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A test on 2 million rows fails with "Got 3 results". You want to see exactly these three
+        rows. What is the quickest way?
+      hint: dbt can keep them.
+      options:
+        - text: Run the test with --store-failures
+          correct: true
+          why: The bad rows are saved in a table.
+        - text: 'Run the test with severity: warn'
+          correct: false
+          why: It only changes the message.
+        - text: Run the model with --full-refresh
+          correct: false
+          why: It builds the same rows again.
+        - text: Run dbt with a higher thread count
+          correct: false
+          why: It changes nothing in the output.
+  - part: learn
+    title: 'Unit tests: is my logic right?'
+    body: |
+      A data test checks **data**. A unit test checks your **SQL**, with a few invented rows, before the
+      model is built:
+
+      ```yaml
+      unit_tests:
+        - name: open_orders_do_not_count
+          model: customer_revenue
+          given:
+            - input: ref('stg_orders')
+              rows:
+                - {order_id: 1, customer_id: 1, status: paid, amount: 20}
+                - {order_id: 2, customer_id: 1, status: open, amount: 50}
+            - input: ref('stg_customers')
+              rows:
+                - {customer_id: 1, name: ana, country_code: VN}
+            - input: ref('countries')
+              rows:
+                - {code: VN, country: Vietnam}
+          expect:
+            rows:
+              - {customer_id: 1, orders: 1, revenue: 20}
+      ```
+
+      Good for logic with several cases: `CASE`, windows, dates, joins with missing partners. Not needed for
+      a plain `SELECT`.
+
+      The comparison is exact. `20` and `20.00` are different, unless the model gives the column a clear
+      type, such as `::numeric(12, 2)`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A model calculates loyalty levels with a `CASE` of six branches. Production has no customer
+        in the highest level yet. How do you check this branch today?
+      hint: The data does not have this case.
+      options:
+        - text: With a unit test that has an invented customer
+          correct: true
+          why: You choose the rows and the expected level.
+        - text: With a data test on the level in production
+          correct: false
+          why: There is no such row to test.
+        - text: With a freshness test on the customer table
+          correct: false
+          why: It checks only the age of the rows.
+        - text: With a full refresh of the customer model
+          correct: false
+          why: It calculates the same rows again.
+  - part: learn
+    title: 'Contracts: a promise about columns'
+    body: |
+      Others build on your table: a dashboard, another team. A **contract** fixes names and types:
+
+      ```yaml
+      models:
+        - name: customer_revenue
+          config:
+            contract: {enforced: true}
+          columns:
+            - name: customer_id
+              data_type: integer
+              constraints: [{type: not_null}]
+            - {name: orders, data_type: bigint}
+            - {name: revenue, data_type: "numeric(12,2)"}
+      ```
+
+      If the `SELECT` does not fit, dbt stops **before** it replaces the table:
+
+      ```text
+      | column_name | definition_type | contract_type | mismatch_reason    |
+      | ----------- | --------------- | ------------- | ------------------ |
+      | orders      | TEXT            | LONGINTEGER   | data type mismatch |
+      ```
+
+      With a contract you must list every column. Use it for the tables that others read, and not for each
+      small step inside.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A colleague renames `revenue` to `total_revenue` in a mart. dbt is green, and in the morning
+        ten dashboards are broken. What would have stopped the change?
+      hint: A promise about names.
+      options:
+        - text: An enforced contract on the mart
+          correct: true
+          why: The build fails if a column is missing.
+        - text: A unique test on the revenue column
+          correct: false
+          why: It would fail or be renamed as well, for other reasons.
+        - text: A freshness check for the raw data
+          correct: false
+          why: The data was new.
+        - text: A second thread for the nightly run
+          correct: false
+          why: It changes nothing in the columns.
+  - part: learn
+    title: Build, not run and then test
+    body: |
+      Compare two ways:
+
+      ```bash
+      dbt run && dbt test      # test after everything is built
+      dbt build                # test each model before the next
+      ```
+
+      With the first one, the wrong rows are already in **all** tables when the test fails. The dashboards
+      show them.
+
+      With `dbt build`, the test runs directly after its model. If it fails, the models behind it are
+      skipped, and their tables keep the values of **yesterday**. Old but right numbers are nearly always
+      better than new and wrong ones.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        At 5:00 a doubled load gives every order twice. The `unique` test on `stg_orders` fails.
+        The job uses `dbt build`. What do the marts show at 8:00?
+      hint: What happens behind a failed test?
+      options:
+        - text: The right numbers of the day before
+          correct: true
+          why: Models after the failed test were skipped.
+        - text: The doubled numbers of this day
+          correct: false
+          why: This would happen with run and then test.
+        - text: No numbers, as the tables are empty
+          correct: false
+          why: Skipped tables are not touched.
+        - text: The right numbers of this day
+          correct: false
+          why: dbt does not remove the doubled rows.
+  - part: see
+    title: A bad row at 5 a.m.
+    body: >-
+      A doubled order arrives in the raw data. Run the job in two ways, and look at what the report
+      shows at each step.
+    visual: dbt-build-or-run
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A project has 900 tests. 70 of them fail each day "as usual", all with `severity: warn`.
+          Yesterday a real problem was among them, and nobody saw it. What do you do?
+        hint: What is a warning worth that nobody reads?
+        options:
+          - text: Repair or delete the 70, and make important ones an error
+            correct: true
+            why: A red or a yellow light must mean something again.
+          - text: Set each of the 900 tests to error, so that all are read
+            correct: false
+            why: The build would never pass.
+          - text: Add 100 more tests, so that real problems fail twice
+            correct: false
+            why: More noise hides them even better.
+          - text: Send the list with the 70 warnings to every team by mail
+            correct: false
+            why: Nobody will read that mail for long.
+      - level: 3
+        type: single
+        prompt: >-
+          The unit test expects `revenue: 20` and fails with `20` against `20.00`, although the logic
+          is right. What is the cleanest repair?
+        hint: Which type has the column?
+        options:
+          - text: 'Give the column a fixed type in the model: numeric(12, 2)'
+            correct: true
+            why: Both sides are then converted to it.
+          - text: Delete the unit test, as money can never be compared
+            correct: false
+            why: The logic would be without a test.
+          - text: Round the value to whole numbers in the model for all
+            correct: false
+            why: Cents would be lost.
+          - text: Set the unit test to severity warn, so that it passes
+            correct: false
+            why: Unit tests should be right or wrong.
+      - level: 4
+        type: single
+        prompt: >-
+          After a join with `customers`, `fct_orders` has 3% more rows than `stg_orders`. All tests
+          are green: the tested columns are `status` and `amount`. Which test was missing?
+        hint: A row that appears twice.
+        options:
+          - text: unique on order_id in fct_orders
+            correct: true
+            why: Doubled orders would fail at once.
+          - text: not_null on amount in fct_orders
+            correct: false
+            why: The doubled rows have an amount.
+          - text: accepted_values on status in it
+            correct: false
+            why: The doubled rows have a valid status.
+          - text: freshness on the source of orders
+            correct: false
+            why: The rows are new, but doubled.
+      - level: 4
+        type: single
+        prompt: >-
+          A `relationships` test fails: 12 orders have a customer that does not exist. The orders
+          arrive every 5 minutes, and customers once an hour. What is a good solution?
+        hint: Is it an error, or a matter of time?
+        options:
+          - text: Test only orders that are older than an hour
+            correct: true
+            why: Then a failure is a real problem.
+          - text: Remove the test, since it fails from time to time
+            correct: false
+            why: Real gaps would not be seen any more.
+          - text: Delete orders without a customer in staging
+            correct: false
+            why: Real revenue would disappear.
+          - text: Invent a customer for each one of these orders
+            correct: false
+            why: Wrong data to please a test.
+      - level: 5
+        type: single
+        prompt: >-
+          You take over a project of 150 models without a single test. Wrong numbers reach the management
+          twice a month. You have one week. What do you do with it?
+        hint: Where does a test catch the most?
+        options:
+          - text: Keys of all staging models, then the marts for management with contracts
+            correct: true
+            why: Doubled and missing rows are the most common, and are caught early.
+          - text: All columns of the 150 models, with each of the four built-in tests
+            correct: false
+            why: Hundreds of failures that nobody can judge in a week.
+          - text: Unit tests for each model, starting with the first in the alphabet
+            correct: false
+            why: Most problems come from the data, and the order is by chance.
+          - text: One large test at the end that compares the total revenue with last month
+            correct: false
+            why: It says that something is wrong, not where.
+  - part: recap
+    cards:
+      - title: Data tests
+        items:
+          - A query for bad rows; none = pass
+          - '`unique` + `not_null` on each key'
+          - '`severity: warn`, `--store-failures`'
+      - title: Unit tests
+        items:
+          - Invented rows in, expected rows out
+          - For logic with several cases
+          - 'Exact: fix the types'
+      - title: Contracts
+        items:
+          - '`contract: {enforced: true}`: names and types'
+          - For tables that others read
+      - title: Order
+        items:
+          - '`dbt build` stops bad data before the marts'
+          - '`run`, then `test` shows it to everybody first'

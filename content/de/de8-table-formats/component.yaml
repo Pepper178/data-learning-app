@@ -1,6 +1,6 @@
 id: de8-table-formats
 title: Iceberg table format and lakehouse
-order: 9
+order: 10
 source: iceberg-tdg
 summary: >-
   How Apache Iceberg turns files in object storage into tables with atomic commits, hidden

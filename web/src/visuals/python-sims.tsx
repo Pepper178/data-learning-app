@@ -1,77 +1,14 @@
 // The See simulations of the Python topic.
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 
-import { CodePanel } from './kit/CodePanel'
-import { Choice, Readout } from './kit/controls'
-import { SimColumns } from './kit/SimColumns'
-import { SimActions, SimPlayer, type SimActionsProps } from './kit/SimControls'
-import { useSim, type Sim } from './kit/useSim'
+import { Choice } from './kit/controls'
+import { useSim } from './kit/useSim'
 import { VisualFrame } from './kit/VisualFrame'
-import { Tables, type Stat } from './model-parts'
-import { row, table, type TableData } from './models/model-parts'
+import { row, table } from './models/model-parts'
 import type { Asked, PredictEvent } from './models/predict-once'
 import * as M from './models/python-sims'
 import { PredictOnce } from './predict-once'
-
-interface LayoutProps<S, E> {
-  sim: Sim<S, E>
-  tables: readonly TableData[]
-  code: readonly string[]
-  current?: number | readonly number[]
-  stats: readonly Stat[]
-  question?: ReactNode
-  actions: SimActionsProps<S, NoInfer<E>>['actions']
-}
-
-/** Tables and controls on the left, code and numbers on the right. */
-function Layout<S, E>(p: LayoutProps<S, E>) {
-  return (
-    <SimColumns
-      side={
-        <>
-          <CodePanel
-            label="Python, shortened"
-            lines={p.code}
-            {...(p.current !== undefined && { current: p.current })}
-          />
-          <div className="readouts">
-            {p.stats.map((s) => (
-              <Readout key={s.label} {...s} />
-            ))}
-          </div>
-        </>
-      }
-    >
-      <Tables list={p.tables} />
-      <SimPlayer sim={p.sim} />
-      {p.question}
-      <SimActions sim={p.sim} label="Do" actions={p.actions} />
-    </SimColumns>
-  )
-}
-
-interface PickProps<T extends string> {
-  id: string
-  label: string
-  options: readonly { value: T; label: string }[]
-  first: T
-  children: (value: T) => ReactNode
-}
-
-/** A visual with one choice above it; a new choice starts a new run. */
-function Pick<T extends string>({ id, label, options, first, children }: PickProps<T>) {
-  const [value, setValue] = useState<T>(first)
-  return (
-    <VisualFrame id={id}>
-      {() => (
-        <>
-          <Choice label={label} options={options} value={value} onChange={setValue} />
-          {children(value)}
-        </>
-      )}
-    </VisualFrame>
-  )
-}
+import { Layout, Pick } from './sim-layout'
 
 const LOOKUP_CODE: Record<M.Lookup, readonly string[]> = {
   list: [

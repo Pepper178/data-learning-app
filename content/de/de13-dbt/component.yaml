@@ -1,0 +1,90 @@
+id: de13-dbt
+title: dbt
+order: 4
+source: dbt-docs
+summary: dbt builds tables and views from SELECT statements, in the right order, with tests and
+  history. From the first model to a daily job in Airflow with Astronomer Cosmos. You should know
+  SQL and the basics of data modeling. Checked with dbt Core 1.12, Postgres 17 and Cosmos 1.16.
+lessons:
+  - de13-dbt/01-what-dbt-does
+  - de13-dbt/02-project-and-targets
+  - de13-dbt/03-ref-and-lineage
+  - de13-dbt/04-materializations
+  - de13-dbt/05-tests-and-contracts
+  - de13-dbt/06-snapshots
+  - de13-dbt/07-jinja-and-macros
+  - de13-dbt/08-layers-and-docs
+  - de13-dbt/09-production-and-cosmos
+outline:
+  - id: de13-dbt/01-what-dbt-does
+    title: What dbt does
+    goals:
+      - Say which part of the work dbt does, and which the database
+      - Read a model and the SQL that it becomes
+      - Know what dbt does not do
+    visuals:
+      - dbt-run-steps
+  - id: de13-dbt/02-project-and-targets
+    title: Project, profiles and targets
+    goals:
+      - Find your way in a dbt project
+      - Separate development, CI and production
+      - Keep passwords out of the project
+    visuals:
+      - dbt-schema-per-target
+  - id: de13-dbt/03-ref-and-lineage
+    title: ref, source and the graph
+    goals:
+      - Connect models with source and ref
+      - Select the right part of a project
+      - Repair a failed run without starting again
+    visuals:
+      - dbt-failed-node
+  - id: de13-dbt/04-materializations
+    title: Views, tables and incremental models
+    goals:
+      - Choose between view, table and incremental
+      - Write an incremental model that updates rows
+      - Find late rows that a filter misses
+    visuals:
+      - dbt-incremental-run
+  - id: de13-dbt/05-tests-and-contracts
+    title: Tests, unit tests and contracts
+    goals:
+      - Test keys, values and relationships
+      - Test logic with small examples
+      - Stop bad rows before they reach a report
+    visuals:
+      - dbt-build-or-run
+  - id: de13-dbt/06-snapshots
+    title: 'Snapshots: keep the history'
+    goals:
+      - Keep the history of data that is overwritten
+      - Choose a strategy that sees all changes
+      - Join facts to the version of that time
+    visuals:
+      - dbt-snapshot-history
+  - id: de13-dbt/07-jinja-and-macros
+    title: Jinja, macros and packages
+    goals:
+      - Predict the SQL that a template writes
+      - Write a macro, and know when not to
+      - Use packages safely
+    visuals:
+      - dbt-jinja-render
+  - id: de13-dbt/08-layers-and-docs
+    title: Layers, names and documentation
+    goals:
+      - Split a project into staging, intermediate and marts
+      - Keep raw names in one place
+      - Document models where they are written
+    visuals:
+      - dbt-rename-column
+  - id: de13-dbt/09-production-and-cosmos
+    title: Production, CI and Airflow with Cosmos
+    goals:
+      - Check only what a pull request changes
+      - Run dbt from Airflow with Cosmos
+      - Choose how tests become tasks
+    visuals:
+      - dbt-cosmos-retry

@@ -1,0 +1,289 @@
+questions:
+  - level: 1
+    type: single
+    prompt: >-
+      A new team member asks why the project has no `CREATE TABLE` anywhere, although 80 tables
+      appear in the database each night. What do you answer?
+    hint: What is in a model file?
+    options:
+      - text: dbt writes the CREATE around each SELECT
+        correct: true
+        why: A model holds only the query.
+      - text: dbt copies the tables from the raw data
+        correct: false
+        why: It runs your queries, and does not copy.
+      - text: dbt lets Airflow create all the tables
+        correct: false
+        why: Airflow only starts dbt.
+      - text: dbt keeps the tables in files of its own
+        correct: false
+        why: They are in the database.
+  - level: 1
+    type: single
+    prompt: >-
+      In development you want to build only the model `stg_payments` and everything that reads it.
+      What do you add to `dbt build`?
+    hint: The plus stands where you want to go.
+    options:
+      - text: --select stg_payments+
+        correct: true
+        why: The plus behind adds what comes after.
+      - text: --select +stg_payments
+        correct: false
+        why: The plus in front adds what comes before.
+      - text: --exclude stg_payments
+        correct: false
+        why: This builds all the others.
+      - text: --target stg_payments
+        correct: false
+        why: A target is a connection.
+  - level: 1
+    type: single
+    prompt: >-
+      A teammate asks which command builds the models **and** stops bad data on its way to the reports.
+      Which one is it?
+    hint: Test each model before the next.
+    options:
+      - text: dbt build
+        correct: true
+        why: It tests each model before it builds the next.
+      - text: dbt run
+        correct: false
+        why: It builds everything without a test.
+      - text: dbt test
+        correct: false
+        why: It builds nothing.
+      - text: dbt compile
+        correct: false
+        why: It only writes the SQL.
+  - level: 2
+    type: single
+    prompt: >-
+      A model says `from analytics_prod.stg_orders`. In CI it never sees the changes of the pull
+      request. How should the line look?
+    hint: The schema should follow the target.
+    options:
+      - text: from {{ ref('stg_orders') }}
+        correct: true
+        why: It points to the schema of the current target.
+      - text: from {{ var('stg_orders') }}
+        correct: false
+        why: A variable is a value, not a model.
+      - text: from {{ this }} as stg_orders
+        correct: false
+        why: This is the table of the model itself.
+      - text: from analytics_ci.stg_orders
+        correct: false
+        why: Now it is wrong in production.
+  - level: 2
+    type: single
+    prompt: >-
+      After `+schema: finance` for a folder, the target `prod` builds into `prod_finance`. The team
+      expected `finance`. Why does dbt do this?
+    hint: Think of two developers.
+    options:
+      - text: So that targets never write to the same schema
+        correct: true
+        why: Otherwise dev and prod would share finance.
+      - text: So that the names of the schemas can be sorted
+        correct: false
+        why: Order is not the reason.
+      - text: So that finance cannot be read by other teams
+        correct: false
+        why: Rights are set in the database.
+      - text: So that dbt can drop the schema after the run
+        correct: false
+        why: dbt does not drop it.
+  - level: 2
+    type: single
+    prompt: >-
+      A job in Airflow is one `BashOperator` with `dbt build` and 250 models. The team wants to
+      see and repeat single models. What do you suggest?
+    hint: A task for each model.
+    options:
+      - text: A DbtTaskGroup of Cosmos, in the DAG
+        correct: true
+        why: It turns each model into a task.
+      - text: A second BashOperator beside it
+        correct: false
+        why: Then there are two black boxes.
+      - text: A larger number of dbt threads
+        correct: false
+        why: Faster, and still one task.
+      - text: A sensor that reads the dbt log
+        correct: false
+        why: It repeats no single model.
+  - level: 3
+    type: single
+    prompt: >-
+      `dbt build` built 60 models, one failed because the disk was full, and 14 were skipped. The
+      disk has space again. What is the quickest correct step?
+    hint: Do not repeat what is done.
+    options:
+      - text: dbt retry, which runs the failed and the skipped models
+        correct: true
+        why: The 60 finished ones are left alone.
+      - text: dbt build, which finds out by itself what is missing
+        correct: false
+        why: It builds all of them again.
+      - text: dbt run with --full-refresh, for all the 75 models
+        correct: false
+        why: The slowest way.
+      - text: dbt test, which repairs the model that has failed
+        correct: false
+        why: Tests repair nothing.
+  - level: 3
+    type: single
+    prompt: >-
+      An incremental model has `unique_key` and `merge`. It fails with `cannot affect row a second
+      time`. What do you change so that the reason disappears?
+    hint: What is in the new batch twice?
+    options:
+      - text: Keep only the newest row per key before the merge
+        correct: true
+        why: Then each target row gets one change.
+      - text: Remove the unique_key, so that rows are appended
+        correct: false
+        why: The error goes, and doubled rows come.
+      - text: Run the model twice, so that the rest is merged
+        correct: false
+        why: It fails again with the same batch.
+      - text: Raise the threads, so that both rows find a place
+        correct: false
+        why: The number of threads does not matter.
+  - level: 3
+    type: single
+    prompt: >-
+      CI runs `dbt build --select state:modified+ --defer --state prod-state/`. A pull request changes
+      one mart. Its three staging parents are not built in the CI schema. Where does the mart read
+      them?
+    hint: What does defer mean?
+    options:
+      - text: From the production schema, as they have not changed
+        correct: true
+        why: dbt points the ref to the version in prod.
+      - text: From the CI schema, where they are created as empty
+        correct: false
+        why: They are not created at all.
+      - text: From the raw tables, without a staging model between
+        correct: false
+        why: dbt never skips a model like this.
+      - text: From the manifest file, which has a copy of the rows
+        correct: false
+        why: It describes models, and has no rows.
+  - level: 4
+    type: single
+    prompt: >-
+      After a change in the discount logic, last month looks wrong in `fct_sales`, and this week
+      looks right. The model is incremental, and all tests are green. What happened?
+    hint: Which rows did the new logic touch?
+    options:
+      - text: 'Old rows still have the old logic: a full refresh is missing'
+        correct: true
+        why: Normal runs calculate only new rows.
+      - text: 'Old rows were deleted by the merge: a snapshot is missing'
+        correct: false
+        why: A merge deletes nothing here.
+      - text: 'Old rows are read from the wrong target: a ref is missing'
+        correct: false
+        why: Then the new rows would be wrong as well.
+      - text: 'Old rows are not in the source any more: a test is missing'
+        correct: false
+        why: They are in the table, with old values.
+  - level: 4
+    type: single
+    prompt: >-
+      The nightly job is `dbt run && dbt test`. At 5:20 a `unique` test fails, and the sales report
+      shows doubled numbers until 9:00. What do you change?
+    hint: When does the test run?
+    options:
+      - text: Use dbt build, so that a failed test stops the models behind it
+        correct: true
+        why: The report keeps the right numbers of yesterday.
+      - text: Use dbt test && dbt run, so that the tests are the first to run
+        correct: false
+        why: They would test the tables of yesterday.
+      - text: Use dbt run twice, so that the second one repairs the numbers
+        correct: false
+        why: The doubled rows are still in the source.
+      - text: 'Use severity: warn, so that the job does not stop at the test'
+        correct: false
+        why: The report would still be doubled.
+  - level: 4
+    type: single
+    prompt: >-
+      New models are in Git and in the Airflow image. The DAG with Cosmos is green, but shows no
+      tasks for them. It uses `LoadMode.DBT_MANIFEST`. What do you repair in the release?
+    hint: Which file lists the models?
+    options:
+      - text: Make manifest.json again in the step that builds the image
+        correct: true
+        why: Cosmos makes its tasks from this file.
+      - text: Make a new Airflow connection for each of the new models
+        correct: false
+        why: One connection serves all models.
+      - text: Make the retries of the task group larger than they are now
+        correct: false
+        why: There is no task that could be repeated.
+      - text: Make a data test for each new model, so that it is visible
+        correct: false
+        why: Models have tasks without tests, too.
+  - level: 5
+    type: single
+    prompt: >-
+      Orders join `customers_history` by customer and time. 4% of the orders get no country: all
+      of them are older than the first snapshot. The report covers three years. What do you do?
+    hint: The history has a beginning.
+    options:
+      - text: Use the first known version for older orders, and say so in the docs
+        correct: true
+        why: It is the best guess that exists, and readers know it is one.
+      - text: Use an inner join, so that the orders without a country do not appear
+        correct: false
+        why: 4% of the revenue would disappear in silence.
+      - text: Use the current country for all the orders, from the first to the last
+        correct: false
+        why: Then the history that you do have is lost.
+      - text: Use a new snapshot of today, and set its start to three years ago
+        correct: false
+        why: An invented history that looks like a real one.
+  - level: 5
+    type: single
+    prompt: >-
+      You review a plan: 120 models, all incremental with `check_cols: all` snapshots of each mart,
+      40 macros, and one task in cron without alarms. The team has two people and small data. What
+      do you advise?
+    hint: What do two people need?
+    options:
+      - text: Views and tables, snapshots of two or three sources, few macros, and an alarm
+        correct: true
+        why: Little to maintain, and a failure is seen.
+      - text: Incremental models as planned, and Cosmos with one task for each of the models
+        correct: false
+        why: More parts for two people, and no need for speed.
+      - text: Incremental models as planned, since the data may be large in a few years
+        correct: false
+        why: You can change a model when it is needed.
+      - text: Views only, no tests or snapshots at all, and the same cron task as planned
+        correct: false
+        why: Errors would reach the reports unseen.
+  - level: 5
+    type: single
+    prompt: >-
+      CI builds changed models with `--defer` against production. A pull request changes the grain
+      of `int_payments` from one row per payment to one per order. CI is green, and marts are wrong
+      after the merge. Which two gaps do you close?
+    hint: Who checks what is behind the change?
+    options:
+      - text: Select state:modified+ with the plus, and add unique tests on the marts
+        correct: true
+        why: Models behind the change are built, and doubled rows are found.
+      - text: Select state:modified without a plus, and add more threads to the CI job
+        correct: false
+        why: The marts would still not be built in CI.
+      - text: Select all the models with --empty, and add a contract to int_payments
+        correct: false
+        why: With zero rows no wrong sum can be seen.
+      - text: Select only the marts by path, and add a warning to the text of the merge
+        correct: false
+        why: A warning does not find wrong rows.

@@ -1,0 +1,336 @@
+id: de13-dbt/06-snapshots
+title: 'Snapshots: keep the history'
+minutes: 14
+source:
+  id: dbt-docs
+  sections:
+    - Add snapshots to your DAG
+    - Snapshot configurations
+    - hard_deletes
+steps:
+  - part: learn
+    title: The source forgets
+    body: |
+      Most applications keep only the **current** state. When a customer moves from Vietnam to Germany, the
+      row is overwritten:
+
+      ```sql
+      update customers set country_code = 'DE' where id = 1;
+      ```
+
+      From now on, all old orders of this customer seem to come from Germany. The revenue per country of last
+      year changes by itself.
+
+      A **snapshot** keeps each version of a row, with the time from which and until which it was valid. In
+      data modeling this is a **slowly changing dimension of type 2**.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        The report "revenue 2025 per sales region" gives other numbers each time a customer moves.
+        The orders have not changed. What is missing?
+      hint: Which region did the customer have back then?
+      options:
+        - text: The earlier versions of the customer rows
+          correct: true
+          why: The source keeps only the current region.
+        - text: The earlier versions of the order rows
+          correct: false
+          why: The orders have not changed.
+        - text: A faster way to load the customer rows
+          correct: false
+          why: Speed does not bring back old values.
+        - text: A unique test on the customers of 2025
+          correct: false
+          why: Each customer is there once, with the new region.
+  - part: learn
+    title: Define a snapshot
+    body: |
+      ```yaml
+      # snapshots/customers_history.yml
+      snapshots:
+        - name: customers_history
+          relation: source('raw', 'customers')
+          config:
+            unique_key: id
+            strategy: check
+            check_cols: [name, country_code]
+            hard_deletes: new_record
+      ```
+
+      `dbt snapshot` (or `dbt build`) compares the source with the newest versions that are stored:
+
+      ```text
+      id | name | country_code | dbt_valid_from | dbt_valid_to
+       1 | ana  | VN           | 2026-12-01     | 2026-12-15
+       1 | ana  | DE           | 2026-12-15     |
+       2 | ben  | DE           | 2026-12-01     |
+      ```
+
+      - A changed row: the old version gets an end, and a new version is added.
+      - An empty `dbt_valid_to` marks the **current** version.
+      - Nothing is ever overwritten or deleted.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        You need today's address of each customer from `customers_history`. Which filter gives one
+        row per customer?
+      hint: The version that has not ended.
+      options:
+        - text: where dbt_valid_to is null
+          correct: true
+          why: Only the current version has no end.
+        - text: where dbt_valid_from is null
+          correct: false
+          why: Each version has a start.
+        - text: where dbt_valid_to = now()
+          correct: false
+          why: These versions ended today.
+        - text: where dbt_updated_at is not null
+          correct: false
+          why: Every version has this value.
+  - part: learn
+    title: How does dbt see a change?
+    body: |
+      Two strategies:
+
+      - **timestamp**: the source has a reliable column such as `updated_at`. dbt compares only this column.
+        Fast, and the change gets the right time.
+      - **check**: dbt compares the columns in `check_cols`. It needs no time stamp. Use it if there is
+        none, or if you cannot trust it.
+
+      ```yaml
+          config:
+            unique_key: id
+            strategy: timestamp
+            updated_at: updated_at
+      ```
+
+      Do not use `check_cols: all` with columns such as `last_login`. Each login would give a new version,
+      and the table grows without a benefit.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A snapshot of 50,000 users has grown to 40 million rows in three months. It uses `strategy:
+        check` with `check_cols: all`. The table contains `last_seen_at`. What do you change?
+      hint: Which change is interesting?
+      options:
+        - text: List only the columns whose history you need
+          correct: true
+          why: Then a visit no longer makes a new version.
+        - text: Delete the old versions at the end of a month
+          correct: false
+          why: The history is why you have a snapshot.
+        - text: Run the snapshot once a month, not each night
+          correct: false
+          why: You would miss real changes.
+        - text: Set the unique_key to id and last_seen_at
+          correct: false
+          why: Each visit would be a new key, which is even worse.
+  - part: learn
+    title: Rows that disappear
+    body: |
+      A customer is deleted in the source. What should the history say? The setting `hard_deletes` decides:
+
+      - `ignore` (default): nothing happens. The customer looks active **forever**.
+      - `invalidate`: the last version gets an end date.
+      - `new_record`: the last version ends, and a new one is added with `dbt_is_deleted` = `True`.
+
+      ```text
+      id | name | dbt_valid_to | dbt_is_deleted
+       2 | ben  | 2026-12-20   | False
+       2 | ben  |              | True
+      ```
+
+      With `new_record` you see when the row went away, and also if it comes back.
+
+      Attention: with the filter `dbt_valid_to is null` you now also get deleted rows. Add
+      `and dbt_is_deleted = 'False'`.
+    diagram: dbt-snapshot-delete
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        Marketing counts active customers from a snapshot with the default settings. The number
+        only ever grows, although 200 customers were deleted in the source. Why?
+      hint: What does ignore do?
+      options:
+        - text: Deleted rows stay open, as if still active
+          correct: true
+          why: Set hard_deletes to invalidate or new_record.
+        - text: Deleted rows are counted twice by the join
+          correct: false
+          why: They are there once, and open.
+        - text: Deleted rows come back with each new load
+          correct: false
+          why: They are gone from the source.
+        - text: Deleted rows are stored with a NULL as id
+          correct: false
+          why: Nothing about them changes.
+  - part: learn
+    title: Use the history, and protect it
+    body: |
+      Join each order to the version that was valid **at that time**:
+
+      ```sql
+      select o.order_id, o.amount, h.country_code
+      from {{ ref('stg_orders') }} as o
+      left join {{ ref('customers_history') }} as h
+        on h.id = o.customer_id
+       and o.ordered_at >= h.dbt_valid_from
+       and (o.ordered_at < h.dbt_valid_to
+            or h.dbt_valid_to is null)
+      ```
+
+      - A snapshot sees only what is there **when it runs**. Two changes between two runs are one change.
+        Run it as often as the history needs.
+      - It starts with its first run. For older orders, this join finds **no** version, so decide what to
+        show.
+      - All other models can be built again from the raw data. A snapshot **cannot**. Never drop it, make
+        backups, and snapshot the raw source, with as little logic as possible.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        A colleague wants to clean up the database: "We can drop all schemas that dbt builds, and
+        run dbt build again." Which objects are the exception?
+      hint: What cannot be calculated again?
+      options:
+        - text: The snapshots, as old versions exist only there
+          correct: true
+          why: The source has overwritten them.
+        - text: The staging views, as they are not real tables
+          correct: false
+          why: dbt builds them again in a second.
+        - text: The seeds, as they were written by a person
+          correct: false
+          why: The CSV files are in Git.
+        - text: The large marts, as they take the most time
+          correct: false
+          why: It takes long, but it works.
+  - part: see
+    title: A customer moves twice
+    body: >-
+      A customer moves, moves again and is deleted. Decide when the snapshot runs, and see which
+      changes the history knows.
+    visual: dbt-snapshot-history
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A snapshot runs once a day. A price was changed at 9:00 and again at 15:00. The next morning
+          a customer asks for the price at noon. What do you find in the history?
+        hint: What was there when the snapshot ran?
+        options:
+          - text: Only the price from 15:00, as the one from 9:00 was never seen
+            correct: true
+            why: The snapshot sees the state at its run.
+          - text: Only the price from 9:00, since the first change of a day counts
+            correct: false
+            why: The first change was already overwritten.
+          - text: Both of the prices, with the times at which they were changed
+            correct: false
+            why: A snapshot does not read the log of the source.
+          - text: None of the prices, since two changes in one day are an error
+            correct: false
+            why: It simply stores the last state.
+      - level: 3
+        type: single
+        prompt: >-
+          A join of orders and `customers_history` on `customer_id` alone gives more rows than there
+          are orders. What is missing?
+        hint: One customer has several versions.
+        options:
+          - text: The condition that the order lies in the valid period
+            correct: true
+            why: Without it, each order meets all versions.
+          - text: The condition that the customer is not yet deleted
+            correct: false
+            why: Several versions would still remain.
+          - text: A DISTINCT behind the SELECT of the finished query
+            correct: false
+            why: It hides the problem, and mixes the countries.
+          - text: An index on the customer_id of the history table
+            correct: false
+            why: It only makes the wrong join faster.
+      - level: 4
+        type: single
+        prompt: >-
+          The source has a column `updated_at`, but some updates by hand forget to set it. The snapshot
+          uses `strategy: timestamp`. What happens to these updates, and what do you do?
+        hint: What does the strategy compare?
+        options:
+          - text: 'They are missed: change to check with the important columns'
+            correct: true
+            why: check compares the values themselves.
+          - text: 'They are found, but get the date of the run: nothing to do'
+            correct: false
+            why: Without a new time stamp, nothing is found.
+          - text: 'They stop the snapshot: remove the rows without a new time'
+            correct: false
+            why: There is no error.
+          - text: 'They are missed: add a data test for the time in the future'
+            correct: false
+            why: It would not find a missing change.
+      - level: 4
+        type: single
+        prompt: >-
+          A snapshot reads from a model that joins four tables and calculates a segment. The formula
+          for the segment is corrected. On the next day the snapshot has 80,000 new versions. What
+          do you learn from it?
+        hint: What should a snapshot record?
+        options:
+          - text: Snapshot the raw source, and calculate afterwards
+            correct: true
+            why: Then only real changes in the source make versions.
+          - text: Snapshot the finished mart, which has all the columns
+            correct: false
+            why: Every change of the logic would become history.
+          - text: Snapshot only on days on which no code was changed
+            correct: false
+            why: Real changes of these days would be missed.
+          - text: Snapshot with check_cols set to all, to be complete
+            correct: false
+            why: It would give even more versions.
+      - level: 5
+        type: single
+        prompt: >-
+          A company wants reports on contracts "as they were known on any day", for five years. The
+          source overwrites contracts, and changes them up to 20 times a day. The law requires every
+          change. What do you recommend?
+        hint: How much does a snapshot see?
+        options:
+          - text: Read each change from the log of the source with CDC, and keep it
+            correct: true
+            why: Every change is there, and a daily snapshot is only a view on it.
+          - text: Run a dbt snapshot once each night, with the strategy timestamp
+            correct: false
+            why: 19 of the 20 changes of a day would be missing.
+          - text: Run a dbt snapshot each second, so that no change can be missed
+            correct: false
+            why: It is a heavy load, and there is still no guarantee.
+          - text: Save a copy of the finished reports as a PDF on every single day
+            correct: false
+            why: You could not ask new questions, and changes are missing.
+  - part: recap
+    cards:
+      - title: Idea
+        items:
+          - Keep each version of a row (SCD type 2)
+          - '`dbt_valid_to is null` = current version'
+      - title: Strategy
+        items:
+          - '`timestamp`: reliable `updated_at`'
+          - '`check`: compare the columns you name'
+      - title: Deletes
+        items:
+          - 'Default `ignore`: deleted rows stay open'
+          - '`invalidate` or `new_record`'
+      - title: Care
+        items:
+          - Sees only the state at each run
+          - 'Cannot be rebuilt: backup, never drop'
+          - Snapshot the raw source, not the logic

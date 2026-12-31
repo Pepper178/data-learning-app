@@ -1,0 +1,310 @@
+id: de13-dbt/07-jinja-and-macros
+title: Jinja, macros and packages
+minutes: 15
+source:
+  id: dbt-docs
+  sections:
+    - Jinja and macros
+    - Packages
+    - 'Reference: var function'
+steps:
+  - part: learn
+    title: Jinja writes your SQL
+    body: |
+      Between `{{ }}` and `{% %}` stands **Jinja**, a template language. dbt runs it **first**. The result is
+      plain SQL, and only that goes to the database:
+
+      ```sql
+      {% set statuses = ['paid', 'open'] %}
+      select customer_id
+      {% for s in statuses %}
+          , sum(amount) filter (where status = '{{ s }}')
+              as {{ s }}_amount
+      {% endfor %}
+      from {{ ref('stg_orders') }}
+      group by 1
+      ```
+
+      - `{{ ... }}` prints a value. `{% ... %}` is a statement: `set`, `for`, `if`.
+      - `{# ... #}` is a comment that does not reach the SQL.
+      - Look at the result with `dbt compile`, or in the folder `target/compiled`.
+
+      If the database reports an error, look at the **compiled** file. The line numbers belong to that one.
+    diagram: dbt-jinja-loop
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        The database reports `syntax error at line 41`, but the model file has only 20 lines. Where
+        do you look?
+      hint: Which text did the database get?
+      options:
+        - text: In the compiled SQL in the target folder
+          correct: true
+          why: Loops and macros have made it longer.
+        - text: In line 41 of the file dbt_project.yml
+          correct: false
+          why: The database never sees this file.
+        - text: In the log of the last successful run
+          correct: false
+          why: It shows older code.
+        - text: In the model that was built before it
+          correct: false
+          why: Its code is a different file.
+  - part: learn
+    title: 'Macros: functions that return SQL'
+    body: |
+      ```sql
+      -- macros/to_cents.sql
+      {% macro to_cents(column) -%}
+          ({{ column }} * 100)::bigint
+      {%- endmacro %}
+      ```
+
+      ```sql
+      select order_id, {{ to_cents('amount') }} as amount_cents
+      from {{ ref('stg_orders') }}
+      -- becomes: (amount * 100)::bigint as amount_cents
+      ```
+
+      A rule that you need in ten models stands in **one** place.
+
+      - The argument is a **text**, the name of a column. `to_cents('amount')` needs the quotes.
+      - The minus in `{%-` and `-%}` removes the empty space around it.
+      - Do not hide everything in macros. SQL that is written twice is often easier to read than a macro with
+        six parameters.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        `{{ to_cents(amount) }}` fails or gives an empty value in the SQL, while `{{ to_cents('amount')
+        }}` works. What is the difference?
+      hint: What does Jinja know about your columns?
+      options:
+        - text: Without quotes, Jinja looks for a variable amount
+          correct: true
+          why: It does not know the columns of the table.
+        - text: Without quotes, the column is read as a number
+          correct: false
+          why: Jinja never reads the column at all.
+        - text: Without quotes, the macro runs in the database
+          correct: false
+          why: Macros run in dbt, before the database.
+        - text: Without quotes, dbt needs the name of the model
+          correct: false
+          why: The model is not the problem.
+  - part: learn
+    title: Variables and environments
+    body: |
+      ```yaml
+      # dbt_project.yml
+      vars:
+        min_amount: 0
+      ```
+
+      ```sql
+      where amount >= {{ var('min_amount') }}
+      {% if target.name == 'dev' %}
+        and ordered_at >= current_date - 3
+      {% endif %}
+      ```
+
+      ```bash
+      dbt build --vars '{min_amount: 10}'
+      ```
+
+      - `var('name')`: a value of the project. You can change it for one run.
+      - `env_var('NAME')`: a value of the machine, for passwords and hosts.
+      - `target.name`: where you build.
+
+      If a variable does not exist, dbt stops with `Required var 'x' not found`. Give a default only if it is
+      really harmless: `var('days', 3)`.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        The number of days that a model looks back is 3. For a repair you need 30 once. The model
+        uses `var('lookback_days')`. What do you do?
+      hint: Only this one run.
+      options:
+        - text: "dbt build --vars '{lookback_days: 30}' for the model"
+          correct: true
+          why: The value counts only for this run.
+        - text: Change dbt_project.yml to 30, and merge the change
+          correct: false
+          why: Every later run would read 30 days.
+        - text: Copy the model, and write a 30 into the new version
+          correct: false
+          why: Two copies of the same logic.
+        - text: Set a target with the name 30, and build into this
+          correct: false
+          why: A target is a connection.
+  - part: learn
+    title: Packages
+    body: |
+      Others have written macros and tests that you can use:
+
+      ```yaml
+      # packages.yml
+      packages:
+        - package: dbt-labs/dbt_utils
+          version: [">=1.3.0", "<2.0.0"]
+      ```
+
+      ```bash
+      dbt deps          # installs, and writes package-lock.yml
+      ```
+
+      ```yaml
+      data_tests:
+        - dbt_utils.unique_combination_of_columns:
+            arguments:
+              combination_of_columns: [order_id, line_no]
+      ```
+
+      - Put `package-lock.yml` in Git. Then everybody gets the same version.
+      - A package is code that runs with **your** database rights. Look at who maintains it.
+      - Before a change to dbt v2, check that your packages support it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A table has the key `order_id` + `line_no`. Both columns repeat, and only together are they
+        unique. How do you test this with little effort?
+      hint: More than one column.
+      options:
+        - text: With unique_combination_of_columns from dbt_utils
+          correct: true
+          why: It tests both columns together.
+        - text: With the unique test on each of the two columns
+          correct: false
+          why: Both would fail, as each one repeats.
+        - text: With the not_null test on each of the two columns
+          correct: false
+          why: It finds gaps, not doubled rows.
+        - text: With accepted_values for all known combinations
+          correct: false
+          why: The list would never be complete.
+  - part: see
+    title: Watch the template unfold
+    body: >-
+      Let Jinja work through the loop, line by line. Add a status, and see how the SQL grows while
+      the template stays the same.
+    visual: dbt-jinja-render
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          A model has 14 nearly equal lines: `sum(case when month = 1 ...)` to `month = 12`, and two
+          totals. A mistake was copied into three of them. How do you write it better?
+        hint: Same line, other number.
+        options:
+          - text: With a Jinja loop over the months
+            correct: true
+            why: One line is written, and twelve are made.
+          - text: With twelve models, one per month
+            correct: false
+            why: More files with the same line.
+          - text: With a macro that has 14 parameters
+            correct: false
+            why: The call would be as long as before.
+          - text: With a comment beside each line
+            correct: false
+            why: It does not prevent the next mistake.
+      - level: 3
+        type: single
+        prompt: >-
+          `select {{ var('country') }} as country` compiles to `select VN as country`, and the database
+          says that column `VN` does not exist. What do you change?
+        hint: Jinja inserts text as it is.
+        options:
+          - text: "'{{ var('country') }}', with quotes around it"
+            correct: true
+            why: Then the SQL has a text and not a name.
+          - text: "{{ var('country', 'VN') }}, with a default value"
+            correct: false
+            why: It gives the same VN without quotes.
+          - text: "{% var('country') %}, as a Jinja statement"
+            correct: false
+            why: A statement prints nothing.
+          - text: "{{ ref('country') }}, as it must be a model"
+            correct: false
+            why: It is a value, not a table.
+      - level: 4
+        type: single
+        prompt: >-
+          A new colleague cannot read a model: it consists of nine macro calls, and each macro calls
+          others. The compiled SQL has 60 simple lines. What do you suggest?
+        hint: Who has to understand it?
+        options:
+          - text: Write the 60 lines as SQL, and keep macros for real repeats
+            correct: true
+            why: Clear SQL is worth more than short files.
+          - text: Write a tenth macro that explains the other nine to people
+            correct: false
+            why: One more layer to understand.
+          - text: Write a long comment above each one of the nine macro calls
+            correct: false
+            why: Comments get old, and the maze stays.
+          - text: Write the model in Python, as macros are not needed there
+            correct: false
+            why: The logic is simple SQL.
+      - level: 4
+        type: single
+        prompt: >-
+          Since this morning, CI fails in a test from a package. Nobody changed the project. `packages.yml`
+          allows `[">=1.0.0"]`, and `package-lock.yml` is in `.gitignore`. What is the reason, and
+          the repair?
+        hint: What did dbt deps install today?
+        options:
+          - text: 'A new version was installed: commit the lock file, and limit the range'
+            correct: true
+            why: Then updates come when you decide.
+          - text: 'The package has expired: install it again by hand on the CI server'
+            correct: false
+            why: Packages do not expire.
+          - text: 'The CI server is too slow: repeat the test until it passes again'
+            correct: false
+            why: The error comes from the new version.
+          - text: 'The test is not needed: remove the package from the project today'
+            correct: false
+            why: The other tests of it would be gone, too.
+      - level: 5
+        type: single
+        prompt: >-
+          VAT rules differ for four countries and change about once a year. 23 models calculate net
+          amounts, each with its own `CASE`. Two of them are wrong. Which design do you choose?
+        hint: Rules as data, calculation in one place.
+        options:
+          - text: A seed with the rates and their dates, joined once in an early model
+            correct: true
+            why: All later models read the net amount, and a change is one line.
+          - text: A macro with the CASE, called in each one of the 23 models
+            correct: false
+            why: Better than copies, but it is still calculated 23 times.
+          - text: A test for each of the 23 models that compares the net amounts
+            correct: false
+            why: It finds differences, and the 23 copies remain.
+          - text: A variable per country, set in the command of the nightly run
+            correct: false
+            why: Old orders would get the new rate.
+  - part: recap
+    cards:
+      - title: Jinja
+        items:
+          - '`{{ }}` prints, `{% %}` does something'
+          - 'First Jinja, then SQL: read `target/compiled`'
+      - title: Macro
+        items:
+          - '`{% macro name(column) %}`: returns SQL text'
+          - Column names in quotes
+          - Few and simple
+      - title: Values
+        items:
+          - "`var('x')`: project; `--vars` for one run"
+          - "`env_var('X')`: secrets; `target.name`: where"
+      - title: Packages
+        items:
+          - '`packages.yml`, `dbt deps`'
+          - Commit `package-lock.yml`

@@ -418,6 +418,31 @@ export const loaders = {
   'py-parallel-lanes': () =>
     import('./python-sims.tsx').then((m) => ({ default: m.PyParallelLanes })),
   'py-safe-rerun': () => import('./python-sims.tsx').then((m) => ({ default: m.PySafeRerun })),
+  'dbt-model-compile': () =>
+    import('./dbt-views.tsx').then((m) => ({ default: m.DbtModelCompile })),
+  'dbt-custom-schema': () =>
+    import('./dbt-views.tsx').then((m) => ({ default: m.DbtCustomSchema })),
+  'dbt-select-nodes': () => import('./dbt-views.tsx').then((m) => ({ default: m.DbtSelectNodes })),
+  'dbt-materializations': () =>
+    import('./dbt-views.tsx').then((m) => ({ default: m.DbtMaterializations })),
+  'dbt-test-query': () => import('./dbt-views.tsx').then((m) => ({ default: m.DbtTestQuery })),
+  'dbt-snapshot-delete': () =>
+    import('./dbt-views.tsx').then((m) => ({ default: m.DbtSnapshotDelete })),
+  'dbt-jinja-loop': () => import('./dbt-views.tsx').then((m) => ({ default: m.DbtJinjaLoop })),
+  'dbt-layer-rules': () => import('./dbt-views.tsx').then((m) => ({ default: m.DbtLayerRules })),
+  'dbt-cosmos-tasks': () => import('./dbt-views.tsx').then((m) => ({ default: m.DbtCosmosTasks })),
+  'dbt-run-steps': () => import('./dbt-sims.tsx').then((m) => ({ default: m.DbtRunSteps })),
+  'dbt-schema-per-target': () =>
+    import('./dbt-sims.tsx').then((m) => ({ default: m.DbtSchemaPerTarget })),
+  'dbt-failed-node': () => import('./dbt-sims.tsx').then((m) => ({ default: m.DbtFailedNode })),
+  'dbt-incremental-run': () =>
+    import('./dbt-sims.tsx').then((m) => ({ default: m.DbtIncrementalRun })),
+  'dbt-build-or-run': () => import('./dbt-sims.tsx').then((m) => ({ default: m.DbtBuildOrRun })),
+  'dbt-snapshot-history': () =>
+    import('./dbt-sims.tsx').then((m) => ({ default: m.DbtSnapshotHistory })),
+  'dbt-jinja-render': () => import('./dbt-sims.tsx').then((m) => ({ default: m.DbtJinjaRender })),
+  'dbt-rename-column': () => import('./dbt-sims.tsx').then((m) => ({ default: m.DbtRenameColumn })),
+  'dbt-cosmos-retry': () => import('./dbt-sims.tsx').then((m) => ({ default: m.DbtCosmosRetry })),
   'k8s-pod-debug': () => import('./k8s-pod-debug.tsx'),
   'k8s-command-sources': () =>
     import('./k8s-pod-debug.tsx').then((m) => ({ default: m.K8sCommandSources })),

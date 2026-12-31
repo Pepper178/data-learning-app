@@ -1,0 +1,413 @@
+id: de13-dbt/09-production-and-cosmos
+title: Production, CI and Airflow with Cosmos
+minutes: 20
+source:
+  id: dbt-docs
+  sections:
+    - Deploy dbt
+    - Defer
+    - Astronomer Cosmos documentation
+steps:
+  - part: learn
+    title: 'CI: build only what changed'
+    body: |
+      A pull request should prove that it works, without building 400 models. dbt writes a description of the
+      project to `target/manifest.json`. Keep the one from production, and compare:
+
+      ```bash
+      # prod-state/ holds the manifest.json of the last prod run
+      dbt build --target ci \
+        --select state:modified+ \
+        --defer --state prod-state/
+      ```
+
+      - `state:modified+`: the changed models and all behind them.
+      - `--defer`: a parent that was not built here is read from **production**. In a test, the changed model
+        was built in `ci`, and its unchanged inputs were read from the production schema.
+      - Each pull request gets a schema of its own. Delete it after the merge.
+
+      For a quick check without data, `dbt build --empty` runs all SQL with zero rows. On Postgres this needs
+      each `ref` in a CTE of its own: an alias directly behind a `ref` breaks it.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        CI builds all 400 models for each pull request, and takes 90 minutes. Most changes touch
+        two or three models. What do you use?
+      hint: Compare with production.
+      options:
+        - text: state:modified+ with --defer and the prod manifest
+          correct: true
+          why: Only changed models and those behind them are built.
+        - text: state:modified+ alone, without a manifest
+          correct: false
+          why: 'dbt stops: it has nothing to compare with.'
+        - text: A larger CI server, with four times the cores
+          correct: false
+          why: The database does the work, and 400 are still built.
+        - text: No CI, but a careful look at the SQL by two people
+          correct: false
+          why: Errors in the data are not visible in the SQL.
+  - part: learn
+    title: The production job
+    body: |
+      A solid nightly job has few parts:
+
+      ```bash
+      set -e
+      dbt deps
+      dbt source freshness          # stop if the raw data is old
+      dbt build --target prod
+      cp target/manifest.json prod-state/    # for the next CI
+      ```
+
+      - The code is a fixed version from Git, not a folder on a laptop.
+      - The job has its own database user, with rights only for its schemas.
+      - Install dbt in its own environment, with exact versions.
+      - An error must reach a person. A red job that nobody sees is like no job.
+
+      In the simplest case one task in cron or Airflow runs this script. For small projects that is enough.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        The loading tool was down all night. At 5:00 dbt builds all marts from the rows of yesterday,
+        and everything is green. Which line belongs before the build?
+      hint: Is the raw data new?
+      options:
+        - text: dbt source freshness, with an error limit
+          correct: true
+          why: The job stops before it builds from old data.
+        - text: dbt docs generate, with the newest models
+          correct: false
+          why: It writes documentation.
+        - text: dbt deps, with the newest package versions
+          correct: false
+          why: It installs packages.
+        - text: dbt compile, with the target set to prod
+          correct: false
+          why: It shows only the SQL.
+  - part: learn
+    title: One Airflow task, or many?
+    body: |
+      With one task, Airflow sees dbt as a black box:
+
+      ```python
+      BashOperator(task_id="dbt", bash_command="dbt build --target prod")
+      ```
+
+      If model 180 of 200 fails, the whole box is red. A retry starts again with model 1. To see which model
+      was slow, you read a long log.
+
+      **Cosmos** is an open-source library from Astronomer. It reads your dbt project and makes a **task for
+      each model**, with the same arrows as in dbt:
+
+      ```text
+      load_raw ► shop.stg_orders.run ► shop.stg_orders.test ► shop.fct_orders_run
+      ```
+
+      - You see each model in Airflow, with its time, its log and its state.
+      - A retry runs only the model that failed.
+      - Other tasks can wait for the whole group.
+
+      You still write normal dbt code. Cosmos adds nothing to it.
+    diagram: dbt-cosmos-tasks
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A dbt job with 200 models runs as one task with 2 retries. Model 180 fails because of a
+        short network fault. What does the retry do, and what would Cosmos change?
+      hint: What is a task?
+      options:
+        - text: It builds all 200 again; with Cosmos only the failed model
+          correct: true
+          why: Each model has its own task and its own retry.
+        - text: It builds the last 20; with Cosmos it is the same number
+          correct: false
+          why: A plain dbt build starts from the beginning.
+        - text: It does nothing; with Cosmos the model would not fail
+          correct: false
+          why: The network fault is the same.
+        - text: It builds all 200 again; with Cosmos it builds 400
+          correct: false
+          why: Cosmos retries only the failed task.
+  - part: learn
+    title: A DAG with Cosmos
+    body: |
+      ```python
+      from datetime import datetime
+
+      from airflow.sdk import dag, task
+      from cosmos import (DbtTaskGroup, ExecutionConfig, ProfileConfig,
+                          ProjectConfig, RenderConfig)
+      from cosmos.constants import LoadMode, TestIndirectSelection
+      from cosmos.profiles import PostgresUserPasswordProfileMapping
+
+      SHOP = "/opt/airflow/dbt/shop"
+
+      @dag(schedule="0 5 * * *", start_date=datetime(2026, 12, 1),
+           catchup=False)
+      def shop_daily():
+          @task
+          def load_raw():
+              ...
+
+          dbt = DbtTaskGroup(
+              group_id="shop",
+              project_config=ProjectConfig(
+                  SHOP, manifest_path=f"{SHOP}/target/manifest.json"),
+              profile_config=ProfileConfig(
+                  profile_name="shop", target_name="prod",
+                  profile_mapping=PostgresUserPasswordProfileMapping(
+                      conn_id="warehouse",
+                      profile_args={"schema": "prod"})),
+              execution_config=ExecutionConfig(
+                  dbt_executable_path="/opt/dbt/bin/dbt",
+                  test_indirect_selection=TestIndirectSelection.CAUTIOUS),
+              render_config=RenderConfig(
+                  load_method=LoadMode.DBT_MANIFEST,
+                  select=["+path:models/marts"]),
+          )
+          load_raw() >> dbt
+
+      shop_daily()
+      ```
+
+      - **ProfileConfig** takes the login from an Airflow connection. No `profiles.yml` with a password is
+        needed.
+      - **ExecutionConfig**: dbt lives in its own Python environment, because Airflow and dbt often need
+        different versions of the same libraries.
+      - **RenderConfig**: which models become tasks, and how Cosmos finds them.
+      - `DbtDag` makes a whole DAG from a project. `DbtTaskGroup` puts it between other tasks.
+    check:
+      level: 1
+      type: single
+      prompt: >-
+        Airflow and dbt need different versions of the same Python library, and the image cannot
+        be built. What does Cosmos allow?
+      hint: dbt can live somewhere else.
+      options:
+        - text: An own environment for dbt, set in dbt_executable_path
+          correct: true
+          why: Cosmos starts that dbt as a program.
+        - text: An older Airflow, which needs no libraries at all
+          correct: false
+          why: Every Airflow has many of them.
+        - text: A copy of all models in Python, without any dbt
+          correct: false
+          why: You would lose your dbt project.
+        - text: A shared environment, in which pip ignores the error
+          correct: false
+          why: One of the two would break later.
+  - part: learn
+    title: Three settings to decide
+    body: |
+      **1. How does Cosmos read the project?** With `LoadMode.DBT_MANIFEST` it reads the file
+      `manifest.json`, which your CI has made. With `DBT_LS` it starts dbt while Airflow reads the DAG file,
+      which can take many seconds. For production, use the manifest, and make it new in each release.
+
+      **2. Where do the tests go?** With `TestBehavior`:
+
+      - `AFTER_EACH` (default): a test task after each model that has data tests
+      - `BUILD`: one task per model that runs `dbt build`, so also its unit tests
+      - `AFTER_ALL`: one test task at the end
+      - `NONE`: no tests
+
+      **3. Which mode runs dbt?**
+
+      - `ExecutionMode.LOCAL` (default): each task starts dbt anew.
+      - `ExecutionMode.WATCHER`: one `dbt build` runs everything, and the other tasks only watch their model.
+      - `KUBERNETES`, `DOCKER` and others: each model in a container of its own.
+
+      In a small test with 8 dbt tasks, `LOCAL` took 58 seconds and `WATCHER` 24. Most of the 58 were starts of
+      dbt.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        A project has unit tests. The Airflow DAG uses Cosmos with the default settings, and there
+        is no task for the unit test of `customer_revenue`. Which setting runs it with its model?
+      hint: Which one runs dbt build?
+      options:
+        - text: TestBehavior.BUILD
+          correct: true
+          why: Each task runs dbt build for its model, with all its tests.
+        - text: TestBehavior.NONE
+          correct: false
+          why: It runs no tests at all.
+        - text: TestBehavior.AFTER_EACH
+          correct: false
+          why: That is the default, which made no task for it.
+        - text: ExecutionMode.DOCKER
+          correct: false
+          why: It decides where dbt runs, not which tests.
+  - part: learn
+    title: Traps with Cosmos
+    body: |
+      **A test that needs two models.** A `relationships` test on `stg_orders` also belongs to
+      `stg_customers`. By default (`EAGER`) it runs after **each** of the two. On an empty database it came
+      before `stg_orders` was there, and the run failed:
+
+      ```text
+      relation "stg_orders" does not exist
+      ```
+
+      `TestIndirectSelection.CAUTIOUS` runs a test only if all of its models are part of the task. In a check
+      with `BUILD`, the same DAG then passed. Look at which tests are left out, and run those at the end.
+
+      **An old manifest.** If you deploy new models with an old `manifest.json`, the new ones have no task.
+      Nobody sees an error. Build it in the same step as the image.
+
+      **Too many tasks.** 800 models are 800 or more tasks, and each one starts dbt. Use `select` with tags for
+      several smaller DAGs, limit the load with an Airflow **pool**, or use `WATCHER`.
+    check:
+      level: 2
+      type: single
+      prompt: >-
+        You deployed three new models yesterday. The DAG with Cosmos was green in the night, but
+        the three tables do not exist. Cosmos reads the project from the manifest. What do you check
+        first?
+      hint: Where do the tasks come from?
+      options:
+        - text: Whether manifest.json was made again for the release
+          correct: true
+          why: Without it, Cosmos does not know the new models.
+        - text: Whether the three models have at least one data test
+          correct: false
+          why: Models without tests also get a task.
+        - text: Whether Airflow has enough pools for three new tasks
+          correct: false
+          why: They would wait, and be visible.
+        - text: Whether the three tables are hidden in the database
+          correct: false
+          why: They were never built.
+  - part: see
+    title: One box or many tasks?
+    body: >-
+      A model fails once because of a short database fault. Compare one task with a Cosmos task
+      group: what does Airflow show, and how much is built again?
+    visual: dbt-cosmos-retry
+  - part: check
+    questions:
+      - level: 3
+        type: single
+        prompt: >-
+          The CI command is `dbt build --select state:modified+`, and it ends with "Got a state selector
+          method, but no comparison manifest". What is missing?
+        hint: Compared with what?
+        options:
+          - text: --state with the folder of the prod manifest
+            correct: true
+            why: dbt compares the project with this file.
+          - text: --full-refresh for all of the changed models
+            correct: false
+            why: It rebuilds tables, and compares nothing.
+          - text: --target with the name of the prod schema
+            correct: false
+            why: CI must not build in prod.
+          - text: --threads with a number of at least two
+            correct: false
+            why: It only sets how much runs at once.
+      - level: 3
+        type: single
+        prompt: >-
+          A project of 12 models runs in one minute as a single Airflow task and has failed twice
+          this year. A colleague wants to add Cosmos "because everybody has it". What do you say?
+        hint: Which problem would it solve?
+        options:
+          - text: One task is enough now; Cosmos pays off with more models
+            correct: true
+            why: Retries of one minute hurt nobody.
+          - text: Cosmos is needed, as Airflow cannot run dbt without it
+            correct: false
+            why: A BashOperator can.
+          - text: Cosmos is needed, since it makes the SQL models faster
+            correct: false
+            why: The database does the same work.
+          - text: Cosmos is wrong, as it needs a contract with Astronomer
+            correct: false
+            why: It is open source, and runs on any Airflow.
+      - level: 4
+        type: single
+        prompt: >-
+          With Cosmos in `LOCAL` mode, 300 tasks start at 5:00. The database reports too many connections,
+          and other users cannot log in. What is the best first step?
+        hint: Who limits the number of tasks?
+        options:
+          - text: Put the dbt tasks in an Airflow pool with few slots
+            correct: true
+            why: Only that many models run at the same time.
+          - text: Put a retry of ten attempts on each of the dbt tasks
+            correct: false
+            why: Even more connections are opened.
+          - text: Put the start of the DAG at 3:00, when nobody works
+            correct: false
+            why: The database is overloaded at 3:00.
+          - text: Put more memory into the worker on which dbt is run
+            correct: false
+            why: More tasks could then start at once.
+      - level: 4
+        type: single
+        prompt: >-
+          The Airflow DAG page needs 40 seconds to appear, and the scheduler reports slow DAG files.
+          Cosmos is set to `LoadMode.DBT_LS`. What do you change?
+        hint: What runs each time the file is read?
+        options:
+          - text: Use DBT_MANIFEST, with a manifest made in CI
+            correct: true
+            why: Reading a file is much faster than starting dbt.
+          - text: Use a longer schedule, so the DAG runs less often
+            correct: false
+            why: The file is read all the time, not only for runs.
+          - text: Use fewer retries, so that the file gets shorter
+            correct: false
+            why: The length of the file is not the problem.
+          - text: Use TestBehavior.NONE, to have only half the tasks
+            correct: false
+            why: dbt would still be started for each read.
+      - level: 5
+        type: single
+        prompt: >-
+          A company has 350 dbt models, Airflow 3, and one nightly BashOperator of 2.5 hours. Failures
+          at 4:30 mean a new start, and finance needs 40 of the tables by 6:00. Unit tests must run.
+          What do you build with Cosmos?
+        hint: Visibility, retries, order, tests.
+        options:
+          - text: A DAG for finance and one for the rest, with the manifest, and BUILD with cautious
+              tests
+            correct: true
+            why: Finance comes first, only failed models are repeated, and unit tests run.
+          - text: One DAG with 350 tasks, read with DBT_LS, tests after all, and 100 models at a time
+            correct: false
+            why: Bad data reaches the marts, the file is slow to read, and the database is overloaded.
+          - text: One DAG with the BashOperator as before, and ten retries that each start from the
+              beginning
+            correct: false
+            why: Each retry costs up to 2.5 hours.
+          - text: 350 DAGs with one model each, which start together at 5:00, without arrows between
+              them
+            correct: false
+            why: The order would be left to chance.
+  - part: recap
+    cards:
+      - title: CI
+        items:
+          - '`--select state:modified+ --defer --state prod-state/`'
+          - '`--empty`: check all SQL without data'
+      - title: Production
+        items:
+          - '`dbt source freshness`, then `dbt build`'
+          - Fixed version, own user, own environment
+          - Keep `manifest.json` for the next CI
+      - title: Cosmos
+        items:
+          - A task per model in Airflow
+          - '`DbtTaskGroup` + Project, Profile, Execution, Render config'
+          - Login from an Airflow connection
+      - title: Settings
+        items:
+          - '`LoadMode.DBT_MANIFEST`, made new in each release'
+          - '`TestBehavior.BUILD` also runs unit tests'
+          - '`TestIndirectSelection.CAUTIOUS` for tests on two models'
+          - '`WATCHER`: one dbt run, many visible tasks'

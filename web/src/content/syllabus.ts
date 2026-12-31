@@ -168,8 +168,21 @@ export const components: readonly ComponentInfo[] = (
       },
     },
     {
-      id: 'de3-mongodb',
+      id: 'de13-dbt',
       code: 'DE4',
+      syllabus: 'de',
+      title: 'dbt',
+      lessonCount: 9,
+      source: {
+        id: 'dbt-docs',
+        title: 'dbt documentation',
+        edition: '1.12',
+        url: 'https://docs.getdbt.com/docs/introduction',
+      },
+    },
+    {
+      id: 'de3-mongodb',
+      code: 'DE5',
       syllabus: 'de',
       title: 'MongoDB and NoSQL',
       lessonCount: 6,
@@ -182,7 +195,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de4-file-formats',
-      code: 'DE5',
+      code: 'DE6',
       syllabus: 'de',
       title: 'File formats',
       lessonCount: 7,
@@ -195,7 +208,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de5-duckdb',
-      code: 'DE6',
+      code: 'DE7',
       syllabus: 'de',
       title: 'DuckDB',
       lessonCount: 4,
@@ -208,7 +221,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de6-spark',
-      code: 'DE7',
+      code: 'DE8',
       syllabus: 'de',
       title: 'Spark',
       lessonCount: 14,
@@ -221,7 +234,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de7-trino',
-      code: 'DE8',
+      code: 'DE9',
       syllabus: 'de',
       title: 'Trino',
       lessonCount: 6,
@@ -234,7 +247,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de8-table-formats',
-      code: 'DE9',
+      code: 'DE10',
       syllabus: 'de',
       title: 'Iceberg table format and lakehouse',
       lessonCount: 6,
@@ -247,7 +260,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de9-airflow',
-      code: 'DE10',
+      code: 'DE11',
       syllabus: 'de',
       title: 'Orchestration with Airflow',
       lessonCount: 7,
@@ -260,7 +273,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de10-streaming',
-      code: 'DE11',
+      code: 'DE12',
       syllabus: 'de',
       title: 'Streaming and CDC',
       lessonCount: 6,
@@ -273,7 +286,7 @@ export const components: readonly ComponentInfo[] = (
     },
     {
       id: 'de11-distributed',
-      code: 'DE12',
+      code: 'DE13',
       syllabus: 'de',
       title: 'Distributed data and system design',
       lessonCount: 7,
