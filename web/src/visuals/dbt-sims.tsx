@@ -3,7 +3,7 @@ import { CodePanel } from './kit/CodePanel'
 import { useSim } from './kit/useSim'
 import { VisualFrame } from './kit/VisualFrame'
 import * as M from './models/dbt-sims'
-import { NODES, parentsOf } from './models/dbt-views'
+import { NODES, readsText } from './models/dbt-views'
 import { row, table } from './models/model-parts'
 import type { Asked, PredictEvent } from './models/predict-once'
 import { PredictOnce } from './predict-once'
@@ -142,7 +142,7 @@ function FailRun({ broken }: { broken: M.Broken }) {
           ['Model', 'reads'],
           NODES.map((n) => {
             const [state, word] = NODE_LOOK[s.nodes[n]]
-            return row([n, parentsOf(n).join(', ') || 'raw data'], state, word)
+            return row([n, readsText(n)], state, word)
           }),
         ),
       ]}
@@ -375,7 +375,7 @@ export function DbtJinjaRender() {
           code={M.jinjaTemplate(s.count)}
           current={M.jinjaCurrent(s.count, s.at)}
           stats={[
-            { value: '7', label: 'lines in the template' },
+            { value: '8', label: 'lines in the template' },
             { value: String(out.length), label: 'lines of SQL' },
           ]}
           actions={[
