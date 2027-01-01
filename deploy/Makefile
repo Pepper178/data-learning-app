@@ -1,6 +1,7 @@
 # Operations on the stack.
 #   Prod (the VM):  make up · make update [TAG=<sha>] · make down · make logs SVC=caddy
 #                   make backup · make restore KEY=<age key file> [FILE=daily/<date>]
+#                   make wipe  (removes the app and ALL its data from this machine)
 #   Dev:            make dev-up · make dev-down  (builds images locally, project learn-dev)
 ENV_FILE ?= .env
 # compose.local.yaml (git-ignored, optional) holds owner-only tweaks such as LAN ports.
@@ -15,7 +16,7 @@ DEV := docker compose --env-file $(ENV_FILE) -f compose.yaml -f compose.build.ya
 SVC ?=
 TAG ?=
 
-.PHONY: up down logs ps update build backup restore dev-up dev-down db-init psql realm-export admin-url realm-apply test-user
+.PHONY: up down logs ps update build backup restore dev-up dev-down db-init psql realm-export admin-url realm-apply test-user wipe
 
 up:
 	$(COMPOSE) up -d --wait
@@ -88,3 +89,10 @@ realm-apply:
 # Dev only: a password user for the end-to-end tests (make test-user TEST_USER=e2e TEST_PASS=...).
 test-user:
 	$(DEV_NET) COMPOSE="$(DEV)" keycloak/create-test-user.sh $(TEST_USER) $(TEST_PASS)
+
+# Remove the app from this machine: containers, volumes (ALL accounts and progress), networks
+# and images, prod and dev. Asks first and makes a backup (BACKUP=no skips it). Keeps the
+# repository, .env and the backups. Start again with `make update`.
+BACKUP ?= yes
+wipe:
+	@ENV_FILE=$(ENV_FILE) BACKUP=$(BACKUP) ./wipe.sh
