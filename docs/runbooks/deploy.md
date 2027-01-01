@@ -85,6 +85,19 @@ release (add columns and tables first; drop them a release later). The deployed 
 in `deploy/.image-tag`. After a good deploy, `update` removes this project's older release
 images (about 2.5 GB each), keeping the new and the previous release.
 
+## Remove everything
+
+```sh
+make -C deploy wipe              # backs up first
+make -C deploy wipe BACKUP=no    # no backup
+```
+
+`wipe` removes the containers, volumes, networks and images of the projects `learn` and
+`learn-dev`. **All accounts and saved progress on this machine are deleted.** It lists what
+will go and continues only after you type `wipe`; if the backup fails, nothing is removed.
+The repository, `deploy/.env` and the backups (`BACKUP_DIR` and R2) stay, and other Compose
+projects are not touched. To start again with empty databases: `make -C deploy update`.
+
 ## Keycloak admin console
 
 It is blocked for every request that arrives through the tunnel. From your machine:
